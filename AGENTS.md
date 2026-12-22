@@ -25,10 +25,11 @@ npm run build:dev   # 构建开发包
 
 ## 协作底线
 
-- **SSOT 分工**：长期事实放仓库 `GLOSSARY.md` 与 `docs/`（含 `docs/adr/`）；过程契约放 GitHub Issues（父 Spec、子 Ticket、阻塞边、验收讨论）；不建本地 `.scratch/`。
+- **SSOT 分工**：仓库 `GLOSSARY.md` 与 `docs/`（含 `docs/adr/`）**仅保留正式长期文档**；开发中间 Spec、重构计划、子 Ticket、阻塞边与验收讨论统一放 GitHub Issues，**禁止**提交过程性 `.md` 到仓库或建本地 `.scratch/`。
 - **先提案后落盘**：`GLOSSARY.md` 与 `docs/adr/` 先起草提案、经人拍板后再写入。
 - **上下文卫生**：Spec / Tickets 落盘后默认暂停确认，再开干净会话或 `/compact` 执行 `implement-spec`。
 - **防漂移**：最终实现与原设计有偏差时，在同一个 PR 回写受影响文档。
+- **PR 前必审**：创建 PR 前**必须**先执行一次 `code-review` 双轴审查（Standards + Spec）并修复阻塞问题；若因客观原因跳过，须在 PR 正文显式标注未审查项及原因。
 - **PR 自动合并 4 条门槛**（全满足才允许自动合并，任一不满足转人审）：
   1. `code-review` 双轴（Standards + Spec）通过；
   2. `typecheck` / `test` / `build` 全绿；

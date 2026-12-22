@@ -45,6 +45,6 @@ export function extractEngineSnapshot(state: AgentEngineState): {
 }
 
 /** 过滤系统提示消息（加载时会按当前设置重建）。 */
-export function filterVisibleMessages(messages: any[]): any[] {
-  return (messages || []).filter((m: any) => m?.role !== "system");
+export function filterVisibleMessages<T extends { role?: string }>(messages: readonly T[]): T[] {
+  return (messages || []).filter((m) => m?.role !== "system");
 }

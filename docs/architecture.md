@@ -34,11 +34,11 @@ flowchart LR
 
 - **`src/core/`**：运行在 Zotero 插件沙箱（esbuild IIFE 打包为 `addon/content/core.js`），负责访问 Zotero DB、PDFWorker、本地 HTTP Server、子进程 CLI 与 DOM 增强。
   - `src/core/index.ts` 中的 `GlossAddon` 实现 `src/shared/protocol.ts` 定义的 `GlossApi` 契约。
-  - `src/core/config.ts` 保持平铺 `extensions.gloss.*` 配置键不变，并提供 `getSetting<K>` / `setSetting<K>` 类型安全读写辅助。
+  - `src/core/config.ts` 保持平铺 `extensions.gloss.*` 配置键不变。
 - **`src/web/`**：运行在独立 iframe/dialog 中的 Preact 界面（`chat.js`、`settings.js`），经由强类型 `getApi(): GlossApi` 与核心通信。
   - `src/web/components/`：按域拆分为 `tool-meta.ts`、`Composer.tsx` 等子模块，`src/web/components.tsx` 保持统一重导出。
-  - `src/web/settings/`：按域拆分为 `controls.tsx`（基础控件与格式化）、`sources.ts`（模型来源元数据）。
-- **`src/shared/`**：无 Zotero 全局依赖的纯逻辑与共享契约（`protocol.ts`、`reading-colors.ts`、`question.ts`、`markdown.ts`、`note-format.ts`）。
+  - `src/web/settings/`：按域拆分为 `controls.tsx`（基础控件与格式化）、`sources.ts`（模型来源元数据）、`WorkspaceSection.tsx`（CLI 工作区管理）、`ReadingSection.tsx`（阅读/脉络/搜索/批注/划词设置区块）。
+- **`src/shared/`**：无 Zotero 运行时依赖的纯逻辑与共享契约（`protocol.ts`、`reading-colors.ts`、`question.ts`、`markdown.ts`、`note-format.ts`）。其中 `protocol.ts` 仅含类型定义（`import type` 指向核心类型，构建时完全擦除）。
 
 ## 2. 双引擎会话模型
 
@@ -52,7 +52,7 @@ flowchart LR
 ## 3. 阅读模式与文章脉络
 
 - **无 AI 原生增强**：`sdt-nav-patch.ts`、`sdt-reading.ts`、`sdt-formulas.ts` 与 `reading-role.ts` 仅依赖本地 DOM 与 Zotero 结构数据，未生成 AI 脉络也能工作。
-- **AI 文章脉络**：`outline.ts` 按附件维度缓存到 `kv`，流式解析 `outline-schema.ts`；侧栏已迁至 `src/core/ui/outline/`（`types.ts`、`geometry-helpers.ts`、`dom-helpers.ts`、`index.ts`），`src/core/ui/outline-gutter.ts` 作为向后兼容重导出入口；纯几何/挖洞路径函数由 `test/outline-helpers.test.ts` 覆盖。
+- **AI 文章脉络**：`outline.ts` 按附件维度缓存到 `kv`，流式解析 `outline-schema.ts`；侧栏已迁至 `src/core/ui/outline/`（`types.ts`、`geometry-helpers.ts`、`dom-helpers.ts`、`menus.ts`、`index.ts`），`src/core/ui/outline-gutter.ts` 作为向后兼容重导出入口；纯几何/挖洞路径函数由 `test/outline-helpers.test.ts` 覆盖。
 - **统一语义色**：`src/shared/reading-colors.ts` 定义 8 种标准色与角色标签映射（背景 蓝 / 缺口 红 / 方法 紫 / 实验 黄 / 结果 橙 / 结论 绿 / 相关工作 洋红 / 补充 灰），贯穿脉络、划词、手动批注与 AI 批注。
 
 ## 4. 构建与测试
