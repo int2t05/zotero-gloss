@@ -16,12 +16,13 @@
 
 ## 协作原则
 
-- **SSOT 分工**：仓库 `GLOSSARY.md` 与 `docs/`（含 `docs/adr/`）仅存放正式长期文档；开发 Spec、重构计划、子 Ticket 与验收讨论统一放入 GitHub Issues。
+- **SSOT 与 Issue 标签**：仓库 `GLOSSARY.md` 与 `docs/`（含 `docs/adr/`）仅存放正式长期文档；开发 Spec、重构计划、子 Ticket 与验收讨论统一放入 GitHub Issues，并标注类型（`spec` / `ticket` / `bug` / `enhancement` / `refactor` / `chore`）与状态（`ready-for-agent` / `in-progress` / `blocked` / `needs-human`）。
+- **分支策略**：远程仅长期保留 `main`；临时 PR 分支统一以 `main` 为目标分支，合并后由 GitHub 自动删除远程分支（`deleteBranchOnMerge` 已开启）。
 - **先提案后落盘**：`GLOSSARY.md` 与 `docs/adr/` 先起草提案、经人拍板后再写入。
 - **上下文卫生**：Spec / Tickets 落盘后默认暂停确认，再开干净会话或 `/compact` 执行实现。
 - **防漂移**：实现与原设计有偏差时，在同一 PR 回写受影响文档。
-- **PR 前必审**：创建 PR 前执行双轴 `code-review`（Standards 轴对照 [CODING_STANDARDS.md](./CODING_STANDARDS.md)，Spec 轴对照关联 Issue）并修复阻塞问题；若因客观原因跳过，须在 PR 正文标注未审查项及原因。
-- **PR 自动合并 4 条门槛**（全满足才允许自动合并，任一不满足转人审）：
+- **PR 前必审与正文规范**：创建 PR 前执行双轴 `code-review`（Standards 轴对照 [CODING_STANDARDS.md](./CODING_STANDARDS.md)，Spec 轴对照关联 Issue）并修复阻塞问题；PR 正文按 [pull_request_template.md](./.github/pull_request_template.md)（对齐 `pr` skill：`Summary` / `Evidence` / `Merge Danger`）编写，并包含 `Closes #<id>` 以便合入 `main` 时自动关闭对应 Issue。若跳过审查，须在 PR 正文标注未审查项及原因。
+- **PR 自动合入 `main` 4 条门槛**（全满足才允许自动合入 `main`，任一不满足转人审并贴 `needs-human`）：
   1. 双轴 `code-review` 通过；
   2. `check` / `typecheck` / `typecheck:test` / `test` / `build` 全绿（CI 同步）；
   3. 纯双向门（不含插件 ID / 配置前缀 / 数据迁移 / 对外接口破坏性变更）；
