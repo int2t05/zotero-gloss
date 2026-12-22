@@ -68,3 +68,13 @@
 
 - 本次重构**未执行 `git push`**，所有改动保留在本地工作区，待确认后按上述 4 个 PR 切分支提交。
 - 涉及模块迁移与类型边界调整，按 `AGENTS.md` 自动合并门槛（净改动 `<= 300` 行且仅限局部模块），PR 2 建议走人工审阅。
+
+## 5. 第二阶段重构（`refactor/outline-and-settings-split`）
+
+| 文件 | 变更说明 |
+| --- | --- |
+| `src/core/ui/outline/menus.ts` | 抽离 `createModelBar`、`positionOutlineMenu`、`populateModelMenu`、`populateThinkingMenu`。 |
+| `src/core/ui/outline/index.ts` | 移除已抽离的菜单实现与未使用 import `refreshAgyModels`。 |
+| `src/web/settings/WorkspaceSection.tsx` | 抽离 CLI 工作区管理区块。 |
+| `src/web/settings/ReadingSection.tsx` | 抽离阅读与回答、文章脉络、网络搜索、批注与颜色、划词操作区块。 |
+| `src/web/settings.tsx` | 复用上述两个区块组件。 |

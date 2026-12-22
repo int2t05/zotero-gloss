@@ -1,0 +1,131 @@
+/**
+ * 设置页「CLI 工作区」管理区块。
+ */
+import type { GlossApi } from "../../shared/protocol";
+import { clone } from "../api";
+import { Field, fmtBytes, fmtTime, type Status } from "./controls";
+
+export interface WorkspaceSectionProps {
+  api: GlossApi;
+  query: string;
+  group: string;
+  settings: any;
+  set: (key: string, value: any) => void;
+  persist: () => void;
+  busy: string | null;
+  run: (key: string, fn: () => Promise<void>) => void;
+  say: (key: string, msg: Status) => void;
+  panelMsg: Record<string, Status>;
+  workspaces: any[] | null;
+  setWorkspaces: (list: any[] | null) => void;
+  loadWorkspaces: () => void;
+}
+
+export function WorkspaceSection({
+  api,
+  query,
+  group,
+  settings: s,
+  set,
+  persist,
+  busy,
+  run,
+  say,
+  panelMsg,
+  workspaces,
+  setWorkspaces,
+  loadWorkspaces,
+}: WorkspaceSectionProps) {
+  return (
+    <section hidden={!query && group !== "高级"}>
+      <h2>CLI 工作区</h2>
+      <details open={!!query}>
+        <summary>目录与清理选项</summary>
+        <div class="hint top">
+          每篇论文一个工作目录，作为 CLI 的工作区：保存 Agent 说明（AGENTS.md）、论文信息与随消息发送的图片；CLI 自己的会话按目录续接。
+        </div>
+        <Field label="工作区根目录" hint={`留空使用 ${api.cli.defaultWorkspaceRoot()}`}>
+          <div class="row">
+            <input
+              value={s.cliWorkspaceRoot}
+              placeholder={api.cli.defaultWorkspaceRoot()}
+              onInput={(e) => set("cliWorkspaceRoot", (e.target as HTMLInputElement).value.trim())}
+            />
+            <button
+              onClick={() => {
+                persist();
+                void api.cli.reveal();
+              }}
+            >
+              打开
+            </button>
+          </div>
+        </Field>
+        <div class="row actions">
+          <button onClick={loadWorkspaces} disabled={busy === "ws:list"}>
+            {workspaces ? "刷新列表" : "查看工作区"}
+          </button>
+          <button
+            disabled={!!busy}
+            onClick={() =>
+              run("ws:clean", async () => {
+                const n = await api.cli.cleanOrphans();
+                say("ws", { ok: true, text: `已清理 ${n} 个已删除条目的工作区` });
+                setWorkspaces(clone(await api.cli.listWorkspaces()));
+              })
+            }
+          >
+            清理孤立工作区
+          </button>
+          <button
+            disabled={!!busy}
+            onClick={() =>
+              run("ws:prune", async () => {
+                const n = await api.cli.pruneAttachments(30);
+                say("ws", { ok: true, text: `已删除 ${n} 个 30 天前的图片附件` });
+                setWorkspaces(clone(await api.cli.listWorkspaces()));
+              })
+            }
+          >
+            清理 30 天前的附件
+          </button>
+          {panelMsg.ws && <span class={panelMsg.ws.ok ? "ok" : "err"}>{panelMsg.ws.text}</span>}
+        </div>
+        {workspaces && (
+          <div class="ws-list">
+            {!workspaces.length && <div class="muted">还没有工作区（使用 CLI 模型对话后自动创建）。</div>}
+            {workspaces.map((w) => (
+              <div class={`ws${w.orphan ? " orphan" : ""}`}>
+                <div class="ws-main">
+                  <div class="ws-title">{w.title || w.name}</div>
+                  <div class="ws-meta">
+                    {w.orphan ? "条目已删除 · " : ""}
+                    {w.files} 个文件 · {fmtBytes(w.bytes)} · {fmtTime(w.modified)}
+                  </div>
+                </div>
+                <button onClick={() => void api.cli.reveal(w.dir)}>打开</button>
+                <button
+                  onClick={() =>
+                    run("ws:remove", async () => {
+                      if (
+                        !window.confirm(
+                          `删除「${w.title || w.name}」的工作区？\n（不影响 Zotero 中的会话记录；CLI 下次会新开会话并带上聊天记录）`,
+                        )
+                      ) {
+                        return;
+                      }
+                      await api.cli.removeWorkspace(w.dir);
+                      setWorkspaces(clone(await api.cli.listWorkspaces()));
+                    })
+                  }
+                >
+                  删除
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </details>
+    </section>
+  );
+}

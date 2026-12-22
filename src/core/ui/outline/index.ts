@@ -8,7 +8,6 @@ import { colorRoles, readingColors, ROLE_COLORS, SECTION_COLORS } from "../../..
 import { guideConnectorPath, makeSvgEl, SVG_NS } from "../outline-svg";
 import { getPref, getSettings, saveSettings, setPref, type QuickAction } from "../../config";
 import { saveRegionHighlight, sortIndex } from "../../annotate";
-import { refreshAgyModels } from "../../agents/agy";
 import { globalEvents } from "../../events";
 import { listModels, type ModelInfo } from "../../llm";
 import type { Selection } from "../../quick";
@@ -35,6 +34,7 @@ import { SdtOutlineNavPatch } from "../sdt-nav-patch";
 import { logoMark } from "../mark";
 import { cutHoles, findDomRangeInElement, getPageCandidateBlocks, viewerBackground } from "./dom-helpers";
 import { anchorLabel, isInsideBox, rectSig } from "./geometry-helpers";
+import { createModelBar, populateModelMenu, populateThinkingMenu, positionOutlineMenu } from "./menus";
 import {
   MAX_W,
   MIN_PDF_W,
@@ -609,74 +609,31 @@ export class OutlineGutter {
     configuredModel: string,
     effectiveModel: string,
     thinking: string,
-    models: ModelInfo[],
+    _models: ModelInfo[],
     curModel: ModelInfo | undefined,
     fixedEffort: boolean,
     streaming: boolean,
   ): HTMLElement {
-    const doc = this.doc;
-    const labels: Record<string, string> = { off: "关闭", minimal: "极简", low: "低", medium: "中", high: "高", xhigh: "很高", max: "最大" };
-    const displayName = curModel ? curModel.name : effectiveModel || "选择模型";
-    const modelBtn = h(
-      doc,
-      "button",
-      {
-        class: "glo-model-btn",
-        title: `脉络分析模型：${displayName}（${effectiveModel}）· 点击切换`,
-        ...(streaming ? { disabled: "true" } : {}),
+    return createModelBar(this.doc, {
+      configuredModel,
+      effectiveModel,
+      thinking,
+      curModel,
+      fixedEffort,
+      streaming,
+      onToggleModel: (btn) => {
+        if (this.menuKind === "model") this.closeMenu();
+        else this.openModelMenu(btn);
       },
-      [h(doc, "span", { class: "glo-model-label", text: displayName }), h(doc, "span", { class: "glo-caret", text: "▾" })],
-    );
-    modelBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      if (this.menuKind === "model") this.closeMenu();
-      else this.openModelMenu(modelBtn);
-    });
-
-    let effortEl: HTMLElement;
-    if (fixedEffort) {
-      effortEl = h(doc, "span", {
-        class: "glo-effort-fixed",
-        title: "该模型思考档位固定，运行时自动省略 effort 参数",
-        text: "固定",
-      });
-    } else {
-      const thinkLabel = labels[thinking] || thinking || "中";
-      const btn = h(
-        doc,
-        "button",
-        {
-          class: "glo-effort-btn",
-          title: `脉络思考强度：${thinkLabel}（点击切换）`,
-          ...(streaming ? { disabled: "true" } : {}),
-        },
-        [h(doc, "span", { text: `思考: ${thinkLabel}` }), h(doc, "span", { class: "glo-caret", text: "▾" })],
-      );
-      btn.addEventListener("click", (e) => {
-        e.stopPropagation();
+      onToggleThinking: (btn) => {
         if (this.menuKind === "thinking") this.closeMenu();
         else this.openThinkingMenu(btn, curModel);
-      });
-      effortEl = btn;
-    }
-
-    return h(doc, "div", { class: "glo-modelbar", "data-custom": String(!!configuredModel) }, [modelBtn, effortEl]);
+      },
+    });
   }
 
   private placeMenu(anchor: HTMLElement, minWidth = 220): void {
-    const r = anchor.getBoundingClientRect();
-    const g = this.gutter.getBoundingClientRect();
-    const W = this.win.innerWidth;
-    const H = this.win.innerHeight;
-    const width = Math.max(minWidth, Math.round(g.width - 12));
-    const left = Math.max(6, Math.min(Math.round(g.left + 6), W - width - 6));
-    this.menu.style.width = `${width}px`;
-    this.menu.style.left = `${left}px`;
-    this.menu.hidden = false;
-    const mh = Math.min(300, this.menu.scrollHeight || 220);
-    const below = H - r.bottom - 8;
-    const top = below >= mh || r.top < below ? Math.round(r.bottom + 4) : Math.max(8, Math.round(r.top - mh - 4));
-    this.menu.style.top = `${top}px`;
+    positionOutlineMenu(this.win, this.gutter, this.menu, anchor, minWidth);
   }
 
   private openActions(anchor: HTMLElement): void {
@@ -747,104 +704,22 @@ export class OutlineGutter {
   }
 
   private openModelMenu(anchor: HTMLElement): void {
-    const doc = this.doc;
-    const s = getSettings();
-    const models = listModels();
-    const quick = models.find((m) => m.id === s.quickModel);
-    this.menu.textContent = "";
     this.menuKind = "model";
-
-    const addOpt = (value: string, label: string, selected: boolean, note?: string) => {
-      const btn = h(doc, "button", { class: `glo-menu-opt${selected ? " selected" : ""}` }, [
-        h(doc, "span", { class: "glo-menu-label", text: label }),
-        ...(note ? [h(doc, "span", { class: "glo-menu-note", text: note })] : []),
-      ]);
-      btn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        saveSettings({ outlineModel: value });
-        globalEvents.emit({ type: "settings-changed" });
-        this.closeMenu();
-      });
-      this.menu.append(btn);
-    };
-
-    addOpt("", "跟随翻译 / 结论模型", !s.outlineModel, quick ? quick.name : s.quickModel);
-
-    const groups = new Map<string, ModelInfo[]>();
-    for (const m of models) {
-      let list = groups.get(m.group);
-      if (!list) groups.set(m.group, (list = []));
-      list.push(m);
-    }
-    for (const [group, list] of groups) {
-      this.menu.append(h(doc, "div", { class: "glo-menu-group", text: group }));
-      for (const m of list) {
-        const short = m.name.startsWith(`${group} · `) ? m.name.slice(group.length + 3) : m.name;
-        const effortHint = m.source === "deepseek" ? undefined : m.thinkingLevels.length ? m.thinkingLevels.join("/") : "固定";
-        addOpt(m.id, short, s.outlineModel === m.id, effortHint);
-      }
-    }
-    if (s.outlineModel && !models.some((m) => m.id === s.outlineModel)) {
-      this.menu.append(h(doc, "div", { class: "glo-menu-group", text: "当前配置（未启用来源）" }));
-      addOpt(s.outlineModel, s.outlineModel, true);
-    }
-
-    this.menu.append(h(doc, "div", { class: "glo-menu-sep" }));
-    if (s.cliAgyEnabled) {
-      const syncBtn = h(doc, "button", { class: "glo-menu-opt" }, [
-        h(doc, "span", { class: "glo-menu-label", text: "↻ 刷新 Antigravity 模型列表" }),
-      ]);
-      syncBtn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        syncBtn.setAttribute("disabled", "true");
-        (syncBtn.firstElementChild as HTMLElement).textContent = "同步中…";
-        void refreshAgyModels()
-          .then(() => {
-            if (this.menuKind === "model" && this.modelBarEl) {
-              const btn = this.modelBarEl.querySelector(".glo-model-btn") as HTMLElement | null;
-              if (btn) this.openModelMenu(btn);
-            }
-          })
-          .catch((err) => {
-            (syncBtn.firstElementChild as HTMLElement).textContent = `同步失败：${err?.message || err}`;
-          });
-      });
-      this.menu.append(syncBtn);
-    }
-    const cfgBtn = h(doc, "button", { class: "glo-menu-opt" }, [
-      h(doc, "span", { class: "glo-menu-label", text: "⚙ 管理模型来源与设置…" }),
-    ]);
-    cfgBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      this.closeMenu();
-      (Zotero as any).Gloss?.openSettings?.();
+    populateModelMenu(this.doc, this.menu, {
+      closeMenu: () => this.closeMenu(),
+      reopenMenu: () => {
+        if (this.menuKind === "model" && this.modelBarEl) {
+          const btn = this.modelBarEl.querySelector(".glo-model-btn") as HTMLElement | null;
+          if (btn) this.openModelMenu(btn);
+        }
+      },
     });
-    this.menu.append(cfgBtn);
-
     this.placeMenu(anchor, 240);
   }
 
   private openThinkingMenu(anchor: HTMLElement, curModel?: ModelInfo): void {
-    const doc = this.doc;
-    const s = getSettings();
-    const labels: Record<string, string> = { off: "关闭", minimal: "极简", low: "低", medium: "中（默认）", high: "高", xhigh: "很高", max: "最大" };
-    const levels = curModel?.thinkingLevels?.length
-      ? ["off", ...curModel.thinkingLevels.filter((l) => l !== "off")]
-      : ["off", "low", "medium", "high"];
-    this.menu.textContent = "";
     this.menuKind = "thinking";
-    for (const l of levels) {
-      const btn = h(doc, "button", { class: `glo-menu-opt${s.outlineThinking === l ? " selected" : ""}` }, [
-        h(doc, "span", { class: "glo-menu-label", text: labels[l] || l }),
-      ]);
-      btn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        saveSettings({ outlineThinking: l });
-        globalEvents.emit({ type: "settings-changed" });
-        this.closeMenu();
-      });
-      this.menu.append(btn);
-    }
+    populateThinkingMenu(this.doc, this.menu, curModel, () => this.closeMenu());
     this.placeMenu(anchor, 140);
   }
 
