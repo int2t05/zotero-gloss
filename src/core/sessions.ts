@@ -9,7 +9,7 @@ import { getSettings } from "./config";
 import { Emitter, globalEvents } from "./events";
 import { clampThinking, completeText, getModel, isCliModel, streamFn } from "./llm";
 import { getItem, paperKey, paperTitle, type PaperRef } from "./paper";
-import { buildSystemPrompt } from "./prompt";
+import { buildSystemPrompt } from "./prompts";
 import * as store from "./store";
 import { buildTools } from "./tools";
 import { modelSupportsImages, visionModelId } from "./vision";

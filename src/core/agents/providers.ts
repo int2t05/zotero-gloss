@@ -240,7 +240,7 @@ export function cliModelEntries(
 
 export interface CliTurnSpec {
   prompt: string;
-  /** Replaces the CLI's system prompt where supported (Claude Code); otherwise inlined into fresh sessions. */
+  /** Appended to the CLI's system prompt where supported (Claude Code); otherwise inlined into fresh sessions. */
   systemPrompt?: string;
   /** Instructions are already in the workspace's AGENTS.md (Codex reads it). */
   instructionsInWorkspace?: boolean;
@@ -307,7 +307,7 @@ export function buildInvocation(provider: CliProviderId, spec: CliTurnSpec): Cli
           "dontAsk",
         );
       }
-      if (spec.systemPrompt) args.push("--system-prompt", spec.systemPrompt);
+      if (spec.systemPrompt) args.push("--append-system-prompt", spec.systemPrompt);
       if (spec.isolate) args.push("--setting-sources", "");
       if (spec.model) args.push("--model", spec.model);
       if (spec.effort) args.push("--effort", spec.effort);
