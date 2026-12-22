@@ -1,0 +1,108 @@
+/* Gloss 统一设计 Token（唯一真源）。
+ * 作用域限定于独立页面（:root.gl-tokens）与宿主注入容器，避免污染 Zotero 主窗口全局 :root。
+ */
+:root.gl-tokens {
+  color-scheme: light dark;
+}
+
+:root.gl-tokens,
+.gl-root,
+.glo-root,
+.glo-lb-hover,
+.glo-lb-overlay {
+  /* 基础色板（优先继承 Zotero 原生语义变量） */
+  --gl-bg: var(--material-background, #ffffff);
+  --gl-bg2: var(--material-toolbar, var(--material-sidepane, #f6f7f9));
+  --gl-bg-solid: var(--material-background, rgba(255, 255, 255, 0.96));
+  --gl-fg: var(--fill-primary, #1f2328);
+  --gl-muted: var(--fill-secondary, #6b7280);
+  --gl-faint: var(--fill-tertiary, #9aa1ab);
+  --gl-border: var(--material-border, rgba(0, 0, 0, 0.12));
+  --gl-accent: var(--accent-blue, AccentColor, #2563eb);
+  --gl-accent-bg: color-mix(in srgb, var(--gl-accent) 11%, transparent);
+  --gl-hover: color-mix(in srgb, var(--gl-accent) 9%, transparent);
+  --gl-user-bg: color-mix(in srgb, var(--gl-accent) 9%, var(--gl-bg));
+  --gl-code-bg: var(--fill-quinary, rgba(127, 127, 127, 0.12));
+
+  /* 语义色 */
+  --gl-success: #2e7d32;
+  --gl-error: #c62828;
+  --gl-error-bg: rgba(198, 40, 40, 0.08);
+  --gl-warn: #7c4a00;
+  --gl-warn-bg: #fff4ce;
+
+  /* 圆角阶梯 */
+  --gl-r-sm: 6px;
+  --gl-r-md: 8px;
+  --gl-r-lg: 10px;
+  --gl-r-pill: 999px;
+
+  /* 阴影阶梯 */
+  --gl-shadow-sm: 0 2px 10px rgba(15, 23, 42, 0.08);
+  --gl-shadow-md: 0 8px 24px rgba(0, 0, 0, 0.14);
+  --gl-shadow-lg: 0 10px 28px rgba(0, 0, 0, 0.16), 0 2px 6px rgba(0, 0, 0, 0.08);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root.gl-tokens,
+  .gl-root,
+  .glo-root,
+  .glo-lb-hover,
+  .glo-lb-overlay {
+    --gl-bg: var(--material-background, #1e1f22);
+    --gl-bg2: var(--material-toolbar, var(--material-sidepane, #26272b));
+    --gl-bg-solid: var(--material-background, rgba(38, 39, 43, 0.97));
+    --gl-fg: var(--fill-primary, #e6e6e6);
+    --gl-muted: var(--fill-secondary, #9aa0a6);
+    --gl-faint: var(--fill-tertiary, #767c85);
+    --gl-border: var(--material-border, rgba(255, 255, 255, 0.12));
+    --gl-accent: var(--accent-blue, AccentColor, #58a6ff);
+    --gl-accent-bg: color-mix(in srgb, var(--gl-accent) 14%, transparent);
+    --gl-hover: color-mix(in srgb, var(--gl-accent) 12%, transparent);
+    --gl-user-bg: color-mix(in srgb, var(--gl-accent) 13%, var(--gl-bg));
+    --gl-code-bg: var(--fill-quinary, rgba(255, 255, 255, 0.08));
+
+    --gl-success: #66bb6a;
+    --gl-error: #ff8a80;
+    --gl-error-bg: rgba(255, 138, 128, 0.1);
+    --gl-warn: #ffe08a;
+    --gl-warn-bg: #4a3d00;
+
+    --gl-shadow-sm: 0 2px 12px rgba(0, 0, 0, 0.35);
+    --gl-shadow-md: 0 8px 24px rgba(0, 0, 0, 0.5);
+    --gl-shadow-lg: 0 10px 28px rgba(0, 0, 0, 0.55), 0 2px 6px rgba(0, 0, 0, 0.35);
+  }
+}
+
+:root.gl-tokens[data-dark] {
+  color-scheme: dark;
+}
+
+:root.gl-tokens[data-dark],
+:root[data-dark] .gl-root,
+:root[data-dark] .glo-root,
+:root[data-dark] .glo-lb-hover,
+:root[data-dark] .glo-lb-overlay {
+  --gl-bg: var(--material-background, #1e1f22);
+  --gl-bg2: var(--material-toolbar, var(--material-sidepane, #26272b));
+  --gl-bg-solid: var(--material-background, rgba(38, 39, 43, 0.97));
+  --gl-fg: var(--fill-primary, #e6e6e6);
+  --gl-muted: var(--fill-secondary, #9aa0a6);
+  --gl-faint: var(--fill-tertiary, #767c85);
+  --gl-border: var(--material-border, rgba(255, 255, 255, 0.12));
+  --gl-accent: var(--accent-blue, AccentColor, #58a6ff);
+  --gl-accent-bg: color-mix(in srgb, var(--gl-accent) 14%, transparent);
+  --gl-hover: color-mix(in srgb, var(--gl-accent) 12%, transparent);
+  --gl-user-bg: color-mix(in srgb, var(--gl-accent) 13%, var(--gl-bg));
+  --gl-code-bg: var(--fill-quinary, rgba(255, 255, 255, 0.08));
+
+  --gl-success: #66bb6a;
+  --gl-error: #ff8a80;
+  --gl-error-bg: rgba(255, 138, 128, 0.1);
+  --gl-warn: #ffe08a;
+  --gl-warn-bg: #4a3d00;
+
+  --gl-shadow-sm: 0 2px 12px rgba(0, 0, 0, 0.35);
+  --gl-shadow-md: 0 8px 24px rgba(0, 0, 0, 0.5);
+  --gl-shadow-lg: 0 10px 28px rgba(0, 0, 0, 0.55), 0 2px 6px rgba(0, 0, 0, 0.35);
+}

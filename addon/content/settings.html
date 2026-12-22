@@ -1,11 +1,11 @@
 <!DOCTYPE html>
-<html windowtype="gloss:settings">
+<html class="gl-tokens" windowtype="gloss:settings">
   <head>
     <meta charset="utf-8" />
     <title>Gloss 设置</title>
+    <link rel="stylesheet" href="tokens.css" />
     <style>
-      :root { --bg: var(--material-background, #fff); --bg2: var(--material-toolbar, var(--material-sidepane, #f6f7f9)); --fg: var(--fill-primary, #1f2328); --muted: var(--fill-secondary, #6b7280); --border: var(--material-border, rgba(0,0,0,.12)); --accent: var(--accent-blue, AccentColor, #2563eb); --accent-bg: color-mix(in srgb, var(--accent) 11%, transparent); color-scheme: light dark; }
-      :root[data-dark] { --bg: var(--material-background, #1e1f22); --bg2: var(--material-toolbar, var(--material-sidepane, #26272b)); --fg: var(--fill-primary, #e6e6e6); --muted: var(--fill-secondary, #9aa0a6); --border: var(--material-border, rgba(255,255,255,.12)); --accent: var(--accent-blue, AccentColor, #58a6ff); --accent-bg: color-mix(in srgb, var(--accent) 14%, transparent); color-scheme: dark; }
+      :root { --bg: var(--gl-bg); --bg2: var(--gl-bg2); --fg: var(--gl-fg); --muted: var(--gl-muted); --border: var(--gl-border); --accent: var(--gl-accent); --accent-bg: var(--gl-accent-bg); }
       * { box-sizing: border-box; }
       html, body { margin: 0; background: var(--bg); color: var(--fg); font: message-box; font-size: 13px; }
       .page { max-width: 760px; margin: 0 auto; padding: 20px 24px 80px; }
@@ -14,16 +14,16 @@
       h1 { font-size: 18px; margin: 0; }
       .sub { color: var(--muted); font-size: 12px; }
       .page .filtered, section[hidden] { display: none !important; }
-      section { border: 1px solid var(--border); border-radius: 10px; padding: 12px 16px; margin-top: 14px; background: var(--bg); }
+      section { border: 1px solid var(--border); border-radius: var(--gl-r-lg); padding: 12px 16px; margin-top: 14px; background: var(--bg); }
       h2 { font-size: 14px; margin: 0 0 8px; }
       .field { display: flex; gap: 12px; padding: 6px 0; align-items: flex-start; }
       .label { flex: 0 0 150px; padding-top: 5px; font-weight: 500; }
       .control { flex: 1 1 auto; min-width: 0; }
       .hint { color: var(--muted); font-size: 11.5px; margin-top: 3px; }
-      input:not([type=checkbox]):not([type=color]), select, textarea { width: 100%; padding: 5px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit; }
+      input:not([type=checkbox]):not([type=color]), select, textarea { width: 100%; padding: 5px 8px; border: 1px solid var(--border); border-radius: var(--gl-r-sm); background: var(--bg); color: var(--fg); font: inherit; }
       textarea { resize: vertical; }
       input[type=checkbox] { margin-top: 7px; }
-      button { font: inherit; padding: 5px 12px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg2); color: var(--fg); cursor: pointer; white-space: nowrap; transition: border-color .12s ease, background .12s ease; }
+      button { font: inherit; padding: 5px 12px; border-radius: var(--gl-r-sm); border: 1px solid var(--border); background: var(--bg2); color: var(--fg); cursor: pointer; white-space: nowrap; transition: border-color .12s ease, background .12s ease; }
       button:hover:not(:disabled) { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
       button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
       button.primary:hover:not(:disabled) { filter: brightness(1.06); }
@@ -34,7 +34,7 @@
       .tag { padding: 1px 8px; margin: 2px; border-radius: 10px; font-size: 12px; }
       .action { display: grid; grid-template-columns: 110px 90px 1fr auto; gap: 6px; align-items: start; margin: 8px 0; }
       footer { position: fixed; left: 0; right: 0; bottom: 0; display: flex; justify-content: flex-end; align-items: center; gap: 12px; padding: 10px 24px; border-top: 1px solid var(--border); background: var(--bg2); }
-      .ok { color: #2e7d32; } .err { color: #c62828; max-width: 70%; overflow-wrap: anywhere; }
+      .ok { color: var(--gl-success); } .err { color: var(--gl-error); max-width: 70%; overflow-wrap: anywhere; }
       .hint.top { margin: 0 0 8px; }
       .muted { color: var(--muted); }
       .toggle-row { display: inline-flex; align-items: center; gap: 6px; }
@@ -49,14 +49,14 @@
       .source-name { font-weight: 600; flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .source-sub { color: var(--muted); font-size: 11.5px; }
       .dot { flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); opacity: .5; }
-      .dot.on { background: #2e9d4f; opacity: 1; }
-      .dot.warn { background: #d08a12; opacity: 1; }
+      .dot.on { background: var(--gl-success); opacity: 1; }
+      .dot.warn { background: var(--gl-warn); opacity: 1; }
       .badge { flex: 0 0 auto; font-size: 10.5px; padding: 0 6px; border-radius: 8px; background: var(--accent); color: #fff; line-height: 16px; }
       .panel { margin-top: 10px; padding: 8px 12px 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--bg2); }
       .panel input:not([type=checkbox]):not([type=color]), .panel .dd-btn { background: var(--bg); }
       .remote { color: var(--muted); font-size: 12px; margin: 4px 0 0 162px; }
       .model-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
-      .model-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 14px; font-size: 12px; background: var(--bg); border: 1px solid var(--border); color: var(--fg); cursor: pointer; }
+      .model-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: var(--gl-r-pill); font-size: 12px; background: var(--bg); border: 1px solid var(--border); color: var(--fg); cursor: pointer; }
       .model-chip:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
       .model-chip.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 11%, var(--bg)); color: var(--accent); font-weight: 500; }
       .model-chip .chip-meta { font-size: 10.5px; color: var(--muted); font-weight: 400; }
@@ -80,7 +80,7 @@
       .dd-ph { color: var(--muted); }
       .dd-note { flex: 0 1 auto; color: var(--muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; }
       .dd-chev { flex: 0 0 auto; color: var(--muted); font-size: 11px; }
-      .dd-list { position: absolute; z-index: 50; left: 0; right: 0; top: calc(100% + 3px); max-height: 280px; overflow-y: auto; padding: 4px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); box-shadow: 0 8px 24px rgba(0,0,0,.18); }
+      .dd-list { position: absolute; z-index: 50; left: 0; right: 0; top: calc(100% + 3px); max-height: 280px; overflow-y: auto; padding: 4px; border: 1px solid var(--border); border-radius: var(--gl-r-md); background: var(--bg); box-shadow: var(--gl-shadow-md); }
       .dd-list.up { top: auto; bottom: calc(100% + 3px); }
       .dd-group { padding: 6px 8px 2px; color: var(--muted); font-size: 11px; font-weight: 600; }
       .dd-opt { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 5px; cursor: default; }
