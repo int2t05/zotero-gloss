@@ -8,7 +8,9 @@
     "build": "node scripts/build.mjs",
     "build:dev": "node scripts/build.mjs --dev",
     "build:public": "node scripts/build.mjs --public",
+    "check": "node scripts/check-standards.mjs",
     "typecheck": "tsc --noEmit",
+    "typecheck:test": "tsc -p tsconfig.test.json --noEmit",
     "test": "node --test test/*.test.ts"
   },
   "license": "MIT",

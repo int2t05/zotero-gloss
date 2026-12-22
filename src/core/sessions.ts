@@ -4,6 +4,7 @@
  */
 import { Agent, type AgentEvent, type ThinkingLevel } from "@earendil-works/pi-agent-core";
 import { CliAgentEngine } from "./agents/engine";
+import { extractEngineSnapshot, filterVisibleMessages, type AgentEngine } from "./agents/engine-types";
 import { getSettings } from "./config";
 import { Emitter, globalEvents } from "./events";
 import { clampThinking, completeText, getModel, isCliModel, streamFn } from "./llm";
@@ -52,12 +53,10 @@ function userText(m: any): string {
   return (m.content || []).filter((c: any) => c.type === "text").map((c: any) => c.text).join("\n");
 }
 
-/** pi's Agent, or the CLI engine that mirrors its surface. */
-type Engine = Agent | CliAgentEngine;
-
 export class SessionRuntime {
   readonly changes = new Emitter<SessionSnapshot>();
-  agent: Engine;
+  agent: AgentEngine;
+  private isCliEngine = false;
   private readonly ref: PaperRef;
   private readonly tools: ReturnType<typeof buildTools>;
   private unsubscribe: () => void = () => {};
@@ -101,29 +100,31 @@ export class SessionRuntime {
     this.committed = clone(this.visibleMessages());
   }
 
-  /** Model source decides the engine: CLI agents vs pi's Agent (DeepSeek API). */
-  private createEngine(model: any, thinkingLevel: string, messages: any[]): Engine {
+  /** 按模型来源创建对应引擎：CLI Agent 或 pi Agent（DeepSeek API）。 */
+  private createEngine(model: any, thinkingLevel: string, messages: any[]): AgentEngine {
     const systemPrompt = buildSystemPrompt(this.ref);
-    const engine: Engine = isCliModel(model.id)
+    const cli = isCliModel(model.id);
+    const engine: AgentEngine = cli
       ? new CliAgentEngine(this.meta.id, this.ref, { systemPrompt, model, thinkingLevel, tools: this.tools, messages })
-      : new Agent({
+      : (new Agent({
           initialState: { systemPrompt, model, thinkingLevel: thinkingLevel as ThinkingLevel, tools: this.tools, messages },
           streamFn,
           sessionId: this.meta.id,
           toolExecution: "parallel",
-        });
+        }) as unknown as AgentEngine);
+    this.isCliEngine = cli;
     this.unsubscribe();
-    this.unsubscribe = (engine as any).subscribe((e: AgentEvent) => this.onEvent(e));
+    this.unsubscribe = engine.subscribe((e: AgentEvent) => this.onEvent(e));
     return engine;
   }
 
   get isCli(): boolean {
-    return this.agent instanceof CliAgentEngine;
+    return this.isCliEngine;
   }
 
-  /** Transcript without system messages (those are rebuilt on load). */
+  /** 过滤系统消息（加载时会按当前配置重建）。 */
   private visibleMessages(): any[] {
-    return this.agent.state.messages.filter((m: any) => m.role !== "system");
+    return filterVisibleMessages(this.agent.state.messages);
   }
 
   private onEvent(e: AgentEvent): void {
@@ -189,18 +190,19 @@ export class SessionRuntime {
 
   snapshot(): SessionSnapshot {
     const st = this.agent.state;
+    const snap = extractEngineSnapshot(st);
     return {
       meta: { ...this.meta },
       messages: this.committed,
-      streaming: st.isStreaming && st.streamingMessage ? clone(st.streamingMessage) : null,
-      isStreaming: st.isStreaming,
-      pendingTools: [...st.pendingToolCalls],
+      streaming: snap.hasStreamingMessage ? clone(st.streamingMessage) : null,
+      isStreaming: snap.isStreaming,
+      pendingTools: snap.pendingTools,
       activeTools: [...this.activeTools.values()],
       runStartedAt: this.runStartedAt,
       runToolCount: this.runToolCount,
       streamDeltas: this.streamDeltas,
-      modelId: st.model.id,
-      thinkingLevel: st.thinkingLevel,
+      modelId: snap.modelId,
+      thinkingLevel: snap.thinkingLevel,
       version: this.version,
     };
   }

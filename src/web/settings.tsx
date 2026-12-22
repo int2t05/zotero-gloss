@@ -1,123 +1,23 @@
-import { readingColors, colorRoles } from "../shared/reading-colors";
+import { readingColors } from "../shared/reading-colors";
 import { render } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { clone, getApi } from "./api";
-import { Dropdown, type DropdownOption } from "./dropdown";
+import { Dropdown } from "./dropdown";
+import {
+  Field,
+  LEVEL_LABELS,
+  LEVEL_ORDER,
+  Toggle,
+  modelOptions,
+  parseJsonList,
+  splitIds,
+  type Status,
+} from "./settings/controls";
+import { ReadingSection } from "./settings/ReadingSection";
+import { SOURCES, sourceOf, type SourceDef, type SourceId } from "./settings/sources";
+import { WorkspaceSection } from "./settings/WorkspaceSection";
 
 const api = getApi();
-
-type SourceId = "deepseek" | "claude-code" | "codex" | "agy";
-
-interface SourceDef {
-  id: SourceId;
-  label: string;
-  sub: string;
-  enabledKey?: string;
-  pathKey?: string;
-  modelsKey?: string;
-  bin?: string;
-  modelsHint?: string;
-}
-
-const SOURCES: SourceDef[] = [
-  { id: "deepseek", label: "DeepSeek API", sub: "API Key · 按量计费" },
-  {
-    id: "claude-code",
-    label: "Claude Code",
-    sub: "claude CLI · 使用其登录账号",
-    enabledKey: "cliClaudeEnabled",
-    pathKey: "cliClaudePath",
-    modelsKey: "cliClaudeModels",
-    bin: "claude",
-    modelsHint: "传给 claude --model，例如 sonnet, opus, haiku 或完整模型 ID",
-  },
-  {
-    id: "codex",
-    label: "Codex",
-    sub: "codex CLI · 使用其登录账号",
-    enabledKey: "cliCodexEnabled",
-    pathKey: "cliCodexPath",
-    modelsKey: "cliCodexModels",
-    bin: "codex",
-    modelsHint: "传给 codex -m，例如 gpt-5.5；留空则只用 Codex 配置中的默认模型",
-  },
-  {
-    id: "agy",
-    label: "Antigravity",
-    sub: "agy CLI · 使用其登录账号",
-    enabledKey: "cliAgyEnabled",
-    pathKey: "cliAgyPath",
-    modelsKey: "cliAgyModels",
-    bin: "agy",
-    modelsHint: "传给 agy --model，可用 agy models 查看，例如 gemini-3.8-flash-medium",
-  },
-];
-
-const LEVEL_LABELS: Record<string, string> = { off: "关闭思考", minimal: "极简", low: "低", medium: "中", high: "高", xhigh: "很高", max: "最大" };
-const LEVEL_ORDER = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
-
-function sourceOf(id: string): SourceId {
-  const p = String(id || "").split(":")[0];
-  return (SOURCES.some((s) => s.id === p) ? p : "deepseek") as SourceId;
-}
-
-function Field({ label, hint, children }: { label: string; hint?: any; children: any }) {
-  return (
-    <div class="field">
-      <span class="label">{label}</span>
-      <div class="control">
-        {children}
-        {hint && <div class="hint">{hint}</div>}
-      </div>
-    </div>
-  );
-}
-
-function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label?: string }) {
-  return (
-    <span class="toggle-row">
-      <input type="checkbox" checked={checked} onChange={(e) => onChange((e.target as HTMLInputElement).checked)} />
-      {label && <span>{label}</span>}
-    </span>
-  );
-}
-
-function fmtBytes(n: number): string {
-  if (n < 1024) return `${n} B`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
-  return `${(n / 1024 / 1024).toFixed(1)} MB`;
-}
-
-function fmtTime(ms: number): string {
-  if (!ms) return "";
-  const d = new Date(ms);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
-function modelOptions(models: any[], extra: DropdownOption[] = [], current?: string): DropdownOption[] {
-  const opts: DropdownOption[] = [...extra, ...models.map((m) => ({ value: m.id, label: m.name, note: m.id === m.name ? undefined : m.id, group: m.group }))];
-  if (current && !opts.some((o) => o.value === current)) opts.push({ value: current, label: current, note: "未启用的来源", group: "其他" });
-  return opts;
-}
-
-function parseJsonList<T = any>(raw: string | undefined): T[] {
-  if (!raw) return [];
-  try {
-    const v = JSON.parse(raw);
-    return Array.isArray(v) ? v : [];
-  } catch {
-    return [];
-  }
-}
-
-function splitIds(raw: string | undefined): string[] {
-  return String(raw || "")
-    .split(/[,\s]+/)
-    .map((x) => x.trim())
-    .filter(Boolean);
-}
-
-type Status = { ok: boolean; text: string } | null;
 
 function App() {
   const [s, setS] = useState<any>(() => clone(api.getSettings()));
@@ -217,6 +117,7 @@ function App() {
 
   const detect = (src: SourceDef) =>
     run(`${src.id}:detect`, async () => {
+      if (src.id === "deepseek") return;
       persist();
       const r = clone(await api.cli.detect(src.id));
       setDetected((d) => ({ ...d, [src.id]: r }));
@@ -295,7 +196,7 @@ function App() {
   const effectiveOutlineId = s.outlineModel || s.quickModel;
   const outlineModelObj = models.find((m) => m.id === effectiveOutlineId);
   const outlineFixedThinking = !!outlineModelObj && outlineModelObj.thinkingLevels?.length === 0;
-  const cliPresets: any[] = def.bin && def.id !== "agy" ? clone(api.cli.presets(def.id)) : [];
+  const cliPresets: any[] = def.bin && def.id !== "agy" && def.id !== "deepseek" ? clone(api.cli.presets(def.id)) : [];
   const activeCliExtra = def.modelsKey ? new Set(splitIds(s[def.modelsKey])) : new Set<string>();
   const activeDeepSeekExtra = new Set(splitIds(s.extraModels));
   const actions: any[] = s.quickActions;
@@ -626,196 +527,32 @@ function App() {
         </Field>
       </section>
 
-      <section hidden={!query && group !== "高级"}>
-        <h2>CLI 工作区</h2>
-        <details open={!!query}><summary>目录与清理选项</summary>
-        <div class="hint top">每篇论文一个工作目录，作为 CLI 的工作区：保存 Agent 说明（AGENTS.md）、论文信息与随消息发送的图片；CLI 自己的会话按目录续接。</div>
-        <Field label="工作区根目录" hint={`留空使用 ${api.cli.defaultWorkspaceRoot()}`}>
-          <div class="row">
-            <input value={s.cliWorkspaceRoot} placeholder={api.cli.defaultWorkspaceRoot()} onInput={(e) => set("cliWorkspaceRoot", (e.target as HTMLInputElement).value.trim())} />
-            <button
-              onClick={() => {
-                persist();
-                void api.cli.reveal();
-              }}
-            >
-              打开
-            </button>
-          </div>
-        </Field>
-        <div class="row actions">
-          <button onClick={loadWorkspaces} disabled={busy === "ws:list"}>
-            {workspaces ? "刷新列表" : "查看工作区"}
-          </button>
-          <button
-            disabled={!!busy}
-            onClick={() =>
-              run("ws:clean", async () => {
-                const n = await api.cli.cleanOrphans();
-                say("ws", { ok: true, text: `已清理 ${n} 个已删除条目的工作区` });
-                setWorkspaces(clone(await api.cli.listWorkspaces()));
-              })
-            }
-          >
-            清理孤立工作区
-          </button>
-          <button
-            disabled={!!busy}
-            onClick={() =>
-              run("ws:prune", async () => {
-                const n = await api.cli.pruneAttachments(30);
-                say("ws", { ok: true, text: `已删除 ${n} 个 30 天前的图片附件` });
-                setWorkspaces(clone(await api.cli.listWorkspaces()));
-              })
-            }
-          >
-            清理 30 天前的附件
-          </button>
-          {panelMsg.ws && <span class={panelMsg.ws.ok ? "ok" : "err"}>{panelMsg.ws.text}</span>}
-        </div>
-        {workspaces && (
-          <div class="ws-list">
-            {!workspaces.length && <div class="muted">还没有工作区（使用 CLI 模型对话后自动创建）。</div>}
-            {workspaces.map((w) => (
-              <div class={`ws${w.orphan ? " orphan" : ""}`}>
-                <div class="ws-main">
-                  <div class="ws-title">{w.title || w.name}</div>
-                  <div class="ws-meta">
-                    {w.orphan ? "条目已删除 · " : ""}
-                    {w.files} 个文件 · {fmtBytes(w.bytes)} · {fmtTime(w.modified)}
-                  </div>
-                </div>
-                <button onClick={() => void api.cli.reveal(w.dir)}>打开</button>
-                <button
-                  onClick={() =>
-                    run("ws:remove", async () => {
-                      if (!window.confirm(`删除「${w.title || w.name}」的工作区？\n（不影响 Zotero 中的会话记录；CLI 下次会新开会话并带上聊天记录）`)) return;
-                      await api.cli.removeWorkspace(w.dir);
-                      setWorkspaces(clone(await api.cli.listWorkspaces()));
-                    })
-                  }
-                >
-                  删除
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-        </details>
-      </section>
+      <WorkspaceSection
+        api={api}
+        query={query}
+        group={group}
+        settings={s}
+        set={set}
+        persist={persist}
+        busy={busy}
+        run={run}
+        say={say}
+        panelMsg={panelMsg}
+        workspaces={workspaces}
+        setWorkspaces={setWorkspaces}
+        loadWorkspaces={loadWorkspaces}
+      />
 
-      <section hidden={!query && group !== "阅读"}>
-        <h2>阅读与回答</h2>
-        <Field label="回答语言">
-          <input value={s.replyLanguage} onInput={(e) => set("replyLanguage", (e.target as HTMLInputElement).value)} />
-        </Field>
-        <Field label="翻译目标语言">
-          <input value={s.targetLanguage} onInput={(e) => set("targetLanguage", (e.target as HTMLInputElement).value)} />
-        </Field>
-        <Field label="单次读取字符上限" hint="渐进式披露：Agent 每次读取论文 / 网页的最大字符数（1000–50000）">
-          <input type="number" min={1000} max={50000} step={1000} value={s.maxReadChars} onInput={(e) => set("maxReadChars", Number((e.target as HTMLInputElement).value))} />
-        </Field>
-        <Field label="自动生成会话结论" hint="每轮对话结束后用「翻译 / 结论模型」总结结论，供其他文章的会话查阅">
-          <Toggle checked={!!s.autoConclusion} onChange={(v) => set("autoConclusion", v)} />
-        </Field>
-        <Field label="自定义系统提示词" hint="追加到 Agent 的系统提示词末尾（CLI 模型同样生效）">
-          <textarea rows={4} value={s.customSystemPrompt} onInput={(e) => set("customSystemPrompt", (e.target as HTMLTextAreaElement).value)} />
-        </Field>
-      </section>
-
-      <section hidden={!query && group !== "阅读"}>
-        <h2>文章脉络</h2>
-        <div class="hint top">阅读器侧边常驻一个悬浮的脉络导航，点击「生成文章脉络」后才会分析该论文（背景 → 问题 → 相关工作 → Gap → 方法 → 实验 → 结果 → 结论；综述梳理发展脉络与研究分支），结果会缓存。分析所用模型在「模型分配」中设置。</div>
-        <Field label="停靠位置">
-          <Dropdown value={s.outlineSide} onChange={v => set("outlineSide", v)} options={[{value:"left", label:"左侧"}, {value:"right", label:"右侧"}, {value:"floating", label:"悬浮"}]} />
-        </Field>
-        <Field label="展开脉络导航" hint="关闭则收起为边缘的小标签；也可以用导航上的 ‹ 按钮或阅读器工具栏的脉络按钮切换">
-          <Toggle checked={!!s.outlineVisible} onChange={(v) => set("outlineVisible", v)} />
-        </Field>
-        <button onClick={() => reset("outline")}>复位脉络位置与宽度</button>
-      </section>
-
-      <section hidden={!query && group !== "网络搜索"}>
-        <h2>网络搜索</h2>
-        <Field label="搜索引擎" hint="DeepSeek 搜索使用同一个 API Key，按次计费（约 $0.75 / 千次成功请求）；失败或未配置 Key 时自动回退到 DuckDuckGo">
-          <Dropdown
-            value={s.searchEngine}
-            onChange={(v) => set("searchEngine", v)}
-            options={[
-              { value: "deepseek", label: "DeepSeek 搜索（推荐）" },
-              { value: "duckduckgo", label: "DuckDuckGo（免费）" },
-              { value: "tavily", label: "Tavily" },
-              { value: "brave", label: "Brave Search" },
-              { value: "searxng", label: "SearXNG（自建）" },
-            ]}
-          />
-        </Field>
-        {s.searchEngine === "tavily" && (
-          <Field label="Tavily API Key">
-            <input type="password" value={s.tavilyKey} onInput={(e) => set("tavilyKey", (e.target as HTMLInputElement).value.trim())} />
-          </Field>
-        )}
-        {s.searchEngine === "brave" && (
-          <Field label="Brave API Key">
-            <input type="password" value={s.braveKey} onInput={(e) => set("braveKey", (e.target as HTMLInputElement).value.trim())} />
-          </Field>
-        )}
-        {s.searchEngine === "searxng" && (
-          <Field label="SearXNG 地址">
-            <input value={s.searxngUrl} placeholder="https://searx.example.com" onInput={(e) => set("searxngUrl", (e.target as HTMLInputElement).value.trim())} />
-          </Field>
-        )}
-        <Field label="网页读取" hint="DeepSeek Fetch 返回整理后的 Markdown（按次计费）；本地抓取免费但对动态网页效果较差">
-          <Dropdown
-            value={s.fetchEngine}
-            onChange={(v) => set("fetchEngine", v)}
-            options={[
-              { value: "deepseek", label: "DeepSeek Fetch（失败时回退本地）" },
-              { value: "local", label: "本地抓取" },
-            ]}
-          />
-        </Field>
-      </section>
-
-      <section hidden={!query && group !== "划词与批注"}>
-        <h2>批注与颜色</h2>
-        <div class="row" style={{ flexWrap: "wrap" }}>
-          {Object.entries(colorRoles).map(([key, role]) => <label>
-            <input type="color" value={palette[key]} onInput={e => set("readingColors", JSON.stringify({...palette, [key]:e.currentTarget.value}))} /> {role}
-          </label>)}
-          <button onClick={() => reset("annotations")}>恢复批注与颜色默认值</button>
-        </div>
-        <Field label="AI 批注颜色">
-          <input type="color" value={s.annotationColor} onInput={(e) => set("annotationColor", (e.target as HTMLInputElement).value)} />
-        </Field>
-        <Field label="AI 批注标签" hint="AI 创建的批注会加上此标签，便于筛选（留空则不加）">
-          <input value={s.annotationTag} onInput={(e) => set("annotationTag", (e.target as HTMLInputElement).value)} />
-        </Field>
-      </section>
-
-      <section hidden={!query && group !== "划词与批注"}>
-        <h2>划词操作</h2>
-        <div class="hint top">对话操作可用 {"{text}"} 引用选区。翻译操作可指定术语、语气或格式，留空使用学术翻译。</div>
-        {actions.map((a, i) => (
-          <div class="action">
-            <input class="a-label" value={a.label} onInput={(e) => setAction(i, { label: (e.target as HTMLInputElement).value })} />
-            <Dropdown
-              value={a.mode}
-              onChange={(v) => setAction(i, { mode: v })}
-              options={[
-                { value: "agent", label: "Agent" },
-                { value: "translate", label: "翻译" },
-              ]}
-            />
-            <textarea rows={2} aria-label={a.label + "提示词"} value={a.prompt} placeholder={a.mode === "translate" ? "例如：保留专业缩写，首次出现时补充中文全称" : "提示词，包含 {text}"} onInput={(e) => setAction(i, { prompt: (e.target as HTMLTextAreaElement).value })} />
-            <button onClick={() => set("quickActions", actions.filter((_, j) => j !== i))}>删除</button>
-          </div>
-        ))}
-        <div class="row">
-          <button onClick={() => set("quickActions", [...actions, { id: `custom${Date.now()}`, label: "新操作", mode: "agent", prompt: "{text}" }])}>添加操作</button>
-          <button onClick={() => reset("actions")}>恢复默认操作</button>
-        </div>
-      </section>
+      <ReadingSection
+        query={query}
+        group={group}
+        settings={s}
+        palette={palette}
+        actions={actions}
+        set={set}
+        setAction={setAction}
+        reset={reset}
+      />
 
       <footer>
         {status && <span class={status.ok ? "ok" : "err"}>{status.text}</span>}
