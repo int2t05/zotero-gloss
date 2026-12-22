@@ -1,14 +1,14 @@
 /* 文章脉络: outline laid over the reader's left margin + translucent jump guide. */
 .glo-root {
-  --glo-fg: var(--fill-primary, #1f2328);
-  --glo-muted: var(--fill-secondary, #6b7280);
-  --glo-faint: var(--fill-tertiary, #9aa1ab);
-  --glo-line: var(--material-border, rgba(0, 0, 0, 0.12));
-  --glo-bg: color-mix(in srgb, var(--material-background, #ffffff) 82%, transparent);
-  --glo-bg-solid: var(--material-background, rgba(255, 255, 255, 0.96));
-  --glo-accent: var(--accent-blue, AccentColor, #2563eb);
-  --glo-hover: color-mix(in srgb, var(--glo-accent) 9%, transparent);
-  --glo-accent-soft: color-mix(in srgb, var(--glo-accent) 12%, transparent);
+  --glo-fg: var(--gl-fg);
+  --glo-muted: var(--gl-muted);
+  --glo-faint: var(--gl-faint);
+  --glo-line: var(--gl-border);
+  --glo-bg: color-mix(in srgb, var(--gl-bg) 82%, transparent);
+  --glo-bg-solid: var(--gl-bg-solid);
+  --glo-accent: var(--gl-accent);
+  --glo-hover: var(--gl-hover);
+  --glo-accent-soft: var(--gl-accent-bg);
   position: fixed;
   inset: 0;
   pointer-events: none;
@@ -16,19 +16,6 @@
   font: message-box;
   font-size: 12px;
   color: var(--glo-fg);
-}
-@media (prefers-color-scheme: dark) {
-  .glo-root {
-    --glo-fg: var(--fill-primary, #e6e6e6);
-    --glo-muted: var(--fill-secondary, #9aa0a6);
-    --glo-faint: var(--fill-tertiary, #767c85);
-    --glo-line: var(--material-border, rgba(255, 255, 255, 0.12));
-    --glo-bg: color-mix(in srgb, var(--material-background, #1e1f22) 82%, transparent);
-    --glo-bg-solid: var(--material-background, rgba(38, 39, 43, 0.97));
-    --glo-accent: var(--accent-blue, AccentColor, #58a6ff);
-    --glo-hover: color-mix(in srgb, var(--glo-accent) 12%, transparent);
-    --glo-accent-soft: color-mix(in srgb, var(--glo-accent) 15%, transparent);
-  }
 }
 .glo-gutter[hidden],
 .glo-resizer[hidden],
@@ -43,7 +30,7 @@
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
-  border-radius: 10px;
+  border-radius: var(--gl-r-lg);
   background: var(--glo-bg);
   backdrop-filter: blur(8px);
   opacity: 0.88;
@@ -186,7 +173,7 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #2f9e66;
+  background: var(--gl-success);
   margin-right: 4px;
   vertical-align: 1px;
 }
@@ -625,7 +612,7 @@
   gap: 8px;
 }
 .glo-error {
-  color: #c0504d;
+  color: var(--gl-error);
 }
 .glo-progress {
   display: flex;
@@ -711,10 +698,10 @@
   align-items: center;
   gap: 2px;
   padding: 3px 4px;
-  border-radius: 8px;
+  border-radius: var(--gl-r-md);
   background: var(--glo-bg-solid);
   border: 1px solid var(--glo-line);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.14);
+  box-shadow: var(--gl-shadow-sm);
   white-space: nowrap;
   animation: glo-pop-in 0.12s ease-out;
 }
@@ -964,17 +951,11 @@
   max-height: 320px;
   overflow-y: auto;
   padding: 4px;
-  border-radius: 8px;
-  background: #ffffff;
+  border-radius: var(--gl-r-md);
+  background: var(--gl-bg-solid);
   border: 1px solid var(--glo-line);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+  box-shadow: var(--gl-shadow-md);
   scrollbar-width: thin;
-}
-@media (prefers-color-scheme: dark) {
-  .glo-menu {
-    background: #26272b;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
-  }
 }
 .glo-menu-group {
   padding: 5px 8px 2px;
