@@ -69,7 +69,7 @@ export function renderMermaid(code: string): Promise<{ svg?: string; error?: str
     let result: { svg?: string; error?: string };
     try {
       const m = await loadMermaid();
-      const { svg } = await m.render(`zp-mmd-${++seq}`, code);
+      const { svg } = await m.render(`gl-mmd-${++seq}`, code);
       result = { svg: sizeSvg(svg) };
     } catch (e: any) {
       result = { error: String(e?.message || e).split("\n").slice(0, 4).join("\n") };

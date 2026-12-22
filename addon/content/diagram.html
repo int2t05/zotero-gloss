@@ -4,8 +4,8 @@
     <meta charset="utf-8" />
     <title>Gloss · 图表</title>
     <style>
-      :root { --bg: #fff; --bg2: #f6f7f9; --fg: #1f2328; --muted: #6b7280; --border: rgba(0,0,0,.12); --accent: #6d5bd0; color-scheme: light dark; }
-      @media (prefers-color-scheme: dark) { :root { --bg: #1e1f22; --bg2: #26272b; --fg: #e6e6e6; --muted: #9aa0a6; --border: rgba(255,255,255,.12); --accent: #a497ff; } }
+      :root { --bg: var(--material-background, #fff); --bg2: var(--material-toolbar, var(--material-sidepane, #f6f7f9)); --fg: var(--fill-primary, #1f2328); --muted: var(--fill-secondary, #6b7280); --border: var(--material-border, rgba(0,0,0,.12)); --accent: var(--accent-blue, AccentColor, #2563eb); color-scheme: light dark; }
+      @media (prefers-color-scheme: dark) { :root { --bg: var(--material-background, #1e1f22); --bg2: var(--material-toolbar, var(--material-sidepane, #26272b)); --fg: var(--fill-primary, #e6e6e6); --muted: var(--fill-secondary, #9aa0a6); --border: var(--material-border, rgba(255,255,255,.12)); --accent: var(--accent-blue, AccentColor, #58a6ff); } }
       html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: message-box; font-size: 13px; }
       body { display: flex; flex-direction: column; }
       .bar { display: flex; gap: 6px; align-items: center; padding: 6px 10px; border-bottom: 1px solid var(--border); background: var(--bg2); }

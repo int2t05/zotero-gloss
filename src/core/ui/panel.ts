@@ -85,11 +85,11 @@ export class ChatPanel {
   private build(): void {
     const doc = this.doc;
     ensureStylesheet(doc);
-    this.root = h(doc, "div", { id: "gloss-root", class: "zp-root" });
+    this.root = h(doc, "div", { id: "gloss-root", class: "gl-root" });
 
-    this.titleEl = h(doc, "span", { class: "zp-title", text: BRAND });
+    this.titleEl = h(doc, "span", { class: "gl-title", text: BRAND });
     const btn = (label: string, title: string, fn: () => void, extra: Record<string, string> = {}) => {
-      const b = h(doc, "button", { class: "zp-btn", title, text: label, ...extra });
+      const b = h(doc, "button", { class: "gl-btn", title, text: label, ...extra });
       b.addEventListener("click", (e) => {
         e.stopPropagation();
         fn();
@@ -97,8 +97,8 @@ export class ChatPanel {
       b.addEventListener("pointerdown", (e) => e.stopPropagation());
       return b;
     };
-    const header = h(doc, "div", { class: "zp-header" }, [
-      h(doc, "span", { class: "zp-logo", title: BRAND }, [logoMark(doc, 12)]),
+    const header = h(doc, "div", { class: "gl-header" }, [
+      h(doc, "span", { class: "gl-logo", title: BRAND }, [logoMark(doc, 12)]),
       this.titleEl,
       btn("⇤", "停靠到左侧", () => this.dock("left"), { "data-act": "left" }),
       btn("❐", "浮动窗口", () => this.dock("floating"), { "data-act": "floating" }),
@@ -109,22 +109,22 @@ export class ChatPanel {
     header.addEventListener("pointerdown", (e) => this.startDrag(e as PointerEvent));
     header.addEventListener("dblclick", () => this.dock(this.state.mode === "floating" ? "right" : "floating"));
 
-    const frame = h(doc, "iframe", { class: "zp-frame", src: `chrome://gloss/content/chat.html?mode=panel&v=${__BUILD_ID__}` }) as HTMLIFrameElement;
-    const shield = h(doc, "div", { class: "zp-shield" });
-    this.panel = h(doc, "div", { class: "zp-panel" }, [header, frame, shield]);
+    const frame = h(doc, "iframe", { class: "gl-frame", src: `chrome://gloss/content/chat.html?mode=panel&v=${__BUILD_ID__}` }) as HTMLIFrameElement;
+    const shield = h(doc, "div", { class: "gl-shield" });
+    this.panel = h(doc, "div", { class: "gl-panel" }, [header, frame, shield]);
     for (const dir of ["n", "s", "e", "w", "ne", "nw", "se", "sw"]) {
-      const rh = h(doc, "div", { class: "zp-rh", "data-dir": dir });
+      const rh = h(doc, "div", { class: "gl-rh", "data-dir": dir });
       rh.addEventListener("pointerdown", (e) => this.startResize(e as PointerEvent, dir));
       this.panel.append(rh);
     }
 
-    this.bubble = h(doc, "div", { class: "zp-bubble", title: `展开 ${BRAND}（可拖动）` }, [logoMark(doc, 22)]);
+    this.bubble = h(doc, "div", { class: "gl-bubble", title: `展开 ${BRAND}（可拖动）` }, [logoMark(doc, 22)]);
     this.bubble.addEventListener("pointerdown", (e) => this.startBubbleDrag(e as PointerEvent));
 
-    this.tab = h(doc, "div", { class: "zp-tab", title: `展开 ${BRAND}` }, [logoMark(doc, 13), doc.createTextNode(" " + BRAND_ZH)]);
+    this.tab = h(doc, "div", { class: "gl-tab", title: `展开 ${BRAND}` }, [logoMark(doc, 13), doc.createTextNode(" " + BRAND_ZH)]);
     this.tab.addEventListener("click", () => this.setCollapsed(false));
 
-    this.snap = h(doc, "div", { class: "zp-snap", hidden: "true" });
+    this.snap = h(doc, "div", { class: "gl-snap", hidden: "true" });
     this.root.append(this.panel, this.bubble, this.tab, this.snap);
     doc.documentElement.appendChild(this.root);
   }
@@ -259,7 +259,7 @@ export class ChatPanel {
     let offY = startY - rect.top;
     let moved = false;
     target.setPointerCapture(e.pointerId);
-    this.root.classList.add("zp-dragging");
+    this.root.classList.add("gl-dragging");
 
     const move = (ev: PointerEvent) => {
       const dx = ev.clientX - startX;
@@ -281,7 +281,7 @@ export class ChatPanel {
       target.removeEventListener("pointermove", move);
       target.removeEventListener("pointerup", up);
       target.removeEventListener("pointercancel", up);
-      this.root.classList.remove("zp-dragging");
+      this.root.classList.remove("gl-dragging");
       this.showSnapPreview(null);
       if (moved) {
         const side = this.snapSide(ev.clientX);
@@ -324,7 +324,7 @@ export class ChatPanel {
     const s = this.state;
     const start = { x: e.clientX, y: e.clientY, sx: s.x, sy: s.y, w: s.w, h: s.hgt, dw: s.dockWidth };
     target.setPointerCapture(e.pointerId);
-    this.root.classList.add("zp-dragging");
+    this.root.classList.add("gl-dragging");
     const move = (ev: PointerEvent) => {
       const dx = ev.clientX - start.x;
       const dy = ev.clientY - start.y;
@@ -348,7 +348,7 @@ export class ChatPanel {
       target.removeEventListener("pointermove", move);
       target.removeEventListener("pointerup", up);
       target.removeEventListener("pointercancel", up);
-      this.root.classList.remove("zp-dragging");
+      this.root.classList.remove("gl-dragging");
       this.saveState();
     };
     target.addEventListener("pointermove", move);

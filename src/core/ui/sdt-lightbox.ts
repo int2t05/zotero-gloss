@@ -81,10 +81,10 @@ export class SdtLightbox {
     this.doc = win.document;
 
     // 悬停在阅读模式图片右上角的极简图标按钮条
-    const zoomBtn = h(this.doc, "button", { class: "zpo-lb-hbtn", title: "全屏高清查看（双击图片也可打开）" }, [
+    const zoomBtn = h(this.doc, "button", { class: "glo-lb-hbtn", title: "全屏高清查看（双击图片也可打开）" }, [
       svgIcon(this.doc, ["M10 2.5h3.5V6", "M6 13.5H2.5V10", "M13.5 2.5L9.2 6.8", "M2.5 13.5l4.3-4.3"], 13),
     ]);
-    const jumpPdfBtn = h(this.doc, "button", { class: "zpo-lb-hbtn", title: "切回原版 PDF 定位此图" }, [
+    const jumpPdfBtn = h(this.doc, "button", { class: "glo-lb-hbtn", title: "切回原版 PDF 定位此图" }, [
       svgIcon(this.doc, ["M9.5 2.5h4v4", "M13.5 2.5L7.5 8.5", "M12 9v3.2a1.3 1.3 0 0 1-1.3 1.3H3.8A1.3 1.3 0 0 1 2.5 12.2V5.3A1.3 1.3 0 0 1 3.8 4H7"], 13),
     ]);
     zoomBtn.addEventListener("click", (e) => {
@@ -95,16 +95,16 @@ export class SdtLightbox {
       e.stopPropagation();
       if (this.hovered) void this.openInPdf(this.hovered);
     });
-    this.hoverBar = h(this.doc, "div", { class: "zpo-lb-hover", hidden: "true" }, [
+    this.hoverBar = h(this.doc, "div", { class: "glo-lb-hover", hidden: "true" }, [
       zoomBtn,
-      h(this.doc, "span", { class: "zpo-lb-hsep" }),
+      h(this.doc, "span", { class: "glo-lb-hsep" }),
       jumpPdfBtn,
     ]);
     this.hoverBar.addEventListener("mouseenter", () => clearTimeout(this.hoverTimer));
     this.hoverBar.addEventListener("mouseleave", () => this.scheduleHideHover());
 
     // 右上角极简圆形关闭按钮
-    const closeBtn = h(this.doc, "button", { class: "zpo-lb-close", title: "关闭（Esc）" }, [
+    const closeBtn = h(this.doc, "button", { class: "glo-lb-close", title: "关闭（Esc）" }, [
       svgIcon(this.doc, ["M4 4l8 8", "M12 4l-8 8"], 15),
     ]);
     closeBtn.addEventListener("click", (e) => {
@@ -113,15 +113,15 @@ export class SdtLightbox {
     });
 
     // 底部悬浮极简磨砂胶囊控制条
-    this.zoomLabel = h(this.doc, "button", { class: "zpo-lb-zoom", title: "点击复位 100%（双击图片也可复位）", text: "100%" });
-    const outBtn = h(this.doc, "button", { class: "zpo-lb-ibtn", title: "缩小（-）" }, [
+    this.zoomLabel = h(this.doc, "button", { class: "glo-lb-zoom", title: "点击复位 100%（双击图片也可复位）", text: "100%" });
+    const outBtn = h(this.doc, "button", { class: "glo-lb-ibtn", title: "缩小（-）" }, [
       svgIcon(this.doc, ["M3.5 8h9"], 14),
     ]);
-    const inBtn = h(this.doc, "button", { class: "zpo-lb-ibtn", title: "放大（+）" }, [
+    const inBtn = h(this.doc, "button", { class: "glo-lb-ibtn", title: "放大（+）" }, [
       svgIcon(this.doc, ["M8 3.5v9", "M3.5 8h9"], 14),
     ]);
-    this.pdfSep = h(this.doc, "span", { class: "zpo-lb-sep" });
-    this.pdfBtn = h(this.doc, "button", { class: "zpo-lb-tbtn", title: "切回原版 PDF 并定位到此图" }, [
+    this.pdfSep = h(this.doc, "span", { class: "glo-lb-sep" });
+    this.pdfBtn = h(this.doc, "button", { class: "glo-lb-tbtn", title: "切回原版 PDF 并定位到此图" }, [
       svgIcon(this.doc, ["M9.5 2.5h4v4", "M13.5 2.5L7.5 8.5", "M12 9v3.2a1.3 1.3 0 0 1-1.3 1.3H3.8A1.3 1.3 0 0 1 2.5 12.2V5.3A1.3 1.3 0 0 1 3.8 4H7"], 13),
       h(this.doc, "span", { text: "原版 PDF" }),
     ]) as HTMLButtonElement;
@@ -145,7 +145,7 @@ export class SdtLightbox {
       if (target) void this.openInPdf(target);
     });
 
-    const dock = h(this.doc, "div", { class: "zpo-lb-dock" }, [
+    const dock = h(this.doc, "div", { class: "glo-lb-dock" }, [
       outBtn,
       this.zoomLabel,
       inBtn,
@@ -153,9 +153,9 @@ export class SdtLightbox {
       this.pdfBtn,
     ]);
 
-    this.imgEl = h(this.doc, "img", { class: "zpo-lb-img", draggable: "false" }) as HTMLImageElement;
-    this.stage = h(this.doc, "div", { class: "zpo-lb-stage" }, [this.imgEl]);
-    this.overlay = h(this.doc, "div", { class: "zpo-lb-overlay", hidden: "true" }, [this.stage, closeBtn, dock]);
+    this.imgEl = h(this.doc, "img", { class: "glo-lb-img", draggable: "false" }) as HTMLImageElement;
+    this.stage = h(this.doc, "div", { class: "glo-lb-stage" }, [this.imgEl]);
+    this.overlay = h(this.doc, "div", { class: "glo-lb-overlay", hidden: "true" }, [this.stage, closeBtn, dock]);
 
     this.imgEl.addEventListener("dragstart", (e) => e.preventDefault());
     this.stage.addEventListener("dragstart", (e) => e.preventDefault());
@@ -405,7 +405,7 @@ export class SdtLightbox {
     this.dragStartY = e.clientY;
     this.dragBaseX = this.tx;
     this.dragBaseY = this.ty;
-    this.stage.classList.add("zpo-lb-dragging");
+    this.stage.classList.add("glo-lb-dragging");
     this.win.addEventListener("mousemove", this.onDragMove, true);
     this.win.addEventListener("mouseup", this.onDragUp, true);
     this.win.addEventListener("blur", this.onDragUp);
@@ -427,7 +427,7 @@ export class SdtLightbox {
   private stopDrag(): void {
     if (!this.dragging) return;
     this.dragging = false;
-    this.stage.classList.remove("zpo-lb-dragging");
+    this.stage.classList.remove("glo-lb-dragging");
     this.win.removeEventListener("mousemove", this.onDragMove, true);
     this.win.removeEventListener("mouseup", this.onDragUp, true);
     this.win.removeEventListener("blur", this.onDragUp);

@@ -54,10 +54,10 @@ export async function selectRegion(win: any, reader: any, annotate = false): Pro
     const hint = h(doc, "div", {
       text: annotate ? "框选正文高亮，图表或公式保存局部图片 · Esc 取消" : "拖动鼠标框选要提问的区域 · Esc 取消",
       style:
-        "position:absolute;left:50%;top:12px;transform:translateX(-50%);background:#6d5bd0;color:#fff;padding:4px 12px;border-radius:14px;font:message-box;font-size:12.5px;pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.25);",
+        "position:absolute;left:50%;top:12px;transform:translateX(-50%);background:var(--accent-blue,AccentColor,#2563eb);color:#fff;padding:4px 12px;border-radius:14px;font:message-box;font-size:12.5px;pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.25);",
     });
     const box = h(doc, "div", {
-      style: "position:absolute;border:2px solid #6d5bd0;background:rgba(109,91,208,.15);display:none;pointer-events:none;",
+      style: "position:absolute;border:2px solid var(--accent-blue,AccentColor,#2563eb);background:color-mix(in srgb,var(--accent-blue,AccentColor,#2563eb) 15%,transparent);display:none;pointer-events:none;",
     });
     overlay.append(hint, box);
     doc.documentElement.appendChild(overlay);
