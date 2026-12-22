@@ -98,8 +98,13 @@ export function assembleSystemPrompt(input: SystemPromptInput): string {
   return sections.join("\n\n");
 }
 
-/** 在基础业务提示词后追加 CLI 环境适配说明（幂等，避免重复追加）。 */
+/** 在基础业务提示词中插入 CLI 环境适配说明（置于 # User instructions 之前，保持与 assembleSystemPrompt 一致且幂等）。 */
 export function buildCliSystemPrompt(basePrompt: string): string {
   if (basePrompt.includes("# Tools in this environment")) return basePrompt;
+  const marker = "\n\n# User instructions\n";
+  const idx = basePrompt.indexOf(marker);
+  if (idx !== -1) {
+    return `${basePrompt.slice(0, idx)}\n\n${CLI_ENVIRONMENT_NOTE}${basePrompt.slice(idx)}`;
+  }
   return `${basePrompt.trimEnd()}\n\n${CLI_ENVIRONMENT_NOTE}`;
 }

@@ -223,11 +223,14 @@
   gap: 6px;
   max-width: calc(100% - 24px);
   padding: 6px 12px;
+  border: 0;
   border-radius: var(--gl-r-pill);
   background: var(--gl-fg);
   color: var(--gl-bg);
+  font-family: inherit;
   font-size: 12.5px;
   line-height: 1.35;
+  text-align: left;
   box-shadow: var(--gl-shadow-md);
   cursor: pointer;
   overflow-wrap: anywhere;

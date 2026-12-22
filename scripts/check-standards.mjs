@@ -32,7 +32,8 @@ const NO_NATIVE_MENU_FILES = new Set([
   path.join("src", "web", "quick.tsx"),
 ]);
 const NATIVE_MENU_PATTERN = /<(select|details)\b/;
-const WINDOW_ALERT_PATTERN = /\bwindow\.alert\s*\(/;
+// 拦截 window.alert / globalThis.alert 以及裸 alert()，排除 obj.alert() 等方法调用
+const WINDOW_ALERT_PATTERN = /(?:(?:\b(?:window|globalThis)\.)|(?<![.\w$]))alert\s*\(/;
 
 /** 递归收集目录下所有文件（返回相对路径） */
 function walk(relDir, out = []) {
@@ -94,13 +95,14 @@ for (const rel of walk(path.join("src", "web"))) {
   if (ext !== ".ts" && ext !== ".tsx") continue;
   const lines = readFileSync(path.join(ROOT, rel), "utf8").split(/\r?\n/);
   for (let i = 0; i < lines.length; i++) {
-    const trimmed = lines[i].trim();
-    if (trimmed.startsWith("//") || trimmed.startsWith("*") || trimmed.startsWith("/*")) continue;
-    if (WINDOW_ALERT_PATTERN.test(lines[i])) {
-      errors.push(`[ui-primitive] ${rel}:${i + 1} 禁止使用 window.alert()，请改用 useNotice / <Notice> / <Toast>`);
+    const code = lines[i].replace(/\/\*.*?\*\//g, "");
+    const trimmed = code.trim();
+    if (!trimmed || trimmed.startsWith("//") || trimmed.startsWith("*")) continue;
+    if (WINDOW_ALERT_PATTERN.test(code)) {
+      errors.push(`[ui-primitive] ${rel}:${i + 1} 禁止使用 alert()，请改用 useNotice / <Notice> / <Toast>`);
     }
     if (NO_NATIVE_MENU_FILES.has(rel)) {
-      const m = NATIVE_MENU_PATTERN.exec(lines[i]);
+      const m = NATIVE_MENU_PATTERN.exec(code);
       if (m) {
         errors.push(`[ui-primitive] ${rel}:${i + 1} 禁止原生 <${m[1]}>，请改用 <Dropdown> 或 <Menu>`);
       }

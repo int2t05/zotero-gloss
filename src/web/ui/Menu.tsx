@@ -23,6 +23,10 @@ export function Menu({
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const btn = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+
+  const getItems = () =>
+    Array.from(list.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ?? []);
 
   const close = (restoreFocus = false) => {
     setOpen(false);
@@ -33,6 +37,7 @@ export function Menu({
 
   useEffect(() => {
     if (!open) return;
+    getItems()[0]?.focus();
     const onDown = (e: MouseEvent) => {
       if (root.current && !root.current.contains(e.target as Node)) setOpen(false);
     };
@@ -50,9 +55,18 @@ export function Menu({
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOpen(false);
       }}
       onKeyDown={(e) => {
-        if (e.key === "Escape" && open) {
+        if (!open) return;
+        if (e.key === "Escape") {
           e.preventDefault();
           close(true);
+        } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+          const items = getItems();
+          if (!items.length) return;
+          e.preventDefault();
+          const idx = items.indexOf(document.activeElement as HTMLButtonElement);
+          const step = e.key === "ArrowDown" ? 1 : -1;
+          const next = idx === -1 ? (step === 1 ? 0 : items.length - 1) : (idx + step + items.length) % items.length;
+          items[next].focus();
         }
       }}
     >
@@ -73,9 +87,10 @@ export function Menu({
         <div
           class="gl-menu-list"
           role="menu"
-          onClick={() => close(false)}
+          ref={list}
+          onClick={() => close(true)}
         >
-          {typeof children === "function" ? children(() => close(false)) : children}
+          {typeof children === "function" ? children(() => close(true)) : children}
         </div>
       )}
     </div>

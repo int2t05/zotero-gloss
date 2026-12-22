@@ -40,7 +40,8 @@ export function Toast({
   if (!notice) return null;
   const cls = ["gl-toast", `gl-toast-${notice.tone}`].join(" ");
   return (
-    <div
+    <button
+      type="button"
       class={cls}
       role={notice.tone === "error" ? "alert" : "status"}
       onClick={() => {
@@ -51,7 +52,7 @@ export function Toast({
     >
       <span>{notice.text}</span>
       {notice.action && notice.actionLabel && <span class="gl-toast-action">· {notice.actionLabel}</span>}
-    </div>
+    </button>
   );
 }
 
@@ -59,7 +60,7 @@ export function useNotice(timeoutMs = 5000) {
   const [notice, setNotice] = useState<NoticeState | null>(null);
 
   useEffect(() => {
-    if (!notice) return;
+    if (!notice || notice.tone === "error") return;
     const timer = setTimeout(() => setNotice(null), timeoutMs);
     return () => clearTimeout(timer);
   }, [notice, timeoutMs]);
