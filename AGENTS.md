@@ -29,6 +29,7 @@ npm run build:dev   # 构建开发包
 - **先提案后落盘**：`GLOSSARY.md` 与 `docs/adr/` 先起草提案、经人拍板后再写入。
 - **上下文卫生**：Spec / Tickets 落盘后默认暂停确认，再开干净会话或 `/compact` 执行 `implement-spec`。
 - **防漂移**：最终实现与原设计有偏差时，在同一个 PR 回写受影响文档。
+- **PR 前必审**：创建 PR 前**必须**先执行一次 `code-review` 双轴审查（Standards + Spec）并修复阻塞问题；若因客观原因跳过，须在 PR 正文显式标注未审查项及原因。
 - **PR 自动合并 4 条门槛**（全满足才允许自动合并，任一不满足转人审）：
   1. `code-review` 双轴（Standards + Spec）通过；
   2. `typecheck` / `test` / `build` 全绿；
