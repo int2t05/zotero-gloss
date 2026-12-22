@@ -33,41 +33,38 @@ function ModelPicker({
   const model = models.find((m) => m.id === snap.modelId);
   const thinkingLevels: string[] = model ? model.thinkingLevels : ["off", "high"];
   const labels: Record<string, string> = { off: "不思考", minimal: "极简", low: "低", medium: "中", high: "高", xhigh: "很高", max: "最大" };
-  const groups: [string, any[]][] = [];
-  for (const m of models) {
-    const g = groups.find(([name]) => name === (m.group || "模型"));
-    if (g) g[1].push(m);
-    else groups.push([m.group || "模型", [m]]);
+  const modelOptions = models.map((m) => ({ value: m.id, label: m.name, group: m.group || "模型" }));
+  if (!models.some((m) => m.id === snap.modelId) && snap.modelId) {
+    modelOptions.push({ value: snap.modelId, label: snap.modelId, group: "其他" });
   }
+  const thinkingOptions = thinkingLevels.map((l: string) => ({ value: l, label: `思考：${labels[l] || l}` }));
   return (
     <div class="picker">
-      <select
+      <Dropdown
+        compact
+        className="picker-model"
+        ariaLabel="选择模型"
+        title="模型"
         value={snap.modelId}
-        onChange={(e) => {
+        options={modelOptions}
+        onChange={(v) => {
           try {
-            runtime.setModel((e.target as HTMLSelectElement).value);
+            runtime.setModel(v);
           } catch (err: any) {
-            (e.target as HTMLSelectElement).value = snap.modelId;
             onError(String(err?.message || err));
           }
         }}
-        title="模型"
-      >
-        {groups.map(([group, list]) => (
-          <optgroup label={group}>
-            {list.map((m) => (
-              <option value={m.id}>{m.name}</option>
-            ))}
-          </optgroup>
-        ))}
-        {!models.some((m) => m.id === snap.modelId) && <option value={snap.modelId}>{snap.modelId}</option>}
-      </select>
+      />
       {thinkingLevels.length > 0 ? (
-        <select value={snap.thinkingLevel} onChange={(e) => runtime.setThinking((e.target as HTMLSelectElement).value)} title="思考强度">
-          {thinkingLevels.map((l: string) => (
-            <option value={l}>思考：{labels[l] || l}</option>
-          ))}
-        </select>
+        <Dropdown
+          compact
+          className="picker-thinking"
+          ariaLabel="选择思考强度"
+          title="思考强度"
+          value={snap.thinkingLevel}
+          options={thinkingOptions}
+          onChange={(v) => runtime.setThinking(v)}
+        />
       ) : (
         <span class="picker-fixed" title="该模型思考档位固定，无需传 effort 参数">
           思考：固定
