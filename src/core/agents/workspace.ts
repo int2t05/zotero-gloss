@@ -11,7 +11,7 @@
  *       AGENTS.md          instructions (Codex reads it; others get it inline)
  *       paper.json         metadata of the Zotero item
  *       attachments/       images sent with messages (for CLIs that take files)
- *     agy-plugin/zotero-pi/  Antigravity plugin registering the MCP bridge
+ *     agy-plugin/gloss/  Antigravity plugin registering the MCP bridge
  */
 import { getSettings } from "../config";
 import { getItem, paperMetadata, paperTitle, type PaperRef } from "../paper";
@@ -235,7 +235,7 @@ export async function setCliState(sessionId: string, state: CliSessionState | nu
 
 // ---- Antigravity plugin ----
 
-export const AGY_PLUGIN_NAME = "zotero-pi";
+export const AGY_PLUGIN_NAME = "gloss";
 
 /** Write the agy plugin (MCP server pointing at the bridge's stable token); returns its directory. */
 export async function writeAgyPlugin(mcpUrl: string, version: string): Promise<string> {

@@ -504,7 +504,7 @@ function App() {
                 <>
                   <Field
                     label="Zotero 工具插件"
-                    hint="Antigravity 只从全局配置读取 MCP 服务器，需要安装一个小插件（zotero-pi）指向 Zotero 本地服务；只在 Zotero 发起 agy 对话时提供工具。"
+                    hint="Antigravity 只从全局配置读取 MCP 服务器，需要安装一个小插件（gloss）指向 Zotero 本地服务；只在 Zotero 发起 agy 对话时提供工具。"
                   >
                     <div class="row">
                       <span class={agy?.installed ? "ok" : "muted"}>{agy ? agy.message : "未检测"}</span>

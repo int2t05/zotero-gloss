@@ -74,7 +74,7 @@ export function renderMermaid(code: string): Promise<{ svg?: string; error?: str
     } catch (e: any) {
       result = { error: String(e?.message || e).split("\n").slice(0, 4).join("\n") };
       // mermaid may leave its temporary render node behind on errors
-      document.getElementById(`dzp-mmd-${seq}`)?.remove();
+      document.getElementById(`dgl-mmd-${seq}`)?.remove();
     }
     if (cache.size > 200) cache.clear();
     cache.set(key, result);
