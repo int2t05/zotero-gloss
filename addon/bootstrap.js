@@ -12,7 +12,7 @@ async function startup({ id, version, rootURI }, reason) {
   );
   const manifestURI = Services.io.newURI(rootURI + "manifest.json");
   chromeHandle = aomStartup.registerChrome(manifestURI, [
-    ["content", "zoteropi", rootURI + "content/"],
+    ["content", "gloss", rootURI + "content/"],
   ]);
 
   coreScope = { rootURI, __PLUGIN_ID__: id, __PLUGIN_VERSION__: version };
@@ -20,15 +20,15 @@ async function startup({ id, version, rootURI }, reason) {
     target: coreScope,
     ignoreCache: true,
   });
-  await Zotero.ZoteroPi.startup();
+  await Zotero.Gloss.startup();
 }
 
 function onMainWindowLoad({ window }) {
-  Zotero.ZoteroPi?.onMainWindowLoad(window);
+  Zotero.Gloss?.onMainWindowLoad(window);
 }
 
 function onMainWindowUnload({ window }) {
-  Zotero.ZoteroPi?.onMainWindowUnload(window);
+  Zotero.Gloss?.onMainWindowUnload(window);
 }
 
 async function shutdown(data, reason) {
@@ -37,8 +37,8 @@ async function shutdown(data, reason) {
   }
   // Zotero may call startup() (e.g. on re-enable/update) before this async
   // shutdown finishes, and both share this scope: tear down synchronously first.
-  const instance = Zotero.ZoteroPi;
-  delete Zotero.ZoteroPi;
+  const instance = Zotero.Gloss;
+  delete Zotero.Gloss;
   const done = instance?.shutdown(); // synchronous UI/session teardown runs here
   coreScope = null;
   if (chromeHandle) {

@@ -1,15 +1,13 @@
 {
-  "name": "zotero-coread-ai",
+  "name": "zotero-gloss",
   "version": "0.5.0",
   "private": true,
-  "description": "CoRead AI (AI 伴读): co-read papers with AI in Zotero — attention-guiding outline, in-context questions and annotations; DeepSeek, Claude Code, Codex or Antigravity",
+  "description": "Gloss (笺注): paper close-reading companion for Zotero — attention-guiding outline, in-context questions and structured annotations",
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",
     "build:dev": "node scripts/build.mjs --dev",
     "build:public": "node scripts/build.mjs --public",
-    "site": "node scripts/site.mjs",
-    "deploy:site": "node scripts/site.mjs && npx wrangler@4 deploy",
     "typecheck": "tsc --noEmit",
     "test": "node --test test/*.test.ts"
   },

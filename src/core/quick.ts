@@ -216,7 +216,7 @@ export class QuickService {
     const image = this.job?.id === id && this.job.image;
     if (!image) return;
     const bytes = Uint8Array.from(atob(image.data), c => c.charCodeAt(0));
-    await saveReadingFile("CoRead-p" + (image.pageIndex + 1), image.mimeType === "image/jpeg" ? "jpg" : "png", bytes);
+    await saveReadingFile("Gloss-p" + (image.pageIndex + 1), image.mimeType === "image/jpeg" ? "jpg" : "png", bytes);
   }
 
   /** Save the selection as a highlight with the given comment (e.g. the translation). */

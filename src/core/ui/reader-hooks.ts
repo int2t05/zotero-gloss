@@ -10,14 +10,14 @@ import { getCurrentPageIndex, getSdtView, waive } from "../reader-utils";
 import type { Selection } from "../quick";
 import { BRAND, BRAND_ZH, logoMark } from "./mark";
 
-const SEL_POPUP_STYLE_ID = "zoteropi-selpopup-css";
+const SEL_POPUP_STYLE_ID = "gloss-selpopup-css";
 
 function ensureSelectionPopupStyle(doc: Document): void {
   if (doc.getElementById(SEL_POPUP_STYLE_ID)) return;
   const style = doc.createElement("style");
   style.id = SEL_POPUP_STYLE_ID;
   style.textContent = `
-.zpi-sel-wrap {
+.gl-sel-wrap {
   width: 100%;
   box-sizing: border-box;
   margin-top: 6px;
@@ -27,13 +27,13 @@ function ensureSelectionPopupStyle(doc: Document): void {
   flex-direction: column;
   gap: 4px;
 }
-.zpi-sel-wrap [hidden] { display:none !important; }
-.zpi-sel-grid {
+.gl-sel-wrap [hidden] { display:none !important; }
+.gl-sel-grid {
   display: grid;
   gap: 4px;
   width: 100%;
 }
-.zpi-sel-btn {
+.gl-sel-btn {
   appearance: none;
   border: 1px solid var(--color-border, rgba(127, 127, 127, 0.22));
   background: var(--color-button, rgba(127, 127, 127, 0.06));
@@ -57,31 +57,31 @@ function ensureSelectionPopupStyle(doc: Document): void {
   box-shadow: none;
   transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
 }
-.zpi-sel-btn:hover {
-  background: rgba(109, 91, 208, 0.12);
-  border-color: rgba(109, 91, 208, 0.45);
-  color: #6d5bd0;
+.gl-sel-btn:hover {
+  background: color-mix(in srgb, var(--accent-blue, AccentColor, #2563eb) 12%, transparent);
+  border-color: color-mix(in srgb, var(--accent-blue, AccentColor, #2563eb) 45%, transparent);
+  color: var(--accent-blue, AccentColor, #2563eb);
 }
-:root[data-color-scheme="dark"] .zpi-sel-btn:hover {
-  background: rgba(164, 151, 255, 0.16);
-  border-color: rgba(164, 151, 255, 0.5);
-  color: #b5aaff;
+:root[data-color-scheme="dark"] .gl-sel-btn:hover {
+  background: color-mix(in srgb, var(--accent-blue, AccentColor, #58a6ff) 16%, transparent);
+  border-color: color-mix(in srgb, var(--accent-blue, AccentColor, #58a6ff) 50%, transparent);
+  color: var(--accent-blue, AccentColor, #58a6ff);
 }
-.zpi-sel-btn.zpi-sel-primary {
-  background: rgba(109, 91, 208, 0.1);
-  border-color: rgba(109, 91, 208, 0.35);
-  color: #6d5bd0;
+.gl-sel-btn.gl-sel-primary {
+  background: color-mix(in srgb, var(--accent-blue, AccentColor, #2563eb) 10%, transparent);
+  border-color: color-mix(in srgb, var(--accent-blue, AccentColor, #2563eb) 35%, transparent);
+  color: var(--accent-blue, AccentColor, #2563eb);
 }
-:root[data-color-scheme="dark"] .zpi-sel-btn.zpi-sel-primary {
-  background: rgba(164, 151, 255, 0.15);
-  border-color: rgba(164, 151, 255, 0.4);
-  color: #b5aaff;
+:root[data-color-scheme="dark"] .gl-sel-btn.gl-sel-primary {
+  background: color-mix(in srgb, var(--accent-blue, AccentColor, #58a6ff) 15%, transparent);
+  border-color: color-mix(in srgb, var(--accent-blue, AccentColor, #58a6ff) 40%, transparent);
+  color: var(--accent-blue, AccentColor, #58a6ff);
 }
-.zpi-sel-btn.zpi-sel-primary:hover {
-  background: rgba(109, 91, 208, 0.18);
-  border-color: rgba(109, 91, 208, 0.6);
+.gl-sel-btn.gl-sel-primary:hover {
+  background: color-mix(in srgb, var(--accent-blue, AccentColor, #2563eb) 18%, transparent);
+  border-color: color-mix(in srgb, var(--accent-blue, AccentColor, #2563eb) 60%, transparent);
 }
-.zpi-sel-logo {
+.gl-sel-logo {
   display: inline-flex;
   align-items: center;
   flex: 0 0 auto;
@@ -131,17 +131,17 @@ export function registerReaderHooks(host: ReaderHookHost): void {
       }
       ensureSelectionPopupStyle(doc);
       const wrap = doc.createElement("div");
-      wrap.className = "zpi-sel-wrap";
+      wrap.className = "gl-sel-wrap";
       const makeBtn = (text: string, title: string, fn: () => void, opts?: { primary?: boolean; withLogo?: boolean }) => {
         const b = doc.createElement("button");
-        b.className = `zpi-sel-btn${opts?.primary ? " zpi-sel-primary" : ""}`;
+        b.className = `gl-sel-btn${opts?.primary ? " gl-sel-primary" : ""}`;
         b.type = "button";
         b.title = title;
         // 鼠标按下时保留阅读器原选区，避免弹窗先于 click 关闭。
         b.addEventListener("mousedown", (e: MouseEvent) => e.preventDefault());
         if (opts?.withLogo) {
           const icon = doc.createElement("span");
-          icon.className = "zpi-sel-logo";
+          icon.className = "gl-sel-logo";
           icon.append(logoMark(doc, 12));
           b.append(icon);
         }
@@ -160,10 +160,10 @@ export function registerReaderHooks(host: ReaderHookHost): void {
       const actions = settings.quickActions;
       const translate = actions.find(a => a.mode === "translate");
       const bar = doc.createElement("div");
-      bar.className = "zpi-sel-grid";
+      bar.className = "gl-sel-grid";
       bar.style.gridTemplateColumns = translate ? "repeat(4, minmax(0,1fr))" : "repeat(3, minmax(0,1fr))";
       const more = doc.createElement("div");
-      more.className = "zpi-sel-grid";
+      more.className = "gl-sel-grid";
       more.style.gridTemplateColumns = "repeat(4, minmax(0,1fr))";
       more.hidden = true;
       const run = (action: QuickAction) => host.runQuickAction(reader, action, sel, anchorRect(reader, wrap));
@@ -204,7 +204,7 @@ export function registerReaderHooks(host: ReaderHookHost): void {
         palette.append(swatch);
       }
       const saveRow = doc.createElement("div");
-      saveRow.className = "zpi-sel-grid";
+      saveRow.className = "gl-sel-grid";
       saveRow.style.gridTemplateColumns = "1fr 1fr";
       const status = doc.createElement("span");
       let saving = false;
@@ -306,7 +306,7 @@ export function registerReaderHooks(host: ReaderHookHost): void {
   );
 }
 
-const TOOLBAR_CLASS = "zoteropi-toolbar";
+const TOOLBAR_CLASS = "gloss-toolbar";
 
 const TOOLBAR_ICONS = {
   outline: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h10"/><path d="M3 8h3"/><path d="M6 8v4h2"/><path d="M8 8h5"/><path d="M8 12h5"/></svg>',
@@ -366,7 +366,7 @@ export function injectToolbarIntoOpenReaders(host: ReaderHookHost): void {
 export function removeToolbarFromReaders(): void {
   for (const { doc } of readerDocs()) {
     doc.getElementById(SEL_POPUP_STYLE_ID)?.remove();
-    for (const popup of doc.querySelectorAll(".zpi-sel-wrap")) popup.remove();
+    for (const popup of doc.querySelectorAll(".gl-sel-wrap")) popup.remove();
     for (const el of Array.from(doc.querySelectorAll(`.${TOOLBAR_CLASS}`)) as any[]) {
       const section = el.parentElement;
       el.remove();

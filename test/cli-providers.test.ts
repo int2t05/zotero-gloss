@@ -84,7 +84,7 @@ test("claude: tools only through the MCP bridge, resume vs new session, inline i
   const inv = buildInvocation("claude-code", {
     prompt: "hi",
     systemPrompt: "You are Pi.",
-    mcpUrl: "http://127.0.0.1:23119/zoteropi/mcp/t",
+    mcpUrl: "http://127.0.0.1:23119/gloss/mcp/t",
     model: "sonnet",
     effort: "high",
     isolate: true,
@@ -93,7 +93,7 @@ test("claude: tools only through the MCP bridge, resume vs new session, inline i
   });
   const a = inv.args;
   assert.equal(a[a.indexOf("--tools") + 1], "");
-  assert.deepEqual(JSON.parse(a[a.indexOf("--mcp-config") + 1]), { mcpServers: { zotero: { type: "http", url: "http://127.0.0.1:23119/zoteropi/mcp/t" } } });
+  assert.deepEqual(JSON.parse(a[a.indexOf("--mcp-config") + 1]), { mcpServers: { zotero: { type: "http", url: "http://127.0.0.1:23119/gloss/mcp/t" } } });
   assert.equal(a[a.indexOf("--allowedTools") + 1], "mcp__zotero");
   assert.equal(a[a.indexOf("--system-prompt") + 1], "You are Pi.");
   assert.equal(a[a.indexOf("--setting-sources") + 1], "");

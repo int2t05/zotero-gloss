@@ -1,5 +1,5 @@
 /**
- * Chat history storage in <Zotero data dir>/zoteropi.sqlite.
+ * Chat history storage in <Zotero data dir>/gloss.sqlite.
  * Sessions belong to a paper (libraryID + item key of the parent item).
  */
 export interface SessionMeta {
@@ -50,7 +50,7 @@ export async function openStore(): Promise<void> {
   // check while opening and shows "Checking database integrity…" over the Zotero pane, but
   // never clears that overlay on success. Remove it if opening our database put it there.
   const wasLocked = !!Zotero.locked;
-  db = new Zotero.DBConnection("zoteropi");
+  db = new Zotero.DBConnection("gloss");
   try {
     for (const sql of SCHEMA) await db.queryAsync(sql);
   } finally {

@@ -304,7 +304,7 @@ export async function resolveAnchor(reader: any, anchor: OutlineAnchor): Promise
       }
     }
   } catch (e) {
-    Zotero.debug(`[ZoteroPi] outline anchor: ${e}`);
+    Zotero.debug(`[Gloss] outline anchor: ${e}`);
   }
   if (region.box) cache.set(key, region);
   return region;

@@ -232,7 +232,7 @@ export class SessionRuntime {
     const content = text.trim();
     if (!content && !images.length) return -1;
     // 每轮锁定附件，切换标签页不会改变正在执行的工具目标。
-    const ctx = Zotero.ZoteroPi?.context.get();
+    const ctx = Zotero.Gloss?.context.get();
     const target = attachmentID === undefined ? (ctx && paperKey(ctx.ref) === paperKey(this.ref) ? ctx.attachmentID : null) : attachmentID;
     if (this.isStreaming && this.attachmentID !== target) throw new Error("其他附件正在回答，请稍后发送或新建会话");
     this.attachment(target);
@@ -371,7 +371,7 @@ export class SessionRuntime {
         globalEvents.emit({ type: "sessions-changed", libraryID: this.meta.libraryID, itemKey: this.meta.itemKey });
       }
     } catch (e) {
-      Zotero.debug(`[ZoteroPi] conclusion generation failed: ${e}`);
+      Zotero.debug(`[Gloss] conclusion generation failed: ${e}`);
     } finally {
       if (this.summary === ctrl) this.summary = undefined;
     }

@@ -36,10 +36,10 @@ export class QuickCard {
   constructor(private win: any, private onClose: () => void, private onOpenPanel: () => void) {
     this.doc = win.document;
     ensureStylesheet(this.doc);
-    this.root = h(this.doc, "div", { id: "zoteropi-quick-root", class: "zp-root" });
-    this.titleEl = h(this.doc, "span", { class: "zp-title", text: BRAND });
+    this.root = h(this.doc, "div", { id: "gloss-quick-root", class: "gl-root" });
+    this.titleEl = h(this.doc, "span", { class: "gl-title", text: BRAND });
     const btn = (label: string, title: string, fn: () => void) => {
-      const b = h(this.doc, "button", { class: "zp-btn", title, text: label });
+      const b = h(this.doc, "button", { class: "gl-btn", title, text: label });
       b.addEventListener("click", (e) => {
         e.stopPropagation();
         fn();
@@ -47,8 +47,8 @@ export class QuickCard {
       b.addEventListener("pointerdown", (e) => e.stopPropagation());
       return b;
     };
-    const header = h(this.doc, "div", { class: "zp-header" }, [
-      h(this.doc, "span", { class: "zp-logo", title: BRAND }, [logoMark(this.doc, 12)]),
+    const header = h(this.doc, "div", { class: "gl-header" }, [
+      h(this.doc, "span", { class: "gl-logo", title: BRAND }, [logoMark(this.doc, 12)]),
       this.titleEl,
       btn("⇱", "在聊天面板中继续", () => {
         this.onOpenPanel();
@@ -56,10 +56,10 @@ export class QuickCard {
       btn("✕", "关闭 (Esc)", () => this.close()),
     ]);
     header.addEventListener("pointerdown", (e) => this.startDrag(e as PointerEvent));
-    const shield = h(this.doc, "div", { class: "zp-shield" });
-    this.card = h(this.doc, "div", { class: "zp-card", hidden: "true" }, [header, shield]);
+    const shield = h(this.doc, "div", { class: "gl-shield" });
+    this.card = h(this.doc, "div", { class: "gl-card", hidden: "true" }, [header, shield]);
     for (const dir of ["n", "s", "e", "w", "ne", "nw", "se", "sw"]) {
-      const rh = h(this.doc, "div", { class: "zp-rh", "data-dir": dir });
+      const rh = h(this.doc, "div", { class: "gl-rh", "data-dir": dir });
       rh.addEventListener("pointerdown", (e) => this.startResize(e as PointerEvent, dir));
       this.card.append(rh);
     }
@@ -76,7 +76,7 @@ export class QuickCard {
   open(title: string, anchor: { left: number; top: number; bottom: number } | null, opts?: { fitText?: number }): void {
     this.titleEl.textContent = title;
     if (!this.frame) {
-      this.frame = h(this.doc, "iframe", { class: "zp-frame", src: `chrome://zoteropi/content/chat.html?mode=quick&v=${__BUILD_ID__}` }) as HTMLIFrameElement;
+      this.frame = h(this.doc, "iframe", { class: "gl-frame", src: `chrome://gloss/content/chat.html?mode=quick&v=${__BUILD_ID__}` }) as HTMLIFrameElement;
       this.card.append(this.frame);
     }
     const W = this.win.innerWidth;
@@ -86,7 +86,7 @@ export class QuickCard {
     const saved = this.fit ? fitSize(opts!.fitText!) : this.savedSize();
     const w = clamp(saved.w, this.fit ? FIT_MIN_W : MIN_W, W - 20);
     const hgt = clamp(saved.h, this.fit ? FIT_MIN_H : MIN_H, H - 20);
-    this.card.classList.toggle("zp-card-fit", this.fit);
+    this.card.classList.toggle("gl-card-fit", this.fit);
     let left = anchor ? anchor.left : W / 2 - w / 2;
     let top = anchor ? anchor.bottom + 8 : H / 3;
     if (anchor && top + hgt > H - 10) top = anchor.top - hgt - 8;
@@ -149,7 +149,7 @@ export class QuickCard {
     const r = this.card.getBoundingClientRect();
     const start = { x: e.clientX, y: e.clientY, l: r.left, t: r.top, w: r.width, h: r.height };
     target.setPointerCapture(e.pointerId);
-    this.root.classList.add("zp-dragging");
+    this.root.classList.add("gl-dragging");
     // A manual resize ends auto-fit; the fitted card never overwrites the chat-card size
     const fitted = this.fit;
     this.fit = false;
@@ -174,7 +174,7 @@ export class QuickCard {
       target.removeEventListener("pointermove", move);
       target.removeEventListener("pointerup", up);
       target.removeEventListener("pointercancel", up);
-      this.root.classList.remove("zp-dragging");
+      this.root.classList.remove("gl-dragging");
       if (fitted) return;
       const fr = this.card.getBoundingClientRect();
       setPref("cardSize", JSON.stringify({ w: Math.round(fr.width), h: Math.round(fr.height) }));
@@ -201,7 +201,7 @@ export class QuickCard {
     const rect = this.card.getBoundingClientRect();
     const off = { x: e.clientX - rect.left, y: e.clientY - rect.top };
     target.setPointerCapture(e.pointerId);
-    this.root.classList.add("zp-dragging");
+    this.root.classList.add("gl-dragging");
     const move = (ev: PointerEvent) => {
       this.card.style.left = `${clamp(ev.clientX - off.x, 0, this.win.innerWidth - 80)}px`;
       this.card.style.top = `${clamp(ev.clientY - off.y, 0, this.win.innerHeight - 30)}px`;
@@ -210,7 +210,7 @@ export class QuickCard {
       target.removeEventListener("pointermove", move);
       target.removeEventListener("pointerup", up);
       target.removeEventListener("pointercancel", up);
-      this.root.classList.remove("zp-dragging");
+      this.root.classList.remove("gl-dragging");
     };
     target.addEventListener("pointermove", move);
     target.addEventListener("pointerup", up);

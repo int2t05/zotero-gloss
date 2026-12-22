@@ -27,7 +27,7 @@ import { BRAND, BRAND_ZH } from "./ui/mark";
 import { getPageView, captureSdtRegion, renderRegion, type RenderedRegion } from "./vision";
 import { getPageLabel, findReader } from "./reader-utils";
 
-class ZoteroPiAddon {
+class GlossAddon {
   readonly pluginID = __PLUGIN_ID__;
   readonly version = __PLUGIN_VERSION__;
   readonly events = globalEvents;
@@ -88,7 +88,7 @@ class ZoteroPiAddon {
     // Warm up Antigravity's model catalog automatically if agy is enabled
     const s = getSettings();
     if (s.cliAgyEnabled && !s.cliAgyCatalog) {
-      void refreshAgyModels().catch((e) => Zotero.debug(`[ZoteroPi] agy models warmup: ${e}`));
+      void refreshAgyModels().catch((e) => Zotero.debug(`[Gloss] agy models warmup: ${e}`));
     }
   }
 
@@ -164,7 +164,7 @@ class ZoteroPiAddon {
     await this.sessions.dispose();
     disposeCliProcesses();
     globalEvents.clear();
-    for (const w of Services.wm.getEnumerator("zoteropi:settings")) w.close();
+    for (const w of Services.wm.getEnumerator("gloss:settings")) w.close();
     if (__DEV__) unregisterDevEndpoint();
     unregisterMcpEndpoint();
     disposePolyfills();
@@ -232,14 +232,14 @@ class ZoteroPiAddon {
   }
 
   openSettings(): void {
-    const existing = Services.wm.getMostRecentWindow("zoteropi:settings");
+    const existing = Services.wm.getMostRecentWindow("gloss:settings");
     if (existing) {
       existing.focus();
       return;
     }
     Zotero.getMainWindow()?.openDialog(
-      "chrome://zoteropi/content/settings.html",
-      "zoteropi-settings",
+      "chrome://gloss/content/settings.html",
+      "gloss-settings",
       "chrome,centerscreen,resizable,dialog=no,width=780,height=860",
     );
   }
@@ -390,6 +390,6 @@ class ZoteroPiAddon {
 }
 
 // Expose for chat.html / settings.html (chrome pages) and bootstrap.js
-const addon = new ZoteroPiAddon();
-Zotero.ZoteroPi = addon;
-export type { ZoteroPiAddon };
+const addon = new GlossAddon();
+Zotero.Gloss = addon;
+export type { GlossAddon };

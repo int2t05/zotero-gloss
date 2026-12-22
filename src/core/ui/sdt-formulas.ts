@@ -6,10 +6,10 @@ export const formulaSources = new WeakMap<Element, { pageIndex: number; rect: nu
 
 /** 原图加载完成才替换显示。保留原生块，划词或跳转时可还原。 */
 export function showFormulaText(el: Element | null): void {
-  const block = el?.closest("[data-coread-part]");
+  const block = el?.closest("[data-gloss-part]");
   if (!block) return;
-  const id = block.getAttribute("data-coread-part");
-  const control = block.ownerDocument.getElementById("coread-formula-" + id);
+  const id = block.getAttribute("data-gloss-part");
+  const control = block.ownerDocument.getElementById("gloss-formula-" + id);
   if (control?.getAttribute("aria-expanded") === "false") control.click();
 }
 
@@ -54,30 +54,30 @@ export async function renderFormulas(reader: any, structure: any, root: HTMLElem
       await img.decode();
       if (signal.aborted || !root.isConnected) return;
       const figure = doc.createElement("figure");
-      figure.className = "coread-formula";
+      figure.className = "gloss-formula";
       formulaSources.set(figure, { pageIndex: source.pageIndex, rect: source.rect });
       const button = doc.createElement("button");
-      button.id = "coread-formula-" + group.first;
+      button.id = "gloss-formula-" + group.first;
       const toggle = (text: boolean) => {
         img.hidden = text;
         button.textContent = text ? "显示原图" : "选择文字";
         button.setAttribute("aria-expanded", String(text));
-        for (const part of parts) part.toggleAttribute("data-coread-replaced", !text);
+        for (const part of parts) part.toggleAttribute("data-gloss-replaced", !text);
       };
       button.onclick = () => toggle(!img.hidden);
       figure.append(img, button);
       parts[0].before(figure);
-      for (const part of parts) part.setAttribute("data-coread-part", String(group.first));
+      for (const part of parts) part.setAttribute("data-gloss-part", String(group.first));
       toggle(false);
       signal.addEventListener("abort", () => {
         figure.remove();
         for (const part of parts) {
-          part.removeAttribute("data-coread-part");
-          part.removeAttribute("data-coread-replaced");
+          part.removeAttribute("data-gloss-part");
+          part.removeAttribute("data-gloss-replaced");
         }
       }, { once: true });
     } catch (e) {
-      if (!signal.aborted) Zotero.debug("[CoRead] PDF formula: " + e);
+      if (!signal.aborted) Zotero.debug("[Gloss] PDF formula: " + e);
     }
   }
 }

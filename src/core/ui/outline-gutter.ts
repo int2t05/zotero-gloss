@@ -219,26 +219,26 @@ export class OutlineGutter {
 
   private build(): void {
     const doc = this.doc;
-    ensureStylesheet(doc, "zoteropi-outline-css", "chrome://zoteropi/content/outline.css");
-    this.root = h(doc, "div", { class: "zpo-root" });
-    this.gutter = h(doc, "div", { class: "zpo-gutter", hidden: "true" });
-    this.body = h(doc, "div", { class: "zpo-body" });
-    this.pill = h(doc, "div", { class: "zpo-pill", hidden: "true", title: "文章脉络" }, [
-      h(doc, "span", { class: "zpo-pill-logo" }, [logoMark(doc, 11)]),
-      h(doc, "span", { class: "zpo-pill-text", text: "脉络" }),
+    ensureStylesheet(doc, "gloss-outline-css", "chrome://gloss/content/outline.css");
+    this.root = h(doc, "div", { class: "glo-root" });
+    this.gutter = h(doc, "div", { class: "glo-gutter", hidden: "true" });
+    this.body = h(doc, "div", { class: "glo-body" });
+    this.pill = h(doc, "div", { class: "glo-pill", hidden: "true", title: "文章脉络" }, [
+      h(doc, "span", { class: "glo-pill-logo" }, [logoMark(doc, 11)]),
+      h(doc, "span", { class: "glo-pill-text", text: "脉络" }),
     ]);
     this.pill.addEventListener("click", () => this.onPill());
     this.gutter.addEventListener("wheel", (e) => this.onWheel(e as WheelEvent), { passive: true });
     this.guideSvg = doc.createElementNS(SVG_NS, "svg") as SVGSVGElement;
-    this.guideSvg.setAttribute("class", "zpo-guide");
-    this.resizer = h(doc, "div", { class: "zpo-resizer", hidden: "true", title: "拖动调整脉络宽度（PDF 随之缩放）" });
+    this.guideSvg.setAttribute("class", "glo-guide");
+    this.resizer = h(doc, "div", { class: "glo-resizer", hidden: "true", title: "拖动调整脉络宽度（PDF 随之缩放）" });
     this.resizer.addEventListener("pointerdown", (e) => this.startResize(e as PointerEvent));
     this.resizer.addEventListener("dblclick", () => {
       this.width = 300;
       saveSettings({ outlineWidth: 300 });
       this.layout();
     });
-    this.menu = h(doc, "div", { class: "zpo-menu", hidden: "true" });
+    this.menu = h(doc, "div", { class: "glo-menu", hidden: "true" });
     this.root.append(this.gutter, this.resizer, this.pill, this.guideSvg, this.menu);
     this.buildPop();
     doc.addEventListener("pointerdown", this.onDocDown, true);
@@ -307,7 +307,7 @@ export class OutlineGutter {
   }
 
   private btn(label: string, title: string, fn: () => void): HTMLElement {
-    const b = h(this.doc, "button", { class: "zpo-btn", title, text: label });
+    const b = h(this.doc, "button", { class: "glo-btn", title, text: label });
     b.addEventListener("click", (e) => {
       e.stopPropagation();
       fn();
@@ -352,7 +352,7 @@ export class OutlineGutter {
   private syncViewMode(rerender = true): void {
     const sdt = this.reader ? getSdtView(this.reader) : null;
     this.sdtNavPatch.sync(this.reader, sdt);
-    const mark = this.reader?._iframeWindow?.document?.querySelector(".zpi-region-mark");
+    const mark = this.reader?._iframeWindow?.document?.querySelector(".gl-region-mark");
     const display = sdt ? "inline-flex" : "none";
     if (mark && mark.style.display !== display) mark.style.display = display;
     const nextMode: ViewMode = sdt ? "sdt" : "pdf";
@@ -504,7 +504,7 @@ export class OutlineGutter {
         this.reserved.delete(reader);
       }
     } catch (e) {
-      Zotero.debug(`[ZoteroPi] outline reserve: ${e}`);
+      Zotero.debug(`[Gloss] outline reserve: ${e}`);
     }
   }
 
@@ -554,7 +554,7 @@ export class OutlineGutter {
     const direction = getSettings().outlineSide === "right" ? -1 : 1;
     el.setPointerCapture(e.pointerId);
     this.dragging = true;
-    this.root.classList.add("zpo-resizing");
+    this.root.classList.add("glo-resizing");
     let raf = 0;
     const move = (ev: PointerEvent) => {
       this.width = startW + direction * (ev.clientX - startX);
@@ -570,7 +570,7 @@ export class OutlineGutter {
       el.removeEventListener("pointerup", up);
       el.removeEventListener("pointercancel", up);
       this.dragging = false;
-      this.root.classList.remove("zpo-resizing");
+      this.root.classList.remove("glo-resizing");
       this.layout();
       saveSettings({ outlineWidth: Math.round(this.width) });
     };
@@ -586,7 +586,7 @@ export class OutlineGutter {
     this.layout();
     this.updatePopups();
     this.updateReadingPosition();
-    const el = this.gutter.querySelector(".zpo-elapsed");
+    const el = this.gutter.querySelector(".glo-elapsed");
     if (el && this.loadingSince) el.textContent = `${Math.round((Date.now() - this.loadingSince) / 1000)}s`;
   }
 
@@ -684,11 +684,11 @@ export class OutlineGutter {
       doc,
       "button",
       {
-        class: "zpo-model-btn",
+        class: "glo-model-btn",
         title: `脉络分析模型：${displayName}（${effectiveModel}）· 点击切换`,
         ...(streaming ? { disabled: "true" } : {}),
       },
-      [h(doc, "span", { class: "zpo-model-label", text: displayName }), h(doc, "span", { class: "zpo-caret", text: "▾" })],
+      [h(doc, "span", { class: "glo-model-label", text: displayName }), h(doc, "span", { class: "glo-caret", text: "▾" })],
     );
     modelBtn.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -699,7 +699,7 @@ export class OutlineGutter {
     let effortEl: HTMLElement;
     if (fixedEffort) {
       effortEl = h(doc, "span", {
-        class: "zpo-effort-fixed",
+        class: "glo-effort-fixed",
         title: "该模型思考档位固定，运行时自动省略 effort 参数",
         text: "固定",
       });
@@ -709,11 +709,11 @@ export class OutlineGutter {
         doc,
         "button",
         {
-          class: "zpo-effort-btn",
+          class: "glo-effort-btn",
           title: `脉络思考强度：${thinkLabel}（点击切换）`,
           ...(streaming ? { disabled: "true" } : {}),
         },
-        [h(doc, "span", { text: `思考: ${thinkLabel}` }), h(doc, "span", { class: "zpo-caret", text: "▾" })],
+        [h(doc, "span", { text: `思考: ${thinkLabel}` }), h(doc, "span", { class: "glo-caret", text: "▾" })],
       );
       btn.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -723,7 +723,7 @@ export class OutlineGutter {
       effortEl = btn;
     }
 
-    return h(doc, "div", { class: "zpo-modelbar", "data-custom": String(!!configuredModel) }, [modelBtn, effortEl]);
+    return h(doc, "div", { class: "glo-modelbar", "data-custom": String(!!configuredModel) }, [modelBtn, effortEl]);
   }
 
   private placeMenu(anchor: HTMLElement, minWidth = 220): void {
@@ -747,14 +747,14 @@ export class OutlineGutter {
     this.menuKind = "actions";
     this.menu.textContent = "";
     const option = (label: string, fn: () => void) => {
-      const button = h(this.doc, "button", { class: "zpo-menu-opt", text: label });
+      const button = h(this.doc, "button", { class: "glo-menu-opt", text: label });
       button.addEventListener("click", () => {
         this.closeMenu();
         fn();
       });
       this.menu.append(button);
     };
-    const sep = () => this.menu.append(h(this.doc, "div", { class: "zpo-menu-sep" }));
+    const sep = () => this.menu.append(h(this.doc, "div", { class: "glo-menu-sep" }));
     const s = getSettings();
     const right = s.outlineSide === "right";
     option(right ? "停靠到左侧" : "停靠到右侧", () => {
@@ -818,9 +818,9 @@ export class OutlineGutter {
     this.menuKind = "model";
 
     const addOpt = (value: string, label: string, selected: boolean, note?: string) => {
-      const btn = h(doc, "button", { class: `zpo-menu-opt${selected ? " selected" : ""}` }, [
-        h(doc, "span", { class: "zpo-menu-label", text: label }),
-        ...(note ? [h(doc, "span", { class: "zpo-menu-note", text: note })] : []),
+      const btn = h(doc, "button", { class: `glo-menu-opt${selected ? " selected" : ""}` }, [
+        h(doc, "span", { class: "glo-menu-label", text: label }),
+        ...(note ? [h(doc, "span", { class: "glo-menu-note", text: note })] : []),
       ]);
       btn.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -840,7 +840,7 @@ export class OutlineGutter {
       list.push(m);
     }
     for (const [group, list] of groups) {
-      this.menu.append(h(doc, "div", { class: "zpo-menu-group", text: group }));
+      this.menu.append(h(doc, "div", { class: "glo-menu-group", text: group }));
       for (const m of list) {
         const short = m.name.startsWith(`${group} · `) ? m.name.slice(group.length + 3) : m.name;
         const effortHint = m.source === "deepseek" ? undefined : m.thinkingLevels.length ? m.thinkingLevels.join("/") : "固定";
@@ -848,14 +848,14 @@ export class OutlineGutter {
       }
     }
     if (s.outlineModel && !models.some((m) => m.id === s.outlineModel)) {
-      this.menu.append(h(doc, "div", { class: "zpo-menu-group", text: "当前配置（未启用来源）" }));
+      this.menu.append(h(doc, "div", { class: "glo-menu-group", text: "当前配置（未启用来源）" }));
       addOpt(s.outlineModel, s.outlineModel, true);
     }
 
-    this.menu.append(h(doc, "div", { class: "zpo-menu-sep" }));
+    this.menu.append(h(doc, "div", { class: "glo-menu-sep" }));
     if (s.cliAgyEnabled) {
-      const syncBtn = h(doc, "button", { class: "zpo-menu-opt" }, [
-        h(doc, "span", { class: "zpo-menu-label", text: "↻ 刷新 Antigravity 模型列表" }),
+      const syncBtn = h(doc, "button", { class: "glo-menu-opt" }, [
+        h(doc, "span", { class: "glo-menu-label", text: "↻ 刷新 Antigravity 模型列表" }),
       ]);
       syncBtn.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -864,7 +864,7 @@ export class OutlineGutter {
         void refreshAgyModels()
           .then(() => {
             if (this.menuKind === "model" && this.modelBarEl) {
-              const btn = this.modelBarEl.querySelector(".zpo-model-btn") as HTMLElement | null;
+              const btn = this.modelBarEl.querySelector(".glo-model-btn") as HTMLElement | null;
               if (btn) this.openModelMenu(btn);
             }
           })
@@ -874,13 +874,13 @@ export class OutlineGutter {
       });
       this.menu.append(syncBtn);
     }
-    const cfgBtn = h(doc, "button", { class: "zpo-menu-opt" }, [
-      h(doc, "span", { class: "zpo-menu-label", text: "⚙ 管理模型来源与设置…" }),
+    const cfgBtn = h(doc, "button", { class: "glo-menu-opt" }, [
+      h(doc, "span", { class: "glo-menu-label", text: "⚙ 管理模型来源与设置…" }),
     ]);
     cfgBtn.addEventListener("click", (e) => {
       e.stopPropagation();
       this.closeMenu();
-      (Zotero as any).ZoteroPi?.openSettings?.();
+      (Zotero as any).Gloss?.openSettings?.();
     });
     this.menu.append(cfgBtn);
 
@@ -897,8 +897,8 @@ export class OutlineGutter {
     this.menu.textContent = "";
     this.menuKind = "thinking";
     for (const l of levels) {
-      const btn = h(doc, "button", { class: `zpo-menu-opt${s.outlineThinking === l ? " selected" : ""}` }, [
-        h(doc, "span", { class: "zpo-menu-label", text: labels[l] || l }),
+      const btn = h(doc, "button", { class: `glo-menu-opt${s.outlineThinking === l ? " selected" : ""}` }, [
+        h(doc, "span", { class: "glo-menu-label", text: labels[l] || l }),
       ]);
       btn.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -948,14 +948,14 @@ export class OutlineGutter {
     const headSig = `${pk}|${state.status}|${this.marksOn()}|${this.viewMode}|${hasRmBtn}|${dockSide}`;
     if (this.headSig !== headSig || !this.headEl) {
       this.headSig = headSig;
-      const head = h(doc, "div", { class: "zpo-head" }, [
-        h(doc, "span", { class: "zpo-logo" }, [logoMark(doc, 11)]),
-        h(doc, "span", { class: "zpo-heading", text: "脉络" }),
+      const head = h(doc, "div", { class: "glo-head" }, [
+        h(doc, "span", { class: "glo-logo" }, [logoMark(doc, 11)]),
+        h(doc, "span", { class: "glo-heading", text: "脉络" }),
       ]);
       head.style.cursor = "move";
       head.title = "拖动悬浮，靠近左右边缘停靠";
       head.addEventListener("pointerdown", e => this.startMove(e as PointerEvent));
-      head.append(h(doc, "span", { class: "zpo-spacer" }));
+      head.append(h(doc, "span", { class: "glo-spacer" }));
       if (hasRmBtn) {
         const rmOn = this.viewMode === "sdt";
         const rmBtn = this.btn(
@@ -965,16 +965,16 @@ export class OutlineGutter {
             if (this.reader) toggleReadingMode(this.reader);
           },
         );
-        rmBtn.classList.add("zpo-btn-text", "zpo-btn-rm");
+        rmBtn.classList.add("glo-btn-text", "glo-btn-rm");
         rmBtn.setAttribute("data-on", String(rmOn));
         head.append(rmBtn);
       }
       if (state.status === "ready") {
         const on = this.marksOn();
         const t = this.btn("重点", on ? "隐藏文中所有重点块与重点句" : "在文中显示所有重点块（浅色底）与重点句", () => this.toggleMarks());
-        t.classList.add("zpo-btn-text");
+        t.classList.add("glo-btn-text");
         t.setAttribute("data-on", String(on));
-        t.classList.add("zpo-marks-toggle");
+        t.classList.add("glo-marks-toggle");
         head.append(t);
       }
       const nextSide = dockSide === "right" ? "left" : "right";
@@ -1003,16 +1003,16 @@ export class OutlineGutter {
     let status: HTMLElement | null = null;
     if (streaming) {
       if (!this.progress || this.progress.key !== pk) {
-        const cancel = h(doc, "button", { class: "zpo-link", text: "取消" });
+        const cancel = h(doc, "button", { class: "glo-link", text: "取消" });
         cancel.addEventListener("click", () => this.ctx && this.service.cancel(this.ctx.ref));
         const stage = h(doc, "span");
-        const skeleton = h(doc, "div", { class: "zpo-skeleton" }, [1, 2, 3, 4, 5].map(() => h(doc, "div", { class: "zpo-skel-line" })));
-        const el = h(doc, "div", { class: "zpo-status" }, [
-          h(doc, "div", { class: "zpo-progress" }, [
-            h(doc, "div", { class: "zpo-spinner" }),
+        const skeleton = h(doc, "div", { class: "glo-skeleton" }, [1, 2, 3, 4, 5].map(() => h(doc, "div", { class: "glo-skel-line" })));
+        const el = h(doc, "div", { class: "glo-status" }, [
+          h(doc, "div", { class: "glo-progress" }, [
+            h(doc, "div", { class: "glo-spinner" }),
             stage,
-            h(doc, "span", { class: "zpo-elapsed", text: "0s" }),
-            h(doc, "span", { class: "zpo-spacer" }),
+            h(doc, "span", { class: "glo-elapsed", text: "0s" }),
+            h(doc, "span", { class: "glo-spacer" }),
             cancel,
           ]),
           skeleton,
@@ -1021,20 +1021,20 @@ export class OutlineGutter {
       }
       const p = this.progress;
       if (p.stage.textContent !== state.stage) p.stage.textContent = state.stage || "正在分析…";
-      p.el.classList.toggle("zpo-status-compact", hasNodes);
+      p.el.classList.toggle("glo-status-compact", hasNodes);
       // Placeholder lines only until there is something to show (thinking or nodes)
       p.skeleton.hidden = hasNodes || !!state.thinking;
       status = p.el;
     } else {
       this.progress = null;
       if (state.status === "error") {
-        const retry = h(doc, "button", { class: "zpo-go", text: "重新生成文章脉络" });
+        const retry = h(doc, "button", { class: "glo-go", text: "重新生成文章脉络" });
         retry.addEventListener("click", () => this.ctx && this.service.generate(this.ctx.ref, true));
-        status = h(doc, "div", { class: "zpo-status zpo-error" }, [h(doc, "div", { text: state.message }), retry]);
+        status = h(doc, "div", { class: "glo-status glo-error" }, [h(doc, "div", { text: state.message }), retry]);
       } else if (state.status === "idle") {
-        const go = h(doc, "button", { class: "zpo-go", text: "生成文章脉络" });
+        const go = h(doc, "button", { class: "glo-go", text: "生成文章脉络" });
         go.addEventListener("click", () => this.ctx && this.service.generate(this.ctx.ref));
-        status = h(doc, "div", { class: "zpo-status" }, [
+        status = h(doc, "div", { class: "glo-status" }, [
           h(doc, "div", { text: "按主题梳理论文，点击引文回到原文。" }),
           go,
         ]);
@@ -1051,7 +1051,7 @@ export class OutlineGutter {
 
     // One-line summary
     if (o?.oneLine) {
-      if (!this.oneEl) this.oneEl = h(doc, "div", { class: "zpo-one" });
+      if (!this.oneEl) this.oneEl = h(doc, "div", { class: "glo-one" });
       if (this.oneEl.textContent !== o.oneLine) this.oneEl.textContent = o.oneLine;
     } else this.oneEl = null;
 
@@ -1059,13 +1059,13 @@ export class OutlineGutter {
     if (hasNodes) {
       if (this.treeKey !== pk || !this.tree) {
         this.rows.clear();
-        this.body = h(doc, "div", { class: "zpo-body" });
-        this.tree = h(doc, "div", { class: "zpo-tree" });
+        this.body = h(doc, "div", { class: "glo-body" });
+        this.tree = h(doc, "div", { class: "glo-tree" });
         this.body.append(this.tree);
         this.treeKey = pk;
       }
       this.reconcile(o!, streaming);
-      this.body.classList.toggle("zpo-streaming", streaming);
+      this.body.classList.toggle("glo-streaming", streaming);
     } else {
       this.rows.clear();
       this.tree = null;
@@ -1092,19 +1092,19 @@ export class OutlineGutter {
   private thinkBox(text: string): HTMLElement {
     const doc = this.doc;
     if (!this.think) {
-      const body = h(doc, "div", { class: "zpo-think-body" });
-      const chevron = h(doc, "span", { class: "zpo-think-chevron", text: "›" });
-      const headRow = h(doc, "div", { class: "zpo-think-head", title: "展开 / 收起思考过程" }, [
-        h(doc, "span", { class: "zpo-think-dot" }),
+      const body = h(doc, "div", { class: "glo-think-body" });
+      const chevron = h(doc, "span", { class: "glo-think-chevron", text: "›" });
+      const headRow = h(doc, "div", { class: "glo-think-head", title: "展开 / 收起思考过程" }, [
+        h(doc, "span", { class: "glo-think-dot" }),
         h(doc, "span", { text: "思考过程" }),
-        h(doc, "span", { class: "zpo-spacer" }),
+        h(doc, "span", { class: "glo-spacer" }),
         chevron,
       ]);
-      const el = h(doc, "div", { class: "zpo-think" }, [headRow, body]);
-      el.classList.toggle("zpo-think-collapsed", !!getPref<boolean>("outlineThinkCollapsed"));
+      const el = h(doc, "div", { class: "glo-think" }, [headRow, body]);
+      el.classList.toggle("glo-think-collapsed", !!getPref<boolean>("outlineThinkCollapsed"));
       headRow.addEventListener("click", () => {
-        const collapsed = !el.classList.contains("zpo-think-collapsed");
-        el.classList.toggle("zpo-think-collapsed", collapsed);
+        const collapsed = !el.classList.contains("glo-think-collapsed");
+        el.classList.toggle("glo-think-collapsed", collapsed);
         setPref("outlineThinkCollapsed", collapsed);
         if (!collapsed) body.scrollTop = body.scrollHeight;
       });
@@ -1133,12 +1133,12 @@ export class OutlineGutter {
     this.nodeData.clear();
     for (const f of flattenOutline(o)) this.nodeData.set(f.node.id, f.node);
     const tree = this.tree!;
-    tree.classList.toggle("zpo-has-arcs", o.relations.length > 0);
+    tree.classList.toggle("glo-has-arcs", o.relations.length > 0);
     this.reconcileList(tree, o.sections, 0, "", "", animate);
-    let arcs = this.body.querySelector(".zpo-arcs");
+    let arcs = this.body.querySelector(".glo-arcs");
     if (o.relations.length && !arcs) {
       arcs = this.doc.createElementNS(SVG_NS, "svg");
-      arcs.setAttribute("class", "zpo-arcs");
+      arcs.setAttribute("class", "glo-arcs");
       this.body.append(arcs);
     } else if (!o.relations.length && arcs) arcs.remove();
   }
@@ -1159,14 +1159,14 @@ export class OutlineGutter {
         seen!.add(n.id);
         if (animate) {
           const grown = el;
-          grown.classList.add("zpo-grow");
-          grown.addEventListener("animationend", () => grown.classList.remove("zpo-grow"), { once: true });
+          grown.classList.add("glo-grow");
+          grown.addEventListener("animationend", () => grown.classList.remove("glo-grow"), { once: true });
         }
         this.rows.set(n.id, el);
       }
       if (container.children[i] !== el) container.insertBefore(el, container.children[i] || null);
       this.updateNode(el, n, depth, num, section);
-      const kids = el.querySelector(":scope > .zpo-children") as HTMLElement;
+      const kids = el.querySelector(":scope > .glo-children") as HTMLElement;
       this.reconcileList(kids, n.children, depth + 1, num, section, animate);
     });
     while (container.children.length > nodes.length) {
@@ -1180,22 +1180,22 @@ export class OutlineGutter {
   /** Static skeleton of a node; handlers read the latest data from nodeData. */
   private createNode(id: string, depth: number, section: string): HTMLElement {
     const doc = this.doc;
-    const el = h(doc, "div", { class: `zpo-node zpo-d${depth}`, "data-id": id, "data-section": section });
-    const twisty = h(doc, "span", { class: "zpo-twisty" });
+    const el = h(doc, "div", { class: `glo-node glo-d${depth}`, "data-id": id, "data-section": section });
+    const twisty = h(doc, "span", { class: "glo-twisty" });
     twisty.addEventListener("click", (e) => {
       e.stopPropagation();
       const n = this.nodeData.get(id);
       if (n?.children.length) this.setOpen(id, !this.expandedSet().has(id));
     });
-    const title = h(doc, "div", { class: "zpo-title" }, [h(doc, "span", { class: "zpo-num" }), h(doc, "span", { class: "zpo-title-text" })]);
-    const text = h(doc, "div", { class: "zpo-text" }, [title, h(doc, "div", { class: "zpo-sum", hidden: "true" }), h(doc, "div", { class: "zpo-anchors" }), h(doc, "div", { class: "zpo-rels" })]);
+    const title = h(doc, "div", { class: "glo-title" }, [h(doc, "span", { class: "glo-num" }), h(doc, "span", { class: "glo-title-text" })]);
+    const text = h(doc, "div", { class: "glo-text" }, [title, h(doc, "div", { class: "glo-sum", hidden: "true" }), h(doc, "div", { class: "glo-anchors" }), h(doc, "div", { class: "glo-rels" })]);
     const copy = this.btn("⧉", "复制此分支及原文", () => {
       const node = this.nodeData.get(id);
       if (this.outline && node) this.copy(copy, outlineToMarkdown(this.outline, true, node));
     });
-    copy.classList.add("zpo-copy-branch");
+    copy.classList.add("glo-copy-branch");
     title.append(copy);
-    const row = h(doc, "div", { class: "zpo-row" }, [twisty, text]);
+    const row = h(doc, "div", { class: "glo-row" }, [twisty, text]);
     row.addEventListener("click", () => {
       const n = this.nodeData.get(id);
       if (!n) return;
@@ -1206,16 +1206,16 @@ export class OutlineGutter {
     });
     row.addEventListener("mouseenter", () => this.hoverArcs(id, true));
     row.addEventListener("mouseleave", () => this.hoverArcs(id, false));
-    el.append(row, h(doc, "div", { class: "zpo-children" }));
+    el.append(row, h(doc, "div", { class: "glo-children" }));
     return el;
   }
 
   private updateNode(el: HTMLElement, n: OutlineNode, depth: number, num: string, section: string): void {
     const doc = this.doc;
     const hasKids = n.children.length > 0;
-    el.classList.toggle("zpo-has-kids", hasKids);
-    el.classList.toggle("zpo-open", this.expandedSet().has(n.id));
-    if (depth === 0) el.style.setProperty("--sec", this.colors[SECTION_COLORS[section]] || "#6d5bd0");
+    el.classList.toggle("glo-has-kids", hasKids);
+    el.classList.toggle("glo-open", this.expandedSet().has(n.id));
+    if (depth === 0) el.style.setProperty("--sec", this.colors[SECTION_COLORS[section]] || "var(--glo-accent)");
     else if (section === "abstract" && depth === 1) el.style.setProperty("--role", this.colors[ROLE_COLORS[n.title]] || "#8a8f98");
     const row = el.firstElementChild as HTMLElement;
     const setText = (sel: string, v: string) => {
@@ -1223,21 +1223,21 @@ export class OutlineGutter {
       if (x.textContent !== v) x.textContent = v;
       return x;
     };
-    setText(".zpo-twisty", hasKids ? "›" : "");
-    setText(".zpo-num", depth < 2 ? num : "·");
-    setText(".zpo-title-text", n.title);
-    const title = row.querySelector(".zpo-title") as HTMLElement;
-    let period = title.querySelector(".zpo-period") as HTMLElement | null;
+    setText(".glo-twisty", hasKids ? "›" : "");
+    setText(".glo-num", depth < 2 ? num : "·");
+    setText(".glo-title-text", n.title);
+    const title = row.querySelector(".glo-title") as HTMLElement;
+    let period = title.querySelector(".glo-period") as HTMLElement | null;
     if (n.period) {
-      if (!period) title.append((period = h(doc, "span", { class: "zpo-period" })));
+      if (!period) title.append((period = h(doc, "span", { class: "glo-period" })));
       if (period.textContent !== n.period) period.textContent = n.period;
     } else period?.remove();
-    const sum = row.querySelector(".zpo-sum") as HTMLElement;
+    const sum = row.querySelector(".glo-sum") as HTMLElement;
     const sumText = n.summary && n.summary !== n.title ? n.summary : "";
     if (sum.textContent !== sumText) {
       if (sumText && sum.hidden) {
-        sum.classList.add("zpo-sum-in");
-        sum.addEventListener("animationend", () => sum.classList.remove("zpo-sum-in"), { once: true });
+        sum.classList.add("glo-sum-in");
+        sum.addEventListener("animationend", () => sum.classList.remove("glo-sum-in"), { once: true });
       }
       sum.textContent = sumText;
       sum.hidden = !sumText;
@@ -1248,10 +1248,10 @@ export class OutlineGutter {
     const sig = JSON.stringify([n.anchors, rels.map((r) => [r.dir, r.type, r.partner.id, r.partner.title, r.label])]);
     if (el.getAttribute("data-sig") === sig) return;
     el.setAttribute("data-sig", sig);
-    const chips = row.querySelector(".zpo-anchors") as HTMLElement;
+    const chips = row.querySelector(".glo-anchors") as HTMLElement;
     chips.textContent = "";
     for (const a of n.anchors) {
-      const chip = h(doc, "span", { class: "zpo-chip", text: anchorLabel(a), title: a.quote ? `“${a.quote}”` : a.caption || `第 ${a.page} 页` });
+      const chip = h(doc, "span", { class: "glo-chip", text: anchorLabel(a), title: a.quote ? `“${a.quote}”` : a.caption || `第 ${a.page} 页` });
       chip.addEventListener("click", (e) => {
         e.stopPropagation();
         this.select(n.id);
@@ -1259,10 +1259,10 @@ export class OutlineGutter {
       });
       chips.append(chip);
     }
-    const box = row.querySelector(".zpo-rels") as HTMLElement;
+    const box = row.querySelector(".glo-rels") as HTMLElement;
     box.textContent = "";
     for (const r of rels) {
-      const chip = h(doc, "span", { class: `zpo-rel zpo-rel-${r.type}`, text: `${r.dir === "out" ? "→" : "←"} ${RELATION_LABELS[r.type]} · ${r.partner.title}`, title: r.label || "" });
+      const chip = h(doc, "span", { class: `glo-rel glo-rel-${r.type}`, text: `${r.dir === "out" ? "→" : "←"} ${RELATION_LABELS[r.type]} · ${r.partner.title}`, title: r.label || "" });
       chip.addEventListener("click", (e) => {
         e.stopPropagation();
         this.reveal(r.partner.id);
@@ -1287,7 +1287,7 @@ export class OutlineGutter {
     const set = this.expandedSet();
     if (open) set.add(id);
     else set.delete(id);
-    this.rows.get(id)?.classList.toggle("zpo-open", open);
+    this.rows.get(id)?.classList.toggle("glo-open", open);
     this.drawArcs();
   }
 
@@ -1305,14 +1305,14 @@ export class OutlineGutter {
     if (!el) return;
     let p = el.parentElement;
     while (p && p !== this.body) {
-      const pid = p.classList.contains("zpo-node") ? p.getAttribute("data-id") : null;
+      const pid = p.classList.contains("glo-node") ? p.getAttribute("data-id") : null;
       if (pid) this.setOpen(pid, true);
       p = p.parentElement;
     }
     el.scrollIntoView({ block: "nearest", behavior: "smooth" });
-    el.classList.remove("zpo-flash");
+    el.classList.remove("glo-flash");
     void el.offsetWidth;
-    el.classList.add("zpo-flash");
+    el.classList.add("glo-flash");
     this.select(id);
   }
 
@@ -1322,7 +1322,7 @@ export class OutlineGutter {
   }
 
   private applyActive(): void {
-    for (const [id, el] of this.rows) el.classList.toggle("zpo-active", id === this.activeId);
+    for (const [id, el] of this.rows) el.classList.toggle("glo-active", id === this.activeId);
   }
 
   // ------------------------------------------------------------------ reading position
@@ -1357,7 +1357,7 @@ export class OutlineGutter {
         best = s.id;
       }
     }
-    for (const s of this.outline.sections) this.rows.get(s.id)?.classList.toggle("zpo-reading", s.id === best);
+    for (const s of this.outline.sections) this.rows.get(s.id)?.classList.toggle("glo-reading", s.id === best);
   }
 
   // ------------------------------------------------------------------ survey relation arcs
@@ -1369,17 +1369,17 @@ export class OutlineGutter {
       let hidden = false;
       let p = el.parentElement;
       while (p && p !== this.body) {
-        if (p.classList.contains("zpo-node") && !p.classList.contains("zpo-open")) hidden = true;
+        if (p.classList.contains("glo-node") && !p.classList.contains("glo-open")) hidden = true;
         p = p.parentElement;
       }
-      if (!hidden) return el.querySelector(":scope > .zpo-row");
-      el = el.parentElement?.closest(".zpo-node") as HTMLElement | null;
+      if (!hidden) return el.querySelector(":scope > .glo-row");
+      el = el.parentElement?.closest(".glo-node") as HTMLElement | null;
     }
     return null;
   }
 
   private drawArcs(): void {
-    const arcs = this.body.querySelector(".zpo-arcs");
+    const arcs = this.body.querySelector(".glo-arcs");
     if (!arcs || !this.outline) return;
     arcs.textContent = "";
     const height = this.body.scrollHeight;
@@ -1399,7 +1399,7 @@ export class OutlineGutter {
       const d = Math.min(18, 6 + span / 40 + lane * 3);
       const path = this.doc.createElementNS(SVG_NS, "path");
       path.setAttribute("d", `M 21 ${y1} C ${21 - d} ${y1}, ${21 - d} ${y2}, 21 ${y2}`);
-      path.setAttribute("class", `zpo-arc zpo-rel-${r.type}`);
+      path.setAttribute("class", `glo-arc glo-rel-${r.type}`);
       path.setAttribute("data-from", r.from);
       path.setAttribute("data-to", r.to);
       if (r.type === "contrasts") path.setAttribute("stroke-dasharray", "3 3");
@@ -1408,7 +1408,7 @@ export class OutlineGutter {
       dot.setAttribute("cx", "21");
       dot.setAttribute("cy", String(y2));
       dot.setAttribute("r", "2");
-      dot.setAttribute("class", `zpo-arc-dot zpo-rel-${r.type}`);
+      dot.setAttribute("class", `glo-arc-dot glo-rel-${r.type}`);
       dot.setAttribute("data-from", r.from);
       dot.setAttribute("data-to", r.to);
       arcs.append(dot);
@@ -1416,18 +1416,18 @@ export class OutlineGutter {
   }
 
   private hoverArcs(id: string, on: boolean): void {
-    const arcs = this.body.querySelector(".zpo-arcs");
+    const arcs = this.body.querySelector(".glo-arcs");
     if (!arcs) return;
-    arcs.classList.toggle("zpo-focus", on);
+    arcs.classList.toggle("glo-focus", on);
     for (const el of Array.from(arcs.children)) {
       const hit = el.getAttribute("data-from") === id || el.getAttribute("data-to") === id;
-      el.classList.toggle("zpo-hot", on && hit);
+      el.classList.toggle("glo-hot", on && hit);
       if (on && hit) {
         const other = el.getAttribute("data-from") === id ? el.getAttribute("data-to") : el.getAttribute("data-from");
-        if (other) this.rows.get(other)?.classList.add("zpo-related");
+        if (other) this.rows.get(other)?.classList.add("glo-related");
       }
     }
-    if (!on) for (const el of this.rows.values()) el.classList.remove("zpo-related");
+    if (!on) for (const el of this.rows.values()) el.classList.remove("glo-related");
   }
 
   // ------------------------------------------------------------------ jump + guide
@@ -1557,7 +1557,7 @@ export class OutlineGutter {
     let ambiguous = 0;
     let fallback = 0;
     for (const f of flattenOutline(o)) {
-      const chips = this.rows.get(f.node.id)?.querySelectorAll(".zpo-chip");
+      const chips = this.rows.get(f.node.id)?.querySelectorAll(".glo-chip");
       for (const [index, a] of f.node.anchors.entries()) {
         total++;
         const describe = (status: string) => chips?.[index]?.setAttribute("title", [status, a.quote || a.caption, "第 " + a.page + " 页"].filter(Boolean).join(" · "));
@@ -1592,7 +1592,7 @@ export class OutlineGutter {
       }
     }
     if (token !== this.marksToken) return;
-    const toggle = this.headEl?.querySelector(".zpo-marks-toggle");
+    const toggle = this.headEl?.querySelector(".glo-marks-toggle");
     if (toggle) {
       const reasons = [
         ambiguous ? `重复 ${ambiguous}` : "",
@@ -1608,23 +1608,23 @@ export class OutlineGutter {
     }
     const doc = this.doc;
     const mk = (tag: string, attrs: Record<string, string> = {}) => makeSvgEl(doc, tag, attrs);
-    const svg = mk("svg", { class: "zpo-marks" }) as SVGSVGElement;
-    const clipId = "zpo-marks-clip";
+    const svg = mk("svg", { class: "glo-marks" }) as SVGSVGElement;
+    const clipId = "glo-marks-clip";
     const clip = mk("rect");
     const cp = mk("clipPath", { id: clipId });
     cp.append(clip);
     const defs = mk("defs");
     defs.append(cp);
-    const holes = mk("mask", { id: "zpo-marks-holes", maskUnits: "userSpaceOnUse" });
+    const holes = mk("mask", { id: "glo-marks-holes", maskUnits: "userSpaceOnUse" });
     defs.append(holes);
-    const layer = mk("g", { "clip-path": `url(#${clipId})`, mask: "url(#zpo-marks-holes)" });
+    const layer = mk("g", { "clip-path": `url(#${clipId})`, mask: "url(#glo-marks-holes)" });
     svg.append(defs, layer);
     const items: MarkItem[] = found.map((f) => {
-      const g = mk("g", { class: "zpo-mark-item" });
-      g.style.setProperty("--zpo-guide", f.color);
-      const box = mk("rect", { class: "zpo-mark-block", rx: "4", ry: "4" });
-      const focus = f.region.focus.map(() => mk("rect", { class: "zpo-mark-focus", rx: "2", ry: "2" }));
-      const lines = f.region.focus.map(() => mk("line", { class: "zpo-mark-line" }));
+      const g = mk("g", { class: "glo-mark-item" });
+      g.style.setProperty("--glo-guide", f.color);
+      const box = mk("rect", { class: "glo-mark-block", rx: "4", ry: "4" });
+      const focus = f.region.focus.map(() => mk("rect", { class: "glo-mark-focus", rx: "2", ry: "2" }));
+      const lines = f.region.focus.map(() => mk("line", { class: "glo-mark-line" }));
       g.append(box, ...focus, ...lines);
       layer.append(g);
       return { ...f, box: null, focus: [], els: { box, focus, lines } };
@@ -1668,8 +1668,8 @@ export class OutlineGutter {
         const parentGroup = it.els.box.parentNode as SVGElement;
         const focusBoxes = resolved.focus;
         while (it.els.focus.length < focusBoxes.length) {
-          const rf = mk("rect", { class: "zpo-mark-focus", rx: "2", ry: "2" });
-          const ln = mk("line", { class: "zpo-mark-line" });
+          const rf = mk("rect", { class: "glo-mark-focus", rx: "2", ry: "2" });
+          const ln = mk("line", { class: "glo-mark-line" });
           it.els.focus.push(rf);
           it.els.lines.push(ln);
           parentGroup.append(rf, ln);
@@ -1832,8 +1832,8 @@ export class OutlineGutter {
       let box: Box | null = null;
       if (target.blockEl) {
         try {
-          const part = target.blockEl.closest("[data-coread-replaced]")?.getAttribute("data-coread-part");
-          const figure = part && target.blockEl.ownerDocument.getElementById("coread-formula-" + part)?.parentElement;
+          const part = target.blockEl.closest("[data-gloss-replaced]")?.getAttribute("data-gloss-part");
+          const figure = part && target.blockEl.ownerDocument.getElementById("gloss-formula-" + part)?.parentElement;
           const r = (figure || target.blockEl).getBoundingClientRect();
           if (r.width > 1 && r.height > 1) {
             box = { left: g.ox + r.left * sx, top: g.oy + r.top * sy, right: g.ox + r.right * sx, bottom: g.oy + r.bottom * sy };
@@ -1915,29 +1915,29 @@ export class OutlineGutter {
     const svg = this.guideSvg;
     svg.textContent = "";
     const mk = (tag: string, attrs: Record<string, string> = {}) => makeSvgEl(doc, tag, attrs);
-    const clipId = "zpo-guide-clip";
+    const clipId = "glo-guide-clip";
     const defs = mk("defs", {});
     const clip = mk("clipPath", { id: clipId });
     const clipRect = mk("rect", {});
     clip.append(clipRect);
     defs.append(clip);
-    const holes = mk("mask", { id: "zpo-guide-holes", maskUnits: "userSpaceOnUse" });
+    const holes = mk("mask", { id: "glo-guide-holes", maskUnits: "userSpaceOnUse" });
     defs.append(holes);
-    const group = mk("g", { "clip-path": `url(#${clipId})`, mask: "url(#zpo-guide-holes)" });
-    group.style.setProperty("--zpo-guide", color);
-    const box = mk("rect", { class: "zpo-guide-box", rx: "6", ry: "6" });
+    const group = mk("g", { "clip-path": `url(#${clipId})`, mask: "url(#glo-guide-holes)" });
+    group.style.setProperty("--glo-guide", color);
+    const box = mk("rect", { class: "glo-guide-box", rx: "6", ry: "6" });
     const focusRects = region.focus;
-    const focus = focusRects.map(() => mk("rect", { class: "zpo-guide-focus", rx: "2", ry: "2" }));
-    const marks = focusRects.map(() => mk("line", { class: "zpo-guide-mark" }));
-    const path = mk("path", { class: "zpo-guide-line" });
-    const dot = mk("circle", { class: "zpo-guide-dot", r: "3" });
-    const start = mk("circle", { class: "zpo-guide-start", r: "2.5" });
+    const focus = focusRects.map(() => mk("rect", { class: "glo-guide-focus", rx: "2", ry: "2" }));
+    const marks = focusRects.map(() => mk("line", { class: "glo-guide-mark" }));
+    const path = mk("path", { class: "glo-guide-line" });
+    const dot = mk("circle", { class: "glo-guide-dot", r: "3" });
+    const start = mk("circle", { class: "glo-guide-start", r: "2.5" });
     group.append(box, ...focus, ...marks, path, dot, start);
     svg.append(defs, group);
 
     const LINE_HOLD = 2600;
     const FADE = 800;
-    const guide: Guide = { nodeId: from.closest(".zpo-node")?.getAttribute("data-id") || "", region, color, raf: 0, box: null, focus: [], ox: 0, oy: 0 };
+    const guide: Guide = { nodeId: from.closest(".glo-node")?.getAttribute("data-id") || "", region, color, raf: 0, box: null, focus: [], ox: 0, oy: 0 };
     this.guide = guide;
     const t0 = this.win.performance.now();
     let sig = "";
@@ -1981,8 +1981,8 @@ export class OutlineGutter {
       guide.focus = [];
       const focusBoxes = resolved.focus;
       while (focus.length < focusBoxes.length) {
-        const rf = mk("rect", { class: "zpo-guide-focus", rx: "2", ry: "2" });
-        const ln = mk("line", { class: "zpo-guide-mark" });
+        const rf = mk("rect", { class: "glo-guide-focus", rx: "2", ry: "2" });
+        const ln = mk("line", { class: "glo-guide-mark" });
         focus.push(rf);
         marks.push(ln);
         group.insertBefore(rf, path);
@@ -2260,7 +2260,7 @@ export class OutlineGutter {
       }
       c.scrollLeft = Math.max(0, (c.scrollWidth - c.clientWidth) / 2);
     } catch (e) {
-      Zotero.debug(`[ZoteroPi] keepViewport: ${e}`);
+      Zotero.debug(`[Gloss] keepViewport: ${e}`);
     }
   }
 
@@ -2268,7 +2268,7 @@ export class OutlineGutter {
 
   private buildPop(): void {
     const doc = this.doc;
-    this.pop = h(doc, "div", { class: "zpo-pop", hidden: "true" });
+    this.pop = h(doc, "div", { class: "glo-pop", hidden: "true" });
     this.pop.addEventListener("mouseenter", () => this.showPop());
     this.pop.addEventListener("mouseleave", () => this.hidePop(false));
     this.root.append(this.pop);
@@ -2278,14 +2278,14 @@ export class OutlineGutter {
     const doc = this.doc;
     this.pop.textContent = "";
     const add = (label: string, title: string, fn: (b: HTMLElement) => void, cls = "") => {
-      const b = h(doc, "button", { class: "zpo-pop-btn" + (cls ? ` ${cls}` : ""), text: label, title });
+      const b = h(doc, "button", { class: "glo-pop-btn" + (cls ? ` ${cls}` : ""), text: label, title });
       b.addEventListener("click", (e) => {
         e.stopPropagation();
         fn(b);
       });
       this.pop.append(b);
     };
-    this.pop.append(h(doc, "span", { class: "zpo-pop-logo" }, [logoMark(doc, 13)]));
+    this.pop.append(h(doc, "span", { class: "glo-pop-logo" }, [logoMark(doc, 13)]));
     const source = this.popTarget?.region.text || this.popTarget?.region.query;
     if (source) add("复制", "复制重点原文", b => this.copy(b, source));
     if (!this.popTarget?.region.text) return;
@@ -2293,9 +2293,9 @@ export class OutlineGutter {
       add(a.label, a.mode === "translate" ? "翻译这句话" : a.prompt.slice(0, 80), () => this.runAction(a));
     }
     add("问 AI", "把这句话引用到右侧 AI 侧栏，输入你的问题", () => this.askPanel());
-    add("划重点", "用本节的代表颜色把这句话保存为高亮批注", (b) => void this.highlightSentence(b), "zpo-pop-mark");
-    const mark = this.pop.querySelector(".zpo-pop-mark") as HTMLElement;
-    mark.style.setProperty("--zpo-mark", this.popTarget?.color || this.colors.purple);
+    add("划重点", "用本节的代表颜色把这句话保存为高亮批注", (b) => void this.highlightSentence(b), "glo-pop-mark");
+    const mark = this.pop.querySelector(".glo-pop-mark") as HTMLElement;
+    mark.style.setProperty("--glo-mark", this.popTarget?.color || this.colors.purple);
   }
 
   private showPop(): void {
@@ -2437,7 +2437,7 @@ export class OutlineGutter {
     this.cancelGuide();
     for (const u of this.unsubs) u();
     this.root.remove();
-    this.doc.getElementById("zoteropi-outline-css")?.remove();
+    this.doc.getElementById("gloss-outline-css")?.remove();
   }
 }
 

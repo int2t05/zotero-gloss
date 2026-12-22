@@ -1,6 +1,6 @@
 /**
  * Antigravity reads MCP servers only from its global config, so the Zotero
- * tools reach agy through a small agy plugin ("zotero-pi") whose MCP server
+ * tools reach agy through a small agy plugin ("gloss") whose MCP server
  * points at the bridge's stable agy endpoint. Installing it changes the user's
  * agy setup, so it only happens from the settings page on request.
  */

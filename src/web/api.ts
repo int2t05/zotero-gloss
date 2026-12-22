@@ -10,7 +10,7 @@ export function getZotero(): any {
 }
 
 export function getApi(): any {
-  return getZotero()?.ZoteroPi;
+  return getZotero()?.Gloss;
 }
 
 export function clone<T>(x: T): T {

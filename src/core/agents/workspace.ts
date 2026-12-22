@@ -11,7 +11,7 @@
  *       AGENTS.md          instructions (Codex reads it; others get it inline)
  *       paper.json         metadata of the Zotero item
  *       attachments/       images sent with messages (for CLIs that take files)
- *     agy-plugin/zotero-pi/  Antigravity plugin registering the MCP bridge
+ *     agy-plugin/gloss/  Antigravity plugin registering the MCP bridge
  */
 import { getSettings } from "../config";
 import { getItem, paperMetadata, paperTitle, type PaperRef } from "../paper";
@@ -39,7 +39,7 @@ export interface CliSessionState {
 }
 
 export function defaultWorkspaceRoot(): string {
-  return PathUtils.join(Zotero.DataDirectory.dir, "zoteropi");
+  return PathUtils.join(Zotero.DataDirectory.dir, "gloss");
 }
 
 function normalizeFsPath(p: string): string {
@@ -235,7 +235,7 @@ export async function setCliState(sessionId: string, state: CliSessionState | nu
 
 // ---- Antigravity plugin ----
 
-export const AGY_PLUGIN_NAME = "zotero-pi";
+export const AGY_PLUGIN_NAME = "gloss";
 
 /** Write the agy plugin (MCP server pointing at the bridge's stable token); returns its directory. */
 export async function writeAgyPlugin(mcpUrl: string, version: string): Promise<string> {
@@ -248,7 +248,7 @@ export async function writeAgyPlugin(mcpUrl: string, version: string): Promise<s
         $schema: "https://antigravity.google/schemas/v1/plugin.json",
         name: AGY_PLUGIN_NAME,
         version,
-        description: "CoRead AI for Zotero: paper, annotation and library tools served by Zotero (only active while Zotero runs an agy turn).",
+        description: "Gloss for Zotero: paper, annotation and library tools served by Zotero (only active while Zotero runs an agy turn).",
       },
       null,
       2,

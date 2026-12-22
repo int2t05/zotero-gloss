@@ -69,12 +69,12 @@ export function renderMermaid(code: string): Promise<{ svg?: string; error?: str
     let result: { svg?: string; error?: string };
     try {
       const m = await loadMermaid();
-      const { svg } = await m.render(`zp-mmd-${++seq}`, code);
+      const { svg } = await m.render(`gl-mmd-${++seq}`, code);
       result = { svg: sizeSvg(svg) };
     } catch (e: any) {
       result = { error: String(e?.message || e).split("\n").slice(0, 4).join("\n") };
       // mermaid may leave its temporary render node behind on errors
-      document.getElementById(`dzp-mmd-${seq}`)?.remove();
+      document.getElementById(`dgl-mmd-${seq}`)?.remove();
     }
     if (cache.size > 200) cache.clear();
     cache.set(key, result);
@@ -167,7 +167,7 @@ function openViewer(src: string, code: string): void {
   const w: any = window;
   const opener = w.openDialog ? w : w.top;
   opener.openDialog(
-    "chrome://zoteropi/content/diagram.html",
+    "chrome://gloss/content/diagram.html",
     "",
     "chrome,resizable,centerscreen,dialog=no,width=1100,height=760",
     { src, code },
