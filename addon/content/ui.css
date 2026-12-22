@@ -1,0 +1,439 @@
+/* Gloss 共享界面原语样式（基于 tokens.css 的 --gl-* 变量）。
+ * 仅在独立页面（chat.html / settings.html）中引入，不注入 Zotero 主窗口，
+ * 避免与 panel.css 中的 .gl-btn 产生命名冲突。
+ */
+
+/* ---------------------------------------------------------------- Button */
+.gl-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font: inherit;
+  line-height: 1.2;
+  border-radius: var(--gl-r-sm);
+  border: 1px solid var(--gl-border);
+  background: var(--gl-bg2);
+  color: var(--gl-fg);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.12s ease, background 0.12s ease, color 0.12s ease, filter 0.12s ease;
+}
+.gl-btn-sm {
+  height: 24px;
+  padding: 0 8px;
+  font-size: 11.5px;
+}
+.gl-btn-md {
+  height: 30px;
+  padding: 0 12px;
+  font-size: 12.5px;
+}
+.gl-btn:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--gl-accent) 45%, var(--gl-border));
+}
+.gl-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.gl-btn:focus-visible,
+.gl-icon-btn:focus-visible,
+.gl-chip:focus-visible,
+.gl-menu-item:focus-visible {
+  outline: 2px solid var(--gl-accent);
+  outline-offset: -1px;
+}
+
+.gl-btn-primary {
+  background: var(--gl-accent);
+  border-color: var(--gl-accent);
+  color: #fff;
+}
+.gl-btn-primary:hover:not(:disabled) {
+  border-color: var(--gl-accent);
+  filter: brightness(1.06);
+}
+
+.gl-btn-secondary {
+  background: var(--gl-bg2);
+  border-color: var(--gl-border);
+  color: var(--gl-fg);
+}
+.gl-btn-secondary:hover:not(:disabled) {
+  background: var(--gl-accent-bg);
+  color: var(--gl-accent);
+  border-color: color-mix(in srgb, var(--gl-accent) 45%, var(--gl-border));
+}
+
+.gl-btn-ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--gl-accent);
+  padding-left: 4px;
+  padding-right: 4px;
+}
+.gl-btn-ghost:hover:not(:disabled) {
+  background: var(--gl-accent-bg);
+  border-color: transparent;
+}
+
+.gl-btn-danger {
+  background: var(--gl-error-bg);
+  border-color: color-mix(in srgb, var(--gl-error) 35%, transparent);
+  color: var(--gl-error);
+}
+.gl-btn-danger:hover:not(:disabled) {
+  border-color: var(--gl-error);
+}
+
+/* ------------------------------------------------------------ IconButton */
+.gl-icon-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--gl-r-sm);
+  background: transparent;
+  color: var(--gl-muted);
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease, opacity 0.12s ease;
+}
+.gl-icon-btn-sm { width: 24px; height: 24px; }
+.gl-icon-btn-md { width: 28px; height: 28px; }
+.gl-icon-btn-lg { width: 34px; height: 34px; border-radius: var(--gl-r-md); }
+.gl-icon-btn:hover:not(:disabled),
+.gl-icon-btn[data-active="true"] {
+  background: var(--gl-accent-bg);
+  color: var(--gl-fg);
+}
+.gl-icon-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.gl-icon-btn-primary {
+  background: var(--gl-accent);
+  color: #fff;
+}
+.gl-icon-btn-primary:hover:not(:disabled) {
+  background: var(--gl-accent);
+  color: #fff;
+  filter: brightness(1.06);
+}
+.gl-icon-btn-secondary {
+  background: var(--gl-bg2);
+  border-color: var(--gl-border);
+  color: var(--gl-muted);
+}
+.gl-icon-btn-secondary:hover:not(:disabled) {
+  background: var(--gl-accent-bg);
+  border-color: var(--gl-accent);
+  color: var(--gl-accent);
+}
+.gl-icon-btn-danger {
+  background: var(--gl-fg);
+  color: var(--gl-bg);
+}
+.gl-icon-btn-danger:hover:not(:disabled) {
+  background: var(--gl-error);
+  color: #fff;
+}
+
+/* ------------------------------------------------------------------ Chip */
+.gl-chip {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border: 1px solid var(--gl-border);
+  background: var(--gl-bg2);
+  color: var(--gl-fg);
+  border-radius: var(--gl-r-pill);
+  padding: 4px 11px;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.3;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease;
+}
+.gl-chip:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--gl-accent) 45%, var(--gl-border));
+  background: var(--gl-accent-bg);
+  color: var(--gl-accent);
+}
+.gl-chip.active,
+.gl-chip[aria-pressed="true"],
+.gl-chip[aria-expanded="true"] {
+  border-color: var(--gl-accent);
+  background: var(--gl-accent-bg);
+  color: var(--gl-accent);
+  font-weight: 500;
+}
+.gl-chip:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+/* --------------------------------------------------------- Notice / Toast */
+.gl-notice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 6px 10px;
+  border-radius: var(--gl-r-sm);
+  font-size: 12.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.gl-notice-error {
+  background: var(--gl-error-bg);
+  color: var(--gl-error);
+}
+.gl-notice-warn {
+  background: var(--gl-warn-bg);
+  color: var(--gl-warn);
+}
+.gl-notice-info {
+  background: var(--gl-bg2);
+  color: var(--gl-muted);
+}
+.gl-notice-success {
+  background: color-mix(in srgb, var(--gl-success) 12%, transparent);
+  color: var(--gl-success);
+}
+.gl-notice-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.gl-toast {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 96px;
+  z-index: 60;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 24px);
+  padding: 6px 12px;
+  border-radius: var(--gl-r-pill);
+  background: var(--gl-fg);
+  color: var(--gl-bg);
+  font-size: 12.5px;
+  line-height: 1.35;
+  box-shadow: var(--gl-shadow-md);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.gl-toast-error {
+  background: var(--gl-error);
+  color: #fff;
+}
+.gl-toast-warn {
+  background: var(--gl-warn-bg);
+  color: var(--gl-warn);
+  border: 1px solid color-mix(in srgb, var(--gl-warn) 30%, transparent);
+}
+.gl-toast-success {
+  background: var(--gl-success);
+  color: #fff;
+}
+.gl-toast-action {
+  opacity: 0.78;
+  white-space: nowrap;
+}
+
+/* -------------------------------------------------------------- Dropdown */
+/* 自绘下拉（Firefox openDialog 窗口无原生 <select> 弹窗宿主） */
+.dd {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+.dd-btn {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  font: inherit;
+  text-align: left;
+  padding: 5px 8px;
+  border: 1px solid var(--gl-border);
+  border-radius: var(--gl-r-sm);
+  background: var(--gl-bg);
+  color: var(--gl-fg);
+  cursor: pointer;
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+.dd-btn:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--gl-accent) 45%, var(--gl-border));
+}
+.dd-btn:focus-visible {
+  outline: 2px solid var(--gl-accent);
+  outline-offset: -1px;
+}
+.dd.open .dd-btn {
+  border-color: var(--gl-accent);
+}
+.dd.disabled .dd-btn,
+.dd-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.dd-value {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dd-ph {
+  color: var(--gl-muted);
+}
+.dd-note {
+  flex: 0 1 auto;
+  color: var(--gl-muted);
+  font-size: 11.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dd-chev {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  color: var(--gl-muted);
+}
+.dd-list {
+  position: absolute;
+  z-index: 50;
+  left: 0;
+  right: 0;
+  top: calc(100% + 3px);
+  min-width: 100%;
+  max-height: 280px;
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--gl-border);
+  border-radius: var(--gl-r-md);
+  background: var(--gl-bg);
+  box-shadow: var(--gl-shadow-md);
+}
+.dd-list.up {
+  top: auto;
+  bottom: calc(100% + 3px);
+}
+.dd-group {
+  padding: 6px 8px 2px;
+  color: var(--gl-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+.dd-opt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: var(--gl-r-sm);
+  cursor: default;
+}
+.dd-opt .dd-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dd-opt.active {
+  background: var(--gl-bg2);
+}
+.dd-opt.selected .dd-label {
+  color: var(--gl-accent);
+  font-weight: 600;
+}
+.dd-opt.disabled {
+  opacity: 0.5;
+}
+
+/* 紧凑型下拉（用于聊天顶栏会话切换与工具栏） */
+.dd.compact .dd-btn {
+  height: 26px;
+  gap: 4px;
+  padding: 0 7px;
+  font-size: 12px;
+}
+.dd.compact .dd-list {
+  right: auto;
+  min-width: max(100%, 160px);
+  max-width: min(320px, 90vw);
+  font-size: 12px;
+}
+.dd.compact .dd-opt {
+  padding: 4px 8px;
+}
+
+/* ------------------------------------------------------------------ Menu */
+.gl-menu {
+  position: relative;
+  flex: 0 0 auto;
+  display: inline-flex;
+}
+.gl-menu-list {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px;
+  min-width: 136px;
+  border: 1px solid var(--gl-border);
+  border-radius: var(--gl-r-md);
+  background: var(--gl-bg);
+  box-shadow: var(--gl-shadow-md);
+}
+.gl-menu-item {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  border: 0;
+  border-radius: var(--gl-r-sm);
+  padding: 6px 10px;
+  text-align: left;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--gl-fg);
+  background: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.gl-menu-item:hover:not(:disabled) {
+  background: var(--gl-bg2);
+}
+.gl-menu-item.danger {
+  color: var(--gl-error);
+}
+.gl-menu-item.danger:hover:not(:disabled) {
+  background: var(--gl-error-bg);
+}
+.gl-menu-item:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* ------------------------------------------------------------------ Icon */
+.gl-icon {
+  display: block;
+  flex: 0 0 auto;
+}

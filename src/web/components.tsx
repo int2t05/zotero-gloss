@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { ComponentChildren } from "preact";
 import { Markdown } from "./markdown";
 import { TOOL_LABELS, TOOL_ICONS, argSummary, imagesOf, textOf, fmtSecs } from "./components/tool-meta";
+import { Button, Icon, Notice } from "./ui";
 export { TOOL_LABELS, imagesOf, textOf } from "./components/tool-meta";
 export { Composer } from "./components/Composer";
 
@@ -31,12 +32,20 @@ function ToolCallView({ call, result, pending, active, preparing }: { call: any;
   return (
     <div class={`tool tool-${status}`}>
       <button class="tool-head" onClick={() => setOpen(!open)} title="展开 / 收起详情">
-        <span class="tool-icon">{TOOL_ICONS[call.name] || "🔧"}</span>
+        <span class="tool-icon">{TOOL_ICONS[call.name] || <Icon name="wrench" size={13} />}</span>
         <span class="tool-name">{TOOL_LABELS[call.name] || call.name}</span>
         <span class="tool-arg">{argSummary(call.name, call.arguments)}</span>
         {timeLabel && <span class="tool-time">{timeLabel}</span>}
         <span class="tool-status">
-          {status === "preparing" ? <span class="tool-state">准备参数…</span> : status === "running" ? <span class="spinner" /> : status === "error" ? "✗" : "✓"}
+          {status === "preparing" ? (
+            <span class="tool-state">准备参数…</span>
+          ) : status === "running" ? (
+            <span class="spinner" />
+          ) : status === "error" ? (
+            <Icon name="x" size={13} />
+          ) : (
+            <Icon name="check" size={13} />
+          )}
         </span>
       </button>
       {open && (
@@ -68,7 +77,11 @@ function Thinking({ text, live }: { text: string; live: boolean }) {
   return (
     <div class="thinking">
       <button class="thinking-head" onClick={() => setOpen(!open)}>
-        {live ? <span class="spinner" /> : "💭"} {live ? "思考中…" : "思考过程"} <span class="chev">{open ? "▾" : "▸"}</span>
+        {live ? <span class="spinner" /> : <Icon name="sparkles" size={13} />}
+        <span>{live ? "思考中…" : "思考过程"}</span>
+        <span class="chev">
+          <Icon name={open ? "chevronDown" : "chevronRight"} size={12} />
+        </span>
       </button>
       {open && <div class="thinking-body">{text}</div>}
     </div>
@@ -155,15 +168,16 @@ function hasToolCall(m: any): boolean {
 
 function ErrorBox({ message, onRetry }: { message: any; onRetry?: () => void }) {
   if (message?.stopReason !== "error" && message?.stopReason !== "aborted") return null;
+  const isError = message.stopReason === "error";
   return (
-    <div class={message.stopReason === "error" ? "error-box" : "aborted-box"}>
-      {message.stopReason === "error" ? `出错了：${message.errorMessage || "未知错误"}` : "已停止"}
+    <Notice tone={isError ? "error" : "info"}>
+      <span class="gl-notice-body">{isError ? `出错了：${message.errorMessage || "未知错误"}` : "已停止"}</span>
       {onRetry && (
-        <button class="link-btn" onClick={onRetry}>
+        <Button variant="ghost" size="sm" onClick={onRetry}>
           重试
-        </button>
+        </Button>
       )}
-    </div>
+    </Notice>
   );
 }
 
@@ -237,8 +251,16 @@ function ProcessGroup({
   return (
     <div class={`proc ${open ? "open" : ""}`}>
       <button class="proc-head" onClick={() => setOpen(!open)} title={open ? "收起过程" : "展开全部过程"}>
-        <span class="chev">{open ? "▾" : "▸"}</span>
-        {live ? <span class="spinner" /> : <span class="proc-icon">⚙</span>}
+        <span class="chev">
+          <Icon name={open ? "chevronDown" : "chevronRight"} size={12} />
+        </span>
+        {live ? (
+          <span class="spinner" />
+        ) : (
+          <span class="proc-icon">
+            <Icon name="settings" size={13} />
+          </span>
+        )}
         <span class="proc-title">
           {live ? "处理中" : "处理过程"} · {tools.length} 次工具调用
           {errors ? <span class="proc-err"> · {errors} 次失败</span> : null}
@@ -423,7 +445,7 @@ export function ActivityBar({ snap }: { snap: any }) {
     phase = tools.map((t) => (
       <div class="act-tool" key={t.id}>
         <span class="spinner" />
-        <span class="act-icon">{TOOL_ICONS[t.name] || "🔧"}</span>
+        <span class="act-icon">{TOOL_ICONS[t.name] || <Icon name="wrench" size={13} />}</span>
         <span class="act-name">{TOOL_LABELS[t.name] || t.name}</span>
         <span class="act-arg">{argSummary(t.name, t.args)}</span>
         <span class="act-time">{fmtSecs(now - t.startedAt)}</span>
@@ -433,7 +455,7 @@ export function ActivityBar({ snap }: { snap: any }) {
     phase = (
       <div class="act-tool">
         <span class="spinner" />
-        <span class="act-icon">{TOOL_ICONS[last.name] || "🔧"}</span>
+        <span class="act-icon">{TOOL_ICONS[last.name] || <Icon name="wrench" size={13} />}</span>
         <span class="act-name">准备调用 {TOOL_LABELS[last.name] || last.name}</span>
         <span class="act-arg">{argSummary(last.name, last.arguments)}</span>
       </div>

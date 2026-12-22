@@ -4,6 +4,7 @@
     <meta charset="utf-8" />
     <title>Gloss 设置</title>
     <link rel="stylesheet" href="tokens.css" />
+    <link rel="stylesheet" href="ui.css" />
     <style>
       :root { --bg: var(--gl-bg); --bg2: var(--gl-bg2); --fg: var(--gl-fg); --muted: var(--gl-muted); --border: var(--gl-border); --accent: var(--gl-accent); --accent-bg: var(--gl-accent-bg); }
       * { box-sizing: border-box; }
@@ -71,23 +72,6 @@
       .ws.orphan .ws-title { color: var(--muted); text-decoration: line-through; }
       .actions .ok, .actions .err { font-size: 12px; }
       @media (max-width: 620px) { .sources { grid-template-columns: repeat(2, minmax(0, 1fr)); } .field { flex-direction: column; gap: 4px; } .label { flex: none; } .remote { margin-left: 0; } }
-      /* self-drawn dropdown (native <select> popups misrender in this dialog window) */
-      .dd { position: relative; width: 100%; }
-      .dd-btn { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; background: var(--bg); padding: 5px 8px; }
-      .dd-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
-      .dd.open .dd-btn { border-color: var(--accent); }
-      .dd-value { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-      .dd-ph { color: var(--muted); }
-      .dd-note { flex: 0 1 auto; color: var(--muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; }
-      .dd-chev { flex: 0 0 auto; color: var(--muted); font-size: 11px; }
-      .dd-list { position: absolute; z-index: 50; left: 0; right: 0; top: calc(100% + 3px); max-height: 280px; overflow-y: auto; padding: 4px; border: 1px solid var(--border); border-radius: var(--gl-r-md); background: var(--bg); box-shadow: var(--gl-shadow-md); }
-      .dd-list.up { top: auto; bottom: calc(100% + 3px); }
-      .dd-group { padding: 6px 8px 2px; color: var(--muted); font-size: 11px; font-weight: 600; }
-      .dd-opt { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 5px; cursor: default; }
-      .dd-opt .dd-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      .dd-opt.active { background: var(--bg2); }
-      .dd-opt.selected .dd-label { color: var(--accent); font-weight: 600; }
-      .dd-opt.disabled { opacity: .5; }
     </style>
   </head>
   <body>

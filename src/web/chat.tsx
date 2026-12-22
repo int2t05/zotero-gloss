@@ -6,6 +6,7 @@ import { render } from "preact";
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { clone, getApi, subscribe } from "./api";
 import { ActivityBar, AutoScroll, Composer, MessageList, textOf } from "./components";
+import { Button, Chip, Dropdown, Icon, IconButton, Menu, MenuItem, Notice, Toast, useNotice } from "./ui";
 
 const api = getApi();
 const params = new URLSearchParams(location.search);
@@ -18,45 +19,52 @@ function fmtDate(t: number): string {
   return `${d.getMonth() + 1}/${d.getDate()}`;
 }
 
-function ModelPicker({ snap, runtime, models }: { snap: Pick<Snap, "modelId" | "thinkingLevel">; runtime: any; models: any[] }) {
+function ModelPicker({
+  snap,
+  runtime,
+  models,
+  onError,
+}: {
+  snap: Pick<Snap, "modelId" | "thinkingLevel">;
+  runtime: any;
+  models: any[];
+  onError: (msg: string) => void;
+}) {
   const model = models.find((m) => m.id === snap.modelId);
   const thinkingLevels: string[] = model ? model.thinkingLevels : ["off", "high"];
   const labels: Record<string, string> = { off: "不思考", minimal: "极简", low: "低", medium: "中", high: "高", xhigh: "很高", max: "最大" };
-  const groups: [string, any[]][] = [];
-  for (const m of models) {
-    const g = groups.find(([name]) => name === (m.group || "模型"));
-    if (g) g[1].push(m);
-    else groups.push([m.group || "模型", [m]]);
+  const modelOptions = models.map((m) => ({ value: m.id, label: m.name, group: m.group || "模型" }));
+  if (!models.some((m) => m.id === snap.modelId) && snap.modelId) {
+    modelOptions.push({ value: snap.modelId, label: snap.modelId, group: "其他" });
   }
+  const thinkingOptions = thinkingLevels.map((l: string) => ({ value: l, label: `思考：${labels[l] || l}` }));
   return (
     <div class="picker">
-      <select
+      <Dropdown
+        compact
+        className="picker-model"
+        ariaLabel="选择模型"
+        title="模型"
         value={snap.modelId}
-        onChange={(e) => {
+        options={modelOptions}
+        onChange={(v) => {
           try {
-            runtime.setModel((e.target as HTMLSelectElement).value);
+            runtime.setModel(v);
           } catch (err: any) {
-            (e.target as HTMLSelectElement).value = snap.modelId;
-            window.alert(String(err?.message || err));
+            onError(String(err?.message || err));
           }
         }}
-        title="模型"
-      >
-        {groups.map(([group, list]) => (
-          <optgroup label={group}>
-            {list.map((m) => (
-              <option value={m.id}>{m.name}</option>
-            ))}
-          </optgroup>
-        ))}
-        {!models.some((m) => m.id === snap.modelId) && <option value={snap.modelId}>{snap.modelId}</option>}
-      </select>
+      />
       {thinkingLevels.length > 0 ? (
-        <select value={snap.thinkingLevel} onChange={(e) => runtime.setThinking((e.target as HTMLSelectElement).value)} title="思考强度">
-          {thinkingLevels.map((l: string) => (
-            <option value={l}>思考：{labels[l] || l}</option>
-          ))}
-        </select>
+        <Dropdown
+          compact
+          className="picker-thinking"
+          ariaLabel="选择思考强度"
+          title="思考强度"
+          value={snap.thinkingLevel}
+          options={thinkingOptions}
+          onChange={(v) => runtime.setThinking(v)}
+        />
       ) : (
         <span class="picker-fixed" title="该模型思考档位固定，无需传 effort 参数">
           思考：固定
@@ -83,9 +91,8 @@ function PanelApp() {
   const [renaming, setRenaming] = useState(false);
   const [loading, setLoading] = useState(true);
   const [readingOpen, setReadingOpen] = useState(false);
-  const menu = useRef<HTMLDetailsElement>(null);
   const request = useRef(0);
-  const [toast, setToast] = useState<{ text: string; key?: string; libraryID?: number } | null>(null);
+  const toast = useNotice(5000);
   const { settings, models } = useSettings();
   const { snap, runtime } = useSession(activeId);
   const ctxRef = useRef(ctx);
@@ -117,7 +124,7 @@ function PanelApp() {
     setLoading(!!ctx);
     setSessions([]);
     setActiveId(null);
-    setToast(null);
+    toast.clear();
     setQuote(null);
     setReadingOpen(false);
     setAttachments([]);
@@ -126,14 +133,7 @@ function PanelApp() {
 
   useEffect(() => {
     setRenaming(false);
-    if (menu.current) menu.current.open = false;
   }, [activeId, ctx]);
-
-  useEffect(() => {
-    if (!toast) return;
-    const timer = setTimeout(() => setToast(null), 5000);
-    return () => clearTimeout(timer);
-  }, [toast]);
 
   useGlobalEvents((e) => {
     const c = ctxRef.current;
@@ -142,13 +142,16 @@ function PanelApp() {
     if (e.type === "open-session") setActiveId(e.sessionId);
     if (e.type === "sessions-changed") void loadSessions(c, loading || !activeId);
     if (e.type === "annotation-created") {
-      setToast({ text: `已创建批注（第 ${e.page} 页）`, key: e.key, libraryID: e.libraryID });
+      toast.success(`已创建批注（第 ${e.page} 页）`, {
+        action: () => api.openAnnotation(e.libraryID, e.key),
+        actionLabel: "点击查看",
+      });
     }
     if (e.type === "model-switched") {
-      setToast({ text: `当前模型不能看图，已切换到 ${e.model}` });
+      toast.show(`当前模型不能看图，已切换到 ${e.model}`);
     }
     if (e.type === "note-created") {
-      setToast({ text: "已创建 Zotero 笔记" });
+      toast.success("已创建 Zotero 笔记");
     }
   });
 
@@ -168,19 +171,19 @@ function PanelApp() {
       await api.sessions.remove(activeId);
       if (ctxRef.current === ctx) await loadSessions(ctx, true);
     } catch (error) {
-      window.alert("删除会话失败，" + String(error));
+      toast.error("删除会话失败，" + String(error));
     }
   };
   const capture = async () => {
     if (ctx?.source !== "reader") {
-      setToast({ text: "请先在阅读器中打开这篇论文的 PDF" });
+      toast.show("请先在阅读器中打开这篇论文的 PDF", { tone: "warn" });
       return;
     }
     try {
       const img = clone(await api.captureRegion());
       if (img && ctxRef.current === ctx) setAttachments((a) => [...a, img]);
     } catch (e: any) {
-      setToast({ text: String(e?.message || e || "截图失败") });
+      toast.error(String(e?.message || e || "截图失败"));
     }
   };
   // 浏览文献只读历史，首次发送或主动选择模型时才建立会话。
@@ -194,8 +197,8 @@ function PanelApp() {
     return rt;
   };
   const draftModel = {
-    setModel: (id: string) => ensureRuntime().then(rt => rt?.setModel(id)).catch(e => window.alert(String(e))),
-    setThinking: (level: string) => ensureRuntime().then(rt => rt?.setThinking(level)).catch(e => window.alert(String(e))),
+    setModel: (id: string) => ensureRuntime().then(rt => rt?.setModel(id)).catch(e => toast.error(String(e))),
+    setThinking: (level: string) => ensureRuntime().then(rt => rt?.setThinking(level)).catch(e => toast.error(String(e))),
   };
   const send = async (text: string) => {
     try {
@@ -210,7 +213,7 @@ function PanelApp() {
       }
       return true;
     } catch (e) {
-      if (ctxRef.current === ctx) window.alert(String(e));
+      if (ctxRef.current === ctx) toast.error(String(e));
       return false;
     }
   };
@@ -235,7 +238,7 @@ function PanelApp() {
       <div class="paper-title">{ctx.title}</div>
       <div class="suggestions">
         {SUGGESTIONS.map(([label, prompt]) => (
-          <button class="suggestion" onClick={() => send(prompt)}>{label}</button>
+          <Chip onClick={() => send(prompt)}>{label}</Chip>
         ))}
       </div>
     </div>
@@ -261,34 +264,29 @@ function PanelApp() {
             onBlur={() => setRenaming(false)}
           />
         ) : (
-          <select disabled={!activeId} aria-label="当前会话" class="session-select" value={activeId || ""} onChange={(e) => selectSession((e.target as HTMLSelectElement).value)}>
-            {!activeId && <option value="">新会话</option>}
-            {sessions.map((s) => (
-              <option value={s.id}>
-                {s.title || "新会话"} · {fmtDate(s.updated)}
-              </option>
-            ))}
-          </select>
+          <Dropdown
+            compact
+            disabled={!activeId}
+            ariaLabel="当前会话"
+            placeholder="新会话"
+            value={activeId || ""}
+            options={sessions.map((s) => ({
+              value: s.id,
+              label: s.title || "新会话",
+              note: fmtDate(s.updated),
+            }))}
+            onChange={(id) => void selectSession(id)}
+          />
         )}
-        <button class="icon-btn" title="新建会话" disabled={loading || (!!activeId && !snap?.messages.length && !snap?.isStreaming)} onClick={newSession}>
-          ＋
-        </button>
-        <details ref={menu} class="session-actions"
-          onFocusOut={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) e.currentTarget.open = false; }}
-          onKeyDown={e => {
-            if (e.key === "Escape") {
-              e.currentTarget.open = false;
-              e.currentTarget.querySelector("summary")?.focus();
-            }
-          }}>
-          <summary class="icon-btn" aria-label="会话操作" title="会话操作">⋯</summary>
-          <div onClick={() => { if (menu.current) menu.current.open = false; }}>
-            {active && <button onClick={() => setRenaming(true)}>重命名会话</button>}
-            <button onClick={() => setReadingOpen((v) => !v)}>{readingOpen ? "收起正文与批注" : "正文与批注"}</button>
-            <button onClick={() => api.openSettings()}>设置</button>
-            {activeId && <button onClick={deleteSession}>删除会话</button>}
-          </div>
-        </details>
+        <IconButton size="sm" title="新建会话" aria-label="新建会话" disabled={loading || (!!activeId && !snap?.messages.length && !snap?.isStreaming)} onClick={newSession}>
+          <Icon name="plus" size={15} />
+        </IconButton>
+        <Menu ariaLabel="会话操作" title="会话操作" trigger={<Icon name="more" size={15} />}>
+          {active && <MenuItem onClick={() => setRenaming(true)}>重命名会话</MenuItem>}
+          <MenuItem onClick={() => setReadingOpen((v) => !v)}>{readingOpen ? "收起正文与批注" : "正文与批注"}</MenuItem>
+          <MenuItem onClick={() => api.openSettings()}>设置</MenuItem>
+          {activeId && <MenuItem danger onClick={deleteSession}>删除会话</MenuItem>}
+        </Menu>
       </div>
       {readingOpen && (
         <Reading
@@ -300,12 +298,12 @@ function PanelApp() {
         />
       )}
       {!settings.apiKey && (models.find((m) => m.id === (snap?.modelId || settings.model))?.source || "deepseek") === "deepseek" && (
-        <div class="banner">
-          使用 AI 前请配置模型。
-          <button class="link-btn" onClick={() => api.openSettings()}>
+        <Notice tone="warn" class="banner">
+          <span>使用 AI 前请配置模型。</span>
+          <Button variant="ghost" size="sm" onClick={() => api.openSettings()}>
             打开设置
-          </button>
-        </div>
+          </Button>
+        </Notice>
       )}
       <AutoScroll dep={snap ? `${snap.version}:${textOf(snap.streaming).length}:${JSON.stringify(snap.streaming?.content?.length)}` : 0}>
         {snap ? (
@@ -324,12 +322,7 @@ function PanelApp() {
           </div>
         )}
       </AutoScroll>
-      {toast && (
-        <div class="toast" onClick={() => toast.key && toast.libraryID != null && api.openAnnotation(toast.libraryID, toast.key)}>
-          {toast.text}
-          {toast.key && <span class="muted"> · 点击查看</span>}
-        </div>
-      )}
+      <Toast notice={toast.notice} onClose={toast.clear} />
       <ActivityBar snap={snap} />
       <Composer
         key={[ctx.ref.libraryID, ctx.ref.itemKey, ctx.attachmentID].join("/")}
@@ -343,7 +336,7 @@ function PanelApp() {
         onRemoveAttachment={(i) => setAttachments((a) => a.filter((_, j) => j !== i))}
         onCapture={ctx?.source === "reader" ? capture : undefined}
         footer={!loading && <ModelPicker snap={snap || { modelId: settings.model, thinkingLevel: settings.thinkingLevel }}
-          runtime={runtime || draftModel} models={models} />}
+          runtime={runtime || draftModel} models={models} onError={toast.error} />}
       />
     </div>
   );
