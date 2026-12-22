@@ -34,11 +34,11 @@ flowchart LR
 
 - **`src/core/`**：运行在 Zotero 插件沙箱（esbuild IIFE 打包为 `addon/content/core.js`），负责访问 Zotero DB、PDFWorker、本地 HTTP Server、子进程 CLI 与 DOM 增强。
   - `src/core/index.ts` 中的 `GlossAddon` 实现 `src/shared/protocol.ts` 定义的 `GlossApi` 契约。
-  - `src/core/config.ts` 保持平铺 `extensions.gloss.*` 配置键不变，并提供 `getSetting<K>` / `setSetting<K>` 类型安全读写辅助。
+  - `src/core/config.ts` 保持平铺 `extensions.gloss.*` 配置键不变。
 - **`src/web/`**：运行在独立 iframe/dialog 中的 Preact 界面（`chat.js`、`settings.js`），经由强类型 `getApi(): GlossApi` 与核心通信。
   - `src/web/components/`：按域拆分为 `tool-meta.ts`、`Composer.tsx` 等子模块，`src/web/components.tsx` 保持统一重导出。
   - `src/web/settings/`：按域拆分为 `controls.tsx`（基础控件与格式化）、`sources.ts`（模型来源元数据）、`WorkspaceSection.tsx`（CLI 工作区管理）、`ReadingSection.tsx`（阅读/脉络/搜索/批注/划词设置区块）。
-- **`src/shared/`**：无 Zotero 全局依赖的纯逻辑与共享契约（`protocol.ts`、`reading-colors.ts`、`question.ts`、`markdown.ts`、`note-format.ts`）。
+- **`src/shared/`**：无 Zotero 运行时依赖的纯逻辑与共享契约（`protocol.ts`、`reading-colors.ts`、`question.ts`、`markdown.ts`、`note-format.ts`）。其中 `protocol.ts` 仅含类型定义（`import type` 指向核心类型，构建时完全擦除）。
 
 ## 2. 双引擎会话模型
 

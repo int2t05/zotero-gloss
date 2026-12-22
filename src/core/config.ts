@@ -143,16 +143,6 @@ export function setPref(key: string, value: any): void {
   Zotero.Prefs.set(PREFIX + key, value, true);
 }
 
-/** 按 Settings 键读取单个配置项（类型安全，保留平铺 extensions.gloss.* 存储）。 */
-export function getSetting<K extends keyof Settings>(key: K): Settings[K] {
-  return getSettings()[key];
-}
-
-/** 按 Settings 键写入单个配置项（类型安全）。 */
-export function setSetting<K extends keyof Settings>(key: K, value: Settings[K]): void {
-  saveSettings({ [key]: value } as Partial<Settings>);
-}
-
 export function getSettings(): Settings {
   const out: any = {};
   for (const [k, def] of Object.entries(DEFAULTS)) {
