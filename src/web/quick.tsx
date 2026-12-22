@@ -4,6 +4,7 @@ import { clone, getApi, subscribe } from "./api";
 import { ActivityBar, AutoScroll, Composer, MessageList, Thumb, textOf } from "./components";
 import { Markdown } from "./markdown";
 import { useLinkHandler, useSession } from "./session-hooks";
+import { Button, Chip, Notice, Toast, useNotice } from "./ui";
 
 const api = getApi();
 
@@ -23,6 +24,7 @@ export function QuickApp() {
   const [copyOptions, setCopyOptions] = useState(false);
   const [copied, setCopied] = useState(false);
   const copyTimer = useRef<ReturnType<typeof setTimeout>>();
+  const notice = useNotice(5000);
   useEffect(() => {
     setSaved(null);
     setRole("");
@@ -33,6 +35,7 @@ export function QuickApp() {
     setCopied(false);
     clearTimeout(copyTimer.current);
     setIncludeTranslation(true);
+    notice.clear();
   }, [job?.id]);
   useEffect(() => () => clearTimeout(copyTimer.current), []);
 
@@ -54,7 +57,7 @@ export function QuickApp() {
         copyTimer.current = setTimeout(() => setCopied(false), 1600);
       }
     } catch {
-      window.alert("无法访问剪贴板，请手动选择文本复制。");
+      notice.error("无法访问剪贴板，请手动选择文本复制。");
     }
   };
   const copyImage = async () => {
@@ -70,7 +73,7 @@ export function QuickApp() {
       if (!png || jobRef.current?.id !== job.id) return;
       await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
     } catch {
-      window.alert("复制图片失败，可使用保存图片。");
+      notice.error("复制图片失败，可使用保存图片。");
     }
   };
   const resultText = job.kind === "translate" ? job.output : textOf(lastAssistant);
@@ -88,7 +91,7 @@ export function QuickApp() {
       const key = await api.quick.saveAsAnnotation(job.kind === "translate" && !includeTranslation ? "" : resultText, job.id, role, labels);
       if (jobRef.current?.id === job.id) setSaved(key);
     } catch (e: any) {
-      window.alert(String(e?.message || e));
+      notice.error(String(e?.message || e));
     } finally {
       if (jobRef.current?.id === job.id) setSaving(false);
     }
@@ -112,9 +115,9 @@ export function QuickApp() {
         {job.kind === "image" && job.status === "input" && (
           <div class="image-actions">
             {imageActions.map((a) => (
-              <button class="suggestion" onClick={() => void api.quick.runImage(a.prompt)}>
+              <Chip onClick={() => void api.quick.runImage(a.prompt)}>
                 {a.label}
-              </button>
+              </Chip>
             ))}
           </div>
         )}
@@ -122,11 +125,18 @@ export function QuickApp() {
           <div class="messages">
             <div class="msg assistant">
               {job.output ? <Markdown text={job.output} /> : job.status === "running" && <div class="thinking-live"><span class="spinner" /> 翻译中…</div>}
-              {job.status === "error" && <div class="error-box">翻译失败：{job.error} <button class="link-btn" onClick={() => api.quick.retranslate(job.id, job.language || "")}>重试</button></div>}
+              {job.status === "error" && (
+                <Notice tone="error">
+                  <span class="gl-notice-body">翻译失败：{job.error}</span>
+                  <Button variant="ghost" size="sm" onClick={() => api.quick.retranslate(job.id, job.language || "")}>
+                    重试
+                  </Button>
+                </Notice>
+              )}
             </div>
           </div>
         ) : job.status === "error" ? (
-          <div class="error-box">{job.error}</div>
+          <Notice tone="error">{job.error}</Notice>
         ) : snap ? (
           <MessageList
             messages={slice.filter((m: any, i: number) => !(i === 0 && m.role === "user"))}
@@ -144,12 +154,12 @@ export function QuickApp() {
       </AutoScroll>
       {job.kind === "image" && job.image && (
         <div class="quick-actions">
-          <button class="chip" onClick={copyImage}>复制图片</button>
-          <button class="chip" onClick={() => api.quick.saveImage(job.id).catch((e: unknown) => window.alert(String(e)))}>保存图片</button>
+          <Chip onClick={copyImage}>复制图片</Chip>
+          <Chip onClick={() => api.quick.saveImage(job.id).catch((e: unknown) => notice.error(String(e)))}>保存图片</Chip>
           {!resultText && !busy && !job.annotationKey && canSaveImageAnn && (
-            <button class="chip" onClick={save} disabled={saving || !!saved}>
+            <Chip onClick={save} disabled={saving || !!saved}>
               {saved ? "已保存" : job.image.selection ? "高亮正文" : "保存图片批注"}
-            </button>
+            </Chip>
           )}
           {job.image.selection && <span class="small muted">将高亮「{job.image.selection.text.slice(0, 60)}{job.image.selection.text.length > 60 ? "…" : ""}」</span>}
           {!canSaveImageAnn && <span class="small muted">截图无法对应单个 PDF 区域，可在原 PDF 中框选批注。</span>}
@@ -157,21 +167,21 @@ export function QuickApp() {
       )}
       {resultText && !busy && job.status !== "error" && (
         <div class="quick-actions">
-          <button class="chip" onClick={() => copy(resultText)}>
+          <Chip onClick={() => copy(resultText)}>
             {copied ? "已复制" : job.kind === "translate" ? "复制译文" : "复制"}
-          </button>
+          </Chip>
           {job.kind === "translate" && (
-            <button class="chip" aria-expanded={followUp} onClick={() => { setCopyOptions(false); setFollowUp(!followUp); }}>追问</button>
+            <Chip aria-expanded={followUp} onClick={() => { setCopyOptions(false); setFollowUp(!followUp); }}>追问</Chip>
           )}
           {canSaveImageAnn && (
-            <button class="chip" onClick={save} disabled={saving || !!saved}>
+            <Chip onClick={save} disabled={saving || !!saved}>
               {saved ? "已保存" : job.image?.selection ? "高亮正文" : job.kind === "image" ? (job.annotationKey ? "追加评论" : "保存图片批注") : "保存批注"}
-            </button>
+            </Chip>
           )}
           {job.kind === "translate" && <>
-            <button class="chip" aria-expanded={copyOptions} onClick={() => { setFollowUp(false); setCopyOptions(!copyOptions); }}>
+            <Chip aria-expanded={copyOptions} onClick={() => { setFollowUp(false); setCopyOptions(!copyOptions); }}>
               {copyOptions ? "收起" : "更多"}
-            </button>
+            </Chip>
             {copyOptions && <div class="translation-options">
               <div>
                 <select aria-label="切换本次译文语言" value={job.language || ""} onChange={e => api.quick.retranslate(job.id, e.currentTarget.value)}>
@@ -194,6 +204,7 @@ export function QuickApp() {
           </>}
         </div>
       )}
+      <Toast notice={notice.notice} onClose={notice.clear} />
       {job.kind !== "translate" && <ActivityBar snap={snap} />}
       {(job.kind !== "translate" || followUp) && (
         <Composer
