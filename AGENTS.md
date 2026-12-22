@@ -21,7 +21,7 @@ npm run build       # 构建正式包
 npm run build:dev   # 构建开发包
 ```
 
-> 说明：`package.json` 尚存历史脚本（如 `site` / `deploy:site`）与旧包名，将在独立标识替换 Ticket 中清理。
+> 说明：`package.json` 已切换为 `zotero-gloss` 并移除旧站点脚本，分发走 GitHub Releases。
 
 ## 协作底线
 
