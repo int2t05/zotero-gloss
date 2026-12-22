@@ -1,5 +1,6 @@
 import { Type } from "@earendil-works/pi-ai";
-import { createHighlight, createNoteAnnotation, updateAnnotationComment } from "../annotate";
+import { createHighlight, createNoteAnnotation, deleteAnnotation, updateAnnotationComment } from "../annotate";
+import { assertEditablePaperAnnotation } from "./annotation-guard";
 import { getMainAttachment } from "../paper";
 import { ensureReader, navigateToPage, selectReaderTab } from "../reader-utils";
 import { commentProblems, COMMENT_LIMIT } from "../../shared/note-format";
@@ -87,13 +88,29 @@ export function annotationTools(ctx: ToolContext): Tool[] {
       checkComment(p.comment);
       const target = resolvePaperItem(ctx);
       const ann = Zotero.Items.getByLibraryAndKey(ctx.paper.libraryID, p.annotation_key);
-      if (!ann?.isAnnotation() || ann.deleted || ann.annotationIsExternal || !ann.isEditable() ||
-          (target.isAttachment() ? ann.parentID !== target.id : ann.parentItem?.parentID !== target.id)) {
-        throw new Error("仅可修改当前论文的可编辑批注");
-      }
+      assertEditablePaperAnnotation(ann, target, "修改");
       await updateAnnotationComment(ctx.paper.libraryID, p.annotation_key, p.comment, p.mode || "append");
       ctx.notify({ type: "annotation-updated", key: p.annotation_key, libraryID: ctx.paper.libraryID, itemKey: (target.parentItem || target).key });
       return ok(`Updated comment of annotation ${p.annotation_key}.`);
+    },
+  });
+
+  const removeAnnotation = tool({
+    name: "delete_annotation",
+    label: "删除批注",
+    description:
+      "Soft-delete an existing annotation in the current paper (moves it to Zotero Trash, recoverable). Confirm the key with get_annotations first; only use when the user explicitly asks to remove it or the annotation is clearly wrong or duplicated.",
+    parameters: Type.Object({
+      annotation_key: Type.String({ description: "Annotation key from get_annotations" }),
+    }),
+    executionMode: "sequential",
+    async execute(_id, p) {
+      const target = resolvePaperItem(ctx);
+      const ann = Zotero.Items.getByLibraryAndKey(ctx.paper.libraryID, p.annotation_key);
+      assertEditablePaperAnnotation(ann, target, "删除");
+      await deleteAnnotation(ctx.paper.libraryID, p.annotation_key);
+      ctx.notify({ type: "annotation-deleted", key: p.annotation_key, libraryID: ctx.paper.libraryID, itemKey: (target.parentItem || target).key });
+      return ok(`Soft-deleted annotation ${p.annotation_key} (moved to Trash).`, { key: p.annotation_key });
     },
   });
 
@@ -112,5 +129,5 @@ export function annotationTools(ctx: ToolContext): Tool[] {
     },
   });
 
-  return [highlight, note, updateComment, goToPage];
+  return [highlight, note, updateComment, removeAnnotation, goToPage];
 }

@@ -243,3 +243,11 @@ export async function updateAnnotationComment(libraryID: number, key: string, co
   ann.annotationComment = next;
   await ann.saveTx();
 }
+
+/** 软删除批注（移入 Zotero 回收站，可恢复）。 */
+export async function deleteAnnotation(libraryID: number, key: string): Promise<void> {
+  const ann = resolveAnnotation(key, libraryID);
+  if (!ann) throw new Error(`找不到批注 ${key}`);
+  ann.deleted = true;
+  await ann.saveTx();
+}

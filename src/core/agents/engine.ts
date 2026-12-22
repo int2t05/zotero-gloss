@@ -15,6 +15,7 @@ import type { ImageContent } from "@earendil-works/pi-ai";
 import { getSettings } from "../config";
 import { agyToken, mcpUrl, openRun, setAgyRun, type BridgeRun, type ToolCallInfo } from "../mcp/bridge";
 import type { PaperRef } from "../paper";
+import { buildCliSystemPrompt } from "../prompts";
 import type { Tool } from "../tools/common";
 import { agyPluginStatus } from "./agy";
 import { CLI_PROVIDERS, mapEffort, parseAgyCatalogJson, parseCliModelId, type CliTurnSpec } from "./providers";
@@ -25,11 +26,6 @@ import type { AgentEngine, AgentEngineState } from "./engine-types";
 type Listener = (e: AgentEvent) => void;
 
 const ZERO_USAGE = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
-
-export const CLI_TOOL_NOTE = `
-
-# Tools in this environment
-You run inside a command-line agent connected to Zotero. The tools named in this prompt are served by the MCP server "zotero" (depending on the agent they appear as mcp__zotero__<name> or zotero.<name>); use them for everything about the paper, its annotations and the library. Your working directory is only a scratch workspace for this paper: do not look for the PDF on disk or use shell / file tools to read it.`;
 
 function userText(m: any): string {
   if (!m) return "";
@@ -229,7 +225,8 @@ export class CliAgentEngine implements AgentEngine {
     let resumedFrom: string | undefined;
     let nativeId: string | undefined;
     try {
-      const dir = await ensurePaperWorkspace(this.paper, st.systemPrompt + CLI_TOOL_NOTE);
+      const cliSystemPrompt = buildCliSystemPrompt(st.systemPrompt);
+      const dir = await ensurePaperWorkspace(this.paper, cliSystemPrompt);
       const saved = await getCliState(this.sessionId);
       const resume = saved && saved.provider === provider ? saved : null;
       resumedFrom = resume?.nativeId;
@@ -241,7 +238,7 @@ export class CliAgentEngine implements AgentEngine {
       const images = userImages(userMsg);
       const spec: CliTurnSpec = {
         prompt,
-        systemPrompt: st.systemPrompt + CLI_TOOL_NOTE,
+        systemPrompt: cliSystemPrompt,
         instructionsInWorkspace: provider === "codex",
         model,
         effort: mapEffort(provider, st.thinkingLevel, model, parseAgyCatalogJson(settings.cliAgyCatalog)),

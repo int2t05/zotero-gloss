@@ -22,6 +22,7 @@ flowchart LR
     index["index.ts (GlossAddon)"]
     config["config.ts (Settings)"]
     sessions["sessions.ts + store.ts"]
+    prompts["prompts/* (分层系统提示词)"]
     llm["llm.ts (pi-ai / CLI)"]
     agents["agents/* + mcp/*"]
     tools["tools/* (paper / annotation / library / web / academic)"]
