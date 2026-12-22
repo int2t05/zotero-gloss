@@ -1,0 +1,169 @@
+import { useEffect, useRef, useState } from "preact/hooks";
+import { clone, getApi } from "./api";
+import { Markdown } from "./markdown";
+import type { AnnotationInfo } from "../core/paper";
+
+const api = getApi();
+type Page = { text: string; number: number; total: number };
+
+export function Reading({
+  libraryID,
+  quote,
+  conclusion,
+  onClose,
+}: {
+  libraryID: number;
+  conclusion: string;
+  quote: (text: string, pageLabel: string) => void;
+  onClose?: () => void;
+}) {
+  const [view, setView] = useState("正文");
+  const [page, setPage] = useState<Page | null>(null);
+  const [items, setItems] = useState<AnnotationInfo[]>([]);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [query, setQuery] = useState("");
+  const [message, setMessage] = useState("");
+  const seq = useRef(0);
+
+  useEffect(() => {
+    if (!conclusion && view === "结论") setView("正文");
+  }, [conclusion, view]);
+  useEffect(() => {
+    void load("正文");
+  }, []);
+
+  async function load(next: string, number?: number) {
+    const id = ++seq.current;
+    setView(next);
+    setSelected([]);
+    setMessage(next && next !== "结论" ? "正在读取…" : "");
+    setItems([]);
+    setPage(null);
+    if (!next || next === "结论") return;
+    try {
+      const data = clone(await (next === "正文" ? api.reading.page(number) : api.reading.annotations()));
+      if (id !== seq.current) return;
+      if (next === "正文") setPage(data);
+      else setItems(data);
+      setMessage("");
+    } catch (e) {
+      if (id === seq.current) setMessage(String(e));
+    }
+  }
+
+  async function edit(item: AnnotationInfo) {
+    const value = window.prompt("编辑批注评论", item.comment);
+    if (value === null || value === item.comment) return;
+    try {
+      await api.reading.edit(item.key, item.comment, value);
+      await load("批注");
+    } catch (e) { setMessage(String(e)); }
+  }
+
+  async function remove() {
+    try {
+      if (await api.reading.remove(selected)) await load("批注");
+    } catch (e) { setMessage(String(e)); }
+  }
+
+  const tabs = conclusion ? ["正文", "批注", "结论"] : ["正文", "批注"];
+  const visible = items.filter(a => [a.text, a.comment, a.color, ...a.tags].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
+
+  return (
+    <div class="reading-wrap">
+      <div class="reading-tabs" role="tablist" aria-label="论文内容">
+        {tabs.map(name => (
+          <button
+            class="reading-tab"
+            role="tab"
+            aria-selected={name === view}
+            aria-pressed={name === view}
+            onClick={() => load(name)}
+          >
+            {name}
+          </button>
+        ))}
+        {onClose && (
+          <button class="reading-close" title="收起" aria-label="收起" onClick={onClose}>×</button>
+        )}
+      </div>
+      {message && <div class="reading-info" role="status">{message}</div>}
+      {view && (
+        <section class="reading-panel" key={view + (page?.number ?? "")}>
+          {view === "结论" && (
+            <div class="reading-summary"><Markdown text={conclusion} /></div>
+          )}
+          {view === "正文" && page && (
+            <>
+              <div class="reading-toolbar">
+                <div class="reading-pager">
+                  <button class="reading-btn" disabled={page.number === 1} onClick={() => load(view, page.number - 1)}>上一页</button>
+                  <span class="reading-page-num">{page.number} / {page.total}</span>
+                  <button class="reading-btn" disabled={page.number === page.total} onClick={() => load(view, page.number + 1)}>下一页</button>
+                </div>
+                <button class="reading-btn accent" disabled={!page.text} onClick={() => quote(page.text, String(page.number))}>引用本页</button>
+              </div>
+              <div class="reading-text">{page.text || "此页没有可提取的文字"}</div>
+            </>
+          )}
+          {view === "批注" && (
+            <>
+              <div class="reading-toolbar">
+                <input
+                  class="reading-search"
+                  type="search"
+                  placeholder="搜原文、评论或标签"
+                  aria-label="搜索批注"
+                  value={query}
+                  onInput={e => { setQuery(e.currentTarget.value); setSelected([]); }}
+                />
+                <span class="reading-count">{visible.length} 条</span>
+                {visible.length > 0 && (
+                  <button class="reading-btn" onClick={() => setSelected(selected.length ? [] : visible.map(a => a.key))}>
+                    {selected.length ? "取消" : "全选"}
+                  </button>
+                )}
+                {selected.length > 0 && (
+                  <button class="reading-btn danger" onClick={remove}>删除 {selected.length}</button>
+                )}
+                <button class="reading-btn" onClick={() => load(view)}>刷新</button>
+              </div>
+              {!message && !visible.length && (
+                <div class="reading-info">{query ? "没有匹配的批注" : "当前附件暂无批注"}</div>
+              )}
+              <div class="reading-cards">
+                {visible.map(a => (
+                  <article class="reading-card" key={a.key} style={{ borderLeftColor: a.color }}>
+                    <div class="reading-card-head">
+                      <input
+                        type="checkbox"
+                        aria-label={"选择第 " + a.page + " 页批注"}
+                        checked={selected.includes(a.key)}
+                        onChange={() => setSelected(prev => prev.includes(a.key) ? prev.filter(k => k !== a.key) : [...prev, a.key])}
+                      />
+                      <button class="reading-meta-btn" onClick={() => api.openAnnotation(libraryID, a.key)}>第 {a.page} 页</button>
+                      {a.tags.length > 0 && <span class="reading-tags">{a.tags.join(" · ")}</span>}
+                      <span class="reading-card-actions">
+                        <button class="reading-meta-btn" onClick={() => edit(a)}>编辑</button>
+                        {(a.text || a.comment) && (
+                          <button
+                            class="reading-meta-btn"
+                            onClick={() => quote([a.text, a.comment].filter(Boolean).join("\n"), String(a.pageIndex == null ? a.page : a.pageIndex + 1))}
+                          >
+                            引用
+                          </button>
+                        )}
+                      </span>
+                    </div>
+                    {a.text && <div class="reading-quote">{a.text}</div>}
+                    {a.comment && <div class="reading-comment">{a.comment}</div>}
+                  </article>
+                ))}
+              </div>
+            </>
+          )}
+        </section>
+      )}
+    </div>
+  );
+}

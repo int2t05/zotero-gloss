@@ -1,0 +1,20 @@
+{
+  "manifest_version": 2,
+  "name": "CoRead AI",
+  "version": "__VERSION__",
+  "description": "AI 伴读：与 AI 协同精读论文——引导注意力的文章脉络、划词 / 框图提问、自动批注，可接入 DeepSeek、Claude Code、Codex 与 Antigravity",
+  "author": "sdyzjx",
+  "icons": {
+    "48": "content/icons/icon.svg",
+    "96": "content/icons/icon.svg"
+  },
+  "applications": {
+    "zotero": {
+      "id": "zotero-pi-agent@zoteropi.local",
+      "update_url": "https://coread.doosam.uk/updates.json",
+      "strict_min_version": "7.0",
+      "strict_max_version": "10.*"
+    }
+  },
+  "homepage_url": "https://coread.doosam.uk"
+}

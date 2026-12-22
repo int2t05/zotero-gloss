@@ -1,0 +1,212 @@
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { colorRoles } from "../shared/reading-colors";
+import { clone, getApi, subscribe } from "./api";
+import { ActivityBar, AutoScroll, Composer, MessageList, Thumb, textOf } from "./components";
+import { Markdown } from "./markdown";
+import { useLinkHandler, useSession } from "./session-hooks";
+
+const api = getApi();
+
+export function QuickApp() {
+  const [job, setJob] = useState<any>(() => clone(api.quick.job));
+  useEffect(() => subscribe(api.quick.changes, (j: any) => setJob(clone(j))), []);
+  const { snap, runtime } = useSession(job?.sessionId || null);
+  const jobRef = useRef(job);
+  jobRef.current = job;
+  const onLink = useLinkHandler(() => jobRef.current?.paper);
+  const [saved, setSaved] = useState<string | null>(null);
+  const [role, setRole] = useState("");
+  const [labels, setLabels] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [includeTranslation, setIncludeTranslation] = useState(true);
+  const [followUp, setFollowUp] = useState(false);
+  const [copyOptions, setCopyOptions] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const copyTimer = useRef<ReturnType<typeof setTimeout>>();
+  useEffect(() => {
+    setSaved(null);
+    setRole("");
+    setLabels("");
+    setSaving(false);
+    setFollowUp(false);
+    setCopyOptions(false);
+    setCopied(false);
+    clearTimeout(copyTimer.current);
+    setIncludeTranslation(true);
+  }, [job?.id]);
+  useEffect(() => () => clearTimeout(copyTimer.current), []);
+
+  const slice = useMemo(() => {
+    if (!snap || job?.startIndex == null) return [];
+    return snap.messages.slice(job.startIndex);
+  }, [snap?.version, job?.startIndex, job?.sessionId]);
+
+  if (!job) return <div class="app quick"><div class="empty small muted">选中文本后选择操作</div></div>;
+
+  const lastAssistant = [...slice].reverse().find((m) => m.role === "assistant" && textOf(m).trim());
+  const copy = async (text: string) => {
+    try {
+      if (!api.quick.copyText(job.id, text)) return;
+      if (jobRef.current?.id === job.id) {
+        setCopyOptions(false);
+        setCopied(true);
+        clearTimeout(copyTimer.current);
+        copyTimer.current = setTimeout(() => setCopied(false), 1600);
+      }
+    } catch {
+      window.alert("无法访问剪贴板，请手动选择文本复制。");
+    }
+  };
+  const copyImage = async () => {
+    try {
+      const image = new Image();
+      image.src = job.image.dataUrl;
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = image.naturalWidth;
+      canvas.height = image.naturalHeight;
+      canvas.getContext("2d")!.drawImage(image, 0, 0);
+      const png = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve));
+      if (!png || jobRef.current?.id !== job.id) return;
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
+    } catch {
+      window.alert("复制图片失败，可使用保存图片。");
+    }
+  };
+  const resultText = job.kind === "translate" ? job.output : textOf(lastAssistant);
+  const imageActions: any[] = job.kind === "image" ? clone(api.imageActions()) : [];
+  const busy = job.kind === "translate" ? job.status === "running" : !!snap?.isStreaming;
+  const canSaveImageAnn =
+    job.kind !== "image" ||
+    !!job.annotationKey || !!job.image?.selection ||
+    (Array.isArray(job.image?.rect) && job.image.rect.length === 4 && Array.isArray(job.image?.pageView) && job.image.pageView.length === 4);
+
+  const save = async () => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      const key = await api.quick.saveAsAnnotation(job.kind === "translate" && !includeTranslation ? "" : resultText, job.id, role, labels);
+      if (jobRef.current?.id === job.id) setSaved(key);
+    } catch (e: any) {
+      window.alert(String(e?.message || e));
+    } finally {
+      if (jobRef.current?.id === job.id) setSaving(false);
+    }
+  };
+
+  return (
+    <div class="app quick" onClick={onLink as any}>
+      <AutoScroll dep={`${job.output.length}:${snap?.version}:${textOf(snap?.streaming).length}`}>
+        {job.kind === "image" && job.image ? (
+          <div class="image-src">
+            <Thumb img={job.image} />
+            <div class="muted small">
+              第 {job.image.pageLabel} 页{job.annotationKey ? " · 图片批注" : job.image.isSdtCapture ? " · 阅读模式截图" : " · 框选区域"}
+            </div>
+          </div>
+        ) : (
+          <div class="quote-src" title={job.selection.text}>
+            “{job.selection.text.length > 220 ? job.selection.text.slice(0, 220) + "…" : job.selection.text}”
+          </div>
+        )}
+        {job.kind === "image" && job.status === "input" && (
+          <div class="image-actions">
+            {imageActions.map((a) => (
+              <button class="suggestion" onClick={() => void api.quick.runImage(a.prompt)}>
+                {a.label}
+              </button>
+            ))}
+          </div>
+        )}
+        {job.kind === "translate" ? (
+          <div class="messages">
+            <div class="msg assistant">
+              {job.output ? <Markdown text={job.output} /> : job.status === "running" && <div class="thinking-live"><span class="spinner" /> 翻译中…</div>}
+              {job.status === "error" && <div class="error-box">翻译失败：{job.error} <button class="link-btn" onClick={() => api.quick.retranslate(job.id, job.language || "")}>重试</button></div>}
+            </div>
+          </div>
+        ) : job.status === "error" ? (
+          <div class="error-box">{job.error}</div>
+        ) : snap ? (
+          <MessageList
+            messages={slice.filter((m: any, i: number) => !(i === 0 && m.role === "user"))}
+            streaming={snap.streaming}
+            pendingTools={snap.pendingTools}
+            activeTools={snap.activeTools}
+            isStreaming={snap.isStreaming}
+            onRetry={() => runtime?.retry()}
+          />
+        ) : job.status === "input" ? null : (
+          <div class="thinking-live">
+            <span class="spinner" /> 准备中…
+          </div>
+        )}
+      </AutoScroll>
+      {job.kind === "image" && job.image && (
+        <div class="quick-actions">
+          <button class="chip" onClick={copyImage}>复制图片</button>
+          <button class="chip" onClick={() => api.quick.saveImage(job.id).catch((e: unknown) => window.alert(String(e)))}>保存图片</button>
+          {!resultText && !busy && !job.annotationKey && canSaveImageAnn && (
+            <button class="chip" onClick={save} disabled={saving || !!saved}>
+              {saved ? "已保存" : job.image.selection ? "高亮正文" : "保存图片批注"}
+            </button>
+          )}
+          {job.image.selection && <span class="small muted">将高亮「{job.image.selection.text.slice(0, 60)}{job.image.selection.text.length > 60 ? "…" : ""}」</span>}
+          {!canSaveImageAnn && <span class="small muted">截图无法对应单个 PDF 区域，可在原 PDF 中框选批注。</span>}
+        </div>
+      )}
+      {resultText && !busy && job.status !== "error" && (
+        <div class="quick-actions">
+          <button class="chip" onClick={() => copy(resultText)}>
+            {copied ? "已复制" : job.kind === "translate" ? "复制译文" : "复制"}
+          </button>
+          {job.kind === "translate" && (
+            <button class="chip" aria-expanded={followUp} onClick={() => { setCopyOptions(false); setFollowUp(!followUp); }}>追问</button>
+          )}
+          {canSaveImageAnn && (
+            <button class="chip" onClick={save} disabled={saving || !!saved}>
+              {saved ? "已保存" : job.image?.selection ? "高亮正文" : job.kind === "image" ? (job.annotationKey ? "追加评论" : "保存图片批注") : "保存批注"}
+            </button>
+          )}
+          {job.kind === "translate" && <>
+            <button class="chip" aria-expanded={copyOptions} onClick={() => { setFollowUp(false); setCopyOptions(!copyOptions); }}>
+              {copyOptions ? "收起" : "更多"}
+            </button>
+            {copyOptions && <div class="translation-options">
+              <div>
+                <select aria-label="切换本次译文语言" value={job.language || ""} onChange={e => api.quick.retranslate(job.id, e.currentTarget.value)}>
+                  <option value="">自动方向</option>
+                  {["简体中文", "English", "日本語", "Deutsch", "Français"].map(lang => <option value={lang}>{lang}</option>)}
+                </select>
+                <button class="link-btn" onClick={() => api.quick.retranslate(job.id, job.language || "")}>重译</button>
+                <button class="link-btn" onClick={() => copy(job.selection.text)}>复制原文</button>
+                <button class="link-btn" onClick={() => copy(job.selection.text + "\n\n" + resultText)}>复制双语</button>
+              </div>
+              {!saved && <div>
+                <select aria-label="批注颜色与标签" value={role} onChange={e => setRole(e.currentTarget.value)}>
+                  <option value="">默认颜色</option>
+                  {Object.entries(colorRoles).map(([key, name]) => <option value={key}>{name}</option>)}
+                </select>
+                <input aria-label="附加标签" placeholder="标签，逗号分隔" size={12} value={labels} onInput={e => setLabels(e.currentTarget.value)} />
+                <label><input type="checkbox" checked={includeTranslation} onChange={e => setIncludeTranslation(e.currentTarget.checked)} />附译文</label>
+              </div>}
+            </div>}
+          </>}
+        </div>
+      )}
+      {job.kind !== "translate" && <ActivityBar snap={snap} />}
+      {(job.kind !== "translate" || followUp) && (
+        <Composer
+          busy={busy}
+          onSend={async (t) => {
+            await api.quick.submitAsk(t);
+            return api.quick.job?.status !== "error";
+          }}
+          onStop={() => runtime?.abort()}
+          autoFocus={followUp || job.kind === "ask" || job.kind === "image"}
+          placeholder={(job.kind === "ask" || job.kind === "image") && !job.sessionId ? "输入问题，Enter 发送" : "继续追问…"}
+        />
+      )}
+    </div>
+  );
+}
