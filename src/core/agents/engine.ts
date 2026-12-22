@@ -20,6 +20,7 @@ import { agyPluginStatus } from "./agy";
 import { CLI_PROVIDERS, mapEffort, parseAgyCatalogJson, parseCliModelId, type CliTurnSpec } from "./providers";
 import { runCliTurn } from "./runner";
 import { ensurePaperWorkspace, getCliState, saveAttachment, setCliState } from "./workspace";
+import type { AgentEngine, AgentEngineState } from "./engine-types";
 
 type Listener = (e: AgentEvent) => void;
 
@@ -61,17 +62,8 @@ export function transcriptForContext(messages: any[], maxChars = 16000): string 
   return text;
 }
 
-export class CliAgentEngine {
-  readonly state: {
-    systemPrompt: string;
-    model: any;
-    thinkingLevel: string;
-    tools: Tool[];
-    messages: any[];
-    isStreaming: boolean;
-    streamingMessage: any | null;
-    pendingToolCalls: Set<string>;
-  };
+export class CliAgentEngine implements AgentEngine {
+  readonly state: AgentEngineState;
   private listeners = new Set<Listener>();
   private queue: any[] = [];
   private ctrl: AbortController | null = null;

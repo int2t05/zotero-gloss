@@ -2,122 +2,22 @@ import { readingColors, colorRoles } from "../shared/reading-colors";
 import { render } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { clone, getApi } from "./api";
-import { Dropdown, type DropdownOption } from "./dropdown";
+import { Dropdown } from "./dropdown";
+import {
+  Field,
+  LEVEL_LABELS,
+  LEVEL_ORDER,
+  Toggle,
+  fmtBytes,
+  fmtTime,
+  modelOptions,
+  parseJsonList,
+  splitIds,
+  type Status,
+} from "./settings/controls";
+import { SOURCES, sourceOf, type SourceDef, type SourceId } from "./settings/sources";
 
 const api = getApi();
-
-type SourceId = "deepseek" | "claude-code" | "codex" | "agy";
-
-interface SourceDef {
-  id: SourceId;
-  label: string;
-  sub: string;
-  enabledKey?: string;
-  pathKey?: string;
-  modelsKey?: string;
-  bin?: string;
-  modelsHint?: string;
-}
-
-const SOURCES: SourceDef[] = [
-  { id: "deepseek", label: "DeepSeek API", sub: "API Key · 按量计费" },
-  {
-    id: "claude-code",
-    label: "Claude Code",
-    sub: "claude CLI · 使用其登录账号",
-    enabledKey: "cliClaudeEnabled",
-    pathKey: "cliClaudePath",
-    modelsKey: "cliClaudeModels",
-    bin: "claude",
-    modelsHint: "传给 claude --model，例如 sonnet, opus, haiku 或完整模型 ID",
-  },
-  {
-    id: "codex",
-    label: "Codex",
-    sub: "codex CLI · 使用其登录账号",
-    enabledKey: "cliCodexEnabled",
-    pathKey: "cliCodexPath",
-    modelsKey: "cliCodexModels",
-    bin: "codex",
-    modelsHint: "传给 codex -m，例如 gpt-5.5；留空则只用 Codex 配置中的默认模型",
-  },
-  {
-    id: "agy",
-    label: "Antigravity",
-    sub: "agy CLI · 使用其登录账号",
-    enabledKey: "cliAgyEnabled",
-    pathKey: "cliAgyPath",
-    modelsKey: "cliAgyModels",
-    bin: "agy",
-    modelsHint: "传给 agy --model，可用 agy models 查看，例如 gemini-3.8-flash-medium",
-  },
-];
-
-const LEVEL_LABELS: Record<string, string> = { off: "关闭思考", minimal: "极简", low: "低", medium: "中", high: "高", xhigh: "很高", max: "最大" };
-const LEVEL_ORDER = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
-
-function sourceOf(id: string): SourceId {
-  const p = String(id || "").split(":")[0];
-  return (SOURCES.some((s) => s.id === p) ? p : "deepseek") as SourceId;
-}
-
-function Field({ label, hint, children }: { label: string; hint?: any; children: any }) {
-  return (
-    <div class="field">
-      <span class="label">{label}</span>
-      <div class="control">
-        {children}
-        {hint && <div class="hint">{hint}</div>}
-      </div>
-    </div>
-  );
-}
-
-function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label?: string }) {
-  return (
-    <span class="toggle-row">
-      <input type="checkbox" checked={checked} onChange={(e) => onChange((e.target as HTMLInputElement).checked)} />
-      {label && <span>{label}</span>}
-    </span>
-  );
-}
-
-function fmtBytes(n: number): string {
-  if (n < 1024) return `${n} B`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
-  return `${(n / 1024 / 1024).toFixed(1)} MB`;
-}
-
-function fmtTime(ms: number): string {
-  if (!ms) return "";
-  const d = new Date(ms);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
-function modelOptions(models: any[], extra: DropdownOption[] = [], current?: string): DropdownOption[] {
-  const opts: DropdownOption[] = [...extra, ...models.map((m) => ({ value: m.id, label: m.name, note: m.id === m.name ? undefined : m.id, group: m.group }))];
-  if (current && !opts.some((o) => o.value === current)) opts.push({ value: current, label: current, note: "未启用的来源", group: "其他" });
-  return opts;
-}
-
-function parseJsonList<T = any>(raw: string | undefined): T[] {
-  if (!raw) return [];
-  try {
-    const v = JSON.parse(raw);
-    return Array.isArray(v) ? v : [];
-  } catch {
-    return [];
-  }
-}
-
-function splitIds(raw: string | undefined): string[] {
-  return String(raw || "")
-    .split(/[,\s]+/)
-    .map((x) => x.trim())
-    .filter(Boolean);
-}
-
-type Status = { ok: boolean; text: string } | null;
 
 function App() {
   const [s, setS] = useState<any>(() => clone(api.getSettings()));
@@ -217,6 +117,7 @@ function App() {
 
   const detect = (src: SourceDef) =>
     run(`${src.id}:detect`, async () => {
+      if (src.id === "deepseek") return;
       persist();
       const r = clone(await api.cli.detect(src.id));
       setDetected((d) => ({ ...d, [src.id]: r }));
@@ -295,7 +196,7 @@ function App() {
   const effectiveOutlineId = s.outlineModel || s.quickModel;
   const outlineModelObj = models.find((m) => m.id === effectiveOutlineId);
   const outlineFixedThinking = !!outlineModelObj && outlineModelObj.thinkingLevels?.length === 0;
-  const cliPresets: any[] = def.bin && def.id !== "agy" ? clone(api.cli.presets(def.id)) : [];
+  const cliPresets: any[] = def.bin && def.id !== "agy" && def.id !== "deepseek" ? clone(api.cli.presets(def.id)) : [];
   const activeCliExtra = def.modelsKey ? new Set(splitIds(s[def.modelsKey])) : new Set<string>();
   const activeDeepSeekExtra = new Set(splitIds(s.extraModels));
   const actions: any[] = s.quickActions;

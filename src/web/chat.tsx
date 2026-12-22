@@ -187,6 +187,7 @@ function PanelApp() {
   const ensureRuntime = async () => {
     if (runtime) return runtime;
     const id = activeId || await api.sessions.activeSessionId(ctx.ref);
+    if (!id) return null;
     const rt = await api.sessions.open(id);
     if (ctxRef.current !== ctx) return null;
     setActiveId(id);
@@ -324,7 +325,7 @@ function PanelApp() {
         )}
       </AutoScroll>
       {toast && (
-        <div class="toast" onClick={() => toast.key && api.openAnnotation(toast.libraryID, toast.key)}>
+        <div class="toast" onClick={() => toast.key && toast.libraryID != null && api.openAnnotation(toast.libraryID, toast.key)}>
           {toast.text}
           {toast.key && <span class="muted"> · 点击查看</span>}
         </div>

@@ -1,0 +1,50 @@
+/**
+ * 统一的 AgentEngine 最小契约与纯快照辅助函数。
+ * 供 `SessionRuntime`、`CliAgentEngine` 与 pi `Agent` 适配器共享，解耦具体后端实现。
+ */
+import type { AgentEvent } from "@earendil-works/pi-agent-core";
+import type { ImageContent } from "@earendil-works/pi-ai";
+import type { Tool } from "../tools/common";
+
+export interface AgentEngineState {
+  systemPrompt: string;
+  model: any;
+  thinkingLevel: string;
+  tools: Tool[];
+  messages: any[];
+  isStreaming: boolean;
+  streamingMessage: any | null;
+  pendingToolCalls: Set<string>;
+}
+
+/** 聊天会话依赖的最小引擎接口。 */
+export interface AgentEngine {
+  readonly state: AgentEngineState;
+  subscribe(fn: (e: AgentEvent) => void): () => void;
+  prompt(text: string, images?: ImageContent[]): Promise<void>;
+  followUp(msg: any): void;
+  continue(): Promise<void>;
+  abort(): void;
+}
+
+/** 从引擎实时状态提取可序列化的运行时字段（纯函数，便于单测）。 */
+export function extractEngineSnapshot(state: AgentEngineState): {
+  isStreaming: boolean;
+  hasStreamingMessage: boolean;
+  pendingTools: string[];
+  modelId: string;
+  thinkingLevel: string;
+} {
+  return {
+    isStreaming: Boolean(state.isStreaming),
+    hasStreamingMessage: Boolean(state.isStreaming && state.streamingMessage),
+    pendingTools: [...state.pendingToolCalls],
+    modelId: String(state.model?.id ?? ""),
+    thinkingLevel: String(state.thinkingLevel ?? ""),
+  };
+}
+
+/** 过滤系统提示消息（加载时会按当前设置重建）。 */
+export function filterVisibleMessages(messages: any[]): any[] {
+  return (messages || []).filter((m: any) => m?.role !== "system");
+}
