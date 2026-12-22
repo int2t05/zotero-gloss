@@ -53,7 +53,7 @@ button { font: inherit; color: inherit; }
 .translation-options { flex-basis: 100%; border-top: 1px solid var(--border); font-size: 12px; }
 .translation-options > div { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .translation-options .dd { flex: 0 0 auto; width: auto; }
-.translation-options :is(select, input:not([type=checkbox])) { min-width: 0; background: var(--bg); color: var(--fg); font: inherit; padding: 3px; border: 1px solid var(--border); border-radius: 5px; }
+.translation-options input:not([type=checkbox]) { min-width: 0; background: var(--bg); color: var(--fg); font: inherit; padding: 3px; border: 1px solid var(--border); border-radius: 5px; }
 .translation-options label { display: flex; align-items: center; }
 .translation-options .link-btn { text-decoration: none; }
 .banner { margin-top: 0; border-radius: 0; padding: 6px 12px; }

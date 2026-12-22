@@ -67,5 +67,15 @@ describe("prompts layered assembly", () => {
     const appended = buildCliSystemPrompt(base);
     assert.ok(appended.endsWith("do not look for the PDF on disk or use shell / file tools to read it."));
     assert.equal(buildCliSystemPrompt(appended), appended, "must not duplicate CLI note");
+
+    const baseWithCustom = assembleSystemPrompt({
+      paper: { itemKey: "XYZ9" },
+      customSystemPrompt: "Keep it brief.",
+      today: "2026-12-22",
+    });
+    const inserted = buildCliSystemPrompt(baseWithCustom);
+    assert.ok(inserted.indexOf("# Tools in this environment") > 0);
+    assert.ok(inserted.indexOf("# Tools in this environment") < inserted.indexOf("# User instructions"));
+    assert.equal(buildCliSystemPrompt(inserted), inserted, "must stay idempotent with user instructions");
   });
 });

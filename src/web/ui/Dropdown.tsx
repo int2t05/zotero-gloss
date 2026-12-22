@@ -112,7 +112,13 @@ export function Dropdown({
 
   let lastGroup: string | undefined;
   return (
-    <div class={rootCls} ref={root}>
+    <div
+      class={rootCls}
+      ref={root}
+      onFocusOut={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOpen(false);
+      }}
+    >
       <button
         type="button"
         class="dd-btn"

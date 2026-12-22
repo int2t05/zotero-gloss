@@ -21,11 +21,11 @@
 - **先提案后落盘**：`GLOSSARY.md` 与 `docs/adr/` 先起草提案、经人拍板后再写入。
 - **上下文卫生**：Spec / Tickets 落盘后默认暂停确认，再开干净会话或 `/compact` 执行实现。
 - **防漂移**：实现与原设计有偏差时，在同一 PR 回写受影响文档。
-- **PR 前必审与正文规范**：创建 PR 前执行双轴 `code-review`（Standards 轴对照 [CODING_STANDARDS.md](./CODING_STANDARDS.md)，Spec 轴对照关联 Issue）并修复阻塞问题；PR 正文按 [pull_request_template.md](./.github/pull_request_template.md)（对齐 `pr` skill：`Summary` / `Evidence` / `Merge Danger`）编写，并包含 `Closes #<id>` 以便合入 `main` 时自动关闭对应 Issue。若跳过审查，须在 PR 正文标注未审查项及原因。
+- **PR 前必审（独立双轴）与正文规范**：每个 PR 合入前，必须由主 agent 另派独立审查子代理执行双轴 `code-review`（Standards 轴对照 [CODING_STANDARDS.md](./CODING_STANDARDS.md)，Spec 轴对照关联 Issue），避免实现代理自审；修复阻塞问题后再合入（可一次批量审查多个关联 PR）。PR 正文按 [pull_request_template.md](./.github/pull_request_template.md)（对齐 `pr` skill：`Summary` / `Evidence` / `Merge Danger`）编写，并包含 `Closes #<id>` 以便合入 `main` 时自动关闭对应 Issue。
 - **PR 自动合入 `main` 规则**（双向门默认可直接合入，任一单向门或校验未过转人审并贴 `needs-human`）：
   1. `npm run verify`（`check` / `typecheck` / `typecheck:test` / `test` / `build`）及 CI 全绿；
   2. 纯双向门（不含插件 ID / 配置前缀 / 数据迁移 / 对外接口破坏性变更）；
-  3. 合入前原则上执行双轴 `code-review`，若跳过须在 PR 正文注明未审查项及原因；
+  3. 已由主 agent 另派独立审查子代理完成双轴 `code-review`（可批量审查多个 PR），无未解决阻塞项；
   4. 合入后自动清理对应临时分支（远程与本地）。
 - **硬边界**：禁止强推、直推 `main` 或清理未合入/无关分支及工作树；保留 `LICENSE` 中原作者 MIT 版权声明。
 
