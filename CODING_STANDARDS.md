@@ -1,12 +1,13 @@
 # CODING_STANDARDS.md
 
-供 `code-review` 的 Standards 轴读取。机械规则（旧命名空间/品牌色禁词、`docs/` 过程性文档拦截、契约文件 `any` 棘轮）已下沉至 [scripts/check-standards.mjs](./scripts/check-standards.mjs)（`npm run check`），本文件仅保留需审查判断的规则。
+供 `code-review` 的 Standards 轴读取。机械规则（旧命名空间/品牌色禁词、`docs/` 过程性文档拦截、契约文件 `any` 棘轮、`src/web/` 禁 `window.alert()`、`chat.tsx`/`quick.tsx` 禁原生 `<select>`/`<details>`）已下沉至 [scripts/check-standards.mjs](./scripts/check-standards.mjs)（`npm run check`），本文件仅保留需审查判断的规则。
 
 ## 1. 架构与宿主约束
 
 - **对齐 Zotero 原生主题**：UI 表面色、边框、文字、强调色与字体优先使用 Zotero 7+ 原生语义变量与系统字体；仅在独立 iframe/弹窗无宿主变量时提供亮/暗 fallback，避免硬编码独立品牌色系。
 - **配置读写集中**：UI 组件统一通过共享配置封装层读写 pref，避免散落裸字符串 pref key。
 - **跨上下文安全**：`addon/content/` 面向 Zotero/Gecko 运行环境，新增 DOM/IPC 交互需明确处理空节点与权限/沙箱边界。
+- **宿主样式隔离**：注入 Zotero 主窗口的样式（如 `tokens.css`）必须限定在插件类作用域（如 `:root.gl-tokens`），不得污染裸 `:root`；`ui.css` 仅限 `chat.html` / `settings.html` 引入，避免与主窗口 `panel.css` 的 `.gl-btn` 等类名冲突。
 
 ## 2. 类型棘轮（存量保留，仅禁新增）
 

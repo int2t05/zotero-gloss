@@ -2,7 +2,8 @@
  * 仓库机械规范检查脚本：
  * 1. 禁止旧命名空间与品牌硬编码紫色回流；
  * 2. 禁止过程性文档进入 docs/；
- * 3. 对核心契约文件执行显式 any 棘轮上限（只降不升）。
+ * 3. 对核心契约文件执行显式 any 棘轮上限（只降不升）；
+ * 4. 禁止 src/web/ 回流 window.alert()，并禁止 chat.tsx / quick.tsx 回流原生 <select> / <details>。
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
@@ -24,6 +25,14 @@ const ANY_RATCHET = new Map([
   [path.join("src", "shared", "protocol.ts"), 9],
   [path.join("src", "core", "agents", "engine-types.ts"), 4],
 ]);
+
+// 已收口到 <Dropdown> / <Menu> 原语的入口文件，禁止原生 <select> / <details> 回流
+const NO_NATIVE_MENU_FILES = new Set([
+  path.join("src", "web", "chat.tsx"),
+  path.join("src", "web", "quick.tsx"),
+]);
+const NATIVE_MENU_PATTERN = /<(select|details)\b/;
+const WINDOW_ALERT_PATTERN = /\bwindow\.alert\s*\(/;
 
 /** 递归收集目录下所有文件（返回相对路径） */
 function walk(relDir, out = []) {
@@ -76,6 +85,26 @@ for (const [rel, maxCount] of ANY_RATCHET.entries()) {
     errors.push(`[any-ratchet] ${rel} 显式 any 数量 ${matches.length} 超过上限 ${maxCount}`);
   } else if (matches.length < maxCount) {
     console.log(`[any-ratchet] ${rel} 已降至 ${matches.length}/${maxCount}，可顺手下调上限`);
+  }
+}
+
+// 4. UI 原语回流拦截（仅检查非注释代码行）
+for (const rel of walk(path.join("src", "web"))) {
+  const ext = path.extname(rel);
+  if (ext !== ".ts" && ext !== ".tsx") continue;
+  const lines = readFileSync(path.join(ROOT, rel), "utf8").split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const trimmed = lines[i].trim();
+    if (trimmed.startsWith("//") || trimmed.startsWith("*") || trimmed.startsWith("/*")) continue;
+    if (WINDOW_ALERT_PATTERN.test(lines[i])) {
+      errors.push(`[ui-primitive] ${rel}:${i + 1} 禁止使用 window.alert()，请改用 useNotice / <Notice> / <Toast>`);
+    }
+    if (NO_NATIVE_MENU_FILES.has(rel)) {
+      const m = NATIVE_MENU_PATTERN.exec(lines[i]);
+      if (m) {
+        errors.push(`[ui-primitive] ${rel}:${i + 1} 禁止原生 <${m[1]}>，请改用 <Dropdown> 或 <Menu>`);
+      }
+    }
   }
 }
 
