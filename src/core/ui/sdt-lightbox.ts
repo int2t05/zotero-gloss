@@ -244,7 +244,7 @@ export class SdtLightbox {
     const rawTarget = e.target as Element | null;
     if (!rawTarget || typeof rawTarget.closest !== "function") return null;
     const img = (rawTarget.tagName === "IMG" ? rawTarget : rawTarget.closest("img")) as HTMLImageElement | null;
-    const fig = rawTarget.closest("figure.coread-formula, figure.sdt-source-crop, figure.sdt-image, figure[data-ref-path]");
+    const fig = rawTarget.closest("figure.gloss-formula, figure.sdt-source-crop, figure.sdt-image, figure[data-ref-path]");
     if ((!fig && !img) || rawTarget.closest("button")) return null;
     const figureEl = fig || img!;
     const rect = figureEl.getBoundingClientRect();

@@ -1,13 +1,13 @@
 /**
- * CoRead AI mark as inline SVG (open book, highlighted line, AI spark), drawn in
+ * Gloss mark as inline SVG (open book, highlighted line, AI spark), drawn in
  * currentColor so it inherits the surrounding text colour. Built with DOM
  * calls rather than an <img>, so it works in chrome, reader and XUL documents
  * alike without loading anything.
  */
 const NS = "http://www.w3.org/2000/svg";
 
-export const BRAND = "CoRead AI";
-export const BRAND_ZH = "AI 伴读";
+export const BRAND = "Gloss";
+export const BRAND_ZH = "笺注";
 
 export function logoMark(doc: any, size = 14): any {
   const svg = doc.createElementNS(NS, "svg");

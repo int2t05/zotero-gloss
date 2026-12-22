@@ -167,7 +167,7 @@ function openViewer(src: string, code: string): void {
   const w: any = window;
   const opener = w.openDialog ? w : w.top;
   opener.openDialog(
-    "chrome://zoteropi/content/diagram.html",
+    "chrome://gloss/content/diagram.html",
     "",
     "chrome,resizable,centerscreen,dialog=no,width=1100,height=760",
     { src, code },

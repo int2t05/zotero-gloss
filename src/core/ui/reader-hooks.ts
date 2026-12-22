@@ -10,7 +10,7 @@ import { getCurrentPageIndex, getSdtView, waive } from "../reader-utils";
 import type { Selection } from "../quick";
 import { BRAND, BRAND_ZH, logoMark } from "./mark";
 
-const SEL_POPUP_STYLE_ID = "zoteropi-selpopup-css";
+const SEL_POPUP_STYLE_ID = "gloss-selpopup-css";
 
 function ensureSelectionPopupStyle(doc: Document): void {
   if (doc.getElementById(SEL_POPUP_STYLE_ID)) return;
@@ -306,7 +306,7 @@ export function registerReaderHooks(host: ReaderHookHost): void {
   );
 }
 
-const TOOLBAR_CLASS = "zoteropi-toolbar";
+const TOOLBAR_CLASS = "gloss-toolbar";
 
 const TOOLBAR_ICONS = {
   outline: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h10"/><path d="M3 8h3"/><path d="M6 8v4h2"/><path d="M8 8h5"/><path d="M8 12h5"/></svg>',

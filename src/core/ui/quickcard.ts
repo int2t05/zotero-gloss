@@ -36,7 +36,7 @@ export class QuickCard {
   constructor(private win: any, private onClose: () => void, private onOpenPanel: () => void) {
     this.doc = win.document;
     ensureStylesheet(this.doc);
-    this.root = h(this.doc, "div", { id: "zoteropi-quick-root", class: "zp-root" });
+    this.root = h(this.doc, "div", { id: "gloss-quick-root", class: "zp-root" });
     this.titleEl = h(this.doc, "span", { class: "zp-title", text: BRAND });
     const btn = (label: string, title: string, fn: () => void) => {
       const b = h(this.doc, "button", { class: "zp-btn", title, text: label });
@@ -76,7 +76,7 @@ export class QuickCard {
   open(title: string, anchor: { left: number; top: number; bottom: number } | null, opts?: { fitText?: number }): void {
     this.titleEl.textContent = title;
     if (!this.frame) {
-      this.frame = h(this.doc, "iframe", { class: "zp-frame", src: `chrome://zoteropi/content/chat.html?mode=quick&v=${__BUILD_ID__}` }) as HTMLIFrameElement;
+      this.frame = h(this.doc, "iframe", { class: "zp-frame", src: `chrome://gloss/content/chat.html?mode=quick&v=${__BUILD_ID__}` }) as HTMLIFrameElement;
       this.card.append(this.frame);
     }
     const W = this.win.innerWidth;

@@ -3,7 +3,7 @@
  * Zotero's local HTTP server (127.0.0.1:<httpServer.port>), so Claude Code,
  * Codex and Antigravity call exactly the same tools the built-in agent uses.
  *
- * Every CLI turn opens a "run" with a random token: POST /zoteropi/mcp/<token>.
+ * Every CLI turn opens a "run" with a random token: POST /gloss/mcp/<token>.
  * Antigravity only reads MCP servers from its global config, so its plugin
  * points at one stable token that resolves to whichever agy run is active
  * (agy runs are serialized by the CLI engine).
@@ -14,7 +14,7 @@ import { getPref, setPref } from "../config";
 import type { Tool } from "../tools/common";
 import { handleMcpPost, normalizeInputSchema, type McpCallResult, type McpServerImpl, type McpToolDef } from "./protocol";
 
-const PATH = "/zoteropi/mcp/:token";
+const PATH = "/gloss/mcp/:token";
 export const MCP_SERVER_NAME = "zotero";
 
 export interface ToolCallInfo {
@@ -50,7 +50,7 @@ export function serverPort(): number {
 }
 
 export function mcpUrl(token: string): string {
-  return `http://127.0.0.1:${serverPort()}/zoteropi/mcp/${token}`;
+  return `http://127.0.0.1:${serverPort()}/gloss/mcp/${token}`;
 }
 
 /** Stable token baked into the Antigravity plugin's MCP config. */
@@ -95,10 +95,10 @@ export function serverFor(run: RunState | null): McpServerImpl {
   return {
     name: MCP_SERVER_NAME,
     version: String(__PLUGIN_VERSION__),
-    instructions: run?.instructions || "Tools of CoRead AI, the Zotero co-reading assistant: the current paper, its annotations, the Zotero library, vision, web and academic search.",
+    instructions: run?.instructions || "Tools of Gloss, the Zotero co-reading assistant: the current paper, its annotations, the Zotero library, vision, web and academic search.",
     listTools: () => (run ? run.tools.map(toMcpTool) : []),
     async callTool(name, args, meta) {
-      if (!run) throw new Error("No active CoRead AI session for this agent.");
+      if (!run) throw new Error("No active Gloss session for this agent.");
       const tool = run.tools.find((t) => t.name === name);
       if (!tool) throw new Error(`Unknown tool: ${name}`);
       const id = String((meta as any).toolUseId || `mcp_${Date.now().toString(36)}_${++run.seq}`);

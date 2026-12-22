@@ -109,7 +109,7 @@ export class SdtOutlineNavPatch {
         try {
           view._initOutline?.();
         } catch (e) {
-          Zotero.debug("[CoRead] SDT outline: " + e);
+          Zotero.debug("[Gloss] SDT outline: " + e);
         }
       }
       // 有些结构树把首字下沉的单个字母当成章名。只修正侧栏显示，原始引用仍由 Zotero 管理。
@@ -129,14 +129,14 @@ export class SdtOutlineNavPatch {
         if (changed) {
           try {
             view._options.onSetOutline(Components.utils.cloneInto(fixed, reader._iframeWindow));
-          } catch (e) { Zotero.debug("[CoRead] SDT title: " + e); }
+          } catch (e) { Zotero.debug("[Gloss] SDT title: " + e); }
         }
       }
       if (!this.entries.has(view) && view._iframeDocument && view.navigate) {
         try {
           this.entries.set(view, this.bind(reader, view));
         } catch (e) {
-          Zotero.debug("[CoRead] SDT navigation: " + e);
+          Zotero.debug("[Gloss] SDT navigation: " + e);
         }
       }
     }
@@ -203,8 +203,8 @@ export class SdtOutlineNavPatch {
         return original.call(view, fallback, options);
       }
       // 当原生引用指向隐藏的合并公式时，定位到实际可见的 PDF 图。
-      const part = el.closest("[data-coread-replaced]")?.getAttribute("data-coread-part");
-      if (part) el = doc.getElementById("coread-formula-" + part)?.parentElement || el;
+      const part = el.closest("[data-gloss-replaced]")?.getAttribute("data-gloss-part");
+      if (part) el = doc.getElementById("gloss-formula-" + part)?.parentElement || el;
       revealReadingBlock(el);
       const top = () => Math.max(0, win.scrollY + el!.getBoundingClientRect().top - 28);
       // 借用原生 scrollCoords 保留历史记录，布局变化时只修正滚动位置。
@@ -249,7 +249,7 @@ export class SdtOutlineNavPatch {
           return jump(loc, options, hint, info?.pageIndex ?? loc.position?.pageIndex ?? null);
         }
       } catch (e) {
-        Zotero.debug("[CoRead] SDT fallback: " + e);
+        Zotero.debug("[Gloss] SDT fallback: " + e);
       }
       return original.call(view, location, options);
     };
@@ -260,7 +260,7 @@ export class SdtOutlineNavPatch {
       if (annotation?.text && /^[A-Z]\s+[A-Z](?:\s|$)/.test(annotation.text)) {
         const start = waive(range).startContainer;
         const el = start.nodeType === 1 ? start : start.parentElement;
-        if (el?.closest('[data-coread="initial"]')) annotation.text = annotation.text.replace(/^([A-Z])\s+/, "$1");
+        if (el?.closest('[data-gloss="initial"]')) annotation.text = annotation.text.replace(/^([A-Z])\s+/, "$1");
       }
       return annotation;
     }, host);

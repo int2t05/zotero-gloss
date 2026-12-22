@@ -1,4 +1,4 @@
-const PREFIX = "extensions.zoteropi.";
+const PREFIX = "extensions.gloss.";
 
 export interface QuickAction {
   id: string;
@@ -71,7 +71,7 @@ export interface Settings {
   cliIsolateConfig: boolean;
   /** Antigravity execution mode ("auto" lets it call tools without prompts; "" = CLI default). */
   cliAgyMode: string;
-  /** Workspace root for CLI agents ("" = <Zotero data dir>/zoteropi). */
+  /** Workspace root for CLI agents ("" = <Zotero data dir>/gloss). */
   cliWorkspaceRoot: string;
 }
 

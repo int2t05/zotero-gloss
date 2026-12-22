@@ -292,12 +292,12 @@ test("findSdtBlockForRect scopes by page catalog and respects media preference",
 });
 
 test("findNormalizedQuoteRange returns exact UTF-16 offsets across smart quotes and whitespace", () => {
-  const text = "Prefix — We propose “CoRead-AI”, a   fast dual-mode\noutline indexer for papers. Suffix";
-  const span = findNormalizedQuoteRange(text, 'We propose "CoRead-AI", a fast dual-mode outline indexer for papers.');
+  const text = "Prefix — We propose “Gloss-AI”, a   fast dual-mode\noutline indexer for papers. Suffix";
+  const span = findNormalizedQuoteRange(text, 'We propose "Gloss-AI", a fast dual-mode outline indexer for papers.');
   assert.ok(span);
-  assert.equal(text.slice(span[0], span[1]), "We propose “CoRead-AI”, a   fast dual-mode\noutline indexer for papers.");
+  assert.equal(text.slice(span[0], span[1]), "We propose “Gloss-AI”, a   fast dual-mode\noutline indexer for papers.");
 
-  const fuzzy = findNormalizedQuoteRange(text, 'We propose "CoRead-AI" with a slightly different middle part indexer for papers.');
+  const fuzzy = findNormalizedQuoteRange(text, 'We propose "Gloss-AI" with a slightly different middle part indexer for papers.');
   assert.ok(fuzzy);
   assert.match(text.slice(fuzzy[0], fuzzy[1]), /^We propose.*papers\.$/s);
 

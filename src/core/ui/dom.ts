@@ -10,7 +10,7 @@ export function h(doc: Document, tag: string, attrs: Record<string, string> = {}
   return el;
 }
 
-export function ensureStylesheet(doc: Document, id = "zoteropi-css", href = "chrome://zoteropi/content/panel.css"): void {
+export function ensureStylesheet(doc: Document, id = "gloss-css", href = "chrome://gloss/content/panel.css"): void {
   if (doc.getElementById(id)) return;
   // Versioned URL: the document caches sheets by URL, so an in-place plugin update would
   // otherwise keep showing the previous stylesheet until Zotero restarts.

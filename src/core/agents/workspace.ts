@@ -39,7 +39,7 @@ export interface CliSessionState {
 }
 
 export function defaultWorkspaceRoot(): string {
-  return PathUtils.join(Zotero.DataDirectory.dir, "zoteropi");
+  return PathUtils.join(Zotero.DataDirectory.dir, "gloss");
 }
 
 function normalizeFsPath(p: string): string {
@@ -248,7 +248,7 @@ export async function writeAgyPlugin(mcpUrl: string, version: string): Promise<s
         $schema: "https://antigravity.google/schemas/v1/plugin.json",
         name: AGY_PLUGIN_NAME,
         version,
-        description: "CoRead AI for Zotero: paper, annotation and library tools served by Zotero (only active while Zotero runs an agy turn).",
+        description: "Gloss for Zotero: paper, annotation and library tools served by Zotero (only active while Zotero runs an agy turn).",
       },
       null,
       2,

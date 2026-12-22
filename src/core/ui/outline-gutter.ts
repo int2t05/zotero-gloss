@@ -219,7 +219,7 @@ export class OutlineGutter {
 
   private build(): void {
     const doc = this.doc;
-    ensureStylesheet(doc, "zoteropi-outline-css", "chrome://zoteropi/content/outline.css");
+    ensureStylesheet(doc, "gloss-outline-css", "chrome://gloss/content/outline.css");
     this.root = h(doc, "div", { class: "zpo-root" });
     this.gutter = h(doc, "div", { class: "zpo-gutter", hidden: "true" });
     this.body = h(doc, "div", { class: "zpo-body" });
@@ -504,7 +504,7 @@ export class OutlineGutter {
         this.reserved.delete(reader);
       }
     } catch (e) {
-      Zotero.debug(`[ZoteroPi] outline reserve: ${e}`);
+      Zotero.debug(`[Gloss] outline reserve: ${e}`);
     }
   }
 
@@ -880,7 +880,7 @@ export class OutlineGutter {
     cfgBtn.addEventListener("click", (e) => {
       e.stopPropagation();
       this.closeMenu();
-      (Zotero as any).ZoteroPi?.openSettings?.();
+      (Zotero as any).Gloss?.openSettings?.();
     });
     this.menu.append(cfgBtn);
 
@@ -1832,8 +1832,8 @@ export class OutlineGutter {
       let box: Box | null = null;
       if (target.blockEl) {
         try {
-          const part = target.blockEl.closest("[data-coread-replaced]")?.getAttribute("data-coread-part");
-          const figure = part && target.blockEl.ownerDocument.getElementById("coread-formula-" + part)?.parentElement;
+          const part = target.blockEl.closest("[data-gloss-replaced]")?.getAttribute("data-gloss-part");
+          const figure = part && target.blockEl.ownerDocument.getElementById("gloss-formula-" + part)?.parentElement;
           const r = (figure || target.blockEl).getBoundingClientRect();
           if (r.width > 1 && r.height > 1) {
             box = { left: g.ox + r.left * sx, top: g.oy + r.top * sy, right: g.ox + r.right * sx, bottom: g.oy + r.bottom * sy };
@@ -2260,7 +2260,7 @@ export class OutlineGutter {
       }
       c.scrollLeft = Math.max(0, (c.scrollWidth - c.clientWidth) / 2);
     } catch (e) {
-      Zotero.debug(`[ZoteroPi] keepViewport: ${e}`);
+      Zotero.debug(`[Gloss] keepViewport: ${e}`);
     }
   }
 
@@ -2437,7 +2437,7 @@ export class OutlineGutter {
     this.cancelGuide();
     for (const u of this.unsubs) u();
     this.root.remove();
-    this.doc.getElementById("zoteropi-outline-css")?.remove();
+    this.doc.getElementById("gloss-outline-css")?.remove();
   }
 }
 

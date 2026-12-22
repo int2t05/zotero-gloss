@@ -123,7 +123,7 @@ async function loginShellPath(): Promise<string> {
     await proc.wait();
     return out.match(/__ZPATH__(.*?)__ZPATH__/s)?.[1] || "";
   } catch (e) {
-    Zotero.debug(`[ZoteroPi] login shell PATH lookup failed: ${e}`);
+    Zotero.debug(`[Gloss] login shell PATH lookup failed: ${e}`);
     return "";
   }
 }

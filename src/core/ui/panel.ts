@@ -1,7 +1,7 @@
 /**
  * Article-level chat panel host in the main window: floating window that can be
  * dragged, snapped/docked to the left or right edge, collapsed to a bubble or an
- * edge tab, expanded again and resized. Content is chrome://zoteropi/content/chat.html.
+ * edge tab, expanded again and resized. Content is chrome://gloss/content/chat.html.
  */
 import { getPref, setPref } from "../config";
 import { clamp, ensureStylesheet, h } from "./dom";
@@ -85,7 +85,7 @@ export class ChatPanel {
   private build(): void {
     const doc = this.doc;
     ensureStylesheet(doc);
-    this.root = h(doc, "div", { id: "zoteropi-root", class: "zp-root" });
+    this.root = h(doc, "div", { id: "gloss-root", class: "zp-root" });
 
     this.titleEl = h(doc, "span", { class: "zp-title", text: BRAND });
     const btn = (label: string, title: string, fn: () => void, extra: Record<string, string> = {}) => {
@@ -109,7 +109,7 @@ export class ChatPanel {
     header.addEventListener("pointerdown", (e) => this.startDrag(e as PointerEvent));
     header.addEventListener("dblclick", () => this.dock(this.state.mode === "floating" ? "right" : "floating"));
 
-    const frame = h(doc, "iframe", { class: "zp-frame", src: `chrome://zoteropi/content/chat.html?mode=panel&v=${__BUILD_ID__}` }) as HTMLIFrameElement;
+    const frame = h(doc, "iframe", { class: "zp-frame", src: `chrome://gloss/content/chat.html?mode=panel&v=${__BUILD_ID__}` }) as HTMLIFrameElement;
     const shield = h(doc, "div", { class: "zp-shield" });
     this.panel = h(doc, "div", { class: "zp-panel" }, [header, frame, shield]);
     for (const dir of ["n", "s", "e", "w", "ne", "nw", "se", "sw"]) {
@@ -388,6 +388,6 @@ export class ChatPanel {
     this.win.removeEventListener("keydown", this.onKey, true);
     this.setBrowserMargin(null, 0);
     this.root.remove();
-    this.doc.getElementById("zoteropi-css")?.remove();
+    this.doc.getElementById("gloss-css")?.remove();
   }
 }

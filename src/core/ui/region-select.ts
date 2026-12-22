@@ -217,7 +217,7 @@ function mapToSdt(
     const stack = Array.from(sdtDoc.elementsFromPoint?.(cx, cy) || []) as Element[];
     let picked: Element | null = null;
     for (const el of stack) {
-      const media = el.closest?.("figure.coread-formula, figure[data-ref-path], table[data-ref-path]");
+      const media = el.closest?.("figure.gloss-formula, figure[data-ref-path], table[data-ref-path]");
       if (media) {
         picked = media;
         break;

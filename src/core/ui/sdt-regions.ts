@@ -26,11 +26,11 @@ export class ReadingRegions {
     if (this.style?.ownerDocument !== doc) {
       this.clearMarks();
       this.style = doc.createElement("style");
-      this.style.textContent = "figure:has(> .coread-area) { position:relative }";
+      this.style.textContent = "figure:has(> .gloss-area) { position:relative }";
       doc.head.append(this.style);
     }
     const active = new Set<string>();
-    for (const figure of doc.querySelectorAll<HTMLElement>("figure.coread-formula, figure.sdt-source-crop[data-ref-path]")) {
+    for (const figure of doc.querySelectorAll<HTMLElement>("figure.gloss-formula, figure.sdt-source-crop[data-ref-path]")) {
       const source = formulaSources.get(figure) || getSdtBlockSourceInfo(view._structure, figure.dataset.refPath || "");
       if (!source) continue;
       const page = view._structure.catalog?.pages?.[source.pageIndex];
@@ -57,7 +57,7 @@ export class ReadingRegions {
             ir.setSelectedAnnotations(Components.utils.cloneInto([area.id], reader._iframeWindow), true);
           };
           mark.append(btn);
-          mark.className = "coread-area";
+          mark.className = "gloss-area";
           figure.append(mark);
           this.marks.set(area.id, mark);
         }

@@ -1,5 +1,5 @@
 // Build the Zotero plugin: bundle core + web UI with esbuild, copy static assets,
-// and pack everything into build/zotero-coread-ai-<version>.xpi
+// and pack everything into build/zotero-gloss-<version>.xpi
 import { build } from "esbuild";
 import { cp, mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const dev = process.argv.includes("--dev");
-// --public: a build for distribution (website download): never embeds the .env API key
+// --public: a build for distribution (GitHub Releases): never embeds the .env API key
 const pub = process.argv.includes("--public");
 if (dev && pub) throw new Error("--public builds cannot be dev builds");
 const pkg = JSON.parse(await readFile(path.join(root, "package.json"), "utf8"));
@@ -78,7 +78,7 @@ if (!pub && existsSync(envPath)) {
     const prefs = await readFile(prefsPath, "utf8");
     await writeFile(
       prefsPath,
-      prefs.replace('pref("extensions.zoteropi.apiKey", "");', `pref("extensions.zoteropi.apiKey", ${JSON.stringify(env.DEEPSEEK_API_KEY)});`),
+      prefs.replace('pref("extensions.gloss.apiKey", "");', `pref("extensions.gloss.apiKey", ${JSON.stringify(env.DEEPSEEK_API_KEY)});`),
     );
     embeddedKey = true;
   }
@@ -100,7 +100,7 @@ for (const page of ["chat.html", "settings.html", "diagram.html"]) {
   await writeFile(pagePath, busted);
 }
 
-const xpi = path.join(root, `build/zotero-coread-ai-${pkg.version}.xpi`);
+const xpi = path.join(root, `build/zotero-gloss-${pkg.version}.xpi`);
 if (existsSync(xpi)) await rm(xpi);
 await writeZipDirectory(stage, xpi);
 if (pub) {

@@ -1,9 +1,9 @@
 /**
- * Development-only HTTP endpoint (POST /zoteropi/eval on Zotero's local
+ * Development-only HTTP endpoint (POST /gloss/eval on Zotero's local
  * connector server) used for automated integration testing. Only compiled into
  * `npm run build:dev` builds; release builds drop this module entirely.
  */
-const PATH = "/zoteropi/eval";
+const PATH = "/gloss/eval";
 
 export function registerDevEndpoint(addon: any): void {
   const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;

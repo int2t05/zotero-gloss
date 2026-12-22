@@ -314,8 +314,8 @@ function App() {
       <header>
         <img class="logo" src="icons/icon.svg" alt="" />
         <div>
-          <h1>CoRead AI 设置</h1>
-          <div class="sub">AI 伴读 · 与 AI 协同精读论文 · v{api.version}</div>
+          <h1>Gloss 设置</h1>
+          <div class="sub">笺注 · 与 AI 协同精读论文 · v{api.version}</div>
         </div>
       </header>
 

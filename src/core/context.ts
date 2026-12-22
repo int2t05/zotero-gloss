@@ -35,7 +35,7 @@ export class ContextTracker {
         }, 50);
       } },
       ["tab", "item"],
-      "zoteropi-context",
+      "gloss-context",
     );
     // Library selection has no cheap global event; poll lightly.
     this.timer = setInterval(() => this.refresh(), 800);
@@ -86,7 +86,7 @@ export class ContextTracker {
         return { ref, title: paperTitle(getItem(ref)), attachmentID: null, source: "library" };
       }
     } catch (e) {
-      Zotero.debug(`[ZoteroPi] context error: ${e}`);
+      Zotero.debug(`[Gloss] context error: ${e}`);
     }
     return null;
   }
