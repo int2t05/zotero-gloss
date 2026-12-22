@@ -41,10 +41,15 @@ export function Reading({
     setPage(null);
     if (!next || next === "结论") return;
     try {
-      const data = clone(await (next === "正文" ? api.reading.page(number) : api.reading.annotations()));
-      if (id !== seq.current) return;
-      if (next === "正文") setPage(data);
-      else setItems(data);
+      if (next === "正文") {
+        const data = clone(await api.reading.page(number));
+        if (id !== seq.current) return;
+        setPage(data);
+      } else {
+        const data = clone(await api.reading.annotations());
+        if (id !== seq.current) return;
+        setItems(data);
+      }
       setMessage("");
     } catch (e) {
       if (id === seq.current) setMessage(String(e));

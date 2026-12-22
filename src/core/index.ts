@@ -26,8 +26,9 @@ import { cancelRegionSelect, selectRegion, type SelectedRegion } from "./ui/regi
 import { BRAND, BRAND_ZH } from "./ui/mark";
 import { getPageView, captureSdtRegion, renderRegion, type RenderedRegion } from "./vision";
 import { getPageLabel, findReader } from "./reader-utils";
+import type { GlossApi } from "../shared/protocol";
 
-class GlossAddon {
+class GlossAddon implements GlossApi {
   readonly pluginID = __PLUGIN_ID__;
   readonly version = __PLUGIN_VERSION__;
   readonly events = globalEvents;

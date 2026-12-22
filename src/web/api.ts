@@ -1,4 +1,6 @@
-/** Access the core addon object from a chrome:// page. */
+/** 从 chrome:// 页面访问核心插件对象（经由 GlossApi 契约约束类型）。 */
+import type { GlossApi, Subscribable } from "../shared/protocol";
+
 declare const ChromeUtils: any;
 
 export function getZotero(): any {
@@ -9,16 +11,16 @@ export function getZotero(): any {
   }
 }
 
-export function getApi(): any {
-  return getZotero()?.Gloss;
+export function getApi(): GlossApi {
+  return getZotero()?.Gloss as GlossApi;
 }
 
 export function clone<T>(x: T): T {
   return x == null ? x : JSON.parse(JSON.stringify(x));
 }
 
-/** Subscribe to a core Emitter and auto-unsubscribe when this page unloads. */
-export function subscribe<T>(emitter: any, fn: (v: T) => void): () => void {
+/** 订阅核心 Emitter 并在当前页面卸载时自动解除订阅。 */
+export function subscribe<T>(emitter: Subscribable<T>, fn: (v: T) => void): () => void {
   const off = emitter.on(fn);
   const onUnload = () => off();
   window.addEventListener("unload", onUnload, { once: true });
