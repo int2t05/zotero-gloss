@@ -4,7 +4,7 @@ import { clone, getApi, subscribe } from "./api";
 import { ActivityBar, AutoScroll, Composer, MessageList, Thumb, textOf } from "./components";
 import { Markdown } from "./markdown";
 import { useLinkHandler, useSession } from "./session-hooks";
-import { Button, Chip, Notice, Toast, useNotice } from "./ui";
+import { Button, Chip, Dropdown, Notice, Toast, useNotice } from "./ui";
 
 const api = getApi();
 
@@ -184,19 +184,31 @@ export function QuickApp() {
             </Chip>
             {copyOptions && <div class="translation-options">
               <div>
-                <select aria-label="切换本次译文语言" value={job.language || ""} onChange={e => api.quick.retranslate(job.id, e.currentTarget.value)}>
-                  <option value="">自动方向</option>
-                  {["简体中文", "English", "日本語", "Deutsch", "Français"].map(lang => <option value={lang}>{lang}</option>)}
-                </select>
+                <Dropdown
+                  compact
+                  ariaLabel="切换本次译文语言"
+                  value={job.language || ""}
+                  options={[
+                    { value: "", label: "自动方向" },
+                    ...["简体中文", "English", "日本語", "Deutsch", "Français"].map((lang) => ({ value: lang, label: lang })),
+                  ]}
+                  onChange={(lang) => api.quick.retranslate(job.id, lang)}
+                />
                 <button class="link-btn" onClick={() => api.quick.retranslate(job.id, job.language || "")}>重译</button>
                 <button class="link-btn" onClick={() => copy(job.selection.text)}>复制原文</button>
                 <button class="link-btn" onClick={() => copy(job.selection.text + "\n\n" + resultText)}>复制双语</button>
               </div>
               {!saved && <div>
-                <select aria-label="批注颜色与标签" value={role} onChange={e => setRole(e.currentTarget.value)}>
-                  <option value="">默认颜色</option>
-                  {Object.entries(colorRoles).map(([key, name]) => <option value={key}>{name}</option>)}
-                </select>
+                <Dropdown
+                  compact
+                  ariaLabel="批注颜色与标签"
+                  value={role}
+                  options={[
+                    { value: "", label: "默认颜色" },
+                    ...Object.entries(colorRoles).map(([key, name]) => ({ value: key, label: name })),
+                  ]}
+                  onChange={setRole}
+                />
                 <input aria-label="附加标签" placeholder="标签，逗号分隔" size={12} value={labels} onInput={e => setLabels(e.currentTarget.value)} />
                 <label><input type="checkbox" checked={includeTranslation} onChange={e => setIncludeTranslation(e.currentTarget.checked)} />附译文</label>
               </div>}

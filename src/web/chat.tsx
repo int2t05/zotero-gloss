@@ -6,7 +6,7 @@ import { render } from "preact";
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { clone, getApi, subscribe } from "./api";
 import { ActivityBar, AutoScroll, Composer, MessageList, textOf } from "./components";
-import { Button, Chip, Icon, IconButton, Notice, Toast, useNotice } from "./ui";
+import { Button, Chip, Dropdown, Icon, IconButton, Menu, MenuItem, Notice, Toast, useNotice } from "./ui";
 
 const api = getApi();
 const params = new URLSearchParams(location.search);
@@ -94,7 +94,6 @@ function PanelApp() {
   const [renaming, setRenaming] = useState(false);
   const [loading, setLoading] = useState(true);
   const [readingOpen, setReadingOpen] = useState(false);
-  const menu = useRef<HTMLDetailsElement>(null);
   const request = useRef(0);
   const toast = useNotice(5000);
   const { settings, models } = useSettings();
@@ -137,7 +136,6 @@ function PanelApp() {
 
   useEffect(() => {
     setRenaming(false);
-    if (menu.current) menu.current.open = false;
   }, [activeId, ctx]);
 
   useGlobalEvents((e) => {
@@ -269,36 +267,29 @@ function PanelApp() {
             onBlur={() => setRenaming(false)}
           />
         ) : (
-          <select disabled={!activeId} aria-label="当前会话" class="session-select" value={activeId || ""} onChange={(e) => selectSession((e.target as HTMLSelectElement).value)}>
-            {!activeId && <option value="">新会话</option>}
-            {sessions.map((s) => (
-              <option value={s.id}>
-                {s.title || "新会话"} · {fmtDate(s.updated)}
-              </option>
-            ))}
-          </select>
+          <Dropdown
+            compact
+            disabled={!activeId}
+            ariaLabel="当前会话"
+            placeholder="新会话"
+            value={activeId || ""}
+            options={sessions.map((s) => ({
+              value: s.id,
+              label: s.title || "新会话",
+              note: fmtDate(s.updated),
+            }))}
+            onChange={(id) => void selectSession(id)}
+          />
         )}
         <IconButton size="sm" title="新建会话" aria-label="新建会话" disabled={loading || (!!activeId && !snap?.messages.length && !snap?.isStreaming)} onClick={newSession}>
           <Icon name="plus" size={15} />
         </IconButton>
-        <details ref={menu} class="session-actions"
-          onFocusOut={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) e.currentTarget.open = false; }}
-          onKeyDown={e => {
-            if (e.key === "Escape") {
-              e.currentTarget.open = false;
-              e.currentTarget.querySelector("summary")?.focus();
-            }
-          }}>
-          <summary class="icon-btn" aria-label="会话操作" title="会话操作">
-            <Icon name="more" size={15} />
-          </summary>
-          <div onClick={() => { if (menu.current) menu.current.open = false; }}>
-            {active && <button onClick={() => setRenaming(true)}>重命名会话</button>}
-            <button onClick={() => setReadingOpen((v) => !v)}>{readingOpen ? "收起正文与批注" : "正文与批注"}</button>
-            <button onClick={() => api.openSettings()}>设置</button>
-            {activeId && <button onClick={deleteSession}>删除会话</button>}
-          </div>
-        </details>
+        <Menu ariaLabel="会话操作" title="会话操作" trigger={<Icon name="more" size={15} />}>
+          {active && <MenuItem onClick={() => setRenaming(true)}>重命名会话</MenuItem>}
+          <MenuItem onClick={() => setReadingOpen((v) => !v)}>{readingOpen ? "收起正文与批注" : "正文与批注"}</MenuItem>
+          <MenuItem onClick={() => api.openSettings()}>设置</MenuItem>
+          {activeId && <MenuItem danger onClick={deleteSession}>删除会话</MenuItem>}
+        </Menu>
       </div>
       {readingOpen && (
         <Reading
