@@ -11,6 +11,7 @@ import {
   buildOutlinePrompt,
   extractJson,
   normalizeOutline,
+  OUTLINE_INPUT_BUDGET,
   parseFigureLabel,
   parsePartialJson,
   validateAnchors,
@@ -138,12 +139,16 @@ export class OutlineService {
       title: meta.title || "",
       abstract: meta.abstract,
       language: settings.replyLanguage || "简体中文",
-      text: buildOutlineInput(text.pages, text.headings, 70_000),
+      text: buildOutlineInput(text.pages, text.headings, OUTLINE_INPUT_BUDGET),
     });
     const totalPages = text.totalPages || text.pages.length;
     let lastErr: any = null;
     for (let attempt = 0; attempt < 2; attempt++) {
       stage(attempt ? "重新梳理…" : "思考中…");
+      // 重试时附带上一次解析/校验失败原因，减少模型重复输出无效 JSON 的概率。
+      const retryPrompt = attempt && lastErr
+        ? `${prompt}\n\nPrevious attempt failed (${String(lastErr?.message || lastErr).slice(0, 200)}). Return ONLY a valid JSON object matching the schema.`
+        : prompt;
       let rev = 0;
       let lastEmit = 0;
       let lastSize = 0;
@@ -151,7 +156,7 @@ export class OutlineService {
       let writing = false;
       let thinking = "";
       const reply = await streamText(
-        { messages: [{ role: "user", content: prompt, timestamp: Date.now() }] },
+        { messages: [{ role: "user", content: retryPrompt, timestamp: Date.now() }] },
         {
           model: modelId,
           // Default 中 (medium); models without it use the next lower level (DeepSeek Flash: low)
