@@ -42,6 +42,7 @@ export function Thumb({
         border: 0,
         background: "none",
         display: "block",
+        alignSelf: "flex-start",
         lineHeight: 0,
         maxWidth: "100%",
         textAlign: "left",

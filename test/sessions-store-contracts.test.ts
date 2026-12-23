@@ -1,39 +1,6 @@
 import assert from "node:assert/strict";
-import path from "node:path";
 import { test } from "node:test";
-import * as esbuild from "esbuild";
-
-const root = path.resolve(import.meta.dirname, "..");
-
-async function bundleAndImport(entry: string, stubs: Map<string, string>) {
-  const res = await esbuild.build({
-    entryPoints: [path.join(root, entry)],
-    bundle: true,
-    format: "esm",
-    platform: "node",
-    write: false,
-    plugins: [
-      {
-        name: "stub-deps",
-        setup(build) {
-          build.onResolve({ filter: /.*/ }, (args) => {
-            if (stubs.has(args.path)) return { path: args.path, namespace: "stub" };
-            return null;
-          });
-          build.onLoad({ filter: /.*/, namespace: "stub" }, (args) => {
-            const contents = stubs.get(args.path);
-            if (contents === undefined) throw new Error(`Missing stub for ${args.path}`);
-            return { contents, loader: "js" };
-          });
-        },
-      },
-    ],
-  });
-  const first = res.outputFiles[0];
-  assert.ok(first !== undefined);
-  const code = first.text;
-  return import(`data:text/javascript;base64,${Buffer.from(code).toString("base64")}`);
-}
+import { bundleAndImport } from "./helpers/stub-bundle.ts";
 
 test("store 显式校验 db 已打开，且原子事务更新结论与标题锁定状态", async () => {
   const store = await bundleAndImport("src/core/store.ts", new Map());

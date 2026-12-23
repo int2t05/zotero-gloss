@@ -71,3 +71,42 @@ test("normalizeNoteMarkdown fixes double-escaped LaTeX but keeps line breaks", (
   assert.equal(normalizeNoteMarkdown("$\\\\frac{a}{b}$\n\n\n\nx"), "$\\frac{a}{b}$\n\nx");
   assert.equal(normalizeNoteMarkdown("$$a \\\\ b$$"), "$$a \\\\ b$$");
 });
+
+test("latexToUnicode: edge syntax (environments, unknown cmd, stray braces, &, ~, unclosed group, trailing backslash)", () => {
+  assert.equal(latexToUnicode("\\begin{aligned} a & b \\end{aligned}"), "a b");
+  assert.equal(latexToUnicode("\\unknowncmd x"), "unknowncmd x");
+  assert.equal(latexToUnicode("{a~b}"), "a b");
+  assert.equal(latexToUnicode("\\sqrt{x+y"), "√(x+y)");
+  assert.equal(latexToUnicode("x\\"), "x");
+  assert.equal(latexToUnicode("\\displaystyle \\frac{\\alpha}{\\beta}"), "α/β");
+  assert.equal(latexToUnicode("\\mathbb{X}"), "X");
+  assert.equal(latexToUnicode("\\hat{ab}"), "ab\u0302".normalize("NFC"));
+});
+
+test("markdownToComment: horizontal rule, blockquote, image, link, strikethrough, nested bullets, trailing heading #", () => {
+  const md = [
+    "### Title ###",
+    "---",
+    "> Quote with [site](https://example.com) and ![fig](a.png) and ~~old~~",
+    "- top",
+    "  - child",
+    "    - grand",
+  ].join("\r\n");
+  assert.equal(
+    markdownToComment(md),
+    "<b>Title</b>\nQuote with site (https://example.com) and fig and old\n• top\n  • child\n    • grand",
+  );
+});
+
+test("commentProblems and noteProblems cover code block, bullet count, nested list, tables, and display math limits", () => {
+  const cp = commentProblems("```\ncode\n```\n- 1\n- 2\n- 3\n- 4\n- 5\n- 6");
+  assert.ok(cp.includes("no code blocks"));
+  assert.ok(cp.includes("at most 5 bullet points (got 6)"));
+
+  const tables = "| a | b |\n|---|---|\n| 1 | 2 |\n".repeat(3);
+  const math = "$$x$$\n".repeat(7);
+  const np = noteProblems(`- a\n    - deep\n${tables}${math}`);
+  assert.ok(np.includes("lists nested at most 2 levels"));
+  assert.ok(np.includes("at most 2 tables (got 3)"));
+  assert.ok(np.includes("at most 6 display equations (got 7)"));
+});

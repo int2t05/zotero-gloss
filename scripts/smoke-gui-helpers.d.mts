@@ -12,6 +12,8 @@ export interface ImageStats {
   height: number;
   uniqueColors: number;
   brightnessSpread: number;
+  blackPixelRatio?: number;
+  largestBlackBlockRatio?: number;
 }
 
 export interface SmokeScenarioResult {

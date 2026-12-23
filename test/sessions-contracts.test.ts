@@ -1,39 +1,6 @@
 import assert from "node:assert/strict";
-import path from "node:path";
 import { describe, it, mock } from "node:test";
-import * as esbuild from "esbuild";
-
-const root = path.resolve(import.meta.dirname, "..");
-
-/** 将目标 TS 模块以自定义 stub 打包并动态导入，避免依赖 Zotero 宿主环境。 */
-async function bundleAndImport(entry: string, stubs: Map<string, string>) {
-  const res = await esbuild.build({
-    entryPoints: [path.join(root, entry)],
-    bundle: true,
-    format: "esm",
-    platform: "node",
-    write: false,
-    plugins: [
-      {
-        name: "stub-deps",
-        setup(build) {
-          build.onResolve({ filter: /.*/ }, (args) => {
-            if (stubs.has(args.path)) return { path: args.path, namespace: "stub" };
-            return null;
-          });
-          build.onLoad({ filter: /.*/, namespace: "stub" }, (args) => ({
-            contents: stubs.get(args.path) ?? "",
-            loader: "js",
-          }));
-        },
-      },
-    ],
-  });
-  const first = res.outputFiles[0];
-  assert.ok(first !== undefined);
-  const code = first.text;
-  return import(`data:text/javascript;base64,${Buffer.from(code).toString("base64")}`);
-}
+import { bundleAndImport } from "./helpers/stub-bundle.ts";
 
 interface FakeSessionMeta {
   id: string;
