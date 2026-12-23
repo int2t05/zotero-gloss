@@ -159,8 +159,11 @@ function textInsideBox(view: any, doc: Document, left: number, top: number, righ
   for (const run of runs) {
     // 只在原生映射报告跨页时按完整词切开。任一片段无法核实就放弃整次写入。
     const map = (start: number, end: number) => {
-      const range = run[start].cloneRange();
-      range.setEnd(run[end].endContainer, run[end].endOffset);
+      const startRange = run[start];
+      const endRange = run[end];
+      if (!startRange || !endRange) return null;
+      const range = startRange.cloneRange();
+      range.setEnd(endRange.endContainer, endRange.endOffset);
       return view.getAnnotationFromRange(range, "highlight");
     };
     for (let start = 0; start < run.length;) {
@@ -248,17 +251,22 @@ function mapToSdt(
         }
       } else {
         const pages = picked.querySelectorAll(".sdt-source-crop-page");
-        const image = pages.length === 1 && pages[0].querySelector("img");
+        const image = pages.length === 1 ? pages[0]?.querySelector("img") : null;
         const page = sdt._structure.catalog?.pages?.[pageIndex];
         if (image && page?.viewRect) {
-          const [x1, y1, x2, y2] = page.viewRect;
+          const [x1, y1, x2, y2] = page.viewRect as number[];
           const [l, b, r, t] = source.rect;
-          rect = mapCropSelection(
-            [Math.max(x1, l), Math.max(y1, b), Math.min(x2, r), Math.min(y2, t)],
-            image.getBoundingClientRect(),
-            { left: vx1, top: vy1, right: vx2, bottom: vy2 },
-            page.rotation,
-          );
+          if (
+            x1 !== undefined && y1 !== undefined && x2 !== undefined && y2 !== undefined &&
+            l !== undefined && b !== undefined && r !== undefined && t !== undefined
+          ) {
+            rect = mapCropSelection(
+              [Math.max(x1, l), Math.max(y1, b), Math.min(x2, r), Math.min(y2, t)],
+              image.getBoundingClientRect(),
+              { left: vx1, top: vy1, right: vx2, bottom: vy2 },
+              page.rotation,
+            );
+          }
         }
       }
     }
@@ -280,15 +288,16 @@ function mapToSdt(
   if (!rect.length) {
     try { passages = textInsideBox(sdt, sdtDoc, vx1, vy1, vx2, vy2); } catch { /* 保留自由框选提问 */ }
   }
-  return {
+  const region: SelectedRegion = {
     mode: "sdt",
     passages,
-    selection: passages.length === 1 ? passages[0] : undefined,
     pageIndex: passages[0]?.position?.pageIndex ?? pageIndex,
     rect,
     screen: { left: sx1, top: sy1, right: sx2, bottom: sy2 },
     sdtBox: { x: vx1, y: vy1, width: vx2 - vx1, height: vy2 - vy1 },
   };
+  if (passages.length === 1 && passages[0]) region.selection = passages[0];
+  return region;
 }
 
 function mapToPdf(
@@ -326,7 +335,10 @@ function mapToPdf(
   const clampY = (y: number) => Math.max(0, Math.min(d.height, y - d.top));
   const p1 = Array.from(vp.convertToPdfPoint(clampX(vx1), clampY(vy1)) as number[]);
   const p2 = Array.from(vp.convertToPdfPoint(clampX(vx2), clampY(vy2)) as number[]);
-  const rect = [Math.min(p1[0], p2[0]), Math.min(p1[1], p2[1]), Math.max(p1[0], p2[0]), Math.max(p1[1], p2[1])].map(
+  const [p1x, p1y] = p1;
+  const [p2x, p2y] = p2;
+  if (p1x === undefined || p1y === undefined || p2x === undefined || p2y === undefined) return null;
+  const rect = [Math.min(p1x, p2x), Math.min(p1y, p2y), Math.max(p1x, p2x), Math.max(p1y, p2y)].map(
     (v) => Math.round(v * 1000) / 1000,
   );
   return { mode: "pdf", pageIndex: best.idx, rect, screen: { left: b.x1, top: b.y1, right: b.x2, bottom: b.y2 } };

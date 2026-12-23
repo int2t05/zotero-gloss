@@ -71,9 +71,14 @@ export class QuickService {
     this.changes.emit(job ? { ...job } : null);
   }
 
-  private patch(p: Partial<QuickJob>) {
+  private patch(p: { [K in keyof QuickJob]?: QuickJob[K] | undefined }) {
     if (!this.job) return;
-    Object.assign(this.job, p);
+    const defined: Partial<QuickJob> = {};
+    for (const [k, v] of Object.entries(p) as [keyof QuickJob, QuickJob[keyof QuickJob] | undefined][]) {
+      if (v === undefined) delete this.job[k];
+      else Object.assign(defined, { [k]: v });
+    }
+    Object.assign(this.job, defined);
     this.changes.emit({ ...this.job });
   }
 
@@ -125,7 +130,7 @@ export class QuickService {
       status: "input",
       output: "",
       image,
-      annotationKey,
+      ...(annotationKey !== undefined ? { annotationKey } : {}),
     };
     this.set(job);
     return job;
@@ -148,7 +153,8 @@ export class QuickService {
     if (job.kind === "translate") {
       if (job.status !== "done") return;
       const context = quotePrompt(job.selection, "以下是论文原文及其译文。");
-      const next: QuickJob = { ...job, id: ++this.seq, kind: "agent", status: "running", output: "", savedAnnotationKey: undefined };
+      const { savedAnnotationKey: _saved, ...rest } = job;
+      const next: QuickJob = { ...rest, id: ++this.seq, kind: "agent", status: "running", output: "" };
       this.set(next);
       return this.runAgent(next, context + "\n\n译文：\n> " + job.output.replace(/\n/g, "\n> ") + "\n\n" + question.trim());
     }
@@ -196,7 +202,8 @@ export class QuickService {
   retranslate(id: number, language: string): void {
     if (this.job?.id !== id || this.job.kind !== "translate") return;
     this.abortCurrent();
-    const next: QuickJob = { ...this.job, id: ++this.seq, language, status: "running", output: "", error: undefined, savedAnnotationKey: undefined };
+    const { error: _err, savedAnnotationKey: _saved, ...rest } = this.job;
+    const next: QuickJob = { ...rest, id: ++this.seq, language, status: "running", output: "" };
     this.set(next);
     void this.translate(next);
   }

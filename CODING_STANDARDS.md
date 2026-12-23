@@ -11,7 +11,7 @@
 
 ## 2. 类型棘轮（存量保留，仅禁新增）
 
-- 全仓通过 `strict: true` 启用 `noImplicitAny: true`。公共契约和模块边界须显式标注类型，简单局部辅助函数可依赖 TypeScript 推断。
+- 全仓启用 TypeScript 全量最严格模式：`strict: true`（含 `noImplicitAny: true`）、`noImplicitReturns`、`noFallthroughCasesInSwitch`、`noUnusedLocals`、`noUnusedParameters`、`noImplicitOverride`、`allowUnreachableCode: false`、`allowUnusedLabels: false`、`noPropertyAccessFromIndexSignature`、`exactOptionalPropertyTypes` 与 `noUncheckedIndexedAccess`。公共契约和模块边界须显式标注类型，简单局部辅助函数可依赖 TypeScript 推断。
 - `npm run check` 用 TypeScript AST 逐文件统计 `src/` 下所有 `.ts` / `.tsx` 的显式 `any`，未列入基线的文件上限为 0，存量减少时同步下调上限。
 
 ## 3. 注释与简洁性

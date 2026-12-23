@@ -24,7 +24,7 @@ export class ReadingAccess {
     const current = reader ? getCurrentPageIndex(reader) : null;
     if (!pdf.pages.length) throw new Error("此附件没有可读取的正文");
     const index = Math.max(0, Math.min(pdf.pages.length - 1, number ? number - 1 : current ?? 0));
-    return { text: pdf.pages[index], number: index + 1, total: pdf.pages.length };
+    return { text: pdf.pages[index] ?? "", number: index + 1, total: pdf.pages.length };
   }
 
   async annotations() {

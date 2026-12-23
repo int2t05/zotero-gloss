@@ -73,12 +73,13 @@ export function latexToUnicode(tex: string): string {
     const ch = s[i];
     if (ch === "\\") {
       const m = s.slice(i).match(/^\\([A-Za-z]+|.)/);
-      if (!m) {
+      if (!m || m[1] === undefined) {
         i++;
         continue;
       }
       const name = m[1];
       i += m[0].length;
+      const accent = ACCENTS[name];
       if (name === "frac" || name === "dfrac" || name === "tfrac") {
         const [a, j] = readArg(s, i);
         const [b, k] = readArg(s, j);
@@ -95,18 +96,18 @@ export function latexToUnicode(tex: string): string {
         const [a, j] = readArg(s, i);
         i = j;
         out += [...a].map((c) => BLACKBOARD[c] || c).join("");
-      } else if (ACCENTS[name]) {
+      } else if (accent) {
         const [a, j] = readArg(s, i);
         i = j;
         const A = latexToUnicode(a);
-        out += [...A].length === 1 ? A + ACCENTS[name] : `${A}${ACCENTS[name]}`;
+        out += [...A].length === 1 ? A + accent : `${A}${accent}`;
       } else if (STRIP_CMDS.has(name)) {
         if (name === "displaystyle" || name === "textstyle") continue;
         const [a, j] = readArg(s, i);
         i = j;
         out += /^text/.test(name) ? a : latexToUnicode(a);
       } else if (name in SYMBOLS) {
-        out += SYMBOLS[name];
+        out += SYMBOLS[name] ?? "";
       } else if (name === "begin" || name === "end") {
         const [, j] = readArg(s, i);
         i = j;
@@ -156,7 +157,7 @@ function inline(md: string): string {
     .replace(/(?<![\w*])\*(?!\s)([^*\n]+?)(?<!\s)\*(?!\w)|(?<![\w_])_(?!\s)([^_\n]+?)(?<!\s)_(?!\w)/g, (_m, a, b) => `<i>${a ?? b}</i>`)
     .replace(/~~([^~]+)~~/g, "$1");
   // biome-ignore lint/suspicious/noControlCharactersInRegex: NUL 哨兵用于还原数学公式占位符
-  return s.replace(/\u0000(\d+)\u0000/g, (_m, n) => math[Number(n)]);
+  return s.replace(/\u0000(\d+)\u0000/g, (_m, n) => math[Number(n)] ?? "");
 }
 
 /** Convert agent markdown to a Zotero annotation comment. */
@@ -170,19 +171,19 @@ export function markdownToComment(md: string): string {
     let line = raw.replace(/\s+$/, "");
     if (/^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/.test(line)) continue; // table separator
     const heading = line.match(/^\s{0,3}#{1,6}\s+(.*)$/);
-    if (heading) {
+    if (heading && heading[1] !== undefined) {
       out.push(`<b>${inline(heading[1].replace(/\s#+\s*$/, ""))}</b>`);
       continue;
     }
     if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) continue; // horizontal rule
     const bullet = line.match(/^(\s*)[-*+]\s+(.*)$/);
-    if (bullet) {
+    if (bullet && bullet[1] !== undefined && bullet[2] !== undefined) {
       const depth = Math.min(2, Math.floor(bullet[1].replace(/\t/g, "  ").length / 2));
       out.push(`${"  ".repeat(depth)}• ${inline(bullet[2])}`);
       continue;
     }
     const quote = line.match(/^\s*>\s?(.*)$/);
-    if (quote) line = quote[1];
+    if (quote && quote[1] !== undefined) line = quote[1];
     if (/^\s*\|.*\|\s*$/.test(line)) {
       line = line
         .trim()

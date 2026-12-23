@@ -40,7 +40,9 @@ async function loadQuickService() {
     ],
   });
 
-  const code = res.outputFiles[0].text;
+  const first = res.outputFiles[0];
+  assert.ok(first !== undefined);
+  const code = first.text;
   return import(`data:text/javascript;base64,${Buffer.from(code).toString("base64")}`);
 }
 
@@ -109,7 +111,9 @@ async function loadSessionManager() {
     ],
   });
 
-  const code = res.outputFiles[0].text;
+  const first = res.outputFiles[0];
+  assert.ok(first !== undefined);
+  const code = first.text;
   return import(`data:text/javascript;base64,${Buffer.from(code).toString("base64")}`);
 }
 
@@ -160,24 +164,29 @@ test("划词 agent 动作新建独立后台会话，追问复用，二次触发�
     assert.ok(job1);
     assert.equal(activeSessionCalls, 0);
     assert.equal(created.length, 1);
+    assert.ok(created[0] !== undefined);
     assert.deepEqual(created[0].opts, { activate: false });
     assert.equal(quick.job?.sessionId, "quick_1");
     assert.equal(sent.length, 1);
+    assert.ok(sent[0] !== undefined);
     assert.equal(sent[0].id, "quick_1");
 
     // 2. 同一浮卡追问：复用原独立会话，不新建
     await quick.submitAsk("再举个例子");
     assert.equal(created.length, 1);
     assert.equal(sent.length, 2);
+    assert.ok(sent[1] !== undefined);
     assert.equal(sent[1].id, "quick_1");
     assert.equal(sent[1].prompt, "再举个例子");
 
     // 3. 再次触发划词动作：创建新的独立会话，不污染前一个
     await quick.start(action, 10, { text: "layer norm", pageLabel: "2" });
     assert.equal(created.length, 2);
+    assert.ok(created[1] !== undefined);
     assert.deepEqual(created[1].opts, { activate: false });
     assert.equal(quick.job?.sessionId, "quick_2");
     assert.equal(sent.length, 3);
+    assert.ok(sent[2] !== undefined);
     assert.equal(sent[2].id, "quick_2");
     assert.deepEqual(removed, []);
   } finally {

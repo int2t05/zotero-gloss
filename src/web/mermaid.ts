@@ -50,9 +50,11 @@ function sizeSvg(svg: string): string {
     if (!el) throw new Error("invalid SVG output");
   }
   const vb = (el.getAttribute("viewBox") || "").split(/[\s,]+/).map(Number);
-  if (vb.length === 4 && vb[2] > 0 && vb[3] > 0) {
-    el.setAttribute("width", String(Math.ceil(vb[2])));
-    el.setAttribute("height", String(Math.ceil(vb[3])));
+  const w = vb[2];
+  const h = vb[3];
+  if (vb.length === 4 && w !== undefined && h !== undefined && w > 0 && h > 0) {
+    el.setAttribute("width", String(Math.ceil(w)));
+    el.setAttribute("height", String(Math.ceil(h)));
   }
   el.removeAttribute("style");
   return new XMLSerializer().serializeToString(el);

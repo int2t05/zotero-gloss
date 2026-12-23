@@ -20,7 +20,9 @@ function findRefsHeading(pages: string[], headings: Heading[]): Heading | undefi
   const fromHeading = headings.find((h) => REFS.test(h.title.trim()));
   if (fromHeading) return fromHeading;
   for (let i = pages.length - 1; i >= 0; i--) {
-    const m = REFS_LINE.exec(pages[i]);
+    const page = pages[i];
+    if (!page) continue;
+    const m = REFS_LINE.exec(page);
     if (m) return { title: m[0].trim(), page: i, offset: m.index };
   }
   return undefined;
@@ -75,7 +77,9 @@ export function buildOutlineInput(pages: string[], headings: Heading[], budget =
     const count = Math.min(parts.length, Math.max(2, Math.floor(budget / MIN_PAGE_CHARS)));
     if (parts.length > count) {
       const all = parts;
-      parts = samplePageIndices(all.length, count).map((i) => all[i]);
+      parts = samplePageIndices(all.length, count)
+        .map((i) => all[i])
+        .filter((p): p is { label: string; text: string } => p !== undefined);
     }
     let available = budget + 2 - parts.reduce((n, p) => n + p.label.length + 2, 0);
     if (available < 1) return "";

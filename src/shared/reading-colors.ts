@@ -25,7 +25,7 @@ export function readingColors(raw: string): Record<string, string> {
   return colors;
 }
 
-export const SECTION_COLORS: Record<string, keyof typeof colorRoles> = {
+const SECTION_COLORS_MAP = {
   abstract: "gray",
   background: "blue",
   traditional: "gray",
@@ -40,22 +40,24 @@ export const SECTION_COLORS: Record<string, keyof typeof colorRoles> = {
   taxonomy: "purple",
   comparison: "orange",
   challenges: "red",
-};
+} as const satisfies Record<string, keyof typeof colorRoles>;
+
+export const SECTION_COLORS: Record<string, keyof typeof colorRoles> = SECTION_COLORS_MAP;
 
 /** Abstract roles reuse the colour of the matching outline section. */
 export const ROLE_COLORS: Record<string, keyof typeof colorRoles> = {
-  背景: SECTION_COLORS.background,
-  问题: SECTION_COLORS.traditional,
-  已有方法: SECTION_COLORS.related,
-  Gap: SECTION_COLORS.gap,
-  方法: SECTION_COLORS.method,
-  实验: SECTION_COLORS.experiment,
-  结果: SECTION_COLORS.results,
-  结论: SECTION_COLORS.conclusion,
-  领域: SECTION_COLORS.scope,
-  动机: SECTION_COLORS.background,
-  范围: SECTION_COLORS.scope,
-  分类框架: SECTION_COLORS.taxonomy,
-  主要发现: SECTION_COLORS.comparison,
-  挑战与展望: SECTION_COLORS.challenges,
+  背景: SECTION_COLORS_MAP.background,
+  问题: SECTION_COLORS_MAP.traditional,
+  已有方法: SECTION_COLORS_MAP.related,
+  Gap: SECTION_COLORS_MAP.gap,
+  方法: SECTION_COLORS_MAP.method,
+  实验: SECTION_COLORS_MAP.experiment,
+  结果: SECTION_COLORS_MAP.results,
+  结论: SECTION_COLORS_MAP.conclusion,
+  领域: SECTION_COLORS_MAP.scope,
+  动机: SECTION_COLORS_MAP.background,
+  范围: SECTION_COLORS_MAP.scope,
+  分类框架: SECTION_COLORS_MAP.taxonomy,
+  主要发现: SECTION_COLORS_MAP.comparison,
+  挑战与展望: SECTION_COLORS_MAP.challenges,
 };

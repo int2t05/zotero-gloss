@@ -62,7 +62,11 @@ function outlineHint(reader: any, loc: any): OutlineHint | null {
     for (const [i, item] of items.entries()) {
       const title = item?.title?.trim();
       if (title) {
-        const hint = { title, depth, after: ref(items[i - 1]), before: ref(items[i + 1]) };
+        const after = ref(items[i - 1]);
+        const before = ref(items[i + 1]);
+        const hint: OutlineHint = { title, depth };
+        if (after !== undefined) hint.after = after;
+        if (before !== undefined) hint.before = before;
         if (waive(item.location) === loc) return hint;
         if (key && locationFingerprint(item.location) === key) matches.push(hint);
       }
@@ -72,8 +76,8 @@ function outlineHint(reader: any, loc: any): OutlineHint | null {
     return null;
   }
   const direct = visit(ir?._state?.outline);
-  if (direct || matches.length) return direct || (matches.length === 1 ? matches[0] : null);
-  return visit(ir?._baseViewOutline) || (matches.length === 1 ? matches[0] : null);
+  if (direct || matches.length) return direct || (matches.length === 1 ? (matches[0] ?? null) : null);
+  return visit(ir?._baseViewOutline) || (matches.length === 1 ? (matches[0] ?? null) : null);
 }
 
 function headingIndex(doc: Document): ReadingHeading[] {
@@ -82,7 +86,11 @@ function headingIndex(doc: Document): ReadingHeading[] {
     const heading = /^H[1-6]$/i.test(el.tagName);
     if (!heading && !el.matches("p")) continue;
     const text = el.textContent?.replace(/\s+/g, " ").trim();
-    if (text && text.length <= 260) headings.push({ index: Number(el.getAttribute("data-ref-path")), text, heading, depth: heading ? Number(el.tagName[1]) : undefined });
+    if (text && text.length <= 260) {
+      const entry: ReadingHeading = { index: Number(el.getAttribute("data-ref-path")), text, heading };
+      if (heading) entry.depth = Number(el.tagName[1]);
+      headings.push(entry);
+    }
   }
   return headings;
 }

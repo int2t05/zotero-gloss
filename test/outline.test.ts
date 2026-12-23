@@ -54,7 +54,9 @@ test("extractJson handles fences and trailing commas", () => {
 });
 
 test("buildOutlineInput adds page markers and drops references", () => {
-  const input = buildOutlineInput(pages, [{ title: "References", page: 2, offset: pages[2].indexOf("References") }]);
+  const refPage = pages[2];
+  assert.ok(refPage !== undefined);
+  const input = buildOutlineInput(pages, [{ title: "References", page: 2, offset: refPage.indexOf("References") }]);
   assert.match(input, /<<<PAGE 1>>>/);
   assert.match(input, /<<<PAGE 3>>>\n4 Experiments/);
   assert.doesNotMatch(input, /A\. Author/);
@@ -87,12 +89,16 @@ test("normalizeOutline orders sections, clips text, assigns ids, filters relatio
   );
   assert.equal(o.kind, "survey");
   assert.deepEqual(o.sections.map((s) => s.key), ["scope", "taxonomy"]);
-  assert.equal(o.sections[0].title, "领域与范围");
-  assert.ok(o.sections[0].summary.length <= 140);
-  assert.equal(o.sections[0].anchors.length, 1, "out-of-range page without quote dropped");
-  const ids = o.sections[1].children.map((c) => c.id);
+  const firstSec = o.sections[0];
+  const secondSec = o.sections[1];
+  assert.ok(firstSec !== undefined && secondSec !== undefined);
+  assert.equal(firstSec.title, "领域与范围");
+  assert.ok(firstSec.summary.length <= 140);
+  assert.equal(firstSec.anchors.length, 1, "out-of-range page without quote dropped");
+  const ids = secondSec.children.map((c) => c.id);
   assert.equal(new Set(ids).size, 2);
   assert.equal(o.relations.length, 1);
+  assert.ok(o.relations[0] !== undefined);
   assert.equal(o.relations[0].to, ids[1]);
 });
 
@@ -138,7 +144,10 @@ test("validateAnchors fixes pages and keeps page-only fallbacks", () => {
   );
   const stats = validateAnchors(o, pages);
   assert.deepEqual(stats, { total: 3, resolved: 2 });
-  const a = o.sections[0].anchors;
+  const firstSec = o.sections[0];
+  assert.ok(firstSec !== undefined);
+  const a = firstSec.anchors;
+  assert.ok(a[0] !== undefined && a[1] !== undefined);
   assert.equal(a[0].page, 2);
   assert.equal(a[1].page, 2);
   assert.ok(a[1].caption);
@@ -157,7 +166,8 @@ function page(lines: { text: string; y: number; x?: number; para?: boolean }[]):
     let x = l.x ?? 72;
     for (const c of l.text) {
       if (c === " ") {
-        if (chars.length) chars[chars.length - 1].spaceAfter = true;
+        const prev = chars[chars.length - 1];
+        if (prev !== undefined) prev.spaceAfter = true;
         x += 2.5;
         continue;
       }
@@ -165,8 +175,10 @@ function page(lines: { text: string; y: number; x?: number; para?: boolean }[]):
       x += 5;
     }
     const last = chars[chars.length - 1];
-    if (l.para) last.paragraphBreakAfter = true;
-    else last.lineBreakAfter = true;
+    if (last !== undefined) {
+      if (l.para) last.paragraphBreakAfter = true;
+      else last.lineBreakAfter = true;
+    }
   }
   return chars;
 }
@@ -181,13 +193,14 @@ test("paragraphRange expands to paragraph breaks", () => {
   ]);
   const start = chars.map((c) => c.c).join("").indexOf("continues");
   const [s, e] = paragraphRange(chars, start, start + 3);
-  assert.equal(chars[s].c, "s");
-  assert.equal(chars[e].c, ".");
-  assert.ok(chars[s - 1].paragraphBreakAfter);
+  assert.equal(chars[s]?.c, "s");
+  assert.equal(chars[e]?.c, ".");
+  assert.ok(chars[s - 1]?.paragraphBreakAfter);
 });
 
 test("isProseLine separates body text from figure labels", () => {
   const lines = splitLines(page([{ text: prose, y: 700 }, { text: "0.5 1.0 1.5", y: 680 }]));
+  assert.ok(lines[0] !== undefined && lines[1] !== undefined);
   assert.equal(isProseLine(lines[0], 340), true);
   assert.equal(isProseLine(lines[1], 340), false);
 });
@@ -201,11 +214,11 @@ test("figureRegion spans from caption up to the previous body paragraph", () => 
     { text: "Figure 3: Results on the benchmark suite across all tasks and seeds.", y: 540, para: true },
     { text: prose, y: 520 },
   ]);
-  const capStart = chars.findIndex((c, i) => c.c === "F" && chars[i + 1].c === "i");
+  const capStart = chars.findIndex((c, i) => c.c === "F" && chars[i + 1]?.c === "i");
   const r = figureRegion(chars, capStart, capStart + 5, "figure");
   assert.ok(r, "region");
-  assert.ok(r[3] <= 698 + 0.01 && r[3] >= 690, `top ${r[3]} should be just below the prose line bottom (698)`);
-  assert.ok(r[1] <= 530 && r[1] >= 525, `bottom ${r[1]} should be at the caption bottom`);
+  assert.ok(r[3] !== undefined && r[3] <= 698 + 0.01 && r[3] >= 690, `top ${r[3]} should be just below the prose line bottom (698)`);
+  assert.ok(r[1] !== undefined && r[1] <= 530 && r[1] >= 525, `bottom ${r[1]} should be at the caption bottom`);
 });
 
 test("figureRegion for tables walks downward", () => {
@@ -217,11 +230,11 @@ test("figureRegion for tables walks downward", () => {
     { text: "PPO 58.3", y: 640 },
     { text: prose, y: 600 },
   ]);
-  const capStart = chars.findIndex((c, i) => c.c === "T" && chars[i + 1].c === "a");
+  const capStart = chars.findIndex((c, i) => c.c === "T" && chars[i + 1]?.c === "a");
   const r = figureRegion(chars, capStart, capStart + 5, "table");
   assert.ok(r, "region");
-  assert.ok(r[1] >= 600 && r[1] <= 604, `bottom ${r[1]} above next prose line top (600)`);
-  assert.ok(r[3] >= 690, `top ${r[3]} includes caption`);
+  assert.ok(r[1] !== undefined && r[1] >= 600 && r[1] <= 604, `bottom ${r[1]} above next prose line top (600)`);
+  assert.ok(r[3] !== undefined && r[3] >= 690, `top ${r[3]} includes caption`);
 });
 
 test("abstract breakdown is the first section for both kinds", () => {
@@ -230,9 +243,11 @@ test("abstract breakdown is the first section for both kinds", () => {
       { kind, sections: [{ key: "conclusion", summary: "c" }, { key: "abstract", summary: "a", children: [{ title: "背景", summary: "b", anchors: [{ page: 1, quote: "We study robot policies" }] }] }] },
       3,
     );
-    assert.equal(o.sections[0].key, "abstract");
-    assert.equal(o.sections[0].title, "摘要拆解");
-    assert.equal(o.sections[0].children[0].title, "背景");
+    const first = o.sections[0];
+    assert.ok(first !== undefined);
+    assert.equal(first.key, "abstract");
+    assert.equal(first.title, "摘要拆解");
+    assert.equal(first.children[0]?.title, "背景");
   }
 });
 
@@ -404,9 +419,9 @@ test("局部裁剪处理坐标翻转、旋转与越界", () => {
 
 test("语义色只读有效键并可恢复默认", () => {
   const colors = readingColors('{"blue":"#012345","red":"invalid","extra":"#123456"}');
-  assert.equal(colors.blue, "#012345");
-  assert.equal(colors.red, readingColors("").red);
-  assert.equal(colors.extra, undefined);
+  assert.equal(colors["blue"], "#012345");
+  assert.equal(colors["red"], readingColors("")["red"]);
+  assert.equal(colors["extra"], undefined);
 });
 
 test("完整脉络独立于模型摘要，包含子节点、原文、图表和关系", () => {
@@ -449,7 +464,7 @@ test("独立解读随原文校正页码并保留在完整导出中", () => {
     { key: "method", summary: "局部协作", anchors: [{ page: 2, quote, comment }] },
   ] }, 2);
   validateAnchors(outline, [quote, "Other results"]);
-  assert.deepEqual(outline.sections[0].anchors[0], { page: 1, quote, comment });
+  assert.deepEqual(outline.sections[0]?.anchors[0], { page: 1, quote, comment });
   assert.ok(outlineToMarkdown(outline, true).includes(comment));
 });
 

@@ -133,7 +133,7 @@ async function deepseekPost(path: string, body: any, signal?: AbortSignal, timeo
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
       body: JSON.stringify(body),
-      signal,
+      ...(signal ? { signal } : {}),
     },
     timeoutMs,
   );
@@ -174,7 +174,7 @@ async function searchDuckDuckGo(query: string, max: number, signal?: AbortSignal
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ q: query }).toString(),
-    signal,
+    ...(signal ? { signal } : {}),
   });
   if (!res.ok) throw new Error(`DuckDuckGo HTTP ${res.status}`);
   const doc = parseHTML(await res.text());
@@ -185,7 +185,7 @@ async function searchDuckDuckGo(query: string, max: number, signal?: AbortSignal
     if (!a) continue;
     let url = a.getAttribute("href") || "";
     const m = url.match(/[?&]uddg=([^&]+)/);
-    if (m) url = decodeURIComponent(m[1]);
+    if (m?.[1]) url = decodeURIComponent(m[1]);
     if (url.startsWith("//")) url = "https:" + url;
     out.push({
       title: (a.textContent || "").trim(),
@@ -198,7 +198,7 @@ async function searchDuckDuckGo(query: string, max: number, signal?: AbortSignal
 }
 
 async function searchBing(query: string, max: number, signal?: AbortSignal): Promise<SearchResult[]> {
-  const res = await httpGet(`https://www.bing.com/search?q=${encodeURIComponent(query)}`, { signal });
+  const res = await httpGet(`https://www.bing.com/search?q=${encodeURIComponent(query)}`, signal ? { signal } : {});
   if (!res.ok) throw new Error(`Bing HTTP ${res.status}`);
   const doc = parseHTML(await res.text());
   const out: SearchResult[] = [];
@@ -207,7 +207,7 @@ async function searchBing(query: string, max: number, signal?: AbortSignal): Pro
     if (!a) continue;
     let url = a.getAttribute("href") || "";
     const u = url.match(/[?&]u=a1([^&]+)/);
-    if (u) {
+    if (u?.[1]) {
       try {
         url = atob(decodeURIComponent(u[1]).replace(/-/g, "+").replace(/_/g, "/"));
       } catch {
@@ -229,7 +229,7 @@ async function searchTavily(query: string, max: number, key: string, signal?: Ab
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
     body: JSON.stringify({ query, max_results: max, search_depth: "basic" }),
-    signal,
+    ...(signal ? { signal } : {}),
   });
   if (!res.ok) throw new Error(`Tavily HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
   const data = await res.json();
@@ -239,7 +239,7 @@ async function searchTavily(query: string, max: number, key: string, signal?: Ab
 async function searchBrave(query: string, max: number, key: string, signal?: AbortSignal): Promise<SearchResult[]> {
   const res = await httpGet(`https://api.search.brave.com/res/v1/web/search?q=${encodeURIComponent(query)}&count=${max}`, {
     headers: { Accept: "application/json", "X-Subscription-Token": key },
-    signal,
+    ...(signal ? { signal } : {}),
   });
   if (!res.ok) throw new Error(`Brave HTTP ${res.status}`);
   const data = await res.json();
@@ -251,7 +251,7 @@ async function searchBrave(query: string, max: number, key: string, signal?: Abo
 }
 
 async function searchSearxng(query: string, max: number, base: string, signal?: AbortSignal): Promise<SearchResult[]> {
-  const res = await httpGet(`${base.replace(/\/+$/, "")}/search?q=${encodeURIComponent(query)}&format=json`, { signal });
+  const res = await httpGet(`${base.replace(/\/+$/, "")}/search?q=${encodeURIComponent(query)}&format=json`, signal ? { signal } : {});
   if (!res.ok) throw new Error(`SearXNG HTTP ${res.status}`);
   const data = await res.json();
   return (data.results || []).slice(0, max).map((r: any) => ({ title: r.title, url: r.url, snippet: r.content || "" }));
@@ -283,7 +283,7 @@ export async function webSearch(
 // Fetch
 
 async function fetchLocal(url: string, signal?: AbortSignal): Promise<{ url: string; title: string; text: string }> {
-  const res = await httpGet(url, { signal, redirect: "follow" });
+  const res = await httpGet(url, { ...(signal ? { signal } : {}), redirect: "follow" });
   const contentType = res.headers.get("content-type") || "";
   if (!res.ok) throw new Error(`HTTP ${res.status} ${res.statusText}`);
   if (/pdf/i.test(contentType)) {

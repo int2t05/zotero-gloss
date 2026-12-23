@@ -42,7 +42,14 @@ export function annotationTools(ctx: ToolContext): Tool[] {
     async execute(_id, p) {
       checkComment(p.comment);
       const item = resolvePaperItem(ctx, p.item_key);
-      const r = await createHighlight(item, { quote: p.quote, page: p.page, comment: p.comment, color: p.color, type: p.style, tags: p.tags });
+      const r = await createHighlight(item, {
+        quote: p.quote,
+        ...(p.page !== undefined ? { page: p.page } : {}),
+        ...(p.comment !== undefined ? { comment: p.comment } : {}),
+        ...(p.color !== undefined ? { color: p.color } : {}),
+        ...(p.style !== undefined ? { type: p.style } : {}),
+        ...(p.tags !== undefined ? { tags: p.tags } : {}),
+      });
       ctx.notify({ type: "annotation-created", key: r.key, attachmentID: r.attachmentID, page: r.pageLabel, libraryID: item.libraryID, itemKey: (item.parentItem || item).key });
       return ok(`Created ${p.style || "highlight"} [${r.key}] on page ${r.pageLabel}: "${r.text.slice(0, 120)}"`, {
         key: r.key,
@@ -68,7 +75,13 @@ export function annotationTools(ctx: ToolContext): Tool[] {
     async execute(_id, p) {
       checkComment(p.comment);
       const item = resolvePaperItem(ctx, p.item_key);
-      const r = await createNoteAnnotation(item, { comment: p.comment, page: p.page, nearText: p.near_text, color: p.color, tags: p.tags });
+      const r = await createNoteAnnotation(item, {
+        comment: p.comment,
+        ...(p.page !== undefined ? { page: p.page } : {}),
+        ...(p.near_text !== undefined ? { nearText: p.near_text } : {}),
+        ...(p.color !== undefined ? { color: p.color } : {}),
+        ...(p.tags !== undefined ? { tags: p.tags } : {}),
+      });
       ctx.notify({ type: "annotation-created", key: r.key, attachmentID: r.attachmentID, page: r.pageLabel, libraryID: item.libraryID, itemKey: (item.parentItem || item).key });
       return ok(`Created note annotation [${r.key}] on page ${r.pageLabel}.`, { key: r.key, page: r.pageLabel });
     },

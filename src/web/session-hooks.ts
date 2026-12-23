@@ -103,7 +103,7 @@ export function useLinkHandler(paperRef: () => any) {
       let m = href.match(/^page:\s*(\d+)/i);
       if (m && ref) return void api.openPage(ref, Number(m[1]));
       m = href.match(/^annotation:([A-Z0-9]{8})/i);
-      if (m && ref) return void api.openAnnotation(ref.libraryID, m[1]);
+      if (m?.[1] && ref) return void api.openAnnotation(ref.libraryID, m[1]);
       api.launchURL(href);
     },
     [paperRef],

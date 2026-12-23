@@ -170,7 +170,7 @@ function App() {
     try {
       await fn();
     } catch (e: any) {
-      say(key.split(":")[0], { ok: false, text: String(e?.message || e) });
+      say(key.split(":")[0] || key, { ok: false, text: String(e?.message || e) });
     } finally {
       setBusy(null);
     }

@@ -4,8 +4,8 @@ import { resolveSdtSource } from "./sdt-formulas";
 
 /** Zotero 重排视图只提供文本范围。局部图片用原 PDF 坐标回显，不重复存储批注。 */
 export class ReadingRegions {
-  private filter?: { manager: any; types: string[]; win: any };
-  private style?: HTMLStyleElement;
+  private filter: { manager: any; types: string[]; win: any } | undefined;
+  private style: HTMLStyleElement | undefined;
   private marks = new Map<string, HTMLElement>();
 
   sync(reader: any, view: any) {
@@ -31,12 +31,13 @@ export class ReadingRegions {
     }
     const active = new Set<string>();
     for (const figure of doc.querySelectorAll<HTMLElement>("figure.gloss-formula, figure.sdt-source-crop[data-ref-path]")) {
-      const source = resolveSdtSource(figure, view._structure, figure.dataset.refPath);
+      const source = resolveSdtSource(figure, view._structure, figure.dataset["refPath"]);
       if (!source) continue;
       const page = view._structure.catalog?.pages?.[source.pageIndex];
       const images = figure.querySelectorAll<HTMLImageElement>("img:not([hidden])");
       if (images.length !== 1) continue;
       const img = images[0];
+      if (!img) continue;
       for (const area of areas) {
         if (area.position.pageIndex !== source.pageIndex || active.has(area.id)) continue;
         const box = cropAnnotationBox(source.rect, area.position.rects[0], page?.rotation);

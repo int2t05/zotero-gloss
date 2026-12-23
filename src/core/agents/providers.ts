@@ -107,11 +107,15 @@ export function parseAgyModelsOutput(raw: string): DiscoveredCliModel[] {
   for (const line of String(raw || "").split(/\r?\n/)) {
     const m = line.trim().match(/^([A-Za-z0-9][A-Za-z0-9._-]*)\t+(.+)$/);
     if (!m) continue;
-    const [, rawId, rawLabel] = m;
+    const rawId = m[1];
+    const rawLabel = m[2];
+    if (!rawId || !rawLabel) continue;
     const suffix = rawId.match(BAKED_EFFORT_RE);
-    if (suffix && !/orchestrator/i.test(rawId)) {
-      const baseId = suffix[1];
-      const effort = suffix[2].toLowerCase();
+    const suffixBase = suffix?.[1];
+    const suffixEffort = suffix?.[2];
+    if (suffixBase && suffixEffort && !/orchestrator/i.test(rawId)) {
+      const baseId = suffixBase;
+      const effort = suffixEffort.toLowerCase();
       const baseLabel = rawLabel.replace(/\s*\((minimal|low|medium|high|xhigh|max)\)\s*$/i, "").trim() || baseId;
       let g = byBase.get(baseId);
       if (!g) {
@@ -129,7 +133,7 @@ export function parseAgyModelsOutput(raw: string): DiscoveredCliModel[] {
     if (g.kind === "fixed") return { id: g.baseId, label: g.baseLabel, efforts: [] };
     if (g.variants.length === 1) {
       const only = g.variants[0];
-      return { id: only.rawId, label: only.rawLabel, efforts: [] };
+      if (only) return { id: only.rawId, label: only.rawLabel, efforts: [] };
     }
     const efforts = EFFORT_ORDER.filter((e) => g.variants.some((v) => v.effort === e));
     return { id: g.baseId, label: g.baseLabel, efforts: [...efforts] };
@@ -189,8 +193,14 @@ export function mapEffort(
   if (levels.includes(level)) return level;
   const idx = EFFORT_ORDER.indexOf(level as any);
   if (idx !== -1) {
-    for (let j = idx - 1; j >= 0; j--) if (levels.includes(EFFORT_ORDER[j])) return EFFORT_ORDER[j];
-    for (let j = idx + 1; j < EFFORT_ORDER.length; j++) if (levels.includes(EFFORT_ORDER[j])) return EFFORT_ORDER[j];
+    for (let j = idx - 1; j >= 0; j--) {
+      const e = EFFORT_ORDER[j];
+      if (e && levels.includes(e)) return e;
+    }
+    for (let j = idx + 1; j < EFFORT_ORDER.length; j++) {
+      const e = EFFORT_ORDER[j];
+      if (e && levels.includes(e)) return e;
+    }
   }
   return levels[levels.length - 1];
 }

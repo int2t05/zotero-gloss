@@ -23,15 +23,21 @@ export function buildSystemPrompt(ref: PaperRef): string {
   const s = getSettings();
   const item = getItem(ref);
   const meta = item ? paperMetadata(item) : {};
+  const title = meta["title"];
+  const authors = meta["authors"];
+  const year = meta["year"];
+  const venue = meta["venue"];
+  const doi = meta["DOI"];
+  const abstract = meta["abstract"];
   return assembleSystemPrompt({
     paper: {
       itemKey: ref.itemKey,
-      title: meta.title,
-      authors: meta.authors,
-      year: meta.year,
-      venue: meta.venue,
-      DOI: meta.DOI,
-      abstract: meta.abstract ? clip(meta.abstract, 2000) : undefined,
+      ...(title !== undefined ? { title } : {}),
+      ...(authors !== undefined ? { authors } : {}),
+      ...(year !== undefined ? { year } : {}),
+      ...(venue !== undefined ? { venue } : {}),
+      ...(doi !== undefined ? { DOI: doi } : {}),
+      ...(abstract ? { abstract: clip(abstract, 2000) } : {}),
     },
     replyLanguage: s.replyLanguage,
     customSystemPrompt: s.customSystemPrompt,

@@ -36,7 +36,7 @@ test("markdownToComment flattens tables and code fences", () => {
 
 test("commentProblems flags long or structured comments", () => {
   assert.deepEqual(commentProblems("简短的解释，含 $x^2$。"), []);
-  assert.ok(commentProblems("长".repeat(400))[0].startsWith("too long"));
+  assert.ok(commentProblems("长".repeat(400))[0]?.startsWith("too long"));
   const p = commentProblems("# Title\n| a | b |\n$$x$$");
   assert.ok(p.includes("no headings") && p.includes("no tables") && p.some((x) => x.startsWith("no display math")));
   assert.ok(commentProblems("- a\n  - b").includes("no nested lists"));
@@ -46,7 +46,7 @@ test("noteProblems flags mermaid, HTML, deep headings, length", () => {
   assert.deepEqual(noteProblems("## 要点\n- $E=mc^2$\n- `<tag>` in code is fine"), []);
   const p = noteProblems("#### deep\n<div>x</div>\n```mermaid\ngraph TD\n```");
   assert.equal(p.length, 3);
-  assert.ok(noteProblems("字".repeat(3500))[0].startsWith("too long"));
+  assert.ok(noteProblems("字".repeat(3500))[0]?.startsWith("too long"));
 });
 
 test("normalizeNoteMarkdown fixes double-escaped LaTeX but keeps line breaks", () => {

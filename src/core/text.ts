@@ -59,21 +59,25 @@ export function searchPages(pages: string[], query: string, maxResults = 8, cont
     const key = `${page}:${Math.floor(idx / (context * 2))}`;
     if (seen.has(key)) return;
     seen.add(key);
+    const pageText = pages[page];
+    if (pageText === undefined) return;
     const s = Math.max(0, idx - context);
-    const e = Math.min(pages[page].length, idx + len + context);
+    const e = Math.min(pageText.length, idx + len + context);
     results.push({
       page,
       offset: idx,
-      text: (s > 0 ? "…" : "") + pages[page].slice(s, e).replace(/\s+/g, " ").trim() + (e < pages[page].length ? "…" : ""),
+      text: (s > 0 ? "…" : "") + pageText.slice(s, e).replace(/\s+/g, " ").trim() + (e < pageText.length ? "…" : ""),
     });
   };
   // 1. exact phrase
   const phrase = q.toLowerCase();
   for (let p = 0; p < pages.length && results.length < maxResults; p++) {
-    let idx = lowerPages[p].indexOf(phrase);
+    const lp = lowerPages[p];
+    if (lp === undefined) continue;
+    let idx = lp.indexOf(phrase);
     while (idx !== -1 && results.length < maxResults) {
       push(p, idx, phrase.length);
-      idx = lowerPages[p].indexOf(phrase, idx + phrase.length);
+      idx = lp.indexOf(phrase, idx + phrase.length);
     }
   }
   if (results.length >= maxResults) return results;
@@ -83,6 +87,7 @@ export function searchPages(pages: string[], query: string, maxResults = 8, cont
   const candidates: { page: number; idx: number; score: number }[] = [];
   for (let p = 0; p < pages.length; p++) {
     const lp = lowerPages[p];
+    if (lp === undefined) continue;
     for (const t of terms) {
       let idx = lp.indexOf(t);
       while (idx !== -1) {
@@ -267,7 +272,7 @@ export function buildCharIndex(chars: PdfChar[]): NormalizedIndex {
   const map: number[] = [];
   for (let i = 0; i < chars.length; i++) {
     const ch = chars[i];
-    if (ch.ignorable) continue;
+    if (!ch || ch.ignorable) continue;
     const raw = ch.u ?? ch.c ?? "";
     if (ch.lineBreakAfter && /^[-­‐‑]$/.test(raw)) continue; // hyphenation
     const n = normalizeForMatch(raw);
@@ -283,12 +288,18 @@ export function buildCharIndex(chars: PdfChar[]): NormalizedIndex {
 export function findQuote(chars: PdfChar[], quote: string, index?: NormalizedIndex): [number, number] | null {
   const idx = index || buildCharIndex(chars);
   const span = findQuoteSpan(idx.text, quote);
-  return span ? [idx.map[span[0]], idx.map[span[1]]] : null;
+  if (!span) return null;
+  const start = idx.map[span[0]];
+  const end = idx.map[span[1]];
+  return start !== undefined && end !== undefined ? [start, end] : null;
 }
 
 /** 规范化矩形坐标为 [minX, minY, maxX, maxY]。 */
 export function normalizeRect(r: number[]): [number, number, number, number] {
-  const [x1, y1, x2, y2] = r;
+  const x1 = r[0] ?? 0;
+  const y1 = r[1] ?? 0;
+  const x2 = r[2] ?? 0;
+  const y2 = r[3] ?? 0;
   return [Math.min(x1, x2), Math.min(y1, y2), Math.max(x1, x2), Math.max(y1, y2)];
 }
 
@@ -298,8 +309,9 @@ export function getRangeRects(chars: PdfChar[], start: number, end: number): num
   let s = start;
   for (let i = start; i <= end; i++) {
     const ch = chars[i];
-    if (!(ch.lineBreakAfter || i === end)) continue;
+    if (!ch || !(ch.lineBreakAfter || i === end)) continue;
     const first = chars[s];
+    if (!first) continue;
     const firstRect = normalizeRect(first.rect);
     const lastRect = normalizeRect(ch.rect);
     const inline = normalizeRect(first.inlineRect || first.rect);

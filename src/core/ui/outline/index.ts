@@ -305,9 +305,9 @@ export class OutlineGutter {
   }
 
   private copy(button: HTMLElement, text: string): void {
-    if (!text || button.dataset.copying) return;
+    if (!text || button.dataset["copying"]) return;
     const label = button.textContent;
-    button.dataset.copying = "1";
+    button.dataset["copying"] = "1";
     try {
       Zotero.Utilities.Internal.copyTextToClipboard(text);
       button.textContent = "✓";
@@ -317,7 +317,7 @@ export class OutlineGutter {
     const timer = setTimeout(() => {
       this.copyTimers.delete(timer);
       button.textContent = label;
-      delete button.dataset.copying;
+      delete button.dataset["copying"];
     }, 1200);
     this.copyTimers.add(timer);
   }
@@ -939,7 +939,7 @@ export class OutlineGutter {
 
   // ------------------------------------------------------------------ 跳转与重点标记
 
-  private async jump(anchor: OutlineAnchor, rowEl: HTMLElement, color = this.colors.purple): Promise<void> {
+  private async jump(anchor: OutlineAnchor, rowEl: HTMLElement, color = this.colors["purple"] ?? ""): Promise<void> {
     const reader = this.reader;
     if (!reader) return;
     const region = await resolveAnchor(reader, anchor);
@@ -1098,7 +1098,8 @@ export class OutlineGutter {
     const hits = this.overlay.marksItems.filter((it) => it.focus.some((b) => isInsideBox(b, x, y, 2)));
     if (hits.length) {
       const ids = [...new Set(hits.map((it) => it.nodeId))];
-      this.shell.treeView.reveal(ids[(ids.indexOf(this.activeId || "") + 1) % ids.length]);
+      const nextId = ids[(ids.indexOf(this.activeId || "") + 1) % ids.length];
+      if (nextId !== undefined) this.shell.treeView.reveal(nextId);
     }
     const gd = this.overlay.activeGuide;
     if (gd && !isInsideBox(gd.box, x, y, 4)) this.overlay.cancelGuide();
@@ -1165,7 +1166,7 @@ export class OutlineGutter {
     add("问 AI", "把这句话引用到右侧 AI 侧栏，输入你的问题", () => this.askPanel());
     add("划重点", "用本节的代表颜色把这句话保存为高亮批注", (b) => void this.highlightSentence(b), "glo-pop-mark");
     const mark = this.pop.querySelector(".glo-pop-mark") as HTMLElement;
-    mark.style.setProperty("--glo-mark", this.popTarget?.color || this.colors.purple);
+    mark.style.setProperty("--glo-mark", this.popTarget?.color || this.colors["purple"] || "");
   }
 
   private showPop(): void {
@@ -1200,6 +1201,7 @@ export class OutlineGutter {
     if (!gd?.focus.length || !g) return;
     const first = gd.focus[0];
     const last = gd.focus[gd.focus.length - 1];
+    if (!first || !last) return;
     const pw = this.pop.offsetWidth || 260;
     const ph = this.pop.offsetHeight || 30;
     let left = Math.min(last.right - pw, g.view.right - pw - 8);
@@ -1212,17 +1214,18 @@ export class OutlineGutter {
 
   private selectionOf(region: AnchorRegion): Selection | null {
     if (!region.text || !region.focus.length) return null;
-    const top = region.focus.reduce((m, r) => Math.max(m, r[3]), -Infinity);
+    const top = region.focus.reduce((m, r) => Math.max(m, r[3] ?? -Infinity), -Infinity);
     const idx =
-      region.viewBox && region.start !== undefined
-        ? sortIndex(region.pageIndex, region.start, region.viewBox[3] - region.viewBox[1] - top)
+      region.viewBox && region.viewBox.length >= 4 && region.start !== undefined
+        ? sortIndex(region.pageIndex, region.start, (region.viewBox[3] ?? 0) - (region.viewBox[1] ?? 0) - top)
         : undefined;
-    return {
+    const sel: Selection = {
       text: region.text,
       position: { pageIndex: region.pageIndex, rects: region.focus },
-      sortIndex: idx,
       pageLabel: this.view.pageLabel(this.reader, region.pageIndex),
     };
+    if (idx !== undefined) sel.sortIndex = idx;
+    return sel;
   }
 
   private popAnchor(): DOMRect {

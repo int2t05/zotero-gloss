@@ -21,20 +21,23 @@ const md = createMarkdown((tex, display) => {
 });
 
 // Open links outside, mark page links
-const defaultLinkOpen = md.renderer.rules.link_open || ((tokens, idx, options, _env, self) => self.renderToken(tokens, idx, options));
-md.renderer.rules.link_open = (tokens, idx, options, env, self) => {
-  const href = String(tokens[idx].attrGet("href") || "");
-  if (/^page:/i.test(href)) tokens[idx].attrJoin("class", "page-link");
-  else if (/^annotation:/i.test(href)) tokens[idx].attrJoin("class", "ann-link");
-  else tokens[idx].attrSet("title", href);
+const defaultLinkOpen = md.renderer.rules["link_open"] || ((tokens, idx, options, _env, self) => self.renderToken(tokens, idx, options));
+md.renderer.rules["link_open"] = (tokens, idx, options, env, self) => {
+  const token = tokens[idx];
+  if (token) {
+    const href = String(token.attrGet("href") || "");
+    if (/^page:/i.test(href)) token.attrJoin("class", "page-link");
+    else if (/^annotation:/i.test(href)) token.attrJoin("class", "ann-link");
+    else token.attrSet("title", href);
+  }
   return defaultLinkOpen(tokens, idx, options, env, self);
 };
 
 // ```mermaid fences → placeholder hydrated into a diagram after render
-const defaultFence = md.renderer.rules.fence;
-md.renderer.rules.fence = (tokens, idx, options, env, self) => {
+const defaultFence = md.renderer.rules["fence"];
+md.renderer.rules["fence"] = (tokens, idx, options, env, self) => {
   const t = tokens[idx];
-  if (t.info.trim().toLowerCase() === "mermaid") {
+  if (t && t.info.trim().toLowerCase() === "mermaid") {
     const code = md.utils.escapeHtml(t.content.trim());
     return `<div class="mermaid-block" data-code="${code}"><pre class="mermaid-src"><code>${code}</code></pre></div>\n`;
   }
