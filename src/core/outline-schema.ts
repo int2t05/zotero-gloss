@@ -3,7 +3,7 @@
  * anchor validation. Pure — no Zotero dependencies, unit-tested.
  */
 // .ts extension: this module is also loaded directly by node --test
-import { normalizeForMatch, type Heading } from "./text.ts";
+import { findQuoteSpan, normalizeForMatch, normalizeQuoteQuery, pageOrder, type Heading } from "./text.ts";
 
 export type PaperKind = "research" | "survey";
 
@@ -464,31 +464,14 @@ export class PageIndex {
   }
 }
 
-function quoteFound(hay: string, q: string): boolean {
-  if (hay.includes(q)) return true;
-  // Tolerate small differences in the middle: anchor on head and tail
-  const n = Math.max(10, Math.floor(q.length * 0.35));
-  if (n >= q.length) return false;
-  const h = hay.indexOf(q.slice(0, n));
-  if (h === -1) return false;
-  const t = hay.indexOf(q.slice(-n), h + n);
-  return t !== -1 && t + n - h <= q.length * 1.5;
-}
-
 /** Page (0-based) containing the quote, searching the hint page first, then outward. */
 export function findQuotePage(index: PageIndex, quote: string, hint: number): number {
-  const q = normalizeForMatch(quote).replace(/-/g, "").replace(/…|\.\.\./g, "");
+  const q = normalizeQuoteQuery(quote, true);
   if (q.length < 8) return -1;
-  const total = index.pages.length;
-  const order: number[] = [];
-  if (hint >= 0 && hint < total) order.push(hint);
-  for (let d = 1; d < total; d++) {
-    if (hint - d >= 0) order.push(hint - d);
-    if (hint + d < total) order.push(hint + d);
-    if (hint < 0 || hint >= total) order.push(d - 1);
+  const opts = { minLength: 8, anchorFractions: [0.35], minAnchor: 10, maxSpanRatio: 1.5 };
+  for (const p of pageOrder(index.pages.length, hint)) {
+    if (findQuoteSpan(index.get(p), q, opts)) return p;
   }
-  if (!order.includes(total - 1) && total) order.push(total - 1);
-  for (const p of order) if (quoteFound(index.get(p), q)) return p;
   return -1;
 }
 

@@ -160,11 +160,109 @@ export function normalizeForMatch(s: string): string {
   return out;
 }
 
+export interface NormalizedIndex {
+  text: string;
+  map: number[];
+}
+
+export interface QuoteMatchOptions {
+  /** 最小规范化查询长度，默认 3。 */
+  minLength?: number;
+  /** 模糊匹配的首尾锚点比例候选，按顺序尝试；传 [] 可禁用模糊匹配。 */
+  anchorFractions?: number[];
+  /** 首尾锚点最小长度，默认 8。 */
+  minAnchor?: number;
+  /** 模糊匹配允许的最大跨度倍率（相对查询长度），默认 1.6。 */
+  maxSpanRatio?: number;
+  /** 额外移除的字符（如校验页码时忽略所有连字符）。 */
+  stripHyphens?: boolean;
+}
+
+/** 清理用于引用匹配的查询串（NFKC/小写/去空白/去省略号，可选去连字符）。 */
+export function normalizeQuoteQuery(quote: string, stripHyphens = false): string {
+  const q = normalizeForMatch(quote).replace(/…|\.\.\./g, "");
+  return stripHyphens ? q.replace(/-/g, "") : q;
+}
+
+/** 判断规范化查询在文本中是否唯一出现（精确匹配且仅出现一次），返回位置或 -1。 */
+export function findUniqueMatch(haystack: string, query: string): number {
+  if (!query) return -1;
+  const pos = haystack.indexOf(query);
+  if (pos === -1) return -1;
+  return haystack.indexOf(query, pos + 1) === -1 ? pos : -1;
+}
+
+/** 判断规范化查询在文本中是否出现多次（用于标注歧义）。 */
+export function hasMultipleMatches(haystack: string, query: string): boolean {
+  if (!query) return false;
+  const pos = haystack.indexOf(query);
+  return pos !== -1 && haystack.indexOf(query, pos + 1) !== -1;
+}
+
+/** 在规范化字符串中定位引文，返回 [startPos, endPosInclusive] 或 null。 */
+export function findQuoteSpan(haystack: string, quote: string, opts: QuoteMatchOptions = {}): [number, number] | null {
+  const q = normalizeQuoteQuery(quote, opts.stripHyphens);
+  const minLength = opts.minLength ?? 3;
+  if (q.length < minLength || !haystack) return null;
+  const pos = haystack.indexOf(q);
+  if (pos !== -1) return [pos, pos + q.length - 1];
+  const fractions = opts.anchorFractions ?? [0.4, 0.25];
+  const minAnchor = opts.minAnchor ?? 8;
+  const maxSpanRatio = opts.maxSpanRatio ?? 1.6;
+  for (const frac of fractions) {
+    const n = Math.max(minAnchor, Math.floor(q.length * frac));
+    if (n >= q.length) continue;
+    const head = q.slice(0, n);
+    const tail = q.slice(-n);
+    let h = haystack.indexOf(head);
+    while (h !== -1) {
+      const t = haystack.indexOf(tail, h + n);
+      if (t !== -1 && t + n - h <= q.length * maxSpanRatio) {
+        return [h, t + n - 1];
+      }
+      h = haystack.indexOf(head, h + 1);
+    }
+  }
+  return null;
+}
+
+/** 从普通字符串构建规范化索引，map 记录每个规范化字符对应的 UTF-16 起始偏移。 */
+export function buildTextIndex(text: string): NormalizedIndex {
+  let norm = "";
+  const map: number[] = [];
+  let i = 0;
+  for (const ch of text) {
+    const n = normalizeForMatch(ch);
+    for (const c of n) {
+      norm += c;
+      map.push(i);
+    }
+    i += ch.length;
+  }
+  return { text: norm, map };
+}
+
+/** 从 hint 页开始向两侧扩散的页码搜索顺序（0-based）。hint 无效时按顺序遍历。 */
+export function pageOrder(count: number, hint: number | null): number[] {
+  const order: number[] = [];
+  if (count <= 0) return order;
+  if (hint !== null && hint >= 0 && hint < count) {
+    order.push(hint);
+    for (let d = 1; d < count; d++) {
+      if (hint - d >= 0) order.push(hint - d);
+      if (hint + d < count) order.push(hint + d);
+    }
+  } else {
+    for (let i = 0; i < count; i++) order.push(i);
+  }
+  return order;
+}
+
 /**
  * Build a whitespace-free normalized string from chars with a mapping from
  * each normalized position back to the char index. Line-end hyphens are dropped.
  */
-export function buildCharIndex(chars: PdfChar[]): { text: string; map: number[] } {
+export function buildCharIndex(chars: PdfChar[]): NormalizedIndex {
   let text = "";
   const map: number[] = [];
   for (let i = 0; i < chars.length; i++) {
@@ -182,31 +280,14 @@ export function buildCharIndex(chars: PdfChar[]): { text: string; map: number[] 
 }
 
 /** Find a quote in chars; returns [startCharIndex, endCharIndex] (inclusive) or null. */
-export function findQuote(chars: PdfChar[], quote: string, index?: { text: string; map: number[] }): [number, number] | null {
+export function findQuote(chars: PdfChar[], quote: string, index?: NormalizedIndex): [number, number] | null {
   const idx = index || buildCharIndex(chars);
-  const q = normalizeForMatch(quote).replace(/…|\.\.\./g, "");
-  if (q.length < 3) return null;
-  let pos = idx.text.indexOf(q);
-  if (pos !== -1) return [idx.map[pos], idx.map[pos + q.length - 1]];
-  // Fuzzy: anchor on prefix and suffix
-  for (const frac of [0.4, 0.25]) {
-    const n = Math.max(8, Math.floor(q.length * frac));
-    if (n >= q.length) continue;
-    const head = q.slice(0, n);
-    const tail = q.slice(-n);
-    let h = idx.text.indexOf(head);
-    while (h !== -1) {
-      const t = idx.text.indexOf(tail, h + n);
-      if (t !== -1 && t + n - h <= q.length * 1.6) {
-        return [idx.map[h], idx.map[t + n - 1]];
-      }
-      h = idx.text.indexOf(head, h + 1);
-    }
-  }
-  return null;
+  const span = findQuoteSpan(idx.text, quote);
+  return span ? [idx.map[span[0]], idx.map[span[1]]] : null;
 }
 
-function normRect(r: number[]): number[] {
+/** 规范化矩形坐标为 [minX, minY, maxX, maxY]。 */
+export function normalizeRect(r: number[]): [number, number, number, number] {
   const [x1, y1, x2, y2] = r;
   return [Math.min(x1, x2), Math.min(y1, y2), Math.max(x1, x2), Math.max(y1, y2)];
 }
@@ -219,9 +300,9 @@ export function getRangeRects(chars: PdfChar[], start: number, end: number): num
     const ch = chars[i];
     if (!(ch.lineBreakAfter || i === end)) continue;
     const first = chars[s];
-    const firstRect = normRect(first.rect);
-    const lastRect = normRect(ch.rect);
-    const inline = normRect(first.inlineRect || first.rect);
+    const firstRect = normalizeRect(first.rect);
+    const lastRect = normalizeRect(ch.rect);
+    const inline = normalizeRect(first.inlineRect || first.rect);
     const rot = first.rotation ?? 0;
     const rect =
       rot === 90 || rot === 270
@@ -231,15 +312,4 @@ export function getRangeRects(chars: PdfChar[], start: number, end: number): num
     s = i + 1;
   }
   return rects;
-}
-
-export function pageTextFromChars(chars: PdfChar[]): string {
-  let out = "";
-  for (const ch of chars) {
-    if (ch.ignorable) continue;
-    out += ch.u ?? ch.c ?? "";
-    if (ch.paragraphBreakAfter) out += "\n";
-    else if (ch.spaceAfter || ch.lineBreakAfter) out += " ";
-  }
-  return out;
 }

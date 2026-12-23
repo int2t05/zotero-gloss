@@ -77,7 +77,7 @@ export function paperTools(ctx: ToolContext): Tool[] {
       const includeOutline = p.include_outline !== false;
       const outline =
         includeOutline && !ctx.sharedAttachmentID
-          ? await loadCachedOutline({ libraryID: item.libraryID, itemKey: item.key })
+          ? await loadCachedOutline({ libraryID: parent.libraryID, itemKey: parent.key })
           : null;
       if (outline) {
         lines.push(

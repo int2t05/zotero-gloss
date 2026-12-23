@@ -3,7 +3,7 @@
  * rects are [x1, y1, x2, y2] with y2 the top). Pure — unit-tested.
  */
 // .ts extension: this module is also loaded directly by node --test
-import { normalizeForMatch, type PdfChar } from "./text.ts";
+import { buildTextIndex, findQuoteSpan, normalizeRect, type PdfChar } from "./text.ts";
 
 export type Rect = number[];
 
@@ -182,14 +182,8 @@ export function mergeClientRects(rects: ViewportBox[]): ViewportBox[] {
 }
 
 function pdfOverlapRatio(a: Rect, b: Rect): number {
-  const ax1 = Math.min(a[0], a[2]);
-  const ay1 = Math.min(a[1], a[3]);
-  const ax2 = Math.max(a[0], a[2]);
-  const ay2 = Math.max(a[1], a[3]);
-  const bx1 = Math.min(b[0], b[2]);
-  const by1 = Math.min(b[1], b[3]);
-  const bx2 = Math.max(b[0], b[2]);
-  const by2 = Math.max(b[1], b[3]);
+  const [ax1, ay1, ax2, ay2] = normalizeRect(a);
+  const [bx1, by1, bx2, by2] = normalizeRect(b);
   const w = Math.min(ax2, bx2) - Math.max(ax1, bx1);
   const h = Math.min(ay2, by2) - Math.max(ay1, by1);
   if (w <= 0 || h <= 0) return 0;
@@ -314,48 +308,16 @@ export function getSdtBlockSourceInfo(
  * suitable for building a DOM Range across text nodes.
  */
 export function findNormalizedQuoteRange(text: string, quote: string): [number, number] | null {
-  const q = normalizeForMatch(quote).replace(/…|\.\.\./g, "");
-  if (q.length < 4 || !text) return null;
-
-  let norm = "";
-  const map: number[] = [];
-  let i = 0;
-  for (const ch of text) {
-    const n = normalizeForMatch(ch);
-    for (const c of n) {
-      norm += c;
-      map.push(i);
-    }
-    i += ch.length;
-  }
-  if (!norm) return null;
-
-  const spanOf = (startNorm: number, endNormInclusive: number): [number, number] => {
-    const startOffset = map[startNorm];
-    const lastOffset = map[endNormInclusive];
-    const cp = text.codePointAt(lastOffset);
-    const charLen = cp !== undefined && cp > 0xffff ? 2 : 1;
-    return [startOffset, lastOffset + charLen];
-  };
-
-  const pos = norm.indexOf(q);
-  if (pos !== -1) return spanOf(pos, pos + q.length - 1);
-
-  for (const frac of [0.4, 0.25]) {
-    const n = Math.max(8, Math.floor(q.length * frac));
-    if (n >= q.length) continue;
-    const head = q.slice(0, n);
-    const tail = q.slice(-n);
-    let h = norm.indexOf(head);
-    while (h !== -1) {
-      const t = norm.indexOf(tail, h + n);
-      if (t !== -1 && t + n - h <= q.length * 1.6) {
-        return spanOf(h, t + n - 1);
-      }
-      h = norm.indexOf(head, h + 1);
-    }
-  }
-  return null;
+  if (!text) return null;
+  const idx = buildTextIndex(text);
+  if (!idx.text) return null;
+  const span = findQuoteSpan(idx.text, quote, { minLength: 4 });
+  if (!span) return null;
+  const startOffset = idx.map[span[0]];
+  const lastOffset = idx.map[span[1]];
+  const cp = text.codePointAt(lastOffset);
+  const charLen = cp !== undefined && cp > 0xffff ? 2 : 1;
+  return [startOffset, lastOffset + charLen];
 }
 
 /** 规范化大纲/章节标题文本，便于跨格式（罗马数字、编号、标点、大小写）精准匹配 */

@@ -3,7 +3,7 @@ import { getSettings } from "./config";
 import { charsText, saveRegionHighlight } from "./annotate";
 import { getPageData, getPageLabel } from "./reader-utils";
 import { flattenOutline, type PaperOutline } from "./outline-schema";
-import { buildCharIndex, getRangeRects, normalizeForMatch } from "./text";
+import { buildCharIndex, findUniqueMatch, getRangeRects, normalizeForMatch } from "./text";
 import { colorRoles, readingColors, ROLE_COLORS, SECTION_COLORS } from "../shared/reading-colors";
 
 type Highlight = Parameters<typeof saveRegionHighlight>[1] & { color: string; tags: string[]; comment: string; existingKey?: string };
@@ -48,8 +48,8 @@ export async function prepareImport(reader: any, outline: PaperOutline) {
       const { chars, viewBox } = pageData;
       if (!pages.has(pageIndex)) pages.set(pageIndex, buildCharIndex(chars));
       const index = pages.get(pageIndex)!;
-      const pos = index.text.indexOf(quote);
-      if (pos < 0 || index.text.indexOf(quote, pos + 1) >= 0) {
+      const pos = findUniqueMatch(index.text, quote);
+      if (pos < 0) {
         skipped++;
         continue;
       }
