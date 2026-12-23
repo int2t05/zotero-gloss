@@ -1,19 +1,7 @@
 /**
  * 设置页基础控件与格式化/列表解析辅助函数。
  */
-import type { DropdownOption } from "../dropdown";
-
-export const LEVEL_LABELS: Record<string, string> = {
-  off: "关闭思考",
-  minimal: "极简",
-  low: "低",
-  medium: "中",
-  high: "高",
-  xhigh: "很高",
-  max: "最大",
-};
-
-export const LEVEL_ORDER = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
+import type { DropdownOption } from "../ui";
 
 export type Status = { ok: boolean; text: string } | null;
 

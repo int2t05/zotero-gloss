@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { ComponentChildren } from "preact";
 import { Markdown } from "./markdown";
 import { TOOL_LABELS, TOOL_ICONS, argSummary, imagesOf, textOf, fmtSecs } from "./components/tool-meta";
+import { buildProcessItems, groupTurns, shouldShowWaiting, splitAssistantTurn, type ProcItem } from "./turn-groups";
 import { Button, Icon, Notice } from "./ui";
 export { TOOL_LABELS, imagesOf, textOf } from "./components/tool-meta";
 export { Composer } from "./components/Composer";
@@ -150,22 +151,6 @@ export function AssistantMessage({
   );
 }
 
-interface ProcItem {
-  kind: "thinking" | "text" | "tool";
-  part: any;
-  key: string;
-  live: boolean; // belongs to the streaming message
-  lastPart: boolean; // last part of its message
-}
-
-function hasNonEmptyText(m: any): boolean {
-  return (m?.content || []).some((c: any) => c.type === "text" && c.text?.trim());
-}
-
-function hasToolCall(m: any): boolean {
-  return (m?.content || []).some((c: any) => c.type === "toolCall");
-}
-
 function ErrorBox({ message, onRetry }: { message: any; onRetry?: () => void }) {
   if (message?.stopReason !== "error" && message?.stopReason !== "aborted") return null;
   const isError = message.stopReason === "error";
@@ -205,18 +190,7 @@ function ProcessGroup({
   onRetry?: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  const items: ProcItem[] = [];
-  msgs.forEach((m, mi) => {
-    const isLive = m === liveMsg;
-    const parts: any[] = m.content || [];
-    parts.forEach((c, i) => {
-      const lastPart = i === parts.length - 1;
-      const base = { part: c, key: `${mi}-${c.id || i}`, live: isLive, lastPart };
-      if (c.type === "toolCall") items.push({ kind: "tool", ...base });
-      else if (c.type === "text" && c.text?.trim()) items.push({ kind: "text", ...base });
-      else if (c.type === "thinking" && ((c.thinking || "").trim() || (isLive && lastPart))) items.push({ kind: "thinking", ...base });
-    });
-  });
+  const items = buildProcessItems(msgs, liveMsg);
   const tools = items.filter((it) => it.kind === "tool");
   const errors = tools.filter((t) => results.get(t.part.id)?.isError).length;
   const thinkingCount = items.filter((it) => it.kind === "thinking").length;
@@ -299,16 +273,7 @@ function AssistantTurn({
   active: Map<string, any>;
   onRetry?: () => void;
 }) {
-  let split = -1;
-  msgs.forEach((m, i) => {
-    if (hasToolCall(m)) split = i;
-  });
-  // While a later message is still streaming without answer text, keep it inside the process block.
-  const last = msgs[msgs.length - 1];
-  if (split >= 0 && last === liveMsg && !hasNonEmptyText(last)) split = msgs.length - 1;
-  const process = msgs.slice(0, split + 1);
-  const rest = msgs.slice(split + 1);
-  const finalMsg = msgs[msgs.length - 1];
+  const { process, rest, finalMsg } = splitAssistantTurn(msgs, liveMsg);
   const retry = isLastTurn && !isStreaming ? onRetry : undefined;
   return (
     <>
@@ -364,18 +329,9 @@ export function MessageList({
   const visible = messages.filter((m) => m.role === "user" || m.role === "assistant");
   if (!visible.length && !streaming && !isStreaming) return <>{empty}</>;
 
-  const all = streaming ? [...visible, streaming] : visible;
-  const turns: { user: any | null; assistants: any[] }[] = [];
-  for (const m of all) {
-    if (m.role === "user") turns.push({ user: m, assistants: [] });
-    else {
-      if (!turns.length) turns.push({ user: null, assistants: [] });
-      turns[turns.length - 1].assistants.push(m);
-    }
-  }
+  const turns = groupTurns(messages, streaming);
   const lastTurn = turns.length - 1;
-  const lastMsg = all[all.length - 1];
-  const showWaiting = isStreaming && !streaming && (!lastMsg || lastMsg.role !== "assistant" || (!hasToolCall(lastMsg) && pending.size === 0));
+  const showWaiting = shouldShowWaiting(isStreaming, streaming, messages, pending);
 
   return (
     <div class="messages">

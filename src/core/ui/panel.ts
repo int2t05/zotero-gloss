@@ -6,6 +6,7 @@
 import { getPref, setPref } from "../config";
 import { clamp, ensureStylesheet, h } from "./dom";
 import { BRAND, BRAND_ZH, logoMark } from "./mark";
+import { attachResizeHandles, bindPointerDrag, computeResizeRect } from "./pointer-drag";
 
 type Mode = "floating" | "left" | "right";
 
@@ -112,11 +113,7 @@ export class ChatPanel {
     const frame = h(doc, "iframe", { class: "gl-frame", src: `chrome://gloss/content/chat.html?mode=panel&v=${__BUILD_ID__}` }) as HTMLIFrameElement;
     const shield = h(doc, "div", { class: "gl-shield" });
     this.panel = h(doc, "div", { class: "gl-panel" }, [header, frame, shield]);
-    for (const dir of ["n", "s", "e", "w", "ne", "nw", "se", "sw"]) {
-      const rh = h(doc, "div", { class: "gl-rh", "data-dir": dir });
-      rh.addEventListener("pointerdown", (e) => this.startResize(e as PointerEvent, dir));
-      this.panel.append(rh);
-    }
+    attachResizeHandles(doc, this.panel, (e, dir) => this.startResize(e, dir));
 
     this.bubble = h(doc, "div", { class: "gl-bubble", title: `展开 ${BRAND}（可拖动）` }, [logoMark(doc, 22)]);
     this.bubble.addEventListener("pointerdown", (e) => this.startBubbleDrag(e as PointerEvent));
@@ -258,41 +255,35 @@ export class ChatPanel {
     let offX = startX - rect.left;
     let offY = startY - rect.top;
     let moved = false;
-    target.setPointerCapture(e.pointerId);
     this.root.classList.add("gl-dragging");
-
-    const move = (ev: PointerEvent) => {
-      const dx = ev.clientX - startX;
-      const dy = ev.clientY - startY;
-      if (!moved && Math.hypot(dx, dy) < 5) return;
-      if (!moved && s.mode !== "floating") {
-        // undock: keep floating size, center under pointer
-        s.mode = "floating";
-        offX = Math.min(offX, s.w / 2);
-        offY = 14;
-      }
-      moved = true;
-      s.x = ev.clientX - offX;
-      s.y = ev.clientY - offY;
-      this.layout();
-      this.showSnapPreview(this.snapSide(ev.clientX));
-    };
-    const up = (ev: PointerEvent) => {
-      target.removeEventListener("pointermove", move);
-      target.removeEventListener("pointerup", up);
-      target.removeEventListener("pointercancel", up);
-      this.root.classList.remove("gl-dragging");
-      this.showSnapPreview(null);
-      if (moved) {
-        const side = this.snapSide(ev.clientX);
-        if (side) s.mode = side;
+    bindPointerDrag(target, e, {
+      onMove: (ev) => {
+        const dx = ev.clientX - startX;
+        const dy = ev.clientY - startY;
+        if (!moved && Math.hypot(dx, dy) < 5) return;
+        if (!moved && s.mode !== "floating") {
+          // undock: keep floating size, center under pointer
+          s.mode = "floating";
+          offX = Math.min(offX, s.w / 2);
+          offY = 14;
+        }
+        moved = true;
+        s.x = ev.clientX - offX;
+        s.y = ev.clientY - offY;
         this.layout();
-        this.saveState();
-      }
-    };
-    target.addEventListener("pointermove", move);
-    target.addEventListener("pointerup", up);
-    target.addEventListener("pointercancel", up);
+        this.showSnapPreview(this.snapSide(ev.clientX));
+      },
+      onEnd: (ev) => {
+        this.root.classList.remove("gl-dragging");
+        this.showSnapPreview(null);
+        if (moved) {
+          const side = this.snapSide(ev.clientX);
+          if (side) s.mode = side;
+          this.layout();
+          this.saveState();
+        }
+      },
+    });
   }
 
   private snapSide(x: number): "left" | "right" | null {
@@ -323,37 +314,27 @@ export class ChatPanel {
     const target = e.currentTarget as HTMLElement;
     const s = this.state;
     const start = { x: e.clientX, y: e.clientY, sx: s.x, sy: s.y, w: s.w, h: s.hgt, dw: s.dockWidth };
-    target.setPointerCapture(e.pointerId);
     this.root.classList.add("gl-dragging");
-    const move = (ev: PointerEvent) => {
-      const dx = ev.clientX - start.x;
-      const dy = ev.clientY - start.y;
-      if (s.mode === "right") s.dockWidth = start.dw - dx;
-      else if (s.mode === "left") s.dockWidth = start.dw + dx;
-      else {
-        if (dir.includes("e")) s.w = Math.max(MIN_W, start.w + dx);
-        if (dir.includes("s")) s.hgt = Math.max(MIN_H, start.h + dy);
-        if (dir.includes("w")) {
-          s.w = Math.max(MIN_W, start.w - dx);
-          s.x = start.sx + (start.w - s.w);
+    bindPointerDrag(target, e, {
+      onMove: (ev) => {
+        const dx = ev.clientX - start.x;
+        const dy = ev.clientY - start.y;
+        if (s.mode === "right") s.dockWidth = start.dw - dx;
+        else if (s.mode === "left") s.dockWidth = start.dw + dx;
+        else {
+          const next = computeResizeRect({ l: start.sx, t: start.sy, w: start.w, h: start.h }, dir, dx, dy, MIN_W, MIN_H);
+          s.x = next.l;
+          s.y = next.t;
+          s.w = next.w;
+          s.hgt = next.h;
         }
-        if (dir.includes("n")) {
-          s.hgt = Math.max(MIN_H, start.h - dy);
-          s.y = start.sy + (start.h - s.hgt);
-        }
-      }
-      this.layout();
-    };
-    const up = () => {
-      target.removeEventListener("pointermove", move);
-      target.removeEventListener("pointerup", up);
-      target.removeEventListener("pointercancel", up);
-      this.root.classList.remove("gl-dragging");
-      this.saveState();
-    };
-    target.addEventListener("pointermove", move);
-    target.addEventListener("pointerup", up);
-    target.addEventListener("pointercancel", up);
+        this.layout();
+      },
+      onEnd: () => {
+        this.root.classList.remove("gl-dragging");
+        this.saveState();
+      },
+    });
   }
 
   private startBubbleDrag(e: PointerEvent): void {
@@ -361,26 +342,21 @@ export class ChatPanel {
     const s = this.state;
     const start = { x: e.clientX, y: e.clientY, bx: s.bubbleX, by: s.bubbleY };
     let moved = false;
-    this.bubble.setPointerCapture(e.pointerId);
-    const move = (ev: PointerEvent) => {
-      const dx = ev.clientX - start.x;
-      const dy = ev.clientY - start.y;
-      if (!moved && Math.hypot(dx, dy) < 4) return;
-      moved = true;
-      s.bubbleX = start.bx + dx;
-      s.bubbleY = start.by + dy;
-      this.layout();
-    };
-    const up = () => {
-      this.bubble.removeEventListener("pointermove", move);
-      this.bubble.removeEventListener("pointerup", up);
-      this.bubble.removeEventListener("pointercancel", up);
-      if (moved) this.saveState();
-      else this.setCollapsed(false);
-    };
-    this.bubble.addEventListener("pointermove", move);
-    this.bubble.addEventListener("pointerup", up);
-    this.bubble.addEventListener("pointercancel", up);
+    bindPointerDrag(this.bubble, e, {
+      onMove: (ev) => {
+        const dx = ev.clientX - start.x;
+        const dy = ev.clientY - start.y;
+        if (!moved && Math.hypot(dx, dy) < 4) return;
+        moved = true;
+        s.bubbleX = start.bx + dx;
+        s.bubbleY = start.by + dy;
+        this.layout();
+      },
+      onEnd: () => {
+        if (moved) this.saveState();
+        else this.setCollapsed(false);
+      },
+    });
   }
 
   destroy(): void {
@@ -388,6 +364,6 @@ export class ChatPanel {
     this.win.removeEventListener("keydown", this.onKey, true);
     this.setBrowserMargin(null, 0);
     this.root.remove();
-    this.doc.getElementById("gloss-css")?.remove();
+    // #gloss-css 与 QuickCard 共享，不在单个面板销毁时移除
   }
 }

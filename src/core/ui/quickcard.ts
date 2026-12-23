@@ -5,6 +5,7 @@
 import { getPref, setPref } from "../config";
 import { clamp, ensureStylesheet, h } from "./dom";
 import { BRAND, logoMark } from "./mark";
+import { attachResizeHandles, bindPointerDrag, computeResizeRect } from "./pointer-drag";
 
 const MIN_W = 300;
 const MIN_H = 180;
@@ -58,11 +59,7 @@ export class QuickCard {
     header.addEventListener("pointerdown", (e) => this.startDrag(e as PointerEvent));
     const shield = h(this.doc, "div", { class: "gl-shield" });
     this.card = h(this.doc, "div", { class: "gl-card", hidden: "true" }, [header, shield]);
-    for (const dir of ["n", "s", "e", "w", "ne", "nw", "se", "sw"]) {
-      const rh = h(this.doc, "div", { class: "gl-rh", "data-dir": dir });
-      rh.addEventListener("pointerdown", (e) => this.startResize(e as PointerEvent, dir));
-      this.card.append(rh);
-    }
+    attachResizeHandles(this.doc, this.card, (e, dir) => this.startResize(e, dir));
     this.root.append(this.card);
     this.doc.documentElement.appendChild(this.root);
     win.addEventListener("keydown", this.onKey, true);
@@ -148,40 +145,35 @@ export class QuickCard {
     const target = e.currentTarget as HTMLElement;
     const r = this.card.getBoundingClientRect();
     const start = { x: e.clientX, y: e.clientY, l: r.left, t: r.top, w: r.width, h: r.height };
-    target.setPointerCapture(e.pointerId);
     this.root.classList.add("gl-dragging");
     // A manual resize ends auto-fit; the fitted card never overwrites the chat-card size
     const fitted = this.fit;
     this.fit = false;
     this.stopFit();
-    const move = (ev: PointerEvent) => {
-      const dx = ev.clientX - start.x;
-      const dy = ev.clientY - start.y;
-      let { l, t, w, h: hh } = start;
-      if (dir.includes("e")) w = Math.max(MIN_W, start.w + dx);
-      if (dir.includes("s")) hh = Math.max(MIN_H, start.h + dy);
-      if (dir.includes("w")) {
-        w = Math.max(MIN_W, start.w - dx);
-        l = start.l + (start.w - w);
-      }
-      if (dir.includes("n")) {
-        hh = Math.max(MIN_H, start.h - dy);
-        t = start.t + (start.h - hh);
-      }
-      Object.assign(this.card.style, { left: `${l}px`, top: `${Math.max(0, t)}px`, width: `${w}px`, height: `${hh}px` });
-    };
-    const up = () => {
-      target.removeEventListener("pointermove", move);
-      target.removeEventListener("pointerup", up);
-      target.removeEventListener("pointercancel", up);
-      this.root.classList.remove("gl-dragging");
-      if (fitted) return;
-      const fr = this.card.getBoundingClientRect();
-      setPref("cardSize", JSON.stringify({ w: Math.round(fr.width), h: Math.round(fr.height) }));
-    };
-    target.addEventListener("pointermove", move);
-    target.addEventListener("pointerup", up);
-    target.addEventListener("pointercancel", up);
+    bindPointerDrag(target, e, {
+      onMove: (ev) => {
+        const next = computeResizeRect(
+          { l: start.l, t: start.t, w: start.w, h: start.h },
+          dir,
+          ev.clientX - start.x,
+          ev.clientY - start.y,
+          MIN_W,
+          MIN_H,
+        );
+        Object.assign(this.card.style, {
+          left: `${next.l}px`,
+          top: `${Math.max(0, next.t)}px`,
+          width: `${next.w}px`,
+          height: `${next.h}px`,
+        });
+      },
+      onEnd: () => {
+        this.root.classList.remove("gl-dragging");
+        if (fitted) return;
+        const fr = this.card.getBoundingClientRect();
+        setPref("cardSize", JSON.stringify({ w: Math.round(fr.width), h: Math.round(fr.height) }));
+      },
+    });
   }
 
   get isOpen(): boolean {
@@ -200,21 +192,16 @@ export class QuickCard {
     const target = e.currentTarget as HTMLElement;
     const rect = this.card.getBoundingClientRect();
     const off = { x: e.clientX - rect.left, y: e.clientY - rect.top };
-    target.setPointerCapture(e.pointerId);
     this.root.classList.add("gl-dragging");
-    const move = (ev: PointerEvent) => {
-      this.card.style.left = `${clamp(ev.clientX - off.x, 0, this.win.innerWidth - 80)}px`;
-      this.card.style.top = `${clamp(ev.clientY - off.y, 0, this.win.innerHeight - 30)}px`;
-    };
-    const up = () => {
-      target.removeEventListener("pointermove", move);
-      target.removeEventListener("pointerup", up);
-      target.removeEventListener("pointercancel", up);
-      this.root.classList.remove("gl-dragging");
-    };
-    target.addEventListener("pointermove", move);
-    target.addEventListener("pointerup", up);
-    target.addEventListener("pointercancel", up);
+    bindPointerDrag(target, e, {
+      onMove: (ev) => {
+        this.card.style.left = `${clamp(ev.clientX - off.x, 0, this.win.innerWidth - 80)}px`;
+        this.card.style.top = `${clamp(ev.clientY - off.y, 0, this.win.innerHeight - 30)}px`;
+      },
+      onEnd: () => {
+        this.root.classList.remove("gl-dragging");
+      },
+    });
   }
 
   destroy(): void {

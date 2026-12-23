@@ -12,6 +12,13 @@ const ROOT = process.cwd();
 const SCAN_DIRS = ["src", "addon", "scripts", "test"];
 const SELF_REL = path.join("scripts", "check-standards.mjs");
 const TEXT_EXTS = new Set([".ts", ".tsx", ".js", ".mjs", ".css", ".html", ".xhtml", ".json"]);
+// 跳过构建生成产物与第三方 vendor 目录，避免误报或扫描大体积压缩包
+const SKIP_REL_PATHS = new Set([
+  path.join("addon", "content", "vendor"),
+  path.join("addon", "content", "core.js"),
+  path.join("addon", "content", "chat.js"),
+  path.join("addon", "content", "settings.js"),
+]);
 
 // 旧命名空间与已清理的品牌紫蓝主题色
 const FORBIDDEN_PATTERN =
@@ -40,6 +47,7 @@ function walk(relDir, out = []) {
   const fullDir = path.join(ROOT, relDir);
   for (const entry of readdirSync(fullDir)) {
     const rel = path.join(relDir, entry);
+    if (SKIP_REL_PATHS.has(rel)) continue;
     const stat = statSync(path.join(ROOT, rel));
     if (stat.isDirectory()) {
       walk(rel, out);

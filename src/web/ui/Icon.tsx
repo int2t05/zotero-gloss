@@ -13,7 +13,6 @@ export type IconName =
   | "x"
   | "arrowUp"
   | "square"
-  | "alert"
   | "capture"
   | "sparkles"
   | "wrench";
@@ -39,12 +38,6 @@ const PATHS: Record<IconName, JSX.Element> = {
   x: <path d="M4.25 4.25l7.5 7.5M11.75 4.25l-7.5 7.5" />,
   arrowUp: <path d="M8 12.75V3.5M4.25 7.25L8 3.5l3.75 3.75" />,
   square: <rect x="4.5" y="4.5" width="7" height="7" rx="1.2" fill="currentColor" stroke="none" />,
-  alert: (
-    <>
-      <circle cx="8" cy="8" r="5.75" />
-      <path d="M8 5v3.5M8 10.9h.01" />
-    </>
-  ),
   capture: (
     <>
       <path d="M2.5 5.5v-1A1.5 1.5 0 0 1 4 3h1.5l1-1.2h3l1 1.2H12a1.5 1.5 0 0 1 1.5 1.5v1" />
