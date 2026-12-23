@@ -11,6 +11,7 @@ Closes #
 
 自动验证：
 - [ ] `npm run check`
+- [ ] `npm run lint`
 - [ ] `npm run typecheck`
 - [ ] `npm run typecheck:test`
 - [ ] `npm test`
@@ -31,4 +32,5 @@ GUI Smoke Check（主平台：Linux 服务器 `Xvfb`，未在真实 GUI 验证�
 
 - [ ] Standards 轴（对照 [CODING_STANDARDS.md](../CODING_STANDARDS.md)）
 - [ ] Spec 轴（对照关联 Issue）
+- [ ] ADR / 长期文档同步（若涉及架构/契约/持久化/发布/测试基建决策或术语变化，已提议并同步 `docs/adr/`、`GLOSSARY.md` 或 `docs/architecture.md`；否则注明「不涉及」）
 - 若因客观原因跳过，注明未审查项及原因：

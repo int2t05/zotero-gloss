@@ -6,7 +6,7 @@
 
 ```bash
 npm ci               # 安装依赖
-npm run verify       # check + typecheck + typecheck:test + test + build
+npm run verify       # check + lint + typecheck + typecheck:test + test + build
 npm run build:public # 对外发布构建（严禁读取 .env 中的 API Key）
 ```
 
