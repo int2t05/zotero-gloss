@@ -5,7 +5,6 @@
 import { Type } from "@earendil-works/pi-ai";
 import { createMarkdown, zoteroNoteMath } from "../../shared/markdown";
 import { NOTE_LIMIT, normalizeNoteMarkdown, noteProblems } from "../../shared/note-format";
-import { conclusionSourceKey } from "../conclusion";
 import { creatorsString, getItem, paperTitle, topLevelItem } from "../paper";
 import * as store from "../store";
 import { clip, ok, tool, type Tool, type ToolContext } from "./common";
@@ -151,9 +150,7 @@ export function libraryTools(ctx: ToolContext): Tool[] {
     parameters: Type.Object({ conclusion: Type.String() }),
     async execute(_id, p) {
       const text = p.conclusion.trim();
-      await store.updateSession(ctx.sessionId, { conclusion: text });
-      if (text) await store.kvSet(conclusionSourceKey(ctx.sessionId), "agent");
-      else await store.kvDelete(conclusionSourceKey(ctx.sessionId));
+      await store.saveSessionConclusion(ctx.sessionId, text, text ? "agent" : null);
       ctx.notify({ type: "session-updated" });
       return ok("Conclusion saved.");
     },
@@ -170,7 +167,8 @@ export function libraryTools(ctx: ToolContext): Tool[] {
       item_key: Type.Optional(Type.String()),
     }),
     async execute(_id, p) {
-      const parent = p.item_key ? topLevelItem(resolvePaperItem(ctx, p.item_key)) : getItem(ctx.paper);
+      const rawParent = p.item_key ? resolvePaperItem(ctx, p.item_key) : getItem(ctx.paper);
+      const parent = rawParent ? topLevelItem(rawParent) : null;
       if (!parent || parent.isAttachment()) throw new Error("无法在该条目下创建子笔记");
       const markdown = normalizeNoteMarkdown(p.markdown);
       const problems = noteProblems(markdown);

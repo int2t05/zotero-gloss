@@ -12,7 +12,7 @@ async function loadQuickService() {
     ["./ui/save-file", `export const saveReadingFile = async () => {};`],
     ["./llm", `export const streamText = async () => "translated";`],
     ["./paper", `export const refFromItem = (att) => att ? { libraryID: att.libraryID, itemKey: att.parentKey } : null;`],
-    ["./annotate", `export const resolveColor = () => "#ffd400"; export const saveSelectionAsHighlight = async () => "HL1"; export const sortIndex = () => "00001";`],
+    ["./annotate", `export const saveImageAnnotation = async () => "IMG1"; export const saveSelectionAsHighlight = async () => "HL1";`],
     ["./vision", `export const toImageContent = (img) => ({ type: "image", data: img.data, mimeType: img.mimeType });`],
   ]);
 
@@ -64,6 +64,16 @@ async function loadSessionManager() {
       export const kvSet = async (k, v) => { kv.set(k, v); };
       export const kvGet = async (k) => kv.get(k) ?? null;
       export const kvDelete = async (k) => { kv.delete(k); };
+      export const getActiveSessionId = async (pk) => kv.get("active:" + pk) ?? null;
+      export const setActiveSessionId = async (pk, id) => { kv.set("active:" + pk, id); };
+      export const getConclusionSource = async (id) => kv.get("conclusionSource:" + id) ?? null;
+      export const isTitleLocked = async (id) => kv.has("titleLocked:" + id);
+      export const renameSession = async (id, title) => { kv.set("titleLocked:" + id, "1"); };
+      export const saveSessionConclusion = async (id, c, src) => { if (src) kv.set("conclusionSource:" + id, src); else kv.delete("conclusionSource:" + id); };
+      export const applyAutoConclusion = async (id, patch) => {
+        if (patch.title) kv.set("titleLocked:" + id, "auto");
+        if (patch.conclusion) kv.set("conclusionSource:" + id, "auto");
+      };
       export const getSession = async (id) => ({ id, libraryID: 1, itemKey: "PAPER1" });
       export const listSessionsForPaper = async () => [];
       export const loadMessages = async () => [];

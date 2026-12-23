@@ -11,7 +11,7 @@ import { Emitter } from "./events";
 import { streamText } from "./llm";
 import { refFromItem, type PaperRef } from "./paper";
 import type { SessionManager } from "./sessions";
-import { resolveColor, saveSelectionAsHighlight, sortIndex } from "./annotate";
+import { saveImageAnnotation, saveSelectionAsHighlight } from "./annotate";
 import { markdownToComment } from "../shared/note-format";
 import type { RenderedRegion } from "./vision";
 import { toImageContent } from "./vision";
@@ -161,16 +161,19 @@ export class QuickService {
     this.patch({ status: "running", error: undefined });
     const isNew = !job.sessionId;
     let createdId: string | null = null;
+    const discardCreated = async () => {
+      if (createdId) await this.sessions.remove(createdId).catch(() => {});
+    };
     try {
       const sessionId = job.sessionId || (createdId = (await this.sessions.create(job.paper, { activate: false })).id);
       if (!sessionId) return;
       if (this.job?.id !== job.id) {
-        if (createdId) await this.sessions.remove(createdId).catch(() => {});
+        await discardCreated();
         return;
       }
       const rt = await this.sessions.open(sessionId);
       if (this.job?.id !== job.id) {
-        if (createdId) await this.sessions.remove(createdId).catch(() => {});
+        await discardCreated();
         return;
       }
       if (isNew) {
@@ -181,7 +184,7 @@ export class QuickService {
       const startIndex = await rt.send(prompt, images, job.attachmentID);
       if (this.job?.id === job.id && isNew && startIndex !== 0) this.patch({ startIndex });
     } catch (e: any) {
-      if (createdId && !job.sessionId) await this.sessions.remove(createdId).catch(() => {});
+      if (!job.sessionId) await discardCreated();
       if (this.job?.id === job.id) this.patch({ status: "error", error: String(e?.message || e) });
     }
   }
@@ -235,8 +238,6 @@ export class QuickService {
 
   /** Save the selection as a highlight with the given comment (e.g. the translation). */
   async saveAsAnnotation(markdown: string, expectedId?: number, role = "", labels = ""): Promise<string | null> {
-    // Zotero comments only render b / i / sub / sup: convert markdown + LaTeX
-    const comment = markdownToComment(markdown);
     const job = this.job;
     if (!job || (expectedId !== undefined && job.id !== expectedId)) return null;
     const att = Zotero.Items.get(job.attachmentID);
@@ -244,6 +245,8 @@ export class QuickService {
       if (job.annotationKey) {
         const ann = Zotero.Items.getByLibraryAndKey(att.libraryID, job.annotationKey);
         if (ann) {
+          // Zotero comments only render b / i / sub / sup: convert markdown + LaTeX
+          const comment = markdownToComment(markdown);
           ann.annotationComment = ann.annotationComment ? `${ann.annotationComment}\n\n${comment}` : comment;
           await ann.saveTx();
           if (this.job?.id === job.id) this.patch({ savedAnnotationKey: job.annotationKey });
@@ -251,18 +254,18 @@ export class QuickService {
         }
       }
       if (job.image.selection) {
-        const key = await saveSelectionAsHighlight(att, job.image.selection, comment, undefined,
-          comment ? undefined : { type: "highlight", tags: [] });
+        const key = await saveSelectionAsHighlight(att, job.image.selection, markdown, undefined,
+          markdown.trim() ? undefined : { type: "highlight", tags: [] });
         if (this.job?.id === job.id) this.patch({ savedAnnotationKey: key });
         return key;
       }
-      const key = await saveImageAnnotation(att, job.image, comment);
+      const key = await saveImageAnnotation(att, job.image, markdown);
       if (this.job?.id === job.id) this.patch({ savedAnnotationKey: key, annotationKey: key });
       return key;
     }
     const semantic = Object.hasOwn(colorRoles, role) ? colorRoles[role as keyof typeof colorRoles] : "";
     const tags = [getSettings().annotationTag, semantic, ...labels.split(/[,，]/)].map(t => t.trim()).filter(Boolean);
-    const key = await saveSelectionAsHighlight(att, job.selection, comment, semantic ? role : undefined,
+    const key = await saveSelectionAsHighlight(att, job.selection, markdown, semantic ? role : undefined,
       { type: "highlight", tags: [...new Set(tags)] });
     if (this.job?.id === job.id) this.patch({ savedAnnotationKey: key });
     return key;
@@ -273,25 +276,4 @@ export class QuickService {
     this.abortCtrl = null;
     if (this.job) this.set(null);
   }
-}
-
-/** Create an image (area) annotation for a rendered region; Zotero renders its preview itself. */
-export async function saveImageAnnotation(attachment: any, img: Pick<RenderedRegion, "pageIndex" | "pageLabel" | "rect" | "pageView">, comment: string): Promise<string> {
-  if (!img.rect || img.rect.length < 4 || !img.pageView || img.pageView.length < 4) {
-    throw new Error("阅读模式自由截图无法直接保存为 PDF 图片批注，可直接用于 AI 提问或复制回答");
-  }
-  const settings = getSettings();
-  const top = Math.max(0, Math.floor(img.pageView[3] - img.rect[3]));
-  const json = {
-    key: Zotero.DataObjectUtilities.generateKey(),
-    type: "image",
-    comment,
-    color: resolveColor(),
-    pageLabel: img.pageLabel,
-    sortIndex: sortIndex(img.pageIndex, 0, top),
-    position: { pageIndex: img.pageIndex, rects: [img.rect] },
-    tags: comment && settings.annotationTag.trim() ? [{ name: settings.annotationTag.trim() }] : [],
-  };
-  await Zotero.Annotations.saveFromJSON(attachment, json);
-  return json.key;
 }

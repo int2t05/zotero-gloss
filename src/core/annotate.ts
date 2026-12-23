@@ -206,12 +206,38 @@ export async function saveSelectionAsHighlight(
     key: Zotero.DataObjectUtilities.generateKey(),
     type: manual?.type || "highlight",
     text: selection.text,
-    comment,
+    comment: markdownToComment(comment),
     color: resolveColor(color),
     pageLabel: selection.pageLabel || String(pageIndex + 1),
     sortIndex: selection.sortIndex || sortIndex(pageIndex, 0, 0),
     position: selection.position,
     tags: manual ? manual.tags.map(name => ({ name })) : aiTags(color),
+  };
+  await Zotero.Annotations.saveFromJSON(attachment, json);
+  return json.key;
+}
+
+/** Create an image (area) annotation for a rendered region; Zotero renders its preview itself. */
+export async function saveImageAnnotation(
+  attachment: any,
+  img: { pageIndex: number; pageLabel: string; rect?: number[]; pageView?: number[] },
+  comment: string,
+): Promise<string> {
+  if (!img.rect || img.rect.length < 4 || !img.pageView || img.pageView.length < 4) {
+    throw new Error("阅读模式自由截图无法直接保存为 PDF 图片批注，可直接用于 AI 提问或复制回答");
+  }
+  const settings = getSettings();
+  const top = Math.max(0, Math.floor(img.pageView[3] - img.rect[3]));
+  const formatted = markdownToComment(comment);
+  const json = {
+    key: Zotero.DataObjectUtilities.generateKey(),
+    type: "image",
+    comment: formatted,
+    color: resolveColor(),
+    pageLabel: img.pageLabel,
+    sortIndex: sortIndex(img.pageIndex, 0, top),
+    position: { pageIndex: img.pageIndex, rects: [img.rect] },
+    tags: formatted && settings.annotationTag.trim() ? [{ name: settings.annotationTag.trim() }] : [],
   };
   await Zotero.Annotations.saveFromJSON(attachment, json);
   return json.key;
