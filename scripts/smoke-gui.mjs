@@ -82,7 +82,10 @@ function resolveZoteroBin(explicitBin) {
     if (existsSync(mac)) return mac;
   } else if (process.platform === "linux") {
     try {
-      const fromPath = execFileSync("which", ["zotero"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+      const fromPath = execFileSync("which", ["zotero"], {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+      }).trim();
       if (fromPath && existsSync(fromPath)) return fromPath;
     } catch {
       // ignore
@@ -128,7 +131,9 @@ async function waitFor(fn, { timeoutMs = 15_000, intervalMs = 300, label = "cond
     }
     await sleep(intervalMs);
   }
-  throw new Error(`等待超时（${label}）：${lastErr ? String(lastErr.message || lastErr) : "条件未成立"}`);
+  throw new Error(
+    `等待超时（${label}）：${lastErr ? String(lastErr.message || lastErr) : "条件未成立"}`,
+  );
 }
 
 /** 结束测试 Zotero 进程树。 */
@@ -161,7 +166,10 @@ async function main() {
 
   if (!opts.skipBuild) {
     console.log("[smoke] Running npm run build:dev ...");
-    execFileSync(process.execPath, [path.join(ROOT, "scripts/build.mjs"), "--dev"], { cwd: ROOT, stdio: "inherit" });
+    execFileSync(process.execPath, [path.join(ROOT, "scripts/build.mjs"), "--dev"], {
+      cwd: ROOT,
+      stdio: "inherit",
+    });
   }
 
   const xpiPath = path.join(ROOT, `build/zotero-gloss-${pkg.version}.xpi`);
@@ -226,7 +234,12 @@ async function main() {
     let zoteroEnv = process.env;
     if (process.platform === "linux") {
       xvfb = await startXvfb(waitFor);
-      zoteroEnv = { ...process.env, DISPLAY: xvfb.display, GDK_BACKEND: "x11", MOZ_ENABLE_WAYLAND: "0" };
+      zoteroEnv = {
+        ...process.env,
+        DISPLAY: xvfb.display,
+        GDK_BACKEND: "x11",
+        MOZ_ENABLE_WAYLAND: "0",
+      };
       console.log(`[smoke] Xvfb: ${xvfb.display}`);
     }
 
@@ -247,7 +260,11 @@ async function main() {
     await waitFor(
       async () => {
         if (spawnError) throw spawnError;
-        const res = await zoteroEval(port, "return { ok: Boolean(addon && Zotero.Gloss), version: addon?.version };", 3000);
+        const res = await zoteroEval(
+          port,
+          "return { ok: Boolean(addon && Zotero.Gloss), version: addon?.version };",
+          3000,
+        );
         return res?.ok ? res : null;
       },
       { timeoutMs: opts.timeoutMs, intervalMs: 500, label: "Zotero & Gloss /gloss/eval ready" },
@@ -273,8 +290,18 @@ async function main() {
       }
       await sleep(600);
       const file = "01-startup.png";
-      const stats = captureWindow({ captureScript, display: xvfb?.display, pid: child.pid, outPath: path.join(outDir, file), titleContains: "Zotero" });
-      return { detail: `v${info.version} · 主窗口 "${info.title}"`, screenshot: file, imageStats: stats };
+      const stats = captureWindow({
+        captureScript,
+        display: xvfb?.display,
+        pid: child.pid,
+        outPath: path.join(outDir, file),
+        titleContains: "Zotero",
+      });
+      return {
+        detail: `v${info.version} · 主窗口 "${info.title}"`,
+        screenshot: file,
+        imageStats: stats,
+      };
     });
 
     // 2. 主窗口 Gloss 菜单与偏好设置面板
@@ -385,7 +412,11 @@ async function main() {
           outPath: path.join(outDir, file),
           titleContains: prefInfo.kind === "window" ? "设置" : "Zotero",
         });
-        return { detail: `菜单项：${menu.join(" / ")} · ${prefInfo.kind}`, screenshot: file, imageStats: stats };
+        return {
+          detail: `菜单项：${menu.join(" / ")} · ${prefInfo.kind}`,
+          screenshot: file,
+          imageStats: stats,
+        };
       } finally {
         await zoteroEval(
           port,
@@ -449,10 +480,19 @@ async function main() {
         { timeoutMs: 25_000, intervalMs: 400, label: "PDF reader & canvas ready" },
       );
 
-      await zoteroEval(port, "addon.panel?.hide(); await new Promise(r => Zotero.getMainWindow().requestAnimationFrame(() => Zotero.getMainWindow().requestAnimationFrame(r)));");
+      await zoteroEval(
+        port,
+        "addon.panel?.hide(); await new Promise(r => Zotero.getMainWindow().requestAnimationFrame(() => Zotero.getMainWindow().requestAnimationFrame(r)));",
+      );
       await sleep(700);
       const file = "03-pdf-reader.png";
-      const stats = captureWindow({ captureScript, display: xvfb?.display, pid: child.pid, outPath: path.join(outDir, file), titleContains: "Zotero" });
+      const stats = captureWindow({
+        captureScript,
+        display: xvfb?.display,
+        pid: child.pid,
+        outPath: path.join(outDir, file),
+        titleContains: "Zotero",
+      });
       return {
         detail: `附件 #${createdItem.attachmentID} · 页数 ${readerInfo.pages} · 工具栏=${readerInfo.hasToolbar} · tab=${readerInfo.selectedType}`,
         screenshot: file,
@@ -482,8 +522,18 @@ async function main() {
 
       await sleep(600);
       const file = "04-chat-panel.png";
-      const stats = captureWindow({ captureScript, display: xvfb?.display, pid: child.pid, outPath: path.join(outDir, file), titleContains: "Zotero" });
-      return { detail: `mode=${chatInfo.mode} · #app 子节点 ${chatInfo.children}`, screenshot: file, imageStats: stats };
+      const stats = captureWindow({
+        captureScript,
+        display: xvfb?.display,
+        pid: child.pid,
+        outPath: path.join(outDir, file),
+        titleContains: "Zotero",
+      });
+      return {
+        detail: `mode=${chatInfo.mode} · #app 子节点 ${chatInfo.children}`,
+        screenshot: file,
+        imageStats: stats,
+      };
     });
 
     // 5. 注入确定性脉络数据并打开文章脉络面板
@@ -559,7 +609,9 @@ async function main() {
         },
         { timeoutMs: 12_000, intervalMs: 300, label: "outline gutter rendered" },
       ).catch((err) => {
-        throw new Error(`${err.message}\n  ctx=${JSON.stringify(outlineInfo)} diag=${JSON.stringify(lastGutterDiag)}`);
+        throw new Error(
+          `${err.message}\n  ctx=${JSON.stringify(outlineInfo)} diag=${JSON.stringify(lastGutterDiag)}`,
+        );
       });
 
       await sleep(600);
@@ -649,10 +701,18 @@ async function main() {
         throw new Error(`脉络侧栏高度异常：${JSON.stringify(sidebarHealth)}`);
       }
       if (sidebarHealth.mutations >= 20) {
-        throw new Error(`检测到阅读器 MutationObserver 高频自激（疑似卡顿死循环）：${JSON.stringify(sidebarHealth)}`);
+        throw new Error(
+          `检测到阅读器 MutationObserver 高频自激（疑似卡顿死循环）：${JSON.stringify(sidebarHealth)}`,
+        );
       }
       const file = "05-outline-gutter.png";
-      const stats = captureWindow({ captureScript, display: xvfb?.display, pid: child.pid, outPath: path.join(outDir, file), titleContains: "Zotero" });
+      const stats = captureWindow({
+        captureScript,
+        display: xvfb?.display,
+        pid: child.pid,
+        outPath: path.join(outDir, file),
+        titleContains: "Zotero",
+      });
       return {
         detail: `注入 ${outlineInfo.sections} 个章节 · DOM 文本 ${domInfo.textLen} 字 · h=${sidebarHealth.gutterHeight}px · order=${sidebarHealth.tabOrder} · mo=${sidebarHealth.mutations}/s · 原生和脉络按钮开关通过`,
         screenshot: file,
@@ -702,7 +762,8 @@ async function main() {
       if (!createdItem) throw new Error("前置样例 PDF 未创建");
       const longLines = Array.from(
         { length: 14 },
-        (_, i) => `- 要点 ${i + 1}：通过长文本冒烟样例验证阅读抽屉工具栏固定、独立滚动区域与展开/还原切换（p. ${(i % 2) + 1}）。`,
+        (_, i) =>
+          `- 要点 ${i + 1}：通过长文本冒烟样例验证阅读抽屉工具栏固定、独立滚动区域与展开/还原切换（p. ${(i % 2) + 1}）。`,
       ).join("\n");
       const prep = await zoteroEval(
         port,
@@ -780,7 +841,13 @@ async function main() {
           throw new Error(`结论抽屉布局尺寸异常：${JSON.stringify(uiInfo)}`);
         }
         await sleep(500);
-        stats = captureWindow({ captureScript, display: xvfb?.display, pid: child.pid, outPath: path.join(outDir, file), titleContains: "Zotero" });
+        stats = captureWindow({
+          captureScript,
+          display: xvfb?.display,
+          pid: child.pid,
+          outPath: path.join(outDir, file),
+          titleContains: "Zotero",
+        });
       } finally {
         await zoteroEval(
           port,
@@ -862,7 +929,11 @@ async function main() {
               };
             `,
             ),
-          { timeoutMs: 12_000, intervalMs: 300, label: "quick session visible in session dropdown" },
+          {
+            timeoutMs: 12_000,
+            intervalMs: 300,
+            label: "quick session visible in session dropdown",
+          },
         );
 
         if (uiInfo.targetSelected || uiInfo.selectedCount !== 1) {
@@ -870,7 +941,13 @@ async function main() {
         }
 
         await sleep(400);
-        stats = captureWindow({ captureScript, display: xvfb?.display, pid: child.pid, outPath: path.join(outDir, file), titleContains: "Zotero" });
+        stats = captureWindow({
+          captureScript,
+          display: xvfb?.display,
+          pid: child.pid,
+          outPath: path.join(outDir, file),
+          titleContains: "Zotero",
+        });
         return {
           detail: `active 保持不变 · 列表共 ${uiInfo.optionCount} 项 · 新会话未抢占选中态`,
           screenshot: file,
@@ -992,11 +1069,19 @@ async function main() {
         );
 
         if (themeInfo.contrast < 4.5) {
-          throw new Error(`暗色主题聊天侧栏对比度不足（${themeInfo.contrast} < 4.5）：${JSON.stringify(themeInfo)}`);
+          throw new Error(
+            `暗色主题聊天侧栏对比度不足（${themeInfo.contrast} < 4.5）：${JSON.stringify(themeInfo)}`,
+          );
         }
 
         await sleep(500);
-        const stats = captureWindow({ captureScript, display: xvfb?.display, pid: child.pid, outPath: path.join(outDir, file), titleContains: "Zotero" });
+        const stats = captureWindow({
+          captureScript,
+          display: xvfb?.display,
+          pid: child.pid,
+          outPath: path.join(outDir, file),
+          titleContains: "Zotero",
+        });
         return {
           detail: `chat bg=${themeInfo.chatBg} fg=${themeInfo.chatFg} · 对比度=${themeInfo.contrast}:1 · media=${themeInfo.darkMedia} · gutter=${themeInfo.gutterBg || "inherit"}`,
           screenshot: file,
@@ -1139,7 +1224,9 @@ async function main() {
         const txDelta = gesture.afterPan.tx - gesture.afterZoom.tx;
         const tyDelta = gesture.afterPan.ty - gesture.afterZoom.ty;
         if (Math.abs(txDelta - gesture.dx) > 2 || Math.abs(tyDelta - gesture.dy) > 2) {
-          throw new Error(`平移位移异常：delta=(${txDelta}, ${tyDelta})，期望=(${gesture.dx}, ${gesture.dy})`);
+          throw new Error(
+            `平移位移异常：delta=(${txDelta}, ${tyDelta})，期望=(${gesture.dx}, ${gesture.dy})`,
+          );
         }
 
         await sleep(500);
@@ -1170,12 +1257,16 @@ async function main() {
           imageStats: stats,
         };
       } finally {
-        await zoteroEval(port, 'Services.wm.getMostRecentWindow("gloss:diagram")?.close();').catch(() => {});
+        await zoteroEval(port, 'Services.wm.getMostRecentWindow("gloss:diagram")?.close();').catch(
+          () => {},
+        );
       }
     });
   } finally {
     if (opts.keep) {
-      console.log(`[smoke] --keep enabled; leaving Zotero PID=${child?.pid ?? "n/a"} and profile ${tmpRoot}`);
+      console.log(
+        `[smoke] --keep enabled; leaving Zotero PID=${child?.pid ?? "n/a"} and profile ${tmpRoot}`,
+      );
     } else {
       stopProcessTree(child?.pid);
       xvfb?.stop();
@@ -1199,7 +1290,9 @@ async function main() {
   await writeFile(path.join(outDir, "index.html"), renderSmokeReportHtml(report), "utf8");
 
   const passCount = scenarios.filter((s) => s.passed).length;
-  console.log(`\n[smoke] Summary: ${passCount}/${scenarios.length} passed in ${totalDurationMs} ms`);
+  console.log(
+    `\n[smoke] Summary: ${passCount}/${scenarios.length} passed in ${totalDurationMs} ms`,
+  );
   console.log(`[smoke] Report: ${path.join(outDir, "index.html")}`);
   if (!passed) process.exitCode = 1;
 }

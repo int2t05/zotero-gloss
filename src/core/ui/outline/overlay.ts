@@ -54,7 +54,13 @@ export class OutlineOverlay {
   private popupSig = "";
   private holeSig = "";
 
-  constructor(win: any, doc: Document, root: HTMLElement, view: ReaderViewAdapter, callbacks: OverlayCallbacks) {
+  constructor(
+    win: any,
+    doc: Document,
+    root: HTMLElement,
+    view: ReaderViewAdapter,
+    callbacks: OverlayCallbacks,
+  ) {
     this.win = win;
     this.doc = doc;
     this.root = root;
@@ -85,17 +91,31 @@ export class OutlineOverlay {
       const frame = reader?._iframe as Element | undefined;
       if (readerDoc && frame && mode !== "none") {
         const R = frame.getBoundingClientRect();
-        for (const p of Array.from(readerDoc.querySelectorAll(".view-popup, .dialog-popup-overlay, .appearance-popup"))) {
+        for (const p of Array.from(
+          readerDoc.querySelectorAll(".view-popup, .dialog-popup-overlay, .appearance-popup"),
+        )) {
           const r = p.getBoundingClientRect();
           if (r.width < 4 || r.height < 4) continue;
-          boxes.push({ left: R.left + r.left, top: R.top + r.top, right: R.left + r.right, bottom: R.top + r.bottom });
+          boxes.push({
+            left: R.left + r.left,
+            top: R.top + r.top,
+            right: R.left + r.right,
+            bottom: R.top + r.bottom,
+          });
         }
       }
     } catch {
       // reader closing
     }
-    const sig = boxes.map((b) => `${Math.round(b.left)},${Math.round(b.top)},${Math.round(b.right)},${Math.round(b.bottom)}`).join(";");
-    const elSig = holeEls.map((el) => (el.hidden ? "-" : rectSig(el.getBoundingClientRect()))).join(";");
+    const sig = boxes
+      .map(
+        (b) =>
+          `${Math.round(b.left)},${Math.round(b.top)},${Math.round(b.right)},${Math.round(b.bottom)}`,
+      )
+      .join(";");
+    const elSig = holeEls
+      .map((el) => (el.hidden ? "-" : rectSig(el.getBoundingClientRect())))
+      .join(";");
     if (sig === this.popupSig && elSig === this.holeSig) return;
     this.popupSig = sig;
     this.holeSig = elSig;
@@ -147,7 +167,10 @@ export class OutlineOverlay {
       for (const [index, a] of f.node.anchors.entries()) {
         total++;
         const describe = (status: string) =>
-          chips?.[index]?.setAttribute("title", [status, a.quote || a.caption, `第 ${a.page} 页`].filter(Boolean).join(" · "));
+          chips?.[index]?.setAttribute(
+            "title",
+            [status, a.quote || a.caption, `第 ${a.page} 页`].filter(Boolean).join(" · "),
+          );
         describe("未定位，缺少引文或图号");
         if (!a.quote && !a.figure) continue;
         const region = await resolveAnchor(reader, a);
@@ -201,7 +224,9 @@ export class OutlineOverlay {
       const g = makeSvgEl(doc, "g", { class: "glo-mark-item" });
       g.style.setProperty("--glo-guide", f.color);
       const box = makeSvgEl(doc, "rect", { class: "glo-mark-block", rx: "4", ry: "4" });
-      const focus = f.region.focus.map(() => makeSvgEl(doc, "rect", { class: "glo-mark-focus", rx: "2", ry: "2" }));
+      const focus = f.region.focus.map(() =>
+        makeSvgEl(doc, "rect", { class: "glo-mark-focus", rx: "2", ry: "2" }),
+      );
       const lines = f.region.focus.map(() => makeSvgEl(doc, "line", { class: "glo-mark-line" }));
       g.append(box, ...focus, ...lines);
       layer.append(g);
@@ -247,7 +272,14 @@ export class OutlineOverlay {
         it.els.box.setAttribute("width", String(b.right - b.left + pad * 2));
         it.els.box.setAttribute("height", String(b.bottom - b.top + pad * 2));
 
-        this.ensureFocusPool(parentGroup, it.els.focus, it.els.lines, resolved.focus.length, "glo-mark-focus", "glo-mark-line");
+        this.ensureFocusPool(
+          parentGroup,
+          it.els.focus,
+          it.els.lines,
+          resolved.focus.length,
+          "glo-mark-focus",
+          "glo-mark-line",
+        );
         resolved.focus.forEach((fb, i) => {
           it.focus.push(fb);
           const f = it.els.focus[i];
@@ -298,7 +330,9 @@ export class OutlineOverlay {
     const group = makeSvgEl(doc, "g", { "clip-path": `url(#${clipId})`, mask: `url(#${maskId})` });
     group.style.setProperty("--glo-guide", color);
     const box = makeSvgEl(doc, "rect", { class: "glo-guide-box", rx: "6", ry: "6" });
-    const focus = region.focus.map(() => makeSvgEl(doc, "rect", { class: "glo-guide-focus", rx: "2", ry: "2" }));
+    const focus = region.focus.map(() =>
+      makeSvgEl(doc, "rect", { class: "glo-guide-focus", rx: "2", ry: "2" }),
+    );
     const marks = region.focus.map(() => makeSvgEl(doc, "line", { class: "glo-guide-mark" }));
     const path = makeSvgEl(doc, "path", { class: "glo-guide-line" });
     const dot = makeSvgEl(doc, "circle", { class: "glo-guide-dot", r: "3" });
@@ -350,7 +384,9 @@ export class OutlineOverlay {
       const bx = target.left - pad;
       const by = target.top - pad;
       const bw = target.right - target.left + pad * 2;
-      const bh = resolved.exact ? target.bottom - target.top + pad * 2 : Math.min(60, target.bottom - target.top);
+      const bh = resolved.exact
+        ? target.bottom - target.top + pad * 2
+        : Math.min(60, target.bottom - target.top);
       box.setAttribute("x", String(bx));
       box.setAttribute("y", String(by));
       box.setAttribute("width", String(bw));
@@ -359,7 +395,15 @@ export class OutlineOverlay {
       guide.box = { left: bx, top: by, right: bx + bw, bottom: by + bh };
       guide.focus = [];
 
-      this.ensureFocusPool(group, focus, marks, resolved.focus.length, "glo-guide-focus", "glo-guide-mark", path);
+      this.ensureFocusPool(
+        group,
+        focus,
+        marks,
+        resolved.focus.length,
+        "glo-guide-focus",
+        "glo-guide-mark",
+        path,
+      );
       resolved.focus.forEach((fb, i) => {
         const f = focus[i];
         const m = marks[i];
@@ -460,7 +504,15 @@ export class OutlineOverlay {
     if (mask.getAttribute("data-sig") === sig && mask.firstChild) return;
     mask.setAttribute("data-sig", sig);
     mask.textContent = "";
-    mask.append(makeSvgEl(this.doc, "rect", { x: "-10000", y: "-10000", width: "30000", height: "30000", fill: "white" }));
+    mask.append(
+      makeSvgEl(this.doc, "rect", {
+        x: "-10000",
+        y: "-10000",
+        width: "30000",
+        height: "30000",
+        fill: "white",
+      }),
+    );
     for (const b of this.popupBoxes) {
       mask.append(
         makeSvgEl(this.doc, "rect", {

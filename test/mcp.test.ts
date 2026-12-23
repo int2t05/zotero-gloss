@@ -1,12 +1,22 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { handleMcpPost, normalizeInputSchema, type McpServerImpl } from "../src/core/mcp/protocol.ts";
+import {
+  handleMcpPost,
+  normalizeInputSchema,
+  type McpServerImpl,
+} from "../src/core/mcp/protocol.ts";
 
 function server(calls: any[] = []): McpServerImpl {
   return {
     name: "zotero",
     version: "test",
-    listTools: () => [{ name: "paper_read", description: "Read pages", inputSchema: { type: "object", properties: { pages: { type: "string" } } } }],
+    listTools: () => [
+      {
+        name: "paper_read",
+        description: "Read pages",
+        inputSchema: { type: "object", properties: { pages: { type: "string" } } },
+      },
+    ],
     async callTool(name, args) {
       calls.push({ name, args });
       if (args["fail"]) throw new Error("boom");
@@ -16,12 +26,18 @@ function server(calls: any[] = []): McpServerImpl {
 }
 
 test("initialize echoes a supported protocol version and falls back to the latest", async () => {
-  const a = await handleMcpPost({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-03-26" } }, server());
+  const a = await handleMcpPost(
+    { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-03-26" } },
+    server(),
+  );
   assert.equal(a.status, 200);
   assert.equal(a.body.result.protocolVersion, "2025-03-26");
   assert.deepEqual(a.body.result.serverInfo, { name: "zotero", version: "test" });
   assert.ok(a.body.result.capabilities.tools);
-  const b = await handleMcpPost({ jsonrpc: "2.0", id: 2, method: "initialize", params: { protocolVersion: "1999-01-01" } }, server());
+  const b = await handleMcpPost(
+    { jsonrpc: "2.0", id: 2, method: "initialize", params: { protocolVersion: "1999-01-01" } },
+    server(),
+  );
   assert.equal(b.body.result.protocolVersion, "2025-11-25");
 });
 
@@ -35,7 +51,12 @@ test("tools/list and tools/call", async () => {
   const list = await handleMcpPost({ jsonrpc: "2.0", id: 3, method: "tools/list" }, server(calls));
   assert.equal(list.body.result.tools[0].name, "paper_read");
   const call = await handleMcpPost(
-    JSON.stringify({ jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "paper_read", arguments: { pages: "3-4" } } }),
+    JSON.stringify({
+      jsonrpc: "2.0",
+      id: 4,
+      method: "tools/call",
+      params: { name: "paper_read", arguments: { pages: "3-4" } },
+    }),
     server(calls),
   );
   assert.deepEqual(call.body.result, { content: [{ type: "text", text: "read 3-4" }] });
@@ -43,10 +64,21 @@ test("tools/list and tools/call", async () => {
 });
 
 test("tool failures become isError results, unknown tools are protocol errors", async () => {
-  const fail = await handleMcpPost({ jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: "paper_read", arguments: { fail: true } } }, server());
+  const fail = await handleMcpPost(
+    {
+      jsonrpc: "2.0",
+      id: 5,
+      method: "tools/call",
+      params: { name: "paper_read", arguments: { fail: true } },
+    },
+    server(),
+  );
   assert.equal(fail.body.result.isError, true);
   assert.match(fail.body.result.content[0].text, /boom/);
-  const unknown = await handleMcpPost({ jsonrpc: "2.0", id: 6, method: "tools/call", params: { name: "nope" } }, server());
+  const unknown = await handleMcpPost(
+    { jsonrpc: "2.0", id: 6, method: "tools/call", params: { name: "nope" } },
+    server(),
+  );
   assert.equal(unknown.body.error.code, -32602);
 });
 
@@ -68,7 +100,10 @@ test("unknown methods, bad JSON and batches", async () => {
 test("normalizeInputSchema strips non-JSON keys and forces an object root", () => {
   const sym = Symbol("kind");
   const schema: any = { type: "object", properties: { a: { type: "string" } }, [sym]: "Object" };
-  assert.deepEqual(normalizeInputSchema(schema), { type: "object", properties: { a: { type: "string" } } });
+  assert.deepEqual(normalizeInputSchema(schema), {
+    type: "object",
+    properties: { a: { type: "string" } },
+  });
   assert.deepEqual(normalizeInputSchema({ type: "string" }), { type: "object", properties: {} });
   assert.deepEqual(normalizeInputSchema({ type: "object" }), { type: "object", properties: {} });
 });
@@ -81,7 +116,13 @@ test("tools/call uses hasTool fast path and forwards _meta toolUseId without cal
     version: "test",
     listTools() {
       listCount++;
-      return [{ name: "paper_read", description: "Read", inputSchema: { type: "object", properties: {} } }];
+      return [
+        {
+          name: "paper_read",
+          description: "Read",
+          inputSchema: { type: "object", properties: {} },
+        },
+      ];
     },
     hasTool: (name) => name === "paper_read",
     async callTool(_name, _args, meta) {

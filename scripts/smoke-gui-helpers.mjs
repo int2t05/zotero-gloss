@@ -60,7 +60,13 @@ export function selectLinuxWindow(windows, titleContains = "") {
   const byArea = (a, b) => b.width * b.height - a.width * a.height;
   if (titleContains) {
     const needle = String(titleContains).toLowerCase();
-    const matched = valid.filter((w) => String(w.title || "").toLowerCase().includes(needle)).sort(byArea);
+    const matched = valid
+      .filter((w) =>
+        String(w.title || "")
+          .toLowerCase()
+          .includes(needle),
+      )
+      .sort(byArea);
     if (matched.length > 0) return matched[0];
   }
   return [...valid].sort(byArea)[0];
@@ -193,7 +199,8 @@ export function buildSampleOutline(now = Date.now()) {
         anchors: [
           {
             page: 1,
-            quote: "This minimal two-page PDF validates Zotero reader rendering and Gloss UI hooks.",
+            quote:
+              "This minimal two-page PDF validates Zotero reader rendering and Gloss UI hooks.",
             comment: "摘要核心目标",
           },
         ],
@@ -205,7 +212,8 @@ export function buildSampleOutline(now = Date.now()) {
             anchors: [
               {
                 page: 1,
-                quote: "We measure attention-guided outline anchoring with deterministic synthetic text.",
+                quote:
+                  "We measure attention-guided outline anchoring with deterministic synthetic text.",
               },
             ],
             children: [],
@@ -220,7 +228,8 @@ export function buildSampleOutline(now = Date.now()) {
         anchors: [
           {
             page: 2,
-            quote: "Our smoke test verifies toolbar injection, chat iframe mounting, and outline nodes.",
+            quote:
+              "Our smoke test verifies toolbar injection, chat iframe mounting, and outline nodes.",
           },
         ],
         children: [],
@@ -316,8 +325,12 @@ export function renderSmokeReportHtml(report) {
       const img = s.screenshot
         ? `<a href="${escapeHtml(s.screenshot)}" target="_blank"><img src="${escapeHtml(s.screenshot)}" alt="${escapeHtml(s.id)}" /></a>`
         : `<div class="no-img">无截图</div>`;
-      const details = s.error ? `<pre class="err">${escapeHtml(s.error)}</pre>` : `<p class="meta">${escapeHtml(s.detail || "")}</p>`;
-      const size = s.imageStats ? `${s.imageStats.width}×${s.imageStats.height} · 采样色 ${s.imageStats.uniqueColors}` : "";
+      const details = s.error
+        ? `<pre class="err">${escapeHtml(s.error)}</pre>`
+        : `<p class="meta">${escapeHtml(s.detail || "")}</p>`;
+      const size = s.imageStats
+        ? `${s.imageStats.width}×${s.imageStats.height} · 采样色 ${s.imageStats.uniqueColors}`
+        : "";
       return `
       <article class="card ${cls}">
         <header>

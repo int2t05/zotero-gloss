@@ -1,9 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import {
-  assembleSystemPrompt,
-  buildCliSystemPrompt,
-} from "../src/core/prompts/sections.ts";
+import { assembleSystemPrompt, buildCliSystemPrompt } from "../src/core/prompts/sections.ts";
 import {
   PAPER_OVERVIEW_DESCRIPTION,
   webSearchDescription,
@@ -37,7 +34,10 @@ describe("prompts layered assembly", () => {
     assert.ok(iPaper > iAnnotation);
     assert.ok(iOutput > iPaper);
     assert.ok(iCustom > iOutput);
-    assert.ok(!prompt.includes("# Tools in this environment"), "API prompt omits CLI note by default");
+    assert.ok(
+      !prompt.includes("# Tools in this environment"),
+      "API prompt omits CLI note by default",
+    );
 
     // 批注补评 vs 软删除关键规则
     assert.match(prompt, /call get_annotations first/);
@@ -47,9 +47,15 @@ describe("prompts layered assembly", () => {
     assert.match(prompt, /≤ 5 per request/);
 
     // 幻觉、引用与工具分工约束
-    assert.match(prompt, /If a figure, number, or claim is not verified in tool output, say so explicitly instead of guessing\./);
+    assert.match(
+      prompt,
+      /If a figure, number, or claim is not verified in tool output, say so explicitly instead of guessing\./,
+    );
     assert.match(prompt, /Cite only URLs\/arXiv IDs actually returned by tools\./);
-    assert.match(prompt, /list_sessions \(omit item_key for other papers, pass item_key for this paper\)/);
+    assert.match(
+      prompt,
+      /list_sessions \(omit item_key for other papers, pass item_key for this paper\)/,
+    );
     assert.match(prompt, /Call save_conclusion only when/);
     assert.match(prompt, /autoConclusion/);
     assert.match(prompt, /"- " bullet items/);
@@ -77,7 +83,9 @@ describe("prompts layered assembly", () => {
 
     const base = assembleSystemPrompt({ paper: { itemKey: "XYZ9" }, today: "2026-12-22" });
     const appended = buildCliSystemPrompt(base);
-    assert.ok(appended.endsWith("do not look for the PDF on disk or use shell / file tools to read it."));
+    assert.ok(
+      appended.endsWith("do not look for the PDF on disk or use shell / file tools to read it."),
+    );
     assert.equal(buildCliSystemPrompt(appended), appended, "must not duplicate CLI note");
 
     const baseWithCustom = assembleSystemPrompt({
@@ -87,8 +95,14 @@ describe("prompts layered assembly", () => {
     });
     const inserted = buildCliSystemPrompt(baseWithCustom);
     assert.ok(inserted.indexOf("# Tools in this environment") > 0);
-    assert.ok(inserted.indexOf("# Tools in this environment") < inserted.indexOf("# User instructions"));
-    assert.equal(buildCliSystemPrompt(inserted), inserted, "must stay idempotent with user instructions");
+    assert.ok(
+      inserted.indexOf("# Tools in this environment") < inserted.indexOf("# User instructions"),
+    );
+    assert.equal(
+      buildCliSystemPrompt(inserted),
+      inserted,
+      "must stay idempotent with user instructions",
+    );
   });
 });
 

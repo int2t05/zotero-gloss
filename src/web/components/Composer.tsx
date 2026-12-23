@@ -62,9 +62,17 @@ export function Composer({
     <div class="composer">
       {quote && (
         <div class="quote-chip">
-          <span class="quote-text">“{quote.text.length > 140 ? quote.text.slice(0, 140) + "…" : quote.text}”</span>
+          <span class="quote-text">
+            “{quote.text.length > 140 ? quote.text.slice(0, 140) + "…" : quote.text}”
+          </span>
           {quote.pageLabel && <span class="quote-page">p.{quote.pageLabel}</span>}
-          <button type="button" class="x" onClick={onClearQuote} title="移除引用" aria-label="移除引用">
+          <button
+            type="button"
+            class="x"
+            onClick={onClearQuote}
+            title="移除引用"
+            aria-label="移除引用"
+          >
             <Icon name="x" size={12} />
           </button>
         </div>
@@ -74,7 +82,13 @@ export function Composer({
           {attachments?.map((a, i) => (
             <div class="attach" key={i} title={a.label}>
               <img src={a.dataUrl} alt={a.label} />
-              <button type="button" class="x" onClick={() => onRemoveAttachment?.(i)} title="移除图片" aria-label="移除图片">
+              <button
+                type="button"
+                class="x"
+                onClick={() => onRemoveAttachment?.(i)}
+                title="移除图片"
+                aria-label="移除图片"
+              >
                 <Icon name="x" size={10} />
               </button>
             </div>
@@ -110,7 +124,13 @@ export function Composer({
         {busy && onStop ? (
           <>
             {text.trim() && (
-              <IconButton size="lg" variant="primary" onClick={send} title="排队发送（当前回答结束后处理）" aria-label="排队发送">
+              <IconButton
+                size="lg"
+                variant="primary"
+                onClick={send}
+                title="排队发送（当前回答结束后处理）"
+                aria-label="排队发送"
+              >
                 <Icon name="arrowUp" size={15} />
               </IconButton>
             )}

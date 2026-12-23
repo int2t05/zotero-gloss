@@ -18,12 +18,20 @@ import {
   type CliProviderId,
   type CliTurnSpec,
 } from "./providers";
-import { resolveExecutable, runCapture, spawn, spawnInteractive, type InteractiveProcess } from "./proc";
+import {
+  resolveExecutable,
+  runCapture,
+  spawn,
+  spawnInteractive,
+  type InteractiveProcess,
+} from "./proc";
 import { AGY_PLUGIN_NAME, saveAttachment, workspaceRoot } from "./workspace";
 
-const AGY_EFFORT_CONFLICT_RE = /invalid model selection|--effort\b.*(?:not supported|conflicts with)/i;
+const AGY_EFFORT_CONFLICT_RE =
+  /invalid model selection|--effort\b.*(?:not supported|conflicts with)/i;
 const ABORTED_ERROR = "已停止";
-const AGY_PLUGIN_MISSING_ERROR = "Antigravity 还没有安装 Zotero 工具插件：请在 Gloss 设置 →「模型来源」中点「安装插件」。";
+const AGY_PLUGIN_MISSING_ERROR =
+  "Antigravity 还没有安装 Zotero 工具插件：请在 Gloss 设置 →「模型来源」中点「安装插件」。";
 
 export interface AgyPluginStatus {
   installed: boolean;
@@ -55,7 +63,12 @@ function formatExitError(provider: CliProviderId, code: number, tail: string): s
   return `${CLI_PROVIDERS[provider].label} 退出（代码 ${code}）${tail ? `：${tail}` : ""}`;
 }
 
-function shouldRetryWithoutEffort(provider: CliProviderId, spec: CliTurnSpec, aborted: boolean, detail: string): boolean {
+function shouldRetryWithoutEffort(
+  provider: CliProviderId,
+  spec: CliTurnSpec,
+  aborted: boolean,
+  detail: string,
+): boolean {
   return provider === "agy" && !!spec.effort && !aborted && AGY_EFFORT_CONFLICT_RE.test(detail);
 }
 
@@ -77,7 +90,8 @@ export async function queryAgyPluginStatus(): Promise<AgyPluginStatus> {
     entry = list.find((p) => p?.name === AGY_PLUGIN_NAME) || null;
   } catch {
     // 兼容不支持 --json 的旧版 agy：回退到文本列表解析
-    if (r.stdout.includes(`- ${AGY_PLUGIN_NAME} `)) entry = { name: AGY_PLUGIN_NAME, enabled: r.stdout.includes(`${AGY_PLUGIN_NAME} (enabled)`) };
+    if (r.stdout.includes(`- ${AGY_PLUGIN_NAME} `))
+      entry = { name: AGY_PLUGIN_NAME, enabled: r.stdout.includes(`${AGY_PLUGIN_NAME} (enabled)`) };
   }
   if (!entry) return { installed: false, enabled: false, message: "未安装 Zotero 工具插件" };
   const enabled = entry.enabled !== false && entry.status !== "disabled";
@@ -86,7 +100,8 @@ export async function queryAgyPluginStatus(): Promise<AgyPluginStatus> {
 
 /** 确保 agy 插件已安装（仅缓存已确认安装的结果，避免状态滞留）。 */
 export async function ensureAgyPluginReady(
-  check: () => Promise<Pick<AgyPluginStatus, "installed"> | null> = () => queryAgyPluginStatus().catch(() => null),
+  check: () => Promise<Pick<AgyPluginStatus, "installed"> | null> = () =>
+    queryAgyPluginStatus().catch(() => null),
 ): Promise<void> {
   if (agyPluginReady) return;
   const status = await check();
@@ -178,7 +193,8 @@ export async function runCliTurn(
       () => gate,
     );
     try {
-      if (await waitOrAbort(prev, opts.signal)) return { ok: false, aborted: true, error: ABORTED_ERROR, text: "" };
+      if (await waitOrAbort(prev, opts.signal))
+        return { ok: false, aborted: true, error: ABORTED_ERROR, text: "" };
       await ensureAgyPluginReady();
       setAgyRun(bridge);
       try {
@@ -201,18 +217,27 @@ export async function runCliTurn(
   return runUnlocked(provider, spec, opts);
 }
 
-async function runPersistentAgyTurn(
-  spec: CliTurnSpec,
-  opts: CliRunOptions,
-): Promise<CliRunResult> {
+async function runPersistentAgyTurn(spec: CliTurnSpec, opts: CliRunOptions): Promise<CliRunResult> {
   if (opts.signal?.aborted) return { ok: false, aborted: true, error: ABORTED_ERROR, text: "" };
   const command = await executableFor("agy");
-  const configKey = JSON.stringify([command, opts.cwd, spec.model || "", spec.effort || "", spec.agyMode || ""]);
+  const configKey = JSON.stringify([
+    command,
+    opts.cwd,
+    spec.model || "",
+    spec.effort || "",
+    spec.agyMode || "",
+  ]);
 
   const attempt = async (allowReuse: boolean): Promise<CliRunResult> => {
     let worker: PersistentAgy;
     const cachedAgy = persistentAgy;
-    const reusing = allowReuse && !!cachedAgy && !cachedAgy.dead && cachedAgy.configKey === configKey && !!spec.resumeId && cachedAgy.conversationId === spec.resumeId;
+    const reusing =
+      allowReuse &&
+      !!cachedAgy &&
+      !cachedAgy.dead &&
+      cachedAgy.configKey === configKey &&
+      !!spec.resumeId &&
+      cachedAgy.conversationId === spec.resumeId;
     if (reusing && cachedAgy) {
       worker = cachedAgy;
       clearTimeout(worker.idleTimer);
@@ -412,7 +437,13 @@ const ONE_SHOT_IMAGE_GUARD =
 /** One-shot text completion through a CLI (no tools, nothing persisted where the CLI allows). */
 export async function cliComplete(
   modelId: string,
-  input: { systemPrompt?: string; prompt: string; images?: { data: string; mimeType: string }[]; reasoning?: string; signal?: AbortSignal },
+  input: {
+    systemPrompt?: string;
+    prompt: string;
+    images?: { data: string; mimeType: string }[];
+    reasoning?: string;
+    signal?: AbortSignal;
+  },
   onEvent?: (e: { type: "thinking" | "text"; text: string; thinking: string }) => void,
 ): Promise<string> {
   const parsed = parseCliModelId(modelId);
@@ -424,9 +455,13 @@ export async function cliComplete(
   // Claude Code disables tools via `--tools ""`; other CLIs need an explicit guard.
   const systemPrompt =
     provider !== "claude-code"
-      ? [input.systemPrompt, hasImages ? ONE_SHOT_IMAGE_GUARD : ONE_SHOT_GUARD].filter(Boolean).join("\n\n")
+      ? [input.systemPrompt, hasImages ? ONE_SHOT_IMAGE_GUARD : ONE_SHOT_GUARD]
+          .filter(Boolean)
+          .join("\n\n")
       : input.systemPrompt;
-  const effort = input.reasoning ? mapEffort(provider, input.reasoning, model, parseAgyCatalogJson(s.cliAgyCatalog)) : undefined;
+  const effort = input.reasoning
+    ? mapEffort(provider, input.reasoning, model, parseAgyCatalogJson(s.cliAgyCatalog))
+    : undefined;
   const spec: CliTurnSpec = {
     prompt: input.prompt,
     ...(systemPrompt !== undefined ? { systemPrompt } : {}),
@@ -438,7 +473,9 @@ export async function cliComplete(
   if (hasImages) {
     if (provider === "claude-code" && input.images) spec.images = input.images;
     else {
-      spec.imagePaths = await Promise.all((input.images || []).map((img) => saveAttachment(cwd, img)));
+      spec.imagePaths = await Promise.all(
+        (input.images || []).map((img) => saveAttachment(cwd, img)),
+      );
       if (provider === "agy") spec.agyMode = s.cliAgyMode || "auto";
     }
   }
@@ -473,9 +510,19 @@ export async function detectCli(provider: CliProviderId): Promise<CliStatus> {
     const path = await executableFor(provider);
     const r = await runCapture(path, ["--version"]);
     const version = ((r.stdout || r.stderr).trim().split("\n")[0] ?? "").slice(0, 80);
-    if (r.code !== 0) return { provider, ok: false, path, message: `运行 --version 失败（代码 ${r.code}）：${r.stderr.trim().slice(0, 200)}` };
+    if (r.code !== 0)
+      return {
+        provider,
+        ok: false,
+        path,
+        message: `运行 --version 失败（代码 ${r.code}）：${r.stderr.trim().slice(0, 200)}`,
+      };
     return { provider, ok: true, path, version, message: `${version} · ${path}` };
   } catch (e: any) {
-    return { provider, ok: false, message: `${e?.message || e}。${CLI_PROVIDERS[provider].install}` };
+    return {
+      provider,
+      ok: false,
+      message: `${e?.message || e}。${CLI_PROVIDERS[provider].install}`,
+    };
   }
 }

@@ -38,16 +38,31 @@ export function resolvePaperItem(ctx: ToolContext, itemKey?: string): any {
   if (ctx.sharedAttachmentID) {
     if (itemKey && itemKey !== ctx.paper.itemKey) throw new Error("只允许读取当前论文");
     const attachment = Zotero.Items.get(ctx.sharedAttachmentID);
-    if (!attachment || attachment.deleted || attachment.libraryID !== ctx.paper.libraryID ||
-        (attachment.parentItem || attachment).key !== ctx.paper.itemKey) throw new Error("附件已变化");
+    if (
+      !attachment ||
+      attachment.deleted ||
+      attachment.libraryID !== ctx.paper.libraryID ||
+      (attachment.parentItem || attachment).key !== ctx.paper.itemKey
+    )
+      throw new Error("附件已变化");
     return attachment;
   }
   const item = itemKey ? resolveItemKey(itemKey, ctx.paper.libraryID) : getItem(ctx.paper);
-  if (!item) throw new Error(itemKey ? `找不到条目 ${itemKey}，请先用 library_search 获取正确的 item_key` : "当前文献不存在");
+  if (!item)
+    throw new Error(
+      itemKey
+        ? `找不到条目 ${itemKey}，请先用 library_search 获取正确的 item_key`
+        : "当前文献不存在",
+    );
   if (!itemKey || itemKey === ctx.paper.itemKey) {
     const attachment = ctx.currentAttachment?.();
-    if (attachment && !attachment.deleted && attachment.libraryID === item.libraryID &&
-        (attachment.parentItem || attachment).key === item.key) return attachment;
+    if (
+      attachment &&
+      !attachment.deleted &&
+      attachment.libraryID === item.libraryID &&
+      (attachment.parentItem || attachment).key === item.key
+    )
+      return attachment;
   }
   return item;
 }
@@ -55,7 +70,9 @@ export function resolvePaperItem(ctx: ToolContext, itemKey?: string): any {
 /** Parse "3", "3-5", "3,5,7" (1-based) into 0-based page indices. */
 export function parsePages(spec: string, total: number): number[] {
   const out = new Set<number>();
-  for (const part of String(spec).split(/[,，\s]+/).filter(Boolean)) {
+  for (const part of String(spec)
+    .split(/[,，\s]+/)
+    .filter(Boolean)) {
     const m = part.match(/^(\d+)\s*[-–~]\s*(\d+)$/);
     if (m) {
       const a = Math.max(1, Number(m[1]));

@@ -108,19 +108,32 @@ function rowToMeta(r: any): SessionMeta {
   };
 }
 
-const META_COLS = "id, libraryID, itemKey, paperTitle, title, conclusion, model, created, updated, messageCount";
+const META_COLS =
+  "id, libraryID, itemKey, paperTitle, title, conclusion, model, created, updated, messageCount";
 
 export function newSessionID(): string {
   return `s_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
-export async function createSession(meta: Omit<SessionMeta, "created" | "updated" | "messageCount">): Promise<SessionMeta> {
+export async function createSession(
+  meta: Omit<SessionMeta, "created" | "updated" | "messageCount">,
+): Promise<SessionMeta> {
   const conn = requireDb();
   const now = Date.now();
   await conn.queryAsync(
     `INSERT INTO sessions (id, libraryID, itemKey, paperTitle, title, conclusion, model, created, updated, messageCount)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
-    [meta.id, meta.libraryID, meta.itemKey, meta.paperTitle, meta.title, meta.conclusion, meta.model, now, now],
+    [
+      meta.id,
+      meta.libraryID,
+      meta.itemKey,
+      meta.paperTitle,
+      meta.title,
+      meta.conclusion,
+      meta.model,
+      now,
+      now,
+    ],
   );
   return { ...meta, created: now, updated: now, messageCount: 0 };
 }
@@ -130,7 +143,10 @@ export async function getSession(id: string): Promise<SessionMeta | null> {
   return rows.length ? rowToMeta(rows[0]) : null;
 }
 
-export async function listSessionsForPaper(libraryID: number, itemKey: string): Promise<SessionMeta[]> {
+export async function listSessionsForPaper(
+  libraryID: number,
+  itemKey: string,
+): Promise<SessionMeta[]> {
   const rows = await requireDb().queryAsync(
     `SELECT ${META_COLS} FROM sessions WHERE libraryID = ? AND itemKey = ? ORDER BY updated DESC`,
     [libraryID, itemKey],
@@ -139,7 +155,10 @@ export async function listSessionsForPaper(libraryID: number, itemKey: string): 
 }
 
 /** 批量统计多篇文献的会话数，避免检索结果列表触发 N+1 SQL 查询。 */
-export async function countSessionsForPapers(libraryID: number, itemKeys: string[]): Promise<Map<string, number>> {
+export async function countSessionsForPapers(
+  libraryID: number,
+  itemKeys: string[],
+): Promise<Map<string, number>> {
   const map = new Map<string, number>();
   if (!itemKeys.length) return map;
   const placeholders = itemKeys.map(() => "?").join(",");
@@ -153,7 +172,11 @@ export async function countSessionsForPapers(libraryID: number, itemKeys: string
   return map;
 }
 
-export async function searchSessions(opts: { query?: string; excludeItemKey?: string; limit?: number }): Promise<SessionMeta[]> {
+export async function searchSessions(opts: {
+  query?: string;
+  excludeItemKey?: string;
+  limit?: number;
+}): Promise<SessionMeta[]> {
   const where: string[] = ["messageCount > 0"];
   const params: any[] = [];
   if (opts.excludeItemKey) {
@@ -175,7 +198,10 @@ export async function searchSessions(opts: { query?: string; excludeItemKey?: st
   return rows.map(rowToMeta);
 }
 
-export async function updateSession(id: string, patch: Partial<Pick<SessionMeta, "title" | "conclusion" | "model" | "paperTitle">>): Promise<void> {
+export async function updateSession(
+  id: string,
+  patch: Partial<Pick<SessionMeta, "title" | "conclusion" | "model" | "paperTitle">>,
+): Promise<void> {
   const keys = Object.keys(patch);
   if (!keys.length) return;
   await requireDb().queryAsync(
@@ -188,7 +214,10 @@ export async function deleteSession(id: string, paperKey: string): Promise<void>
   const conn = requireDb();
   await conn.executeTransaction(async () => {
     await conn.queryAsync(`DELETE FROM messages WHERE sessionID = ?`, [id]);
-    await conn.queryAsync("DELETE FROM kv WHERE key = ? AND value = ?", [activeSessionKey(paperKey), id]);
+    await conn.queryAsync("DELETE FROM kv WHERE key = ? AND value = ?", [
+      activeSessionKey(paperKey),
+      id,
+    ]);
     await conn.queryAsync(`DELETE FROM sessions WHERE id = ?`, [id]);
     await conn.queryAsync(`DELETE FROM kv WHERE key IN (?, ?, ?)`, [
       titleLockedKey(id),
@@ -199,7 +228,10 @@ export async function deleteSession(id: string, paperKey: string): Promise<void>
 }
 
 export async function loadMessages(sessionID: string): Promise<any[]> {
-  const rows = await requireDb().queryAsync(`SELECT data FROM messages WHERE sessionID = ? ORDER BY seq`, [sessionID]);
+  const rows = await requireDb().queryAsync(
+    `SELECT data FROM messages WHERE sessionID = ? ORDER BY seq`,
+    [sessionID],
+  );
   const out: any[] = [];
   for (const r of rows) {
     try {
@@ -212,22 +244,30 @@ export async function loadMessages(sessionID: string): Promise<any[]> {
 }
 
 /** Replace messages from index `from` onward with `messages.slice(from)`. */
-export async function saveMessages(sessionID: string, messages: any[], from: number): Promise<void> {
+export async function saveMessages(
+  sessionID: string,
+  messages: any[],
+  from: number,
+): Promise<void> {
   const conn = requireDb();
   const now = Date.now();
   await conn.executeTransaction(async () => {
-    await conn.queryAsync(`DELETE FROM messages WHERE sessionID = ? AND seq >= ?`, [sessionID, from]);
+    await conn.queryAsync(`DELETE FROM messages WHERE sessionID = ? AND seq >= ?`, [
+      sessionID,
+      from,
+    ]);
     for (let i = from; i < messages.length; i++) {
       const m = messages[i];
-      await conn.queryAsync(`INSERT INTO messages (sessionID, seq, role, data, created) VALUES (?, ?, ?, ?, ?)`, [
-        sessionID,
-        i,
-        m.role,
-        JSON.stringify(m),
-        m.timestamp || now,
-      ]);
+      await conn.queryAsync(
+        `INSERT INTO messages (sessionID, seq, role, data, created) VALUES (?, ?, ?, ?, ?)`,
+        [sessionID, i, m.role, JSON.stringify(m), m.timestamp || now],
+      );
     }
-    await conn.queryAsync(`UPDATE sessions SET messageCount = ?, updated = ? WHERE id = ?`, [messages.length, now, sessionID]);
+    await conn.queryAsync(`UPDATE sessions SET messageCount = ?, updated = ? WHERE id = ?`, [
+      messages.length,
+      now,
+      sessionID,
+    ]);
   });
 }
 
@@ -237,7 +277,10 @@ export async function kvGet(key: string): Promise<string | null> {
 }
 
 export async function kvSet(key: string, value: string): Promise<void> {
-  await requireDb().queryAsync(`INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)`, [key, value]);
+  await requireDb().queryAsync(`INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)`, [
+    key,
+    value,
+  ]);
 }
 
 export async function kvDelete(key: string): Promise<void> {
@@ -264,8 +307,15 @@ export async function isTitleLocked(sessionId: string): Promise<boolean> {
 export async function renameSession(sessionId: string, title: string): Promise<void> {
   const conn = requireDb();
   await conn.executeTransaction(async () => {
-    await conn.queryAsync(`UPDATE sessions SET title = ?, updated = ? WHERE id = ?`, [title, Date.now(), sessionId]);
-    await conn.queryAsync(`INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)`, [titleLockedKey(sessionId), "1"]);
+    await conn.queryAsync(`UPDATE sessions SET title = ?, updated = ? WHERE id = ?`, [
+      title,
+      Date.now(),
+      sessionId,
+    ]);
+    await conn.queryAsync(`INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)`, [
+      titleLockedKey(sessionId),
+      "1",
+    ]);
   });
 }
 
@@ -277,9 +327,16 @@ export async function saveSessionConclusion(
 ): Promise<void> {
   const conn = requireDb();
   await conn.executeTransaction(async () => {
-    await conn.queryAsync(`UPDATE sessions SET conclusion = ?, updated = ? WHERE id = ?`, [conclusion, Date.now(), sessionId]);
+    await conn.queryAsync(`UPDATE sessions SET conclusion = ?, updated = ? WHERE id = ?`, [
+      conclusion,
+      Date.now(),
+      sessionId,
+    ]);
     if (source) {
-      await conn.queryAsync(`INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)`, [conclusionSourceKey(sessionId), source]);
+      await conn.queryAsync(`INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)`, [
+        conclusionSourceKey(sessionId),
+        source,
+      ]);
     } else {
       await conn.queryAsync(`DELETE FROM kv WHERE key = ?`, [conclusionSourceKey(sessionId)]);
     }
@@ -300,10 +357,16 @@ export async function applyAutoConclusion(
       [...keys.map((k) => patch[k]), Date.now(), sessionId],
     );
     if (patch.title) {
-      await conn.queryAsync(`INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)`, [titleLockedKey(sessionId), "auto"]);
+      await conn.queryAsync(`INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)`, [
+        titleLockedKey(sessionId),
+        "auto",
+      ]);
     }
     if (patch.conclusion) {
-      await conn.queryAsync(`INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)`, [conclusionSourceKey(sessionId), "auto"]);
+      await conn.queryAsync(`INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)`, [
+        conclusionSourceKey(sessionId),
+        "auto",
+      ]);
     }
   });
 }

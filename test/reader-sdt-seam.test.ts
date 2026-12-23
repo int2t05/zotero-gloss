@@ -6,7 +6,10 @@ import * as esbuild from "esbuild";
 const root = path.resolve(import.meta.dirname, "..");
 
 /** 通过 esbuild 内存打包真实模块，仅 stub 外部依赖以验证 Reader/SDT seam 契约。 */
-async function loadBundledModule<T = any>(entryRel: string, stubs: Record<string, string> = {}): Promise<T> {
+async function loadBundledModule<T = any>(
+  entryRel: string,
+  stubs: Record<string, string> = {},
+): Promise<T> {
   const stubMap = new Map(Object.entries(stubs));
   const res = await esbuild.build({
     entryPoints: [path.join(root, entryRel)],
@@ -33,7 +36,9 @@ async function loadBundledModule<T = any>(entryRel: string, stubs: Record<string
   const first = res.outputFiles[0];
   assert.ok(first !== undefined);
   const code = first.text;
-  return import(`data:text/javascript;base64,${Buffer.from(code).toString("base64")}`) as Promise<T>;
+  return import(
+    `data:text/javascript;base64,${Buffer.from(code).toString("base64")}`
+  ) as Promise<T>;
 }
 
 describe("reader-utils seam", () => {
@@ -154,9 +159,7 @@ describe("sdt-formulas source registry", () => {
     });
 
     const structure = {
-      content: [
-        { anchor: { pageRects: [[2, 10, 20, 110, 80]] } },
-      ],
+      content: [{ anchor: { pageRects: [[2, 10, 20, 110, 80]] } }],
     };
 
     const nativeEl = {
@@ -170,7 +173,10 @@ describe("sdt-formulas source registry", () => {
       getAttribute: (name: string) => (name === "data-ref-path" ? "0" : null),
     } as unknown as Element;
     mod.registerFormulaSource(formulaEl, { pageIndex: 4, rect: [1, 2, 3, 4] });
-    assert.deepEqual(mod.resolveSdtSource(formulaEl, structure), { pageIndex: 4, rect: [1, 2, 3, 4] });
+    assert.deepEqual(mod.resolveSdtSource(formulaEl, structure), {
+      pageIndex: 4,
+      rect: [1, 2, 3, 4],
+    });
     assert.deepEqual(mod.resolveSdtSource(formulaEl), { pageIndex: 4, rect: [1, 2, 3, 4] });
 
     // 未注册且无 structure 时返回 null
@@ -193,10 +199,15 @@ describe("sdt-formulas source registry", () => {
     const replacedBlock = {
       ownerDocument: doc,
       closest: (sel: string) =>
-        sel === "[data-gloss-replaced]" ? { getAttribute: (n: string) => (n === "data-gloss-part" ? "12" : null) } : null,
+        sel === "[data-gloss-replaced]"
+          ? { getAttribute: (n: string) => (n === "data-gloss-part" ? "12" : null) }
+          : null,
     } as unknown as Element;
 
     assert.equal(mod.resolveFormulaFigure(replacedBlock), figure);
-    assert.equal(mod.resolveFormulaFigure({ ownerDocument: doc, closest: () => null } as unknown as Element), null);
+    assert.equal(
+      mod.resolveFormulaFigure({ ownerDocument: doc, closest: () => null } as unknown as Element),
+      null,
+    );
   });
 });

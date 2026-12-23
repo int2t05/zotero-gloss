@@ -41,13 +41,20 @@ function locationFingerprint(loc: any): string {
     return `destArr:${refKey}:${String(loc.dest[1]?.name || loc.dest[1] || "")}:${loc.dest[2] ?? ""}:${loc.dest[3] ?? ""}`;
   }
   if (loc.position && Number.isInteger(loc.position.pageIndex)) {
-    const r = Array.isArray(loc.position.rects?.[0]) ? loc.position.rects[0].map((v: any) => Math.round(Number(v) || 0)).join(",") : "";
+    const r = Array.isArray(loc.position.rects?.[0])
+      ? loc.position.rects[0].map((v: any) => Math.round(Number(v) || 0)).join(",")
+      : "";
     return `pos:${loc.position.pageIndex}:${r}`;
   }
   return "";
 }
 
-interface OutlineHint { title: string; depth?: number; after?: number; before?: number }
+interface OutlineHint {
+  title: string;
+  depth?: number;
+  after?: number;
+  before?: number;
+}
 
 function outlineHint(reader: any, loc: any): OutlineHint | null {
   const ir = waive(reader._internalReader);
@@ -76,7 +83,8 @@ function outlineHint(reader: any, loc: any): OutlineHint | null {
     return null;
   }
   const direct = visit(ir?._state?.outline);
-  if (direct || matches.length) return direct || (matches.length === 1 ? (matches[0] ?? null) : null);
+  if (direct || matches.length)
+    return direct || (matches.length === 1 ? (matches[0] ?? null) : null);
   return visit(ir?._baseViewOutline) || (matches.length === 1 ? (matches[0] ?? null) : null);
 }
 
@@ -87,7 +95,11 @@ function headingIndex(doc: Document): ReadingHeading[] {
     if (!heading && !el.matches("p")) continue;
     const text = el.textContent?.replace(/\s+/g, " ").trim();
     if (text && text.length <= 260) {
-      const entry: ReadingHeading = { index: Number(el.getAttribute("data-ref-path")), text, heading };
+      const entry: ReadingHeading = {
+        index: Number(el.getAttribute("data-ref-path")),
+        text,
+        heading,
+      };
       if (heading) entry.depth = Number(el.tagName[1]);
       headings.push(entry);
     }
@@ -103,7 +115,7 @@ export class SdtOutlineNavPatch {
   sync(reader: any, primary: any): void {
     const ir = waive(reader?._internalReader);
     const secondary = waive(ir?._secondarySDTView);
-    const views = [primary, secondary].filter(v => v && !v._destroyed && v._iframe?.isConnected);
+    const views = [primary, secondary].filter((v) => v && !v._destroyed && v._iframe?.isConnected);
     for (const [view, release] of this.entries) {
       if (!views.includes(view)) {
         release();
@@ -112,8 +124,13 @@ export class SdtOutlineNavPatch {
     }
     for (const view of views) {
       // PDF 异步返回的空书签会覆盖阅读模式大纲。仅在原生列表为空时恢复一次。
-      if (ir?._lastView === view && ir._state?.outline?.length === 0 && !this.restored.has(view)
-          && view._structure?.catalog?.outline?.length && view._iframeDocument?.getElementById("sdt-content")) {
+      if (
+        ir?._lastView === view &&
+        ir._state?.outline?.length === 0 &&
+        !this.restored.has(view) &&
+        view._structure?.catalog?.outline?.length &&
+        view._iframeDocument?.getElementById("sdt-content")
+      ) {
         this.restored.add(view);
         try {
           view._initOutline?.();
@@ -123,22 +140,34 @@ export class SdtOutlineNavPatch {
       }
       // 有些结构树把首字下沉的单个字母当成章名。只修正侧栏显示，原始引用仍由 Zotero 管理。
       const outline = ir?._state?.outline;
-      if (ir?._lastView === view && outline?.length && !this.repaired.has(outline) && view._options?.onSetOutline) {
+      if (
+        ir?._lastView === view &&
+        outline?.length &&
+        !this.repaired.has(outline) &&
+        view._options?.onSetOutline
+      ) {
         this.repaired.add(outline);
         let changed = false;
-        const fixed = Array.from(outline as any[], item => {
+        const fixed = Array.from(outline as any[], (item) => {
           const path = /^#sdt-(\d+)$/.exec(item.location?.href)?.[1];
           if (!path || !/^[A-Z]$/.test(item.title)) return item;
           const block = view._iframeDocument?.getElementById("sdt-" + path);
           const title = block?.previousElementSibling?.textContent?.trim();
-          if (!title || block.textContent.trim() !== item.title || !/^[IVX]+\.\s+.{2,90}$/.test(title)) return item;
+          if (
+            !title ||
+            block.textContent.trim() !== item.title ||
+            !/^[IVX]+\.\s+.{2,90}$/.test(title)
+          )
+            return item;
           changed = true;
           return { ...item, title };
         });
         if (changed) {
           try {
             view._options.onSetOutline(Components.utils.cloneInto(fixed, reader._iframeWindow));
-          } catch (e) { Zotero.debug("[Gloss] SDT title: " + e); }
+          } catch (e) {
+            Zotero.debug("[Gloss] SDT title: " + e);
+          }
         }
       }
       if (!this.entries.has(view) && view._iframeDocument && view.navigate) {
@@ -175,10 +204,20 @@ export class SdtOutlineNavPatch {
       const row = el?.closest?.("#j-outline-viewer .tree-node[page][x][y]");
       if (!row || el.closest(".expander")) return;
       const title = row.querySelector(".node-title")?.textContent?.trim();
-      const dest = [Number(row.getAttribute("page")) - 1, "XYZ", Number(row.getAttribute("x")), Number(row.getAttribute("y"))];
+      const dest = [
+        Number(row.getAttribute("page")) - 1,
+        "XYZ",
+        Number(row.getAttribute("x")),
+        Number(row.getAttribute("y")),
+      ];
       if (title) pending = { title, key: locationFingerprint({ dest }), time: Date.now() };
     };
-    const clickMatchesLocation = (click: { key: string; time: number } | null, loc: any, page: number | null, dest?: any[]) => {
+    const clickMatchesLocation = (
+      click: { key: string; time: number } | null,
+      loc: any,
+      page: number | null,
+      dest?: any[],
+    ) => {
       if (!click || Date.now() - click.time >= 2000) return false;
       if (click.key === locationFingerprint(loc)) return true;
       if (page === null || !Array.isArray(dest)) return false;
@@ -189,28 +228,39 @@ export class SdtOutlineNavPatch {
     const jump = (loc: any, options: any, hint: OutlineHint, page: number | null, dest?: any[]) => {
       const path = /^#sdt-(\d+(?:\.\d+)*)$/.exec(loc.href)?.[1];
       const ref = path ? Number(path.split(".")[0]) : undefined;
-      const block = (id: string | number) => doc.getElementById("sdt-" + id) || doc.querySelector('#sdt-content [data-ref-path="' + id + '"]');
+      const block = (id: string | number) =>
+        doc.getElementById("sdt-" + id) ||
+        doc.querySelector('#sdt-content [data-ref-path="' + id + '"]');
       let el: Element | null = path ? block(path) : null;
-      const bounds = page === null ? null : readingPageSpan(view._structure?.catalog?.pages?.[page]?.contentRange);
+      const bounds =
+        page === null
+          ? null
+          : readingPageSpan(view._structure?.catalog?.pages?.[page]?.contentRange);
       if (hint.title) {
         if (!headings?.length) headings = headingIndex(doc);
         const best = matchReadingHeading(hint.title, headings, bounds, ref, hint);
         if (best !== null && best !== ref) el = block(best) || el;
       }
       if (!el && ref !== undefined) el = block(ref);
-      if (el && /^[A-Z]$/.test(el.textContent?.trim() || "") && el.previousElementSibling?.matches("p")
-          && /^[IVX]+\.\s+.{2,90}$/.test(el.previousElementSibling.textContent?.trim() || "")) {
+      if (
+        el &&
+        /^[A-Z]$/.test(el.textContent?.trim() || "") &&
+        el.previousElementSibling?.matches("p") &&
+        /^[IVX]+\.\s+.{2,90}$/.test(el.previousElementSibling.textContent?.trim() || "")
+      ) {
         el = el.previousElementSibling;
       }
       if (!el && page !== null) {
         const rect = loc.position?.rects?.[0];
         const point = dest ? pointFromPdfDest(dest) : rect && { x: rect[0], y: rect[3] };
-        const id = (rect && findSdtBlockForRect(view._structure, page, rect)) ||
+        const id =
+          (rect && findSdtBlockForRect(view._structure, page, rect)) ||
           (point && findNearestSdtBlockForPoint(view._structure, page, point));
         if (id) el = block(id);
       }
       if (!el?.isConnected) {
-        const fallback = dest && page !== null ? Components.utils.cloneInto({ pageIndex: page }, host) : loc;
+        const fallback =
+          dest && page !== null ? Components.utils.cloneInto({ pageIndex: page }, host) : loc;
         return original.call(view, fallback, options);
       }
       // 当原生引用指向隐藏的合并公式时，定位到实际可见的 PDF 图。
@@ -218,10 +268,17 @@ export class SdtOutlineNavPatch {
       revealReadingBlock(targetEl);
       const top = () => Math.max(0, win.scrollY + targetEl.getBoundingClientRect().top - 28);
       // 借用原生 scrollCoords 保留历史记录，布局变化时只修正滚动位置。
-      original.call(view, Components.utils.cloneInto({ scrollCoords: [win.scrollX, top()] }, host), options);
-      timers = [120, 360, 720].map(delay => setTimeout(() => {
-        if (targetEl.isConnected && Math.abs(targetEl.getBoundingClientRect().top - 28) > 8) win.scrollTo(win.scrollX, top());
-      }, delay));
+      original.call(
+        view,
+        Components.utils.cloneInto({ scrollCoords: [win.scrollX, top()] }, host),
+        options,
+      );
+      timers = [120, 360, 720].map((delay) =>
+        setTimeout(() => {
+          if (targetEl.isConnected && Math.abs(targetEl.getBoundingClientRect().top - 28) > 8)
+            win.scrollTo(win.scrollX, top());
+        }, delay),
+      );
     };
 
     const navigate = (location: any, options?: any) => {
@@ -231,21 +288,30 @@ export class SdtOutlineNavPatch {
       const click = pending;
       pending = null;
       try {
-        if (loc && !loc.annotationID && (loc.dest || loc.position || loc.href?.startsWith("#sdt-") || !Object.keys(loc).length)) {
+        if (
+          loc &&
+          !loc.annotationID &&
+          (loc.dest || loc.position || loc.href?.startsWith("#sdt-") || !Object.keys(loc).length)
+        ) {
           const hint = clickMatchesLocation(click, loc, null) ? click : outlineHint(reader, loc);
-          if (!hint && !(click && Date.now() - click.time < 2000 && loc.dest)) return original.call(view, location, options);
+          if (!hint && !(click && Date.now() - click.time < 2000 && loc.dest))
+            return original.call(view, location, options);
           if (loc.dest) {
             const resolve = async () => {
               const pdf = waive((await getPdfApp(reader)).pdfDocument);
-              const dest = typeof loc.dest === "string" ? waive(await pdf.getDestination(loc.dest)) : loc.dest;
-              const page = typeof dest?.[0] === "number" ? dest[0] : await pdf.getPageIndex(dest[0]);
+              const dest =
+                typeof loc.dest === "string" ? waive(await pdf.getDestination(loc.dest)) : loc.dest;
+              const page =
+                typeof dest?.[0] === "number" ? dest[0] : await pdf.getPageIndex(dest[0]);
               if (current !== revision) return;
-              const resolvedHint = hint || (clickMatchesLocation(click, loc, page, dest) ? click : null);
+              const resolvedHint =
+                hint || (clickMatchesLocation(click, loc, page, dest) ? click : null);
               if (resolvedHint) jump(loc, options, resolvedHint, page, dest);
               else original.call(view, location, options);
             };
             if (Number.isInteger(loc.dest[0])) {
-              const resolvedHint = hint || (clickMatchesLocation(click, loc, loc.dest[0], loc.dest) ? click : null);
+              const resolvedHint =
+                hint || (clickMatchesLocation(click, loc, loc.dest[0], loc.dest) ? click : null);
               if (resolvedHint) return jump(loc, options, resolvedHint, loc.dest[0], loc.dest);
               return original.call(view, location, options);
             }
@@ -265,15 +331,18 @@ export class SdtOutlineNavPatch {
     };
     // Gecko 按原始 h2 / p 标签插入换行。只拼接已识别的首字，保留原生位置和复制格式。
     const getAnnotation = view.getAnnotationFromRange;
-    const selection = getAnnotation && Components.utils.exportFunction((range: Range, ...args: any[]) => {
-      const annotation = waive(getAnnotation.call(view, range, ...args));
-      if (annotation?.text && /^[A-Z]\s+[A-Z](?:\s|$)/.test(annotation.text)) {
-        const start = waive(range).startContainer;
-        const el = start.nodeType === 1 ? start : start.parentElement;
-        if (el?.closest('[data-gloss="initial"]')) annotation.text = annotation.text.replace(/^([A-Z])\s+/, "$1");
-      }
-      return annotation;
-    }, host);
+    const selection =
+      getAnnotation &&
+      Components.utils.exportFunction((range: Range, ...args: any[]) => {
+        const annotation = waive(getAnnotation.call(view, range, ...args));
+        if (annotation?.text && /^[A-Z]\s+[A-Z](?:\s|$)/.test(annotation.text)) {
+          const start = waive(range).startContainer;
+          const el = start.nodeType === 1 ? start : start.parentElement;
+          if (el?.closest('[data-gloss="initial"]'))
+            annotation.text = annotation.text.replace(/^([A-Z])\s+/, "$1");
+        }
+        return annotation;
+      }, host);
     const wrapped = Components.utils.exportFunction(navigate, host);
     view.navigate = wrapped;
     if (selection) view.getAnnotationFromRange = selection;
@@ -286,8 +355,11 @@ export class SdtOutlineNavPatch {
         sidebar.removeEventListener("click", capture, true);
         for (const type of events) win.removeEventListener(type, cancel, true);
         if (!view._destroyed && view.navigate === wrapped) view.navigate = original;
-        if (!view._destroyed && selection && view.getAnnotationFromRange === selection) view.getAnnotationFromRange = getAnnotation;
-      } catch { /* 已关闭 */ }
+        if (!view._destroyed && selection && view.getAnnotationFromRange === selection)
+          view.getAnnotationFromRange = getAnnotation;
+      } catch {
+        /* 已关闭 */
+      }
     };
   }
 

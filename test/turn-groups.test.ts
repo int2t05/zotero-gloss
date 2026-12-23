@@ -28,7 +28,10 @@ describe("turn-groups", () => {
   });
 
   it("creates a userless leading turn if assistants appear first", () => {
-    const turns = groupTurns([{ role: "assistant", content: [{ type: "text", text: "hello" }] }], null);
+    const turns = groupTurns(
+      [{ role: "assistant", content: [{ type: "text", text: "hello" }] }],
+      null,
+    );
     assert.equal(turns.length, 1);
     assert.ok(turns[0] !== undefined);
     assert.equal(turns[0].user, null);
@@ -86,15 +89,30 @@ describe("turn-groups", () => {
     assert.equal(shouldShowWaiting(true, { role: "assistant" }, [], new Set()), false);
     assert.equal(shouldShowWaiting(true, null, [{ role: "user" }], new Set()), true);
     assert.equal(
-      shouldShowWaiting(true, null, [{ role: "assistant", content: [{ type: "toolCall", id: "t1" }] }], new Set()),
+      shouldShowWaiting(
+        true,
+        null,
+        [{ role: "assistant", content: [{ type: "toolCall", id: "t1" }] }],
+        new Set(),
+      ),
       false,
     );
     assert.equal(
-      shouldShowWaiting(true, null, [{ role: "assistant", content: [{ type: "text", text: "hi" }] }], new Set(["t1"])),
+      shouldShowWaiting(
+        true,
+        null,
+        [{ role: "assistant", content: [{ type: "text", text: "hi" }] }],
+        new Set(["t1"]),
+      ),
       false,
     );
     assert.equal(
-      shouldShowWaiting(true, null, [{ role: "assistant", content: [{ type: "text", text: "hi" }] }], new Set()),
+      shouldShowWaiting(
+        true,
+        null,
+        [{ role: "assistant", content: [{ type: "text", text: "hi" }] }],
+        new Set(),
+      ),
       true,
     );
   });
@@ -110,7 +128,17 @@ describe("thinking-levels & pointer-drag", () => {
 
   it("computes 8-way resize rect with minimum clamps", () => {
     const start = { l: 100, t: 100, w: 400, h: 300 };
-    assert.deepEqual(computeResizeRect(start, "se", 50, -20, 300, 200), { l: 100, t: 100, w: 450, h: 280 });
-    assert.deepEqual(computeResizeRect(start, "nw", 200, 200, 300, 200), { l: 200, t: 200, w: 300, h: 200 });
+    assert.deepEqual(computeResizeRect(start, "se", 50, -20, 300, 200), {
+      l: 100,
+      t: 100,
+      w: 450,
+      h: 280,
+    });
+    assert.deepEqual(computeResizeRect(start, "nw", 200, 200, 300, 200), {
+      l: 200,
+      t: 200,
+      w: 300,
+      h: 200,
+    });
   });
 });

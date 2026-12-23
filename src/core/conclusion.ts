@@ -39,7 +39,7 @@ export function buildConclusionSystemPrompt(replyLanguage?: string): string {
     `- Language: ${langRule}`,
     "- Page references: use `[p. N](page:N)` (e.g. `[p. 3](page:3)`).",
     "- Math & LaTeX: wrap EVERY mathematical expression, subscript, superscript, Greek letter, or symbol in inline `$...$` (e.g. `$X_{1\\times n}$`, `$\\alpha$`) or display `$$...$$` when needed. NEVER leave bare LaTeX fragments such as `_{...}`, `^{...}`, or `\\times` outside `$...$`.",
-    '- JSON escaping: properly double-escape all backslashes inside JSON strings (e.g. write `\\\\times`, `\\\\alpha`, `\\\\frac{a}{b}`, and `\\n- ` for bullets).',
+    "- JSON escaping: properly double-escape all backslashes inside JSON strings (e.g. write `\\\\times`, `\\\\alpha`, `\\\\frac{a}{b}`, and `\\n- ` for bullets).",
     "- If an existing conclusion is given, update and merge it cleanly without losing verified points.",
   ].join("\n");
 }

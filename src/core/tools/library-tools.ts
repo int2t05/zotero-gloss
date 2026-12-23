@@ -19,7 +19,9 @@ function messageText(m: any): string {
   if (typeof m.content === "string") return m.content;
   if (!Array.isArray(m.content)) return "";
   return m.content
-    .map((c: any) => (c.type === "text" ? c.text : c.type === "toolCall" ? `[tool: ${c.name}]` : ""))
+    .map((c: any) =>
+      c.type === "text" ? c.text : c.type === "toolCall" ? `[tool: ${c.name}]` : "",
+    )
     .filter(Boolean)
     .join("\n");
 }
@@ -32,7 +34,13 @@ export function libraryTools(ctx: ToolContext): Tool[] {
       "Search the user's Zotero library for papers. mode 'titleCreatorYear' (default) matches title/author/year; 'fields' also matches abstract, tags etc.; 'everything' also matches indexed full text. Returns item keys usable with paper_* tools.",
     parameters: Type.Object({
       query: Type.String(),
-      mode: Type.Optional(Type.Union([Type.Literal("titleCreatorYear"), Type.Literal("fields"), Type.Literal("everything")])),
+      mode: Type.Optional(
+        Type.Union([
+          Type.Literal("titleCreatorYear"),
+          Type.Literal("fields"),
+          Type.Literal("everything"),
+        ]),
+      ),
       limit: Type.Optional(Type.Number({ description: "Default 15, max 50" })),
     }),
     async execute(_id, p) {
@@ -53,7 +61,10 @@ export function libraryTools(ctx: ToolContext): Tool[] {
         if (items.length >= limit) break;
       }
       if (!items.length) return ok(`No library items match "${p.query}".`, { count: 0 });
-      const counts = await sessionCounts(ctx.paper.libraryID, items.map((i) => i.key));
+      const counts = await sessionCounts(
+        ctx.paper.libraryID,
+        items.map((i) => i.key),
+      );
       const lines = items.map((it) => {
         const year = (it.getField?.("date") || "").slice(0, 4);
         const hasPdf = it.isAttachment() ? it.isPDFAttachment() : it.getAttachments().length > 0;
@@ -101,7 +112,8 @@ export function libraryTools(ctx: ToolContext): Tool[] {
   const readSession = tool({
     name: "read_session",
     label: "阅读历史会话",
-    description: "Read the user/assistant messages of a past session (from list_sessions). Output is truncated; use offset to continue.",
+    description:
+      "Read the user/assistant messages of a past session (from list_sessions). Output is truncated; use offset to continue.",
     parameters: Type.Object({ session_id: Type.String(), offset: Type.Optional(Type.Number()) }),
     async execute(_id, p) {
       const meta = await store.getSession(p.session_id);
@@ -114,8 +126,11 @@ export function libraryTools(ctx: ToolContext): Tool[] {
         .join("\n\n");
       const off = p.offset || 0;
       const chunk = body.slice(off, off + 8000);
-      const next = off + 8000 < body.length ? `\n\n[Truncated; continue with offset=${off + 8000}]` : "";
-      return ok(`Session "${meta.title}" about "${meta.paperTitle}"\nConclusion: ${meta.conclusion || "(none)"}\n\n${chunk}${next}`);
+      const next =
+        off + 8000 < body.length ? `\n\n[Truncated; continue with offset=${off + 8000}]` : "";
+      return ok(
+        `Session "${meta.title}" about "${meta.paperTitle}"\nConclusion: ${meta.conclusion || "(none)"}\n\n${chunk}${next}`,
+      );
     },
   });
 
@@ -123,7 +138,10 @@ export function libraryTools(ctx: ToolContext): Tool[] {
     name: "search_annotations",
     label: "搜索全库批注",
     description: "Search annotation text and comments across ALL papers in the library.",
-    parameters: Type.Object({ query: Type.String(), limit: Type.Optional(Type.Number({ description: "Default 30" })) }),
+    parameters: Type.Object({
+      query: Type.String(),
+      limit: Type.Optional(Type.Number({ description: "Default 30" })),
+    }),
     async execute(_id, p) {
       const like = `%${p.query.replace(/[%_]/g, "")}%`;
       const ids: number[] = await Zotero.DB.columnQueryAsync(
@@ -162,8 +180,7 @@ export function libraryTools(ctx: ToolContext): Tool[] {
   const createNote = tool({
     name: "create_zotero_note",
     label: "创建笔记",
-    description:
-      `Create a Zotero child note attached to a paper (default: current paper) from markdown. Use only when the user asks to save notes/summaries. The note editor renders headings, bold/italic, lists, simple tables, code and LaTeX math ($…$ inline, $$…$$ display). Keep notes focused and skimmable: ≤ ${NOTE_LIMIT} characters, headings ## / ### only (the title becomes the top heading), lists ≤ 2 levels, ≤ 2 small tables, no mermaid, no raw HTML. Prefer key points over full prose.`,
+    description: `Create a Zotero child note attached to a paper (default: current paper) from markdown. Use only when the user asks to save notes/summaries. The note editor renders headings, bold/italic, lists, simple tables, code and LaTeX math ($…$ inline, $$…$$ display). Keep notes focused and skimmable: ≤ ${NOTE_LIMIT} characters, headings ## / ### only (the title becomes the top heading), lists ≤ 2 levels, ≤ 2 small tables, no mermaid, no raw HTML. Prefer key points over full prose.`,
     parameters: Type.Object({
       markdown: Type.String({ description: "Note body in markdown" }),
       title: Type.Optional(Type.String()),
@@ -176,15 +193,23 @@ export function libraryTools(ctx: ToolContext): Tool[] {
       const markdown = normalizeNoteMarkdown(p.markdown);
       const problems = noteProblems(markdown);
       if (problems.length) {
-        throw new Error(`Note rejected as too complex: ${problems.join("; ")}. Simplify it and call create_zotero_note again.`);
+        throw new Error(
+          `Note rejected as too complex: ${problems.join("; ")}. Simplify it and call create_zotero_note again.`,
+        );
       }
-      const html = (p.title ? `<h1>${noteMd.utils.escapeHtml(p.title)}</h1>\n` : "") + noteMd.render(markdown);
+      const html =
+        (p.title ? `<h1>${noteMd.utils.escapeHtml(p.title)}</h1>\n` : "") + noteMd.render(markdown);
       const note = new Zotero.Item("note");
       note.libraryID = parent.libraryID;
       note.parentID = parent.id;
       note.setNote(`<div data-schema-version="9">${html}</div>`);
       await note.saveTx();
-      ctx.notify({ type: "note-created", key: note.key, libraryID: parent.libraryID, itemKey: parent.key });
+      ctx.notify({
+        type: "note-created",
+        key: note.key,
+        libraryID: parent.libraryID,
+        itemKey: parent.key,
+      });
       return ok(`Note created (key ${note.key}) under "${paperTitle(parent)}".`, { key: note.key });
     },
   });

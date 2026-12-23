@@ -127,7 +127,14 @@ describe("config.ts 默认值与无效值回退契约", () => {
 
       const defaults = cfg.readingDefaults();
       const allKeys = Object.values(defaults).flatMap((g) => Object.keys(g as object));
-      for (const forbidden of ["apiKey", "tavilyKey", "braveKey", "model", "quickModel", "outlineModel"]) {
+      for (const forbidden of [
+        "apiKey",
+        "tavilyKey",
+        "braveKey",
+        "model",
+        "quickModel",
+        "outlineModel",
+      ]) {
         assert.equal(allKeys.includes(forbidden), false);
       }
     } finally {
@@ -144,7 +151,11 @@ function createSettingsAppHarness(initial: Record<string, any>) {
 
   const states: any[] = [];
   const refs: Array<{ current: any }> = [];
-  const effects: Array<{ deps: any[] | undefined; cleanup?: (() => void) | undefined; fn: (() => (() => void) | undefined) | null }> = [];
+  const effects: Array<{
+    deps: any[] | undefined;
+    cleanup?: (() => void) | undefined;
+    fn: (() => (() => void) | undefined) | null;
+  }> = [];
   let stateCursor = 0;
   let refCursor = 0;
   let effectCursor = 0;
@@ -242,7 +253,14 @@ function createSettingsAppHarness(initial: Record<string, any>) {
         saved.push(next);
       },
       readingDefaults: () => ({ layout: { readingSize: 17 } }),
-      listModels: () => [{ id: "deepseek-flash", name: "Flash", provider: "deepseek", thinkingLevels: ["low", "high"] }],
+      listModels: () => [
+        {
+          id: "deepseek-flash",
+          name: "Flash",
+          provider: "deepseek",
+          thinkingLevels: ["low", "high"],
+        },
+      ],
       cli: {
         detect: async () => ({ ok: false }),
         agyStatus: async () => ({ installed: false }),
@@ -257,7 +275,12 @@ function createSettingsAppHarness(initial: Record<string, any>) {
   const prevDocument = (globalThis as any).document;
 
   (globalThis as any).window = {
-    matchMedia: () => ({ matches: false, media: "(prefers-color-scheme: dark)", addEventListener() {}, removeEventListener() {} }),
+    matchMedia: () => ({
+      matches: false,
+      media: "(prefers-color-scheme: dark)",
+      addEventListener() {},
+      removeEventListener() {},
+    }),
     addEventListener: (type: string, fn: (...args: any[]) => void) => {
       let set = windowListeners.get(type);
       if (!set) {
@@ -278,25 +301,43 @@ function createSettingsAppHarness(initial: Record<string, any>) {
   };
 
   const stubs = new Map<string, string>([
-    ["preact", `export const render = (v) => globalThis.__glossSettingsHarness.render(v); export const h = (type, props, ...children) => ({ type, props: { ...props, children } });`],
-    ["preact/jsx-runtime", `export const jsx = (type, props) => ({ type, props }); export const jsxs = jsx; export const Fragment = Symbol("Fragment");`],
-    ["preact/hooks", `
+    [
+      "preact",
+      `export const render = (v) => globalThis.__glossSettingsHarness.render(v); export const h = (type, props, ...children) => ({ type, props: { ...props, children } });`,
+    ],
+    [
+      "preact/jsx-runtime",
+      `export const jsx = (type, props) => ({ type, props }); export const jsxs = jsx; export const Fragment = Symbol("Fragment");`,
+    ],
+    [
+      "preact/hooks",
+      `
       const h = () => globalThis.__glossSettingsHarness;
       export const useState = (i) => h().useState(i);
       export const useRef = (i) => h().useRef(i);
       export const useMemo = (f, d) => h().useMemo(f, d);
       export const useEffect = (f, d) => h().useEffect(f, d);
-    `],
-    ["./api", `export const clone = (x) => JSON.parse(JSON.stringify(x)); export const getApi = () => globalThis.__glossSettingsHarness.api;`],
+    `,
+    ],
+    [
+      "./api",
+      `export const clone = (x) => JSON.parse(JSON.stringify(x)); export const getApi = () => globalThis.__glossSettingsHarness.api;`,
+    ],
     ["./ui", `export const Dropdown = () => null;`],
-    ["./settings/controls", `
+    [
+      "./settings/controls",
+      `
       export const Field = () => null;
       export const Toggle = () => null;
       export const modelOptions = () => [];
       export const parseJsonList = () => [];
       export const splitIds = () => [];
-    `],
-    ["./settings/ReadingSection", `export const ReadingSection = (props) => { globalThis.__glossSettingsHarness.setReadingProps(props); return null; };`],
+    `,
+    ],
+    [
+      "./settings/ReadingSection",
+      `export const ReadingSection = (props) => { globalThis.__glossSettingsHarness.setReadingProps(props); return null; };`,
+    ],
     ["./settings/WorkspaceSection", `export const WorkspaceSection = () => null;`],
   ]);
 

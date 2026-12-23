@@ -16,16 +16,38 @@ import {
 import { buildOutlineInput, buildOutlinePrompt, OUTLINE_INPUT_BUDGET } from "./outline-prompt";
 import { parseFigureLabel, validateAnchors } from "./outline-anchor";
 import { figureRegion, paragraphRange, unionRects, type Rect } from "./outline-geometry";
-import { getItem, getMainAttachment, getPaperText, paperKey, paperMetadata, refFromItem, topLevelItem, type PaperRef } from "./paper";
+import {
+  getItem,
+  getMainAttachment,
+  getPaperText,
+  paperKey,
+  paperMetadata,
+  refFromItem,
+  topLevelItem,
+  type PaperRef,
+} from "./paper";
 import { getPageData } from "./reader-utils";
 import { charsText } from "./annotate";
 import { kvDelete, kvGet, kvSet } from "./store";
-import { buildCharIndex, findQuote, getRangeRects, hasMultipleMatches, normalizeForMatch } from "./text";
+import {
+  buildCharIndex,
+  findQuote,
+  getRangeRects,
+  hasMultipleMatches,
+  normalizeForMatch,
+} from "./text";
 
 export type OutlineState =
   | { status: "idle" }
   /** `partial`: the outline streamed so far (the tree grows as it arrives); `rev` bumps on each update. */
-  | { status: "loading"; stage: string; started: number; partial?: PaperOutline; rev?: number; thinking?: string }
+  | {
+      status: "loading";
+      stage: string;
+      started: number;
+      partial?: PaperOutline;
+      rev?: number;
+      thinking?: string;
+    }
   | { status: "ready"; outline: PaperOutline }
   | { status: "error"; message: string };
 
@@ -39,7 +61,9 @@ const KV_PREFIX = "outline:v1:";
 function legacyOutlineCacheKey(att: any): string | null {
   const parent = att?.parentItem;
   if (!parent || !att?.isPDFAttachment?.()) return null;
-  const pdfs = Zotero.Items.get(parent.getAttachments()).filter((a: any) => !a.deleted && a.isPDFAttachment?.());
+  const pdfs = Zotero.Items.get(parent.getAttachments()).filter(
+    (a: any) => !a.deleted && a.isPDFAttachment?.(),
+  );
   if (pdfs.length !== 1 || pdfs[0].id !== att.id) return null;
   const parentRef = refFromItem(parent);
   return parentRef ? KV_PREFIX + paperKey(parentRef) : null;
@@ -87,7 +111,11 @@ export class OutlineService {
     if (this.queue.some((q) => paperKey(q) === key)) return;
     const st = this.state(ref);
     if (st.status === "loading" || (st.status === "ready" && !force)) return;
-    this.set(ref, { status: "loading", stage: this.running ? "排队中…" : "读取全文…", started: Date.now() });
+    this.set(ref, {
+      status: "loading",
+      stage: this.running ? "排队中…" : "读取全文…",
+      started: Date.now(),
+    });
     // The paper the user is looking at goes first
     this.queue.unshift(ref);
     void this.pump();
@@ -152,7 +180,8 @@ export class OutlineService {
     };
     stage("读取全文…");
     const text = await getPaperText(item);
-    if (!text.pages.some((p) => p.trim())) throw new Error("没有可读取的全文（需要带文字层的 PDF）");
+    if (!text.pages.some((p) => p.trim()))
+      throw new Error("没有可读取的全文（需要带文字层的 PDF）");
     const meta = paperMetadata(topLevelItem(item));
     const settings = getSettings();
     const modelId = settings.outlineModel || settings.quickModel;
@@ -168,16 +197,19 @@ export class OutlineService {
     for (let attempt = 0; attempt < 2; attempt++) {
       stage(attempt ? "重新梳理…" : "思考中…");
       // 重试时附带上一次解析/校验失败原因，减少模型重复输出无效 JSON 的概率。
-      const retryPrompt = attempt && lastErr
-        ? `${prompt}\n\nPrevious attempt failed (${String(lastErr?.message || lastErr).slice(0, 200)}). Return ONLY a valid JSON object matching the schema.`
-        : prompt;
+      const retryPrompt =
+        attempt && lastErr
+          ? `${prompt}\n\nPrevious attempt failed (${String(lastErr?.message || lastErr).slice(0, 200)}). Return ONLY a valid JSON object matching the schema.`
+          : prompt;
       let rev = 0;
       let lastEmit = 0;
       let lastSize = 0;
       let lastThink = 0;
       let writing = false;
       let thinking = "";
-      const reasoning = attempt ? undefined : pickThinking(getModel(modelId), settings.outlineThinking);
+      const reasoning = attempt
+        ? undefined
+        : pickThinking(getModel(modelId), settings.outlineThinking);
       const reply = await streamText(
         { messages: [{ role: "user", content: retryPrompt, timestamp: Date.now() }] },
         {
@@ -212,7 +244,15 @@ export class OutlineService {
           if (!raw) return;
           try {
             const partial = normalizeOutline(raw, totalPages, modelId, true);
-            if (partial.sections.length) this.set(ref, { status: "loading", stage: "生成中…", started, partial, rev: ++rev, thinking });
+            if (partial.sections.length)
+              this.set(ref, {
+                status: "loading",
+                stage: "生成中…",
+                started,
+                partial,
+                rev: ++rev,
+                thinking,
+              });
           } catch {
             // wait for more text
           }
@@ -280,7 +320,10 @@ export interface AnchorRegion {
 
 const regionCache = new WeakMap<any, Map<string, AnchorRegion>>();
 
-export async function resolveAnchor(reader: any, anchor: OutlineAnchor): Promise<AnchorRegion | null> {
+export async function resolveAnchor(
+  reader: any,
+  anchor: OutlineAnchor,
+): Promise<AnchorRegion | null> {
   if (!anchor.page) return null;
   const pageIndex = anchor.page - 1;
   const key = `${pageIndex}|${anchor.quote || ""}|${anchor.figure || ""}|${anchor.caption || ""}`;

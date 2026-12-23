@@ -12,7 +12,8 @@ export interface Heading {
 const COMMON_SECTIONS =
   /^(abstract|introduction|background|related works?|preliminar(y|ies)|methods?|methodology|approach|model|experiments?|experimental (setup|results)|evaluation|results?( and discussion)?|discussion|analysis|limitations?|future work|conclusions?( and future work)?|summary|acknowledg(e)?ments?|references|bibliography|appendix|appendices|supplementary( material)?|摘要|引言|绪论|相关工作|方法|实验|结果|讨论|结论|参考文献|致谢|附录)\b/i;
 
-const NUMBERED = /^((\d{1,2}(\.\d{1,2}){0,3})\.?|[IVXLC]{1,6}\.|[A-H](\.\d{1,2})*\.?)\s+\p{Lu}[^\n]{1,90}$/u;
+const NUMBERED =
+  /^((\d{1,2}(\.\d{1,2}){0,3})\.?|[IVXLC]{1,6}\.|[A-H](\.\d{1,2})*\.?)\s+\p{Lu}[^\n]{1,90}$/u;
 
 /** Heuristic section heading detection over per-page text (paragraphs separated by \n). */
 export function detectHeadings(pages: string[]): Heading[] {
@@ -27,7 +28,11 @@ export function detectHeadings(pages: string[]): Heading[] {
       if (/[.:;,]$/.test(line) && !/^\d/.test(line)) continue;
       const words = line.split(/\s+/).length;
       if (words > 14) continue;
-      if (NUMBERED.test(line) && !/\d{3,}/.test(line.replace(/^\S+\s+/, "")) && !/\bet al\b|=|%/.test(line)) {
+      if (
+        NUMBERED.test(line) &&
+        !/\d{3,}/.test(line.replace(/^\S+\s+/, "")) &&
+        !/\bet al\b|=|%/.test(line)
+      ) {
         // Avoid figure / table captions and numbered list items with long sentences
         if (/^(fig(ure)?|table|eq)/i.test(line.replace(/^\S+\s+/, ""))) continue;
         out.push({ title: line, page, offset: start });
@@ -38,7 +43,8 @@ export function detectHeadings(pages: string[]): Heading[] {
   });
   // Drop duplicates that appear many times (running headers)
   const counts = new Map<string, number>();
-  for (const h of out) counts.set(h.title.toLowerCase(), (counts.get(h.title.toLowerCase()) || 0) + 1);
+  for (const h of out)
+    counts.set(h.title.toLowerCase(), (counts.get(h.title.toLowerCase()) || 0) + 1);
   return out.filter((h) => (counts.get(h.title.toLowerCase()) || 0) <= 2);
 }
 
@@ -49,7 +55,12 @@ export interface Snippet {
 }
 
 /** Keyword / phrase search with context snippets. */
-export function searchPages(pages: string[], query: string, maxResults = 8, context = 220): Snippet[] {
+export function searchPages(
+  pages: string[],
+  query: string,
+  maxResults = 8,
+  context = 220,
+): Snippet[] {
   const q = query.trim();
   if (!q) return [];
   const results: Snippet[] = [];
@@ -66,7 +77,10 @@ export function searchPages(pages: string[], query: string, maxResults = 8, cont
     results.push({
       page,
       offset: idx,
-      text: (s > 0 ? "…" : "") + pageText.slice(s, e).replace(/\s+/g, " ").trim() + (e < pageText.length ? "…" : ""),
+      text:
+        (s > 0 ? "…" : "") +
+        pageText.slice(s, e).replace(/\s+/g, " ").trim() +
+        (e < pageText.length ? "…" : ""),
     });
   };
   // 1. exact phrase
@@ -107,7 +121,11 @@ export function searchPages(pages: string[], query: string, maxResults = 8, cont
 }
 
 /** Truncate with a hint about how to continue. */
-export function sliceWithHint(text: string, offset: number, maxChars: number): { text: string; nextOffset: number | null; total: number } {
+export function sliceWithHint(
+  text: string,
+  offset: number,
+  maxChars: number,
+): { text: string; nextOffset: number | null; total: number } {
   const total = text.length;
   const start = Math.max(0, Math.min(offset, total));
   let end = Math.min(total, start + maxChars);
@@ -205,7 +223,11 @@ export function hasMultipleMatches(haystack: string, query: string): boolean {
 }
 
 /** 在规范化字符串中定位引文，返回 [startPos, endPosInclusive] 或 null。 */
-export function findQuoteSpan(haystack: string, quote: string, opts: QuoteMatchOptions = {}): [number, number] | null {
+export function findQuoteSpan(
+  haystack: string,
+  quote: string,
+  opts: QuoteMatchOptions = {},
+): [number, number] | null {
   const q = normalizeQuoteQuery(quote, opts.stripHyphens);
   const minLength = opts.minLength ?? 3;
   if (q.length < minLength || !haystack) return null;
@@ -285,7 +307,11 @@ export function buildCharIndex(chars: PdfChar[]): NormalizedIndex {
 }
 
 /** Find a quote in chars; returns [startCharIndex, endCharIndex] (inclusive) or null. */
-export function findQuote(chars: PdfChar[], quote: string, index?: NormalizedIndex): [number, number] | null {
+export function findQuote(
+  chars: PdfChar[],
+  quote: string,
+  index?: NormalizedIndex,
+): [number, number] | null {
   const idx = index || buildCharIndex(chars);
   const span = findQuoteSpan(idx.text, quote);
   if (!span) return null;
@@ -304,7 +330,11 @@ export function normalizeRect(r: number[]): [number, number, number, number] {
 }
 
 /** Port of Zotero reader's getRangeRects: one rect per line. */
-export function getRangeRects(chars: PdfChar[], start: number, end: number): [number, number, number, number][] {
+export function getRangeRects(
+  chars: PdfChar[],
+  start: number,
+  end: number,
+): [number, number, number, number][] {
   const rects: [number, number, number, number][] = [];
   let s = start;
   for (let i = start; i <= end; i++) {

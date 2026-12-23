@@ -56,13 +56,22 @@ function createSessionHarness() {
   const titleLocks = new Set<string>();
   const messagesBySession = new Map<string, any[]>();
   const savedConclusions: Array<{ id: string; text: string; source: string | null }> = [];
-  const appliedAuto: Array<{ id: string; patch: Partial<Pick<FakeSessionMeta, "title" | "conclusion">> }> = [];
+  const appliedAuto: Array<{
+    id: string;
+    patch: Partial<Pick<FakeSessionMeta, "title" | "conclusion">>;
+  }> = [];
   const agentListeners = new Set<(e: any) => void>();
   let seq = 0;
 
-  let settings = { model: "m", quickModel: "m", thinkingLevel: "low", autoConclusion: true, replyLanguage: "简体中文" };
-  let completeTextImpl: (input: any, opts?: { signal?: AbortSignal }) => Promise<string> = async () =>
-    JSON.stringify({ title: "自动标题", conclusion: "自动结论" });
+  let settings = {
+    model: "m",
+    quickModel: "m",
+    thinkingLevel: "low",
+    autoConclusion: true,
+    replyLanguage: "简体中文",
+  };
+  let completeTextImpl: (input: any, opts?: { signal?: AbortSignal }) => Promise<string> =
+    async () => JSON.stringify({ title: "自动标题", conclusion: "自动结论" });
 
   const state = {
     sessions,
@@ -132,7 +141,10 @@ function createSessionHarness() {
       export const filterVisibleMessages = (m) => m;
       `,
     ],
-    ["./config", `export const getSettings = () => globalThis.__glossSessionHarness.getSettings();`],
+    [
+      "./config",
+      `export const getSettings = () => globalThis.__glossSessionHarness.getSettings();`,
+    ],
     [
       "./llm",
       `
@@ -153,7 +165,10 @@ function createSessionHarness() {
     ],
     ["./prompts", `export const buildSystemPrompt = () => "";`],
     ["./tools", `export const buildTools = () => [];`],
-    ["./vision", `export const modelSupportsImages = () => true; export const visionModelId = () => "v";`],
+    [
+      "./vision",
+      `export const modelSupportsImages = () => true; export const visionModelId = () => "v";`,
+    ],
     [
       "./store",
       `
@@ -233,8 +248,14 @@ function createSessionHarness() {
 
 function makeTranscript(): any[] {
   return [
-    { role: "user", content: "请解释这篇论文的核心贡献和实验设计方法，以及它在长文档场景下的局限。" },
-    { role: "assistant", content: "论文提出了基于结构化脉络的阅读辅助机制，并在双页样例与真实文献上验证了锚定准确率。" },
+    {
+      role: "user",
+      content: "请解释这篇论文的核心贡献和实验设计方法，以及它在长文档场景下的局限。",
+    },
+    {
+      role: "assistant",
+      content: "论文提出了基于结构化脉络的阅读辅助机制，并在双页样例与真实文献上验证了锚定准确率。",
+    },
   ];
 }
 
@@ -248,7 +269,10 @@ describe("SessionManager / SessionRuntime 外部契约", () => {
       const p2 = { libraryID: 1, itemKey: "PAPER2" };
 
       // 并发请求同一篇论文的活跃会话只创建一个实例
-      const [firstA, firstB] = await Promise.all([mgr.activeSessionId(p1), mgr.activeSessionId(p1)]);
+      const [firstA, firstB] = await Promise.all([
+        mgr.activeSessionId(p1),
+        mgr.activeSessionId(p1),
+      ]);
       assert.equal(firstA, firstB);
       assert.equal((await mgr.list(p1)).length, 1);
 

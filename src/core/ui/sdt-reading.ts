@@ -21,12 +21,25 @@ export class ReadingLayout {
 
   sync(doc: Document | undefined, settings: Settings, reader: any, structure: any): void {
     const root = doc?.getElementById("sdt-content");
-    const { readingStyle: mode, readingSize, readingWidth, readingLeading, readingSpacing } = settings;
+    const {
+      readingStyle: mode,
+      readingSize,
+      readingWidth,
+      readingLeading,
+      readingSpacing,
+    } = settings;
     if (!doc || !root?.childElementCount || mode === "original") {
       this.destroy();
       return;
     }
-    const signature = [mode, readingSize, readingWidth, readingLeading, readingSpacing, root.lastElementChild?.getAttribute("data-ref-path")].join("-");
+    const signature = [
+      mode,
+      readingSize,
+      readingWidth,
+      readingLeading,
+      readingSpacing,
+      root.lastElementChild?.getAttribute("data-ref-path"),
+    ].join("-");
     if (root === this.root && signature === this.signature) return;
     this.destroy();
     this.root = root;
@@ -35,21 +48,39 @@ export class ReadingLayout {
     let inBiography = false;
     let group: Element[] = [];
     const blocks = Array.from(root.children);
-    const margins = repeatedMargins(blocks.filter(el => el.matches("p[data-ref-path]")).map(el => ({
-      index: Number(el.getAttribute("data-ref-path")), text: el.textContent || "",
-    })), structure);
+    const margins = repeatedMargins(
+      blocks
+        .filter((el) => el.matches("p[data-ref-path]"))
+        .map((el) => ({
+          index: Number(el.getAttribute("data-ref-path")),
+          text: el.textContent || "",
+        })),
+      structure,
+    );
     for (const el of blocks) {
       const index = Number(el.getAttribute("data-ref-path"));
       const text = el.textContent?.trim() || "";
       let role = readingRole(text, index) || (margins.has(index) ? "running" : "");
       if (/^H[1-6]$/.test(el.tagName)) inReferences = inBiography = false;
-      if (inReferences && !role && el.matches("p") && !/^\[\d+\]/.test(text) &&
-          /^[^.!?]{2,90}\breceived (?:the |his |her )?(?:B\.|M\.|Ph\.|bachelor|master|doctor)/i.test(text)) inBiography = true;
+      if (
+        inReferences &&
+        !role &&
+        el.matches("p") &&
+        !/^\[\d+\]/.test(text) &&
+        /^[^.!?]{2,90}\breceived (?:the |his |her )?(?:B\.|M\.|Ph\.|bachelor|master|doctor)/i.test(
+          text,
+        )
+      )
+        inBiography = true;
       if (inBiography && !role) role = "biography";
       if (inReferences && !role) role = "citation";
       if (role === "references") inReferences = true;
-      if (/^[A-Z]$/.test(text) && el.previousElementSibling?.getAttribute("data-gloss") === "section" &&
-          /^[A-Z]\s/.test(el.nextElementSibling?.textContent || "")) role = "initial";
+      if (
+        /^[A-Z]$/.test(text) &&
+        el.previousElementSibling?.getAttribute("data-gloss") === "section" &&
+        /^[A-Z]\s/.test(el.nextElementSibling?.textContent || "")
+      )
+        role = "initial";
       if (role) el.setAttribute("data-gloss", role);
       if (mode !== "focus" || (role !== "metadata" && role !== "running")) {
         group = [];
@@ -116,7 +147,9 @@ export class ReadingLayout {
         el.removeAttribute("data-gloss");
         el.removeAttribute("data-gloss-collapsed");
       }
-    } catch { /* 已关闭 */ }
+    } catch {
+      /* 已关闭 */
+    }
     this.controls = [];
     this.root = this.style = undefined;
   }

@@ -93,7 +93,9 @@ export async function getPageData(reader: any, pageIndex: number): Promise<PageD
     const viewerWin = getViewerWindow(reader);
     const arg = Components.utils.cloneInto({ pageIndex }, viewerWin);
     const raw = waive(await doc.getPageData(arg));
-    const data: PageData = JSON.parse(JSON.stringify({ chars: raw.chars || [], viewBox: raw.viewBox || null }));
+    const data: PageData = JSON.parse(
+      JSON.stringify({ chars: raw.chars || [], viewBox: raw.viewBox || null }),
+    );
     if (!data.viewBox) {
       const page = waive(await doc.getPage(pageIndex + 1));
       data.viewBox = Array.from(page.view as number[]);
@@ -144,7 +146,9 @@ export function isReadingModeEnabled(reader: any): boolean {
 
 export function getReadingModeButton(reader: any): HTMLElement | null {
   try {
-    const btn = reader?._iframeWindow?.document?.getElementById("readingMode") as HTMLElement | null;
+    const btn = reader?._iframeWindow?.document?.getElementById(
+      "readingMode",
+    ) as HTMLElement | null;
     return btn && (btn as any).isConnected ? btn : null;
   } catch {
     return null;

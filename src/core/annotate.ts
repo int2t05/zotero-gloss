@@ -4,7 +4,13 @@ import { colorRoles, readingColors } from "../shared/reading-colors";
  */
 import { getSettings } from "./config";
 import { getMainAttachment, resolveAnnotation } from "./paper";
-import { ensureReader, getPageCount, getPageData, getPageLabel, getCurrentPageIndex } from "./reader-utils";
+import {
+  ensureReader,
+  getPageCount,
+  getPageData,
+  getPageLabel,
+  getCurrentPageIndex,
+} from "./reader-utils";
 import { buildCharIndex, findQuote, getRangeRects, pageOrder, type PdfChar } from "./text";
 import { COMMENT_LIMIT, markdownToComment } from "../shared/note-format";
 
@@ -22,16 +28,19 @@ export function sortIndex(pageIndex: number, charOffset: number, top: number): s
   return [
     String(pageIndex).slice(0, 5).padStart(5, "0"),
     String(charOffset).slice(0, 6).padStart(6, "0"),
-    String(Math.max(0, Math.floor(top))).slice(0, 5).padStart(5, "0"),
+    String(Math.max(0, Math.floor(top)))
+      .slice(0, 5)
+      .padStart(5, "0"),
   ].join("|");
 }
 
 function aiTags(color?: string, extra?: string[]): { name: string }[] {
   const tag = getSettings().annotationTag.trim();
   const key = color?.trim().toLowerCase();
-  const role = key && Object.hasOwn(colorRoles, key) ? colorRoles[key as keyof typeof colorRoles] : "";
+  const role =
+    key && Object.hasOwn(colorRoles, key) ? colorRoles[key as keyof typeof colorRoles] : "";
   const cleaned = (extra || []).map((t) => t.trim()).filter(Boolean);
-  return [...new Set([tag, role, ...cleaned].filter(Boolean))].map(name => ({ name }));
+  return [...new Set([tag, role, ...cleaned].filter(Boolean))].map((name) => ({ name }));
 }
 
 async function pdfAttachmentOf(item: any): Promise<any> {
@@ -62,7 +71,16 @@ async function locate(item: any, quote: string, page?: number): Promise<Located>
     const m = findQuote(data.chars, quote, buildCharIndex(data.chars));
     if (m) {
       const rects = getRangeRects(data.chars, m[0], m[1]);
-      return { reader, attachment, pageIndex, start: m[0], end: m[1], chars: data.chars, rects, viewBox: data.viewBox };
+      return {
+        reader,
+        attachment,
+        pageIndex,
+        start: m[0],
+        end: m[1],
+        chars: data.chars,
+        rects,
+        viewBox: data.viewBox,
+      };
     }
   }
   throw new Error(
@@ -91,7 +109,14 @@ export interface CreatedAnnotation {
 
 export async function createHighlight(
   item: any,
-  opts: { quote: string; page?: number; comment?: string; color?: string; type?: "highlight" | "underline"; tags?: string[] },
+  opts: {
+    quote: string;
+    page?: number;
+    comment?: string;
+    color?: string;
+    type?: "highlight" | "underline";
+    tags?: string[];
+  },
 ): Promise<CreatedAnnotation> {
   const loc = await locate(item, opts.quote, opts.page);
   const top = loc.rects.reduce((m, r) => Math.max(m, r[3] ?? -Infinity), -Infinity);
@@ -110,7 +135,13 @@ export async function createHighlight(
     tags: aiTags(opts.color, opts.tags),
   };
   await Zotero.Annotations.saveFromJSON(loc.attachment, json);
-  return { key: json.key, pageLabel, pageIndex: loc.pageIndex, text, attachmentID: loc.attachment.id };
+  return {
+    key: json.key,
+    pageLabel,
+    pageIndex: loc.pageIndex,
+    text,
+    attachmentID: loc.attachment.id,
+  };
 }
 
 export async function createNoteAnnotation(
@@ -146,10 +177,7 @@ export async function createNoteAnnotation(
     const mid = (vb0 + vb2) / 2;
     const r0 = r?.[0] ?? vb0;
     const r3 = r?.[3] ?? viewBox[3] ?? 0;
-    const x =
-      r0 < mid
-        ? Math.max(vb0 + 2, minX - size - 4)
-        : Math.min(vb2 - size - 2, maxX + 4);
+    const x = r0 < mid ? Math.max(vb0 + 2, minX - size - 4) : Math.min(vb2 - size - 2, maxX + 4);
     rect = [x, r3 - size, x + size, r3];
   } else {
     reader = await ensureReader(attachment.id);
@@ -179,7 +207,14 @@ export async function createNoteAnnotation(
 /** Highlight an already-located passage (e.g. the key sentence of an outline jump). */
 export async function saveRegionHighlight(
   attachment: any,
-  r: { pageIndex: number; rects: number[][]; text: string; start: number; viewBox: number[]; pageLabel: string },
+  r: {
+    pageIndex: number;
+    rects: number[][];
+    text: string;
+    start: number;
+    viewBox: number[];
+    pageLabel: string;
+  },
   color?: string,
   tags?: string[],
   comment = "",
@@ -194,7 +229,9 @@ export async function saveRegionHighlight(
     pageLabel: r.pageLabel,
     sortIndex: sortIndex(r.pageIndex, r.start, (r.viewBox[3] ?? 0) - (r.viewBox[1] ?? 0) - top),
     position: { pageIndex: r.pageIndex, rects: r.rects },
-    tags: tags ? [...new Set(tags.map((t) => t.trim()).filter(Boolean))].map(name => ({ name })) : aiTags(color),
+    tags: tags
+      ? [...new Set(tags.map((t) => t.trim()).filter(Boolean))].map((name) => ({ name }))
+      : aiTags(color),
   };
   await Zotero.Annotations.saveFromJSON(attachment, json);
   return json.key;
@@ -221,7 +258,7 @@ export async function saveSelectionAsHighlight(
     pageLabel: selection.pageLabel || String(pageIndex + 1),
     sortIndex: selection.sortIndex || sortIndex(pageIndex, 0, 0),
     position: selection.position,
-    tags: manual ? manual.tags.map(name => ({ name })) : aiTags(color),
+    tags: manual ? manual.tags.map((name) => ({ name })) : aiTags(color),
   };
   await Zotero.Annotations.saveFromJSON(attachment, json);
   return json.key;
@@ -247,20 +284,34 @@ export async function saveImageAnnotation(
     pageLabel: img.pageLabel,
     sortIndex: sortIndex(img.pageIndex, 0, top),
     position: { pageIndex: img.pageIndex, rects: [img.rect] },
-    tags: formatted && settings.annotationTag.trim() ? [{ name: settings.annotationTag.trim() }] : [],
+    tags:
+      formatted && settings.annotationTag.trim() ? [{ name: settings.annotationTag.trim() }] : [],
   };
   await Zotero.Annotations.saveFromJSON(attachment, json);
   return json.key;
 }
 
-export async function updateAnnotationComment(libraryID: number, key: string, comment: string, mode: "replace" | "append"): Promise<void> {
+export async function updateAnnotationComment(
+  libraryID: number,
+  key: string,
+  comment: string,
+  mode: "replace" | "append",
+): Promise<void> {
   const ann = resolveAnnotation(key, libraryID);
   if (!ann) throw new Error(`找不到批注 ${key}`);
   const formatted = markdownToComment(comment);
-  const next = mode === "append" && ann.annotationComment ? `${ann.annotationComment}\n\n${formatted}` : formatted;
-  const visibleLen = next.replace(/<\/?(b|i|sub|sup)>/g, "").replace(/\s+/g, " ").trim().length;
+  const next =
+    mode === "append" && ann.annotationComment
+      ? `${ann.annotationComment}\n\n${formatted}`
+      : formatted;
+  const visibleLen = next
+    .replace(/<\/?(b|i|sub|sup)>/g, "")
+    .replace(/\s+/g, " ")
+    .trim().length;
   if (mode === "append" && visibleLen > COMMENT_LIMIT) {
-    throw new Error(`Combined comment would exceed ${COMMENT_LIMIT} characters (${visibleLen}). Use mode="replace" with a concise merged comment.`);
+    throw new Error(
+      `Combined comment would exceed ${COMMENT_LIMIT} characters (${visibleLen}). Use mode="replace" with a concise merged comment.`,
+    );
   }
   ann.annotationComment = next;
   await ann.saveTx();

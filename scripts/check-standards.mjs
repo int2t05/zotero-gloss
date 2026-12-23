@@ -154,7 +154,11 @@ for (const rel of walk("src")) {
   if (!/\.tsx?$/.test(rel)) continue;
   const file = rel.split(path.sep).join("/");
   const maxCount = ANY_RATCHET.get(file) ?? 0;
-  const source = ts.createSourceFile(file, readFileSync(path.join(ROOT, rel), "utf8"), ts.ScriptTarget.Latest);
+  const source = ts.createSourceFile(
+    file,
+    readFileSync(path.join(ROOT, rel), "utf8"),
+    ts.ScriptTarget.Latest,
+  );
   let count = 0;
   function visit(node) {
     if (node.kind === ts.SyntaxKind.AnyKeyword) count++;
@@ -178,12 +182,16 @@ for (const rel of walk(path.join("src", "web"))) {
     const trimmed = code.trim();
     if (!trimmed || trimmed.startsWith("//") || trimmed.startsWith("*")) continue;
     if (WINDOW_ALERT_PATTERN.test(code)) {
-      errors.push(`[ui-primitive] ${rel}:${i + 1} 禁止使用 alert()，请改用 useNotice / <Notice> / <Toast>`);
+      errors.push(
+        `[ui-primitive] ${rel}:${i + 1} 禁止使用 alert()，请改用 useNotice / <Notice> / <Toast>`,
+      );
     }
     if (NO_NATIVE_MENU_FILES.has(rel)) {
       const m = NATIVE_MENU_PATTERN.exec(code);
       if (m) {
-        errors.push(`[ui-primitive] ${rel}:${i + 1} 禁止原生 <${m[1]}>，请改用 <Dropdown> 或 <Menu>`);
+        errors.push(
+          `[ui-primitive] ${rel}:${i + 1} 禁止原生 <${m[1]}>，请改用 <Dropdown> 或 <Menu>`,
+        );
       }
     }
   }

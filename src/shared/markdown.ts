@@ -145,9 +145,15 @@ export function createMarkdown(render: MathRenderer): MD {
 }
 
 function escapeHtml(s: string): string {
-  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  return s
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
 }
 
 /** Renderer for Zotero notes: Zotero's note editor understands these math wrappers. */
 export const zoteroNoteMath: MathRenderer = (tex, display) =>
-  display ? `<pre class="math">$$${escapeHtml(tex)}$$</pre>` : `<span class="math">$${escapeHtml(tex)}$</span>`;
+  display
+    ? `<pre class="math">$$${escapeHtml(tex)}$$</pre>`
+    : `<span class="math">$${escapeHtml(tex)}$</span>`;

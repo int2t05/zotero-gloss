@@ -68,7 +68,12 @@ export function Dropdown({
       const r = root.current.getBoundingClientRect();
       const below = window.innerHeight - r.bottom;
       setUpward(below < 240 && r.top > below);
-      setActive(Math.max(0, options.findIndex((o) => o.value === value)));
+      setActive(
+        Math.max(
+          0,
+          options.findIndex((o) => o.value === value),
+        ),
+      );
     }
     setOpen(!open);
   };
@@ -106,7 +111,13 @@ export function Dropdown({
     }
   };
 
-  const rootCls = ["dd", compact ? "compact" : "", disabled ? "disabled" : "", open ? "open" : "", className]
+  const rootCls = [
+    "dd",
+    compact ? "compact" : "",
+    disabled ? "disabled" : "",
+    open ? "open" : "",
+    className,
+  ]
     .filter(Boolean)
     .join(" ");
 
@@ -130,7 +141,9 @@ export function Dropdown({
         onClick={toggle}
         onKeyDown={onKey}
       >
-        <span class={current ? "dd-value" : "dd-value dd-ph"}>{current ? current.label : value || placeholder}</span>
+        <span class={current ? "dd-value" : "dd-value dd-ph"}>
+          {current ? current.label : value || placeholder}
+        </span>
         {current?.note && <span class="dd-note">{current.note}</span>}
         <span class="dd-chev" aria-hidden="true">
           <Icon name="chevronDown" size={12} />

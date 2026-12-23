@@ -4,22 +4,27 @@
  */
 import { Type } from "@earendil-works/pi-ai";
 import { getSettings } from "../config";
-import {
-  getAnnotations,
-  getMainAttachment,
-  getPaperText,
-  paperMetadata,
-} from "../paper";
+import { getAnnotations, getMainAttachment, getPaperText, paperMetadata } from "../paper";
 import { findReader, getCurrentPageIndex } from "../reader-utils";
 import { listSessionsForPaper } from "../store";
 import { loadCachedOutline } from "../outline";
 import { outlineToMarkdown } from "../outline-schema";
 import { searchPages, sliceWithHint } from "../text";
-import { clip, ok, parsePages, resolvePaperItem, tool, type Tool, type ToolContext } from "./common";
+import {
+  clip,
+  ok,
+  parsePages,
+  resolvePaperItem,
+  tool,
+  type Tool,
+  type ToolContext,
+} from "./common";
 import { PAPER_OVERVIEW_DESCRIPTION } from "./tool-descriptions";
 
 const itemKeyParam = Type.Optional(
-  Type.String({ description: "Zotero item key of another library paper. Omit for the current paper." }),
+  Type.String({
+    description: "Zotero item key of another library paper. Omit for the current paper.",
+  }),
 );
 
 export function paperTools(ctx: ToolContext): Tool[] {
@@ -30,7 +35,9 @@ export function paperTools(ctx: ToolContext): Tool[] {
     parameters: Type.Object({
       item_key: itemKeyParam,
       include_outline: Type.Optional(
-        Type.Boolean({ description: "Whether to include the cached AI-generated outline summary (default true)." }),
+        Type.Boolean({
+          description: "Whether to include the cached AI-generated outline summary (default true).",
+        }),
       ),
     }),
     async execute(_id, p) {
@@ -39,9 +46,15 @@ export function paperTools(ctx: ToolContext): Tool[] {
       const text = await getPaperText(item);
       const anns = await getAnnotations(item);
       const parent = item.parentItem || item;
-      const sessions = ctx.sharedAttachmentID ? [] : await listSessionsForPaper(parent.libraryID, parent.key);
-      const lines = Object.entries(meta).map(([k, v]) => `${k}: ${k === "abstract" ? v : clip(v, 300)}`);
-      lines.push(`text source: ${text.source}, pages: ${text.totalPages}, characters: ${text.pages.reduce((n, s) => n + s.length, 0)}`);
+      const sessions = ctx.sharedAttachmentID
+        ? []
+        : await listSessionsForPaper(parent.libraryID, parent.key);
+      const lines = Object.entries(meta).map(
+        ([k, v]) => `${k}: ${k === "abstract" ? v : clip(v, 300)}`,
+      );
+      lines.push(
+        `text source: ${text.source}, pages: ${text.totalPages}, characters: ${text.pages.reduce((n, s) => n + s.length, 0)}`,
+      );
       if (!p.item_key || p.item_key === ctx.paper.itemKey) {
         const att = await getMainAttachment(item);
         const reader = att ? findReader(att.id) : null;
@@ -68,7 +81,11 @@ export function paperTools(ctx: ToolContext): Tool[] {
         );
       }
       if (ctx.sharedAttachmentID) lines.push("", "annotations: " + anns.length);
-      else lines.push("", `annotations: ${anns.length}; AI chat sessions about this paper: ${sessions.length}`);
+      else
+        lines.push(
+          "",
+          `annotations: ${anns.length}; AI chat sessions about this paper: ${sessions.length}`,
+        );
       return ok(lines.join("\n"), { pages: text.totalPages, headings: text.headings.length });
     },
   });
@@ -80,8 +97,12 @@ export function paperTools(ctx: ToolContext): Tool[] {
       "Read part of a paper's full text by pages (1-based, e.g. '3' or '3-5') or by section title (from paper_overview). Output is truncated; pass offset (from the previous result) to continue. Prefer paper_search to locate passages before reading.",
     parameters: Type.Object({
       item_key: itemKeyParam,
-      pages: Type.Optional(Type.String({ description: "Page(s) to read, 1-based: '4', '4-6', '2,5'" })),
-      section: Type.Optional(Type.String({ description: "Section title (or part of it) to read, e.g. 'Method'" })),
+      pages: Type.Optional(
+        Type.String({ description: "Page(s) to read, 1-based: '4', '4-6', '2,5'" }),
+      ),
+      section: Type.Optional(
+        Type.String({ description: "Section title (or part of it) to read, e.g. 'Method'" }),
+      ),
       offset: Type.Optional(Type.Number({ description: "Character offset to continue from" })),
     }),
     async execute(_id, p) {
@@ -96,7 +117,14 @@ export function paperTools(ctx: ToolContext): Tool[] {
         const hs = text.headings;
         const i = hs.findIndex((h) => h.title.toLowerCase().includes(q));
         if (i === -1) {
-          throw new Error(`没有找到标题包含 "${p.section}" 的章节。可用章节：${hs.map((h) => h.title).slice(0, 40).join(" | ") || "（无）"}`);
+          throw new Error(
+            `没有找到标题包含 "${p.section}" 的章节。可用章节：${
+              hs
+                .map((h) => h.title)
+                .slice(0, 40)
+                .join(" | ") || "（无）"
+            }`,
+          );
         }
         const h = hs[i];
         if (!h) {
@@ -125,7 +153,9 @@ export function paperTools(ctx: ToolContext): Tool[] {
         s.nextOffset !== null
           ? `\n\n[Truncated: showing chars ${p.offset || 0}-${s.nextOffset} of ${s.total}. Call paper_read again with the same arguments and offset=${s.nextOffset} to continue.]`
           : "";
-      return ok(`(${label} of ${text.totalPages} pages)\n\n${s.text}${tail}`, { chars: s.text.length });
+      return ok(`(${label} of ${text.totalPages} pages)\n\n${s.text}${tail}`, {
+        chars: s.text.length,
+      });
     },
   });
 
@@ -144,15 +174,19 @@ export function paperTools(ctx: ToolContext): Tool[] {
       const text = await getPaperText(item);
       if (!text.pages.length) throw new Error("该文献没有可搜索的全文");
       const hits = searchPages(text.pages, p.query, Math.min(p.max_results || 8, 20));
-      if (!hits.length) return ok(`No matches for "${p.query}". Try different or fewer keywords.`, { count: 0 });
-      return ok(hits.map((h, i) => `${i + 1}. [p.${h.page + 1}] ${h.text}`).join("\n\n"), { count: hits.length });
+      if (!hits.length)
+        return ok(`No matches for "${p.query}". Try different or fewer keywords.`, { count: 0 });
+      return ok(hits.map((h, i) => `${i + 1}. [p.${h.page + 1}] ${h.text}`).join("\n\n"), {
+        count: hits.length,
+      });
     },
   });
 
   const annotations = tool({
     name: "get_annotations",
     label: "查看批注",
-    description: "List highlights, underlines and notes the user (or AI) made on a paper, with page, color, text, comment and annotation key.",
+    description:
+      "List highlights, underlines and notes the user (or AI) made on a paper, with page, color, text, comment and annotation key.",
     parameters: Type.Object({
       item_key: itemKeyParam,
       filter: Type.Optional(Type.String({ description: "Search text, comments, tags or color" })),
@@ -166,7 +200,7 @@ export function paperTools(ctx: ToolContext): Tool[] {
       const item = resolvePaperItem(ctx, p.item_key);
       let anns = await getAnnotations(item);
       const page = p.page;
-      if (page) anns = anns.filter(a => a.pageIndex === page - 1);
+      if (page) anns = anns.filter((a) => a.pageIndex === page - 1);
       if (p.tag) {
         const tag = p.tag.trim().toLowerCase();
         anns = anns.filter((a) => a.tags.some((t) => t.toLowerCase() === tag));
@@ -177,7 +211,9 @@ export function paperTools(ctx: ToolContext): Tool[] {
       }
       if (p.filter) {
         const f = p.filter.toLowerCase();
-        anns = anns.filter((a) => [a.text, a.comment, a.color, ...a.tags].join(" ").toLowerCase().includes(f));
+        anns = anns.filter((a) =>
+          [a.text, a.comment, a.color, ...a.tags].join(" ").toLowerCase().includes(f),
+        );
       }
       if (!anns.length) return ok("No annotations.", { count: 0 });
       const start = p.offset || 0;
@@ -185,16 +221,23 @@ export function paperTools(ctx: ToolContext): Tool[] {
       if (start >= anns.length) return ok("No more annotations.", { count: anns.length });
       const formatField = (label: string, value: string) => {
         if (!value) return "";
-        const body = value.length > 500 ? `${clip(value, 500)} (truncated, total ${value.length} chars)` : value;
+        const body =
+          value.length > 500
+            ? `${clip(value, 500)} (truncated, total ${value.length} chars)`
+            : value;
         return `\n  ${label}: ${body}`;
       };
-      const lines = anns.slice(start, end).map(
-        (a) =>
-          `- [${a.key}] p.${a.pageIndex === null ? a.page : a.pageIndex + 1} ${a.type} ${a.color}${a.tags.length ? ` tags:${a.tags.join(",")}` : ""}` +
-          formatField("text", a.text) +
-          formatField("comment", a.comment),
+      const lines = anns
+        .slice(start, end)
+        .map(
+          (a) =>
+            `- [${a.key}] p.${a.pageIndex === null ? a.page : a.pageIndex + 1} ${a.type} ${a.color}${a.tags.length ? ` tags:${a.tags.join(",")}` : ""}` +
+            formatField("text", a.text) +
+            formatField("comment", a.comment),
+        );
+      lines.unshift(
+        "Matches: " + anns.length + (end < anns.length ? ". Continue with offset=" + end : ""),
       );
-      lines.unshift("Matches: " + anns.length + (end < anns.length ? ". Continue with offset=" + end : ""));
       return ok(lines.join("\n"), { count: anns.length });
     },
   });

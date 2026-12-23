@@ -26,7 +26,8 @@ export const IMAGE_ACTIONS = [
   {
     id: "transcribe",
     label: "转写内容",
-    prompt: "请准确转写这张截图中的内容：公式用 LaTeX（$$...$$），表格用 Markdown 表格，文字原样输出；最后用一两句话说明它的含义。",
+    prompt:
+      "请准确转写这张截图中的内容：公式用 LaTeX（$$...$$），表格用 Markdown 表格，文字原样输出；最后用一两句话说明它的含义。",
   },
 ];
 
@@ -74,7 +75,10 @@ export class QuickService {
   private patch(p: { [K in keyof QuickJob]?: QuickJob[K] | undefined }) {
     if (!this.job) return;
     const defined: Partial<QuickJob> = {};
-    for (const [k, v] of Object.entries(p) as [keyof QuickJob, QuickJob[keyof QuickJob] | undefined][]) {
+    for (const [k, v] of Object.entries(p) as [
+      keyof QuickJob,
+      QuickJob[keyof QuickJob] | undefined,
+    ][]) {
       if (v === undefined) delete this.job[k];
       else Object.assign(defined, { [k]: v });
     }
@@ -91,12 +95,17 @@ export class QuickService {
     this.abortCtrl = null;
   }
 
-  async start(action: QuickAction | { id: "ask"; label: string; mode: "ask"; prompt: "" }, attachmentID: number, selection: Selection): Promise<QuickJob | null> {
+  async start(
+    action: QuickAction | { id: "ask"; label: string; mode: "ask"; prompt: "" },
+    attachmentID: number,
+    selection: Selection,
+  ): Promise<QuickJob | null> {
     this.abortCurrent();
     const att = Zotero.Items.get(attachmentID);
     const paper = att && refFromItem(att);
     if (!paper) return null;
-    const kind = action.mode === "translate" ? "translate" : action.mode === "ask" ? "ask" : "agent";
+    const kind =
+      action.mode === "translate" ? "translate" : action.mode === "ask" ? "ask" : "agent";
     const job: QuickJob = {
       id: ++this.seq,
       kind,
@@ -124,7 +133,11 @@ export class QuickService {
       id: ++this.seq,
       kind: "image",
       label: "框图提问",
-      selection: { text: "", position: { pageIndex: image.pageIndex, rects: [image.rect] }, pageLabel: image.pageLabel },
+      selection: {
+        text: "",
+        position: { pageIndex: image.pageIndex, rects: [image.rect] },
+        pageLabel: image.pageLabel,
+      },
       attachmentID,
       paper,
       status: "input",
@@ -154,12 +167,24 @@ export class QuickService {
       if (job.status !== "done") return;
       const context = quotePrompt(job.selection, "以下是论文原文及其译文。");
       const { savedAnnotationKey: _saved, ...rest } = job;
-      const next: QuickJob = { ...rest, id: ++this.seq, kind: "agent", status: "running", output: "" };
+      const next: QuickJob = {
+        ...rest,
+        id: ++this.seq,
+        kind: "agent",
+        status: "running",
+        output: "",
+      };
       this.set(next);
-      return this.runAgent(next, context + "\n\n译文：\n> " + job.output.replace(/\n/g, "\n> ") + "\n\n" + question.trim());
+      return this.runAgent(
+        next,
+        context + "\n\n译文：\n> " + job.output.replace(/\n/g, "\n> ") + "\n\n" + question.trim(),
+      );
     }
     if (job.kind === "image") return this.runImage(question.trim());
-    return this.runAgent(job, job.sessionId ? question.trim() : quotePrompt(job.selection, question.trim()));
+    return this.runAgent(
+      job,
+      job.sessionId ? question.trim() : quotePrompt(job.selection, question.trim()),
+    );
   }
 
   /** 首次发送附上选区并后台新建独立会话（不覆盖面板活跃会话），追问复用原会话，已关闭的卡片不再发起请求。 */
@@ -222,7 +247,11 @@ export class QuickService {
     try {
       const result = await streamText(
         {
-          systemPrompt: translationPrompt(job.language || s.targetLanguage, job.preference || "", !!job.language),
+          systemPrompt: translationPrompt(
+            job.language || s.targetLanguage,
+            job.preference || "",
+            !!job.language,
+          ),
           messages: [{ role: "user", content: job.selection.text, timestamp: Date.now() }],
         },
         { model: s.quickModel, signal: ctrl.signal },
@@ -234,7 +263,8 @@ export class QuickService {
       if (!result.trim()) throw new Error("模型未返回译文");
       this.patch({ status: "done", output: result.trim() });
     } catch (e: any) {
-      if (this.job?.id === job.id && !ctrl.signal.aborted) this.patch({ status: "error", error: String(e?.message || e) });
+      if (this.job?.id === job.id && !ctrl.signal.aborted)
+        this.patch({ status: "error", error: String(e?.message || e) });
     } finally {
       if (this.abortCtrl === ctrl) this.abortCtrl = null;
     }
@@ -243,12 +273,21 @@ export class QuickService {
   async saveImage(id: number): Promise<void> {
     const image = this.job?.id === id && this.job.image;
     if (!image) return;
-    const bytes = Uint8Array.from(atob(image.data), c => c.charCodeAt(0));
-    await saveReadingFile("Gloss-p" + (image.pageIndex + 1), image.mimeType === "image/jpeg" ? "jpg" : "png", bytes);
+    const bytes = Uint8Array.from(atob(image.data), (c) => c.charCodeAt(0));
+    await saveReadingFile(
+      "Gloss-p" + (image.pageIndex + 1),
+      image.mimeType === "image/jpeg" ? "jpg" : "png",
+      bytes,
+    );
   }
 
   /** Save the selection as a highlight with the given comment (e.g. the translation). */
-  async saveAsAnnotation(markdown: string, expectedId?: number, role = "", labels = ""): Promise<string | null> {
+  async saveAsAnnotation(
+    markdown: string,
+    expectedId?: number,
+    role = "",
+    labels = "",
+  ): Promise<string | null> {
     const job = this.job;
     if (!job || (expectedId !== undefined && job.id !== expectedId)) return null;
     const att = Zotero.Items.get(job.attachmentID);
@@ -258,15 +297,22 @@ export class QuickService {
         if (ann) {
           // Zotero comments only render b / i / sub / sup: convert markdown + LaTeX
           const comment = markdownToComment(markdown);
-          ann.annotationComment = ann.annotationComment ? `${ann.annotationComment}\n\n${comment}` : comment;
+          ann.annotationComment = ann.annotationComment
+            ? `${ann.annotationComment}\n\n${comment}`
+            : comment;
           await ann.saveTx();
           if (this.job?.id === job.id) this.patch({ savedAnnotationKey: job.annotationKey });
           return job.annotationKey;
         }
       }
       if (job.image.selection) {
-        const key = await saveSelectionAsHighlight(att, job.image.selection, markdown, undefined,
-          markdown.trim() ? undefined : { type: "highlight", tags: [] });
+        const key = await saveSelectionAsHighlight(
+          att,
+          job.image.selection,
+          markdown,
+          undefined,
+          markdown.trim() ? undefined : { type: "highlight", tags: [] },
+        );
         if (this.job?.id === job.id) this.patch({ savedAnnotationKey: key });
         return key;
       }
@@ -274,10 +320,19 @@ export class QuickService {
       if (this.job?.id === job.id) this.patch({ savedAnnotationKey: key, annotationKey: key });
       return key;
     }
-    const semantic = Object.hasOwn(colorRoles, role) ? colorRoles[role as keyof typeof colorRoles] : "";
-    const tags = [getSettings().annotationTag, semantic, ...labels.split(/[,，]/)].map(t => t.trim()).filter(Boolean);
-    const key = await saveSelectionAsHighlight(att, job.selection, markdown, semantic ? role : undefined,
-      { type: "highlight", tags: [...new Set(tags)] });
+    const semantic = Object.hasOwn(colorRoles, role)
+      ? colorRoles[role as keyof typeof colorRoles]
+      : "";
+    const tags = [getSettings().annotationTag, semantic, ...labels.split(/[,，]/)]
+      .map((t) => t.trim())
+      .filter(Boolean);
+    const key = await saveSelectionAsHighlight(
+      att,
+      job.selection,
+      markdown,
+      semantic ? role : undefined,
+      { type: "highlight", tags: [...new Set(tags)] },
+    );
     if (this.job?.id === job.id) this.patch({ savedAnnotationKey: key });
     return key;
   }

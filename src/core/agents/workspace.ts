@@ -90,18 +90,33 @@ export async function ensurePaperWorkspace(ref: PaperRef, instructions: string):
   const meta = item ? paperMetadata(item) : {};
   await writeIfChanged(
     PathUtils.join(dir, "paper.json"),
-    JSON.stringify({ libraryID: ref.libraryID, itemKey: ref.itemKey, title: item ? paperTitle(item) : "", ...meta }, null, 2) + "\n",
+    JSON.stringify(
+      {
+        libraryID: ref.libraryID,
+        itemKey: ref.itemKey,
+        title: item ? paperTitle(item) : "",
+        ...meta,
+      },
+      null,
+      2,
+    ) + "\n",
   );
   await writeIfChanged(PathUtils.join(dir, "AGENTS.md"), instructions.trim() + "\n");
   return dir;
 }
 
 /** Save a base64 image into the workspace; returns its absolute path. */
-export async function saveAttachment(dir: string, img: { data: string; mimeType: string }): Promise<string> {
+export async function saveAttachment(
+  dir: string,
+  img: { data: string; mimeType: string },
+): Promise<string> {
   const attachmentsDir = PathUtils.join(dir, "attachments");
   await mkdirp(attachmentsDir);
   const ext = /jpe?g/.test(img.mimeType) ? "jpg" : img.mimeType.includes("webp") ? "webp" : "png";
-  const path = PathUtils.join(attachmentsDir, `img-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}.${ext}`);
+  const path = PathUtils.join(
+    attachmentsDir,
+    `img-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}.${ext}`,
+  );
   const bin = atob(img.data);
   const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
@@ -246,7 +261,8 @@ export async function writeAgyPlugin(mcpUrl: string, version: string): Promise<s
         $schema: "https://antigravity.google/schemas/v1/plugin.json",
         name: AGY_PLUGIN_NAME,
         version,
-        description: "Gloss for Zotero: paper, annotation and library tools served by Zotero (only active while Zotero runs an agy turn).",
+        description:
+          "Gloss for Zotero: paper, annotation and library tools served by Zotero (only active while Zotero runs an agy turn).",
       },
       null,
       2,
@@ -254,7 +270,15 @@ export async function writeAgyPlugin(mcpUrl: string, version: string): Promise<s
   );
   await IOUtils.writeUTF8(
     PathUtils.join(dir, "mcp_config.json"),
-    JSON.stringify({ mcpServers: { [MCP_SERVER_NAME]: { serverUrl: mcpUrl, disabled: false, disabledTools: [] } } }, null, 2) + "\n",
+    JSON.stringify(
+      {
+        mcpServers: {
+          [MCP_SERVER_NAME]: { serverUrl: mcpUrl, disabled: false, disabledTools: [] },
+        },
+      },
+      null,
+      2,
+    ) + "\n",
   );
   return dir;
 }

@@ -82,22 +82,35 @@ export function ReadingSection({
               }}
             >
               <strong>1. Introduction</strong>
-              <div style={{ marginTop: s.readingSpacing }}>正文预览 · Reading a paper in context.</div>
+              <div style={{ marginTop: s.readingSpacing }}>
+                正文预览 · Reading a paper in context.
+              </div>
             </div>
           </>
         )}
-        <button type="button" onClick={() => reset("layout")}>恢复默认排版</button>
+        <button type="button" onClick={() => reset("layout")}>
+          恢复默认排版
+        </button>
       </section>
 
       <section hidden={!query && group !== "阅读"}>
         <h2>阅读与回答</h2>
         <Field label="回答语言">
-          <input value={s.replyLanguage} onInput={(e) => set("replyLanguage", (e.target as HTMLInputElement).value)} />
+          <input
+            value={s.replyLanguage}
+            onInput={(e) => set("replyLanguage", (e.target as HTMLInputElement).value)}
+          />
         </Field>
         <Field label="翻译目标语言">
-          <input value={s.targetLanguage} onInput={(e) => set("targetLanguage", (e.target as HTMLInputElement).value)} />
+          <input
+            value={s.targetLanguage}
+            onInput={(e) => set("targetLanguage", (e.target as HTMLInputElement).value)}
+          />
         </Field>
-        <Field label="单次读取字符上限" hint="渐进式披露：Agent 每次读取论文 / 网页的最大字符数（1000–50000）">
+        <Field
+          label="单次读取字符上限"
+          hint="渐进式披露：Agent 每次读取论文 / 网页的最大字符数（1000–50000）"
+        >
           <input
             type="number"
             min={1000}
@@ -107,7 +120,10 @@ export function ReadingSection({
             onInput={(e) => set("maxReadChars", Number((e.target as HTMLInputElement).value))}
           />
         </Field>
-        <Field label="自动生成会话结论" hint="每轮对话结束后用「翻译 / 结论模型」总结结论，显示在「正文与批注 → 结论」且供其他文章的会话查阅；不会静默覆盖工具 / Agent 记录的结论">
+        <Field
+          label="自动生成会话结论"
+          hint="每轮对话结束后用「翻译 / 结论模型」总结结论，显示在「正文与批注 → 结论」且供其他文章的会话查阅；不会静默覆盖工具 / Agent 记录的结论"
+        >
           <Toggle checked={!!s.autoConclusion} onChange={(v) => set("autoConclusion", v)} />
         </Field>
         <Field label="自定义系统提示词" hint="追加到 Agent 的系统提示词末尾（CLI 模型同样生效）">
@@ -122,7 +138,9 @@ export function ReadingSection({
       <section hidden={!query && group !== "阅读"}>
         <h2>文章脉络</h2>
         <div class="hint top">
-          阅读器侧边常驻一个悬浮的脉络导航，点击「生成文章脉络」后才会分析该论文（背景 → 问题 → 相关工作 → Gap → 方法 → 实验 → 结果 → 结论；综述梳理发展脉络与研究分支），结果会缓存。分析所用模型在「模型分配」中设置。
+          阅读器侧边常驻一个悬浮的脉络导航，点击「生成文章脉络」后才会分析该论文（背景 → 问题 →
+          相关工作 → Gap → 方法 → 实验 → 结果 →
+          结论；综述梳理发展脉络与研究分支），结果会缓存。分析所用模型在「模型分配」中设置。
         </div>
         <Field label="停靠位置">
           <Dropdown
@@ -135,10 +153,15 @@ export function ReadingSection({
             ]}
           />
         </Field>
-        <Field label="展开脉络导航" hint="关闭则收起为边缘的小标签；也可以用导航上的 ‹ 按钮或阅读器工具栏的脉络按钮切换">
+        <Field
+          label="展开脉络导航"
+          hint="关闭则收起为边缘的小标签；也可以用导航上的 ‹ 按钮或阅读器工具栏的脉络按钮切换"
+        >
           <Toggle checked={!!s.outlineVisible} onChange={(v) => set("outlineVisible", v)} />
         </Field>
-        <button type="button" onClick={() => reset("outline")}>复位脉络位置与宽度</button>
+        <button type="button" onClick={() => reset("outline")}>
+          复位脉络位置与宽度
+        </button>
       </section>
 
       <section hidden={!query && group !== "网络搜索"}>
@@ -161,12 +184,20 @@ export function ReadingSection({
         </Field>
         {s.searchEngine === "tavily" && (
           <Field label="Tavily API Key">
-            <input type="password" value={s.tavilyKey} onInput={(e) => set("tavilyKey", (e.target as HTMLInputElement).value.trim())} />
+            <input
+              type="password"
+              value={s.tavilyKey}
+              onInput={(e) => set("tavilyKey", (e.target as HTMLInputElement).value.trim())}
+            />
           </Field>
         )}
         {s.searchEngine === "brave" && (
           <Field label="Brave API Key">
-            <input type="password" value={s.braveKey} onInput={(e) => set("braveKey", (e.target as HTMLInputElement).value.trim())} />
+            <input
+              type="password"
+              value={s.braveKey}
+              onInput={(e) => set("braveKey", (e.target as HTMLInputElement).value.trim())}
+            />
           </Field>
         )}
         {s.searchEngine === "searxng" && (
@@ -178,7 +209,10 @@ export function ReadingSection({
             />
           </Field>
         )}
-        <Field label="网页读取" hint="DeepSeek Fetch 返回整理后的 Markdown（按次计费）；本地抓取免费但对动态网页效果较差">
+        <Field
+          label="网页读取"
+          hint="DeepSeek Fetch 返回整理后的 Markdown（按次计费）；本地抓取免费但对动态网页效果较差"
+        >
           <Dropdown
             value={s.fetchEngine}
             onChange={(v) => set("fetchEngine", v)}
@@ -198,27 +232,44 @@ export function ReadingSection({
               <input
                 type="color"
                 value={palette[key]}
-                onInput={(e) => set("readingColors", JSON.stringify({ ...palette, [key]: e.currentTarget.value }))}
+                onInput={(e) =>
+                  set("readingColors", JSON.stringify({ ...palette, [key]: e.currentTarget.value }))
+                }
               />{" "}
               {role}
             </label>
           ))}
-          <button type="button" onClick={() => reset("annotations")}>恢复批注与颜色默认值</button>
+          <button type="button" onClick={() => reset("annotations")}>
+            恢复批注与颜色默认值
+          </button>
         </div>
         <Field label="AI 批注颜色">
-          <input type="color" value={s.annotationColor} onInput={(e) => set("annotationColor", (e.target as HTMLInputElement).value)} />
+          <input
+            type="color"
+            value={s.annotationColor}
+            onInput={(e) => set("annotationColor", (e.target as HTMLInputElement).value)}
+          />
         </Field>
         <Field label="AI 批注标签" hint="AI 创建的批注会加上此标签，便于筛选（留空则不加）">
-          <input value={s.annotationTag} onInput={(e) => set("annotationTag", (e.target as HTMLInputElement).value)} />
+          <input
+            value={s.annotationTag}
+            onInput={(e) => set("annotationTag", (e.target as HTMLInputElement).value)}
+          />
         </Field>
       </section>
 
       <section hidden={!query && group !== "划词与批注"}>
         <h2>划词操作</h2>
-        <div class="hint top">对话操作可用 {"{text}"} 引用选区。翻译操作可指定术语、语气或格式，留空使用学术翻译。</div>
+        <div class="hint top">
+          对话操作可用 {"{text}"} 引用选区。翻译操作可指定术语、语气或格式，留空使用学术翻译。
+        </div>
         {actions.map((a, i) => (
           <div class="action" key={a.id}>
-            <input class="a-label" value={a.label} onInput={(e) => setAction(i, { label: (e.target as HTMLInputElement).value })} />
+            <input
+              class="a-label"
+              value={a.label}
+              onInput={(e) => setAction(i, { label: (e.target as HTMLInputElement).value })}
+            />
             <Dropdown
               value={a.mode}
               onChange={(v) => setAction(i, { mode: v })}
@@ -231,7 +282,11 @@ export function ReadingSection({
               rows={2}
               aria-label={a.label + "提示词"}
               value={a.prompt}
-              placeholder={a.mode === "translate" ? "例如：保留专业缩写，首次出现时补充中文全称" : "提示词，包含 {text}"}
+              placeholder={
+                a.mode === "translate"
+                  ? "例如：保留专业缩写，首次出现时补充中文全称"
+                  : "提示词，包含 {text}"
+              }
               onInput={(e) => setAction(i, { prompt: (e.target as HTMLTextAreaElement).value })}
             />
             <div class="action-ops">
@@ -255,7 +310,17 @@ export function ReadingSection({
               >
                 ↓
               </button>
-              <button type="button" onClick={() => set("quickActions", actions.filter((_, j) => j !== i))}>删除</button>
+              <button
+                type="button"
+                onClick={() =>
+                  set(
+                    "quickActions",
+                    actions.filter((_, j) => j !== i),
+                  )
+                }
+              >
+                删除
+              </button>
             </div>
           </div>
         ))}
@@ -271,7 +336,9 @@ export function ReadingSection({
           >
             添加操作
           </button>
-          <button type="button" onClick={() => reset("actions")}>恢复默认操作</button>
+          <button type="button" onClick={() => reset("actions")}>
+            恢复默认操作
+          </button>
         </div>
       </section>
     </>

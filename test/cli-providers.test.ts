@@ -9,12 +9,20 @@ import {
   parseAgyModelsOutput,
   parseCliModelId,
 } from "../src/core/agents/providers.ts";
-import { parseNpmrcPrefix, winExecExtensions, winExtraDirs, winSearchCandidates } from "../src/core/agents/proc.ts";
+import {
+  parseNpmrcPrefix,
+  winExecExtensions,
+  winExtraDirs,
+  winSearchCandidates,
+} from "../src/core/agents/proc.ts";
 
 test("model ids", () => {
   assert.deepEqual(parseCliModelId("claude-code"), { provider: "claude-code", model: "" });
   assert.deepEqual(parseCliModelId("codex:gpt-5.5"), { provider: "codex", model: "gpt-5.5" });
-  assert.deepEqual(parseCliModelId("agy:gemini-3.8-flash-medium"), { provider: "agy", model: "gemini-3.8-flash-medium" });
+  assert.deepEqual(parseCliModelId("agy:gemini-3.8-flash-medium"), {
+    provider: "agy",
+    model: "gemini-3.8-flash-medium",
+  });
   assert.equal(parseCliModelId("deepseek-flash"), null);
   assert.equal(parseCliModelId(""), null);
 });
@@ -52,8 +60,14 @@ test("effort mapping and agy model catalog discovery", () => {
   assert.equal(mapEffort("agy", "medium", "gemini-pro-orchestrator-neon", []), undefined);
   assert.equal(mapEffort("agy", "high", "gemini-3.8-flash-medium", []), undefined);
   assert.equal(mapEffort("agy", "medium", "gpt-oss-120b-medium", catalog), undefined);
-  assert.ok(!buildAgyStreamArgs({ model: "gemini-pro-orchestrator-neon", effort: "medium" }).includes("--effort"));
-  assert.ok(!buildAgyStreamArgs({ model: "gemini-3.8-flash-medium", effort: "high" }).includes("--effort"));
+  assert.ok(
+    !buildAgyStreamArgs({ model: "gemini-pro-orchestrator-neon", effort: "medium" }).includes(
+      "--effort",
+    ),
+  );
+  assert.ok(
+    !buildAgyStreamArgs({ model: "gemini-3.8-flash-medium", effort: "high" }).includes("--effort"),
+  );
 
   // Family models clamp effort to their exact supported tiers
   assert.equal(mapEffort("agy", "max", "gemini-4-carbon", catalog), "high");
@@ -73,7 +87,10 @@ test("effort mapping and agy model catalog discovery", () => {
 });
 
 test("model entries for enabled providers only", () => {
-  const e = cliModelEntries({ "claude-code": true, agy: true }, { "claude-code": "sonnet, opus sonnet", codex: "gpt-5.5" });
+  const e = cliModelEntries(
+    { "claude-code": true, agy: true },
+    { "claude-code": "sonnet, opus sonnet", codex: "gpt-5.5" },
+  );
   assert.deepEqual(
     e.map((x) => x.id),
     ["claude-code", "claude-code:sonnet", "claude-code:opus", "agy"],
@@ -95,7 +112,9 @@ test("claude: tools only through the MCP bridge, resume vs new session, inline i
   assert.equal(a[a.indexOf("--tools") + 1], "");
   const mcpConfig = a[a.indexOf("--mcp-config") + 1];
   assert.ok(mcpConfig !== undefined);
-  assert.deepEqual(JSON.parse(mcpConfig), { mcpServers: { zotero: { type: "http", url: "http://127.0.0.1:23119/gloss/mcp/t" } } });
+  assert.deepEqual(JSON.parse(mcpConfig), {
+    mcpServers: { zotero: { type: "http", url: "http://127.0.0.1:23119/gloss/mcp/t" } },
+  });
   assert.equal(a[a.indexOf("--allowedTools") + 1], "mcp__zotero");
   assert.ok(!a.includes("--system-prompt"), "must append rather than replace CLI system prompt");
   assert.equal(a[a.indexOf("--append-system-prompt") + 1], "You are Pi.");
@@ -104,7 +123,10 @@ test("claude: tools only through the MCP bridge, resume vs new session, inline i
   assert.ok(!a.includes("--resume"));
   const msg = JSON.parse(inv.stdin);
   assert.equal(msg.message.content[0].text, "hi");
-  assert.deepEqual(msg.message.content[1], { type: "image", source: { type: "base64", media_type: "image/png", data: "AAA" } });
+  assert.deepEqual(msg.message.content[1], {
+    type: "image",
+    source: { type: "base64", media_type: "image/png", data: "AAA" },
+  });
 
   const resumed = buildInvocation("claude-code", { prompt: "again", resumeId: "u-1" }).args;
   assert.equal(resumed[resumed.indexOf("--resume") + 1], "u-1");
@@ -131,7 +153,11 @@ test("codex: new thread vs resume; images before flags; prompt on stdin", () => 
   assert.deepEqual(resumed.args.slice(-2), ["th-1", "-"]);
   assert.ok(resumed.args.includes("--ignore-user-config"));
 
-  const oneShot = buildInvocation("codex", { prompt: "translate", systemPrompt: "Translate.", ephemeral: true });
+  const oneShot = buildInvocation("codex", {
+    prompt: "translate",
+    systemPrompt: "Translate.",
+    ephemeral: true,
+  });
   assert.ok(oneShot.args.includes("--ephemeral"));
   assert.match(oneShot.stdin, /^<instructions>\nTranslate\.\n<\/instructions>\n\ntranslate$/);
 });
@@ -146,7 +172,10 @@ test("agy: prompt sent as stream-json on stdin (avoids Windows 32KB argv limit);
     imagePaths: ["/w/a.png"],
     ephemeral: true,
   });
-  assert.ok(fresh.args.every((a) => a.length < 200), "argv stays short even for 70k-char outline prompts");
+  assert.ok(
+    fresh.args.every((a) => a.length < 200),
+    "argv stays short even for 70k-char outline prompts",
+  );
   assert.ok(fresh.args.includes("--input-format") && fresh.args.includes("stream-json"));
   assert.ok(fresh.args.includes("--disable-slash-commands"));
   assert.ok(fresh.args.includes("--dangerously-skip-permissions"));
@@ -161,7 +190,11 @@ test("agy: prompt sent as stream-json on stdin (avoids Windows 32KB argv limit);
   assert.equal(planned.args[planned.args.indexOf("--mode") + 1], "plan");
   assert.ok(!planned.args.includes("--disable-slash-commands"));
 
-  const resumed = buildInvocation("agy", { prompt: "next", systemPrompt: "You are Pi.", resumeId: "c-1" });
+  const resumed = buildInvocation("agy", {
+    prompt: "next",
+    systemPrompt: "You are Pi.",
+    resumeId: "c-1",
+  });
   assert.equal(resumed.args[resumed.args.indexOf("--conversation") + 1], "c-1");
   assert.deepEqual(JSON.parse(resumed.stdin), { event: "user", message: { content: "next" } });
 });
@@ -170,7 +203,11 @@ test("windows executable search prefers .exe/.com over .cmd/.bat and never retur
   const exts = winExecExtensions(".COM;.EXE;.BAT;.CMD;.JS;.VBS");
   assert.deepEqual(exts.slice(0, 2), [".com", ".exe"]);
   assert.ok(!exts.includes(".js") && !exts.includes(""));
-  const cands = winSearchCandidates("codex", "D:\\nodejs\\node_global;C:\\Users\\me\\.local\\bin\\", ".EXE;.CMD");
+  const cands = winSearchCandidates(
+    "codex",
+    "D:\\nodejs\\node_global;C:\\Users\\me\\.local\\bin\\",
+    ".EXE;.CMD",
+  );
   assert.deepEqual(cands, [
     "D:\\nodejs\\node_global\\codex.exe",
     "D:\\nodejs\\node_global\\codex.com",
@@ -185,7 +222,12 @@ test("windows executable search prefers .exe/.com over .cmd/.bat and never retur
 });
 
 test("parseNpmrcPrefix extracts prefix and ignores comments and quotes", () => {
-  assert.equal(parseNpmrcPrefix("# comment\n; another\nregistry=https://registry.npmmirror.com\nprefix=D:\\Developtools\\nodejs\\node_global\n"), "D:\\Developtools\\nodejs\\node_global");
+  assert.equal(
+    parseNpmrcPrefix(
+      "# comment\n; another\nregistry=https://registry.npmmirror.com\nprefix=D:\\Developtools\\nodejs\\node_global\n",
+    ),
+    "D:\\Developtools\\nodejs\\node_global",
+  );
   assert.equal(parseNpmrcPrefix('prefix = "D:\\Custom npm\\global"\r\n'), "D:\\Custom npm\\global");
   assert.equal(parseNpmrcPrefix("cache=D:\\cache\n"), "");
 });
@@ -203,7 +245,10 @@ test("winExtraDirs includes custom npm prefix and deduplicates case-insensitivel
     "d:\\developtools\\nodejs\\node_global",
   );
   assert.equal(dirs[0], "D:\\Developtools\\nodejs\\node_global");
-  assert.equal(dirs.filter((d) => d.toLowerCase() === "d:\\developtools\\nodejs\\node_global").length, 1);
+  assert.equal(
+    dirs.filter((d) => d.toLowerCase() === "d:\\developtools\\nodejs\\node_global").length,
+    1,
+  );
   assert.ok(dirs.includes("C:\\Users\\me\\AppData\\Roaming\\npm"));
   assert.ok(dirs.includes("C:\\Users\\me\\AppData\\Local\\agy\\bin"));
   assert.ok(dirs.includes("C:\\Users\\me\\.local\\bin"));
@@ -216,7 +261,12 @@ test("winExtraDirs includes custom npm prefix and deduplicates case-insensitivel
 });
 
 test("agy: persistent stream-json args and NDJSON turn payload", () => {
-  const args = buildAgyStreamArgs({ resumeId: "c-1", agyMode: "auto", model: "gemini-x", effort: "medium" });
+  const args = buildAgyStreamArgs({
+    resumeId: "c-1",
+    agyMode: "auto",
+    model: "gemini-x",
+    effort: "medium",
+  });
   assert.deepEqual(args, [
     "--input-format",
     "stream-json",
@@ -230,9 +280,16 @@ test("agy: persistent stream-json args and NDJSON turn payload", () => {
     "--effort",
     "medium",
   ]);
-  const first = JSON.parse(formatAgyStreamTurn({ prompt: "hi", systemPrompt: "You are Pi.", imagePaths: ["/w/a.png"] }));
+  const first = JSON.parse(
+    formatAgyStreamTurn({ prompt: "hi", systemPrompt: "You are Pi.", imagePaths: ["/w/a.png"] }),
+  );
   assert.equal(first.event, "user");
-  assert.match(first.message.content, /^<instructions>\nYou are Pi\.\n<\/instructions>\n\nhi\n\n\(Attached image files: \/w\/a\.png\)$/);
-  const second = JSON.parse(formatAgyStreamTurn({ prompt: "follow up", systemPrompt: "You are Pi.", resumeId: "c-1" }));
+  assert.match(
+    first.message.content,
+    /^<instructions>\nYou are Pi\.\n<\/instructions>\n\nhi\n\n\(Attached image files: \/w\/a\.png\)$/,
+  );
+  const second = JSON.parse(
+    formatAgyStreamTurn({ prompt: "follow up", systemPrompt: "You are Pi.", resumeId: "c-1" }),
+  );
   assert.deepEqual(second, { event: "user", message: { content: "follow up" } });
 });

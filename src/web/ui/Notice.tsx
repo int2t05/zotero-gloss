@@ -30,13 +30,7 @@ export function Notice({
   );
 }
 
-export function Toast({
-  notice,
-  onClose,
-}: {
-  notice: NoticeState | null;
-  onClose: () => void;
-}) {
+export function Toast({ notice, onClose }: { notice: NoticeState | null; onClose: () => void }) {
   if (!notice) return null;
   const cls = ["gl-toast", `gl-toast-${notice.tone}`].join(" ");
   return (
@@ -51,7 +45,9 @@ export function Toast({
       title="点击关闭"
     >
       <span>{notice.text}</span>
-      {notice.action && notice.actionLabel && <span class="gl-toast-action">· {notice.actionLabel}</span>}
+      {notice.action && notice.actionLabel && (
+        <span class="gl-toast-action">· {notice.actionLabel}</span>
+      )}
     </button>
   );
 }

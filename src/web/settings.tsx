@@ -25,14 +25,19 @@ function App() {
   const [status, setStatus] = useState<Status>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [panelMsg, setPanelMsg] = useState<Record<string, Status>>({});
-  const [remote, setRemote] = useState<string[]>(() => parseJsonList<string>(api.getSettings().deepseekCatalog));
-  const [agyCatalog, setAgyCatalog] = useState<any[]>(() => parseJsonList<any>(api.getSettings().cliAgyCatalog));
+  const [remote, setRemote] = useState<string[]>(() =>
+    parseJsonList<string>(api.getSettings().deepseekCatalog),
+  );
+  const [agyCatalog, setAgyCatalog] = useState<any[]>(() =>
+    parseJsonList<any>(api.getSettings().cliAgyCatalog),
+  );
   const [detected, setDetected] = useState<Record<string, any>>({});
   const [agy, setAgy] = useState<any>(null);
   const palette = readingColors(s.readingColors);
   useEffect(() => {
     const theme = window.matchMedia("(prefers-color-scheme: dark)");
-    const syncTheme = () => document.documentElement.toggleAttribute("data-dark", window.matchMedia(theme.media).matches);
+    const syncTheme = () =>
+      document.documentElement.toggleAttribute("data-dark", window.matchMedia(theme.media).matches);
     syncTheme();
     theme.addEventListener("change", syncTheme);
     window.addEventListener("focus", syncTheme);
@@ -49,7 +54,10 @@ function App() {
       const match = (el: Element) => (el.textContent || "").toLowerCase().includes(query);
       section.classList.toggle("filtered", !!query && !match(section));
       for (const field of Array.from(section.querySelectorAll(".field"))) {
-        field.classList.toggle("filtered", !!query && !title.toLowerCase().includes(query) && !match(field));
+        field.classList.toggle(
+          "filtered",
+          !!query && !title.toLowerCase().includes(query) && !match(field),
+        );
       }
     }
   }, [query, tab, s.readingStyle, s.searchEngine]);
@@ -76,7 +84,17 @@ function App() {
   // Model lists follow unsaved edits (enabled sources, discovered catalogs, extra model ids)
   const models: any[] = useMemo(
     () => clone(api.listModels(s)),
-    [s.extraModels, s.cliClaudeEnabled, s.cliCodexEnabled, s.cliAgyEnabled, s.cliClaudeModels, s.cliCodexModels, s.cliAgyModels, s.cliAgyCatalog, s.deepseekCatalog],
+    [
+      s.extraModels,
+      s.cliClaudeEnabled,
+      s.cliCodexEnabled,
+      s.cliAgyEnabled,
+      s.cliClaudeModels,
+      s.cliCodexModels,
+      s.cliAgyModels,
+      s.cliAgyCatalog,
+      s.deepseekCatalog,
+    ],
   );
   const defaultSource = sourceOf(s.model);
   const def = SOURCES.find((x) => x.id === tab) ?? SOURCES[0];
@@ -192,7 +210,10 @@ function App() {
       const list = clone(await api.fetchRemoteModels());
       setRemote(list);
       set("deepseekCatalog", JSON.stringify(list));
-      say("deepseek", { ok: true, text: `获取到 ${list.length} 个账户模型，点击标签即可加入或移出菜单` });
+      say("deepseek", {
+        ok: true,
+        text: `获取到 ${list.length} 个账户模型，点击标签即可加入或移出菜单`,
+      });
     });
 
   const detect = (src: SourceDef) =>
@@ -202,7 +223,13 @@ function App() {
       const r = clone(await api.cli.detect(src.id));
       setDetected((d) => ({ ...d, [src.id]: r }));
       if (src.id === "agy" && r.ok) {
-        setAgy(clone(await api.cli.agyStatus().catch((e: any) => ({ installed: false, message: String(e?.message || e) }))));
+        setAgy(
+          clone(
+            await api.cli
+              .agyStatus()
+              .catch((e: any) => ({ installed: false, message: String(e?.message || e) })),
+          ),
+        );
         if (!agyCatalog.length) {
           const cat = clone(await api.cli.refreshAgyModels().catch(() => []));
           if (cat.length) {
@@ -226,11 +253,17 @@ function App() {
   const makeDefault = (src: SourceDef) => {
     const patch: any = {};
     if (src.enabledKey) patch[src.enabledKey] = true;
-    const list: any[] = clone(api.listModels({ ...s, ...patch })).filter((m: any) => m.source === src.id);
+    const list: any[] = clone(api.listModels({ ...s, ...patch })).filter(
+      (m: any) => m.source === src.id,
+    );
     if (!list.length) return;
-    const quick = src.id === "claude-code" ? list.find((m) => /haiku/i.test(m.id)) || list[0] : list[0];
+    const quick =
+      src.id === "claude-code" ? list.find((m) => /haiku/i.test(m.id)) || list[0] : list[0];
     setS((prev: any) => ({ ...prev, ...patch, model: list[0].id, quickModel: quick.id }));
-    say(src.id, { ok: true, text: `已设为默认：对话用「${list[0].name}」，翻译 / 结论用「${quick.name}」（自动保存）` });
+    say(src.id, {
+      ok: true,
+      text: `已设为默认：对话用「${list[0].name}」，翻译 / 结论用「${quick.name}」（自动保存）`,
+    });
   };
 
   const testSource = (src: SourceDef) =>
@@ -264,20 +297,29 @@ function App() {
 
   const chatModel = models.find((m) => m.id === s.model);
   const chatFixedThinking = !!chatModel && chatModel.thinkingLevels?.length === 0;
-  const levels: string[] = chatModel?.thinkingLevels?.length ? chatModel.thinkingLevels : ["off", "low", "high", "max"];
+  const levels: string[] = chatModel?.thinkingLevels?.length
+    ? chatModel.thinkingLevels
+    : ["off", "low", "high", "max"];
   const effectiveOutlineId = s.outlineModel || s.quickModel;
   const outlineModelObj = models.find((m) => m.id === effectiveOutlineId);
   const outlineFixedThinking = !!outlineModelObj && outlineModelObj.thinkingLevels?.length === 0;
-  const cliPresets: any[] = def.bin && def.id !== "agy" && def.id !== "deepseek" ? clone(api.cli.presets(def.id)) : [];
+  const cliPresets: any[] =
+    def.bin && def.id !== "agy" && def.id !== "deepseek" ? clone(api.cli.presets(def.id)) : [];
   const activeCliExtra = def.modelsKey ? new Set(splitIds(s[def.modelsKey])) : new Set<string>();
   const activeDeepSeekExtra = new Set(splitIds(s.extraModels));
   const actions: any[] = s.quickActions;
-  const setAction = (i: number, patch: any) => set("quickActions", actions.map((a, j) => (i === j ? { ...a, ...patch } : a)));
+  const setAction = (i: number, patch: any) =>
+    set(
+      "quickActions",
+      actions.map((a, j) => (i === j ? { ...a, ...patch } : a)),
+    );
 
   const sourceState = (src: SourceDef): { cls: string; text: string } => {
-    if (src.id === "deepseek") return s.apiKey ? { cls: "on", text: "已配置 Key" } : { cls: "off", text: "未配置 Key" };
+    if (src.id === "deepseek")
+      return s.apiKey ? { cls: "on", text: "已配置 Key" } : { cls: "off", text: "未配置 Key" };
     const d = detected[src.id];
-    if (!src.enabledKey || !s[src.enabledKey]) return { cls: "off", text: d?.ok ? "已安装 · 未启用" : "未启用" };
+    if (!src.enabledKey || !s[src.enabledKey])
+      return { cls: "off", text: d?.ok ? "已安装 · 未启用" : "未启用" };
     if (d && !d.ok) return { cls: "warn", text: "找不到 CLI" };
     return { cls: "on", text: "已启用" };
   };
@@ -293,22 +335,46 @@ function App() {
       </header>
 
       <nav class="row" aria-label="设置分组" style={{ flexWrap: "wrap", marginBottom: 16 }}>
-        {["阅读", "划词与批注", "模型", "网络搜索", "高级"].map(name => (
-          <button type="button" class={!query && name === group ? "primary" : ""} aria-pressed={!query && name === group} onClick={() => { setSearch(""); setGroup(name); }}>{name}</button>
+        {["阅读", "划词与批注", "模型", "网络搜索", "高级"].map((name) => (
+          <button
+            type="button"
+            class={!query && name === group ? "primary" : ""}
+            aria-pressed={!query && name === group}
+            onClick={() => {
+              setSearch("");
+              setGroup(name);
+            }}
+          >
+            {name}
+          </button>
         ))}
-        <input type="search" aria-label="搜索设置" placeholder="搜索设置" style={{ minWidth: 110, flex: 1 }}
-          value={search} onInput={e => setSearch(e.currentTarget.value)} />
+        <input
+          type="search"
+          aria-label="搜索设置"
+          placeholder="搜索设置"
+          style={{ minWidth: 110, flex: 1 }}
+          value={search}
+          onInput={(e) => setSearch(e.currentTarget.value)}
+        />
       </nav>
       <section hidden={!query && group !== "模型"}>
         <h2>模型来源</h2>
         <div class="hint top">
-          可以用 DeepSeek API，也可以直接调用本机已登录的 Claude Code、Codex 或 Antigravity CLI。CLI 通过 Zotero 本地服务（MCP）使用与内置 Agent 完全相同的论文 / 批注 / 文献库工具。聊天框下方的模型菜单可以随时在已启用的来源之间切换。
+          可以用 DeepSeek API，也可以直接调用本机已登录的 Claude Code、Codex 或 Antigravity CLI。CLI
+          通过 Zotero 本地服务（MCP）使用与内置 Agent 完全相同的论文 / 批注 /
+          文献库工具。聊天框下方的模型菜单可以随时在已启用的来源之间切换。
         </div>
         <div class="sources" role="tablist">
           {SOURCES.map((src) => {
             const st = sourceState(src);
             return (
-              <button type="button" role="tab" aria-selected={tab === src.id} class={`source${tab === src.id ? " active" : ""}`} onClick={() => setTab(src.id)}>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === src.id}
+                class={`source${tab === src.id ? " active" : ""}`}
+                onClick={() => setTab(src.id)}
+              >
                 <span class="source-head">
                   <span class={`dot ${st.cls}`} />
                   <span class="source-name">{src.label}</span>
@@ -323,18 +389,38 @@ function App() {
         <div class="panel">
           {tab === "deepseek" ? (
             <>
-              <Field label="API Key" hint="保存在 Zotero 本地偏好设置中。获取：platform.deepseek.com">
+              <Field
+                label="API Key"
+                hint="保存在 Zotero 本地偏好设置中。获取：platform.deepseek.com"
+              >
                 <div class="row">
-                  <input type={showKey ? "text" : "password"} value={s.apiKey} placeholder="sk-..." onInput={(e) => set("apiKey", (e.target as HTMLInputElement).value.trim())} />
-                  <button type="button" onClick={() => setShowKey(!showKey)}>{showKey ? "隐藏" : "显示"}</button>
+                  <input
+                    type={showKey ? "text" : "password"}
+                    value={s.apiKey}
+                    placeholder="sk-..."
+                    onInput={(e) => set("apiKey", (e.target as HTMLInputElement).value.trim())}
+                  />
+                  <button type="button" onClick={() => setShowKey(!showKey)}>
+                    {showKey ? "隐藏" : "显示"}
+                  </button>
                 </div>
               </Field>
               <Field label="API 地址" hint="默认 https://api.deepseek.com">
-                <input value={s.baseUrl} onInput={(e) => set("baseUrl", (e.target as HTMLInputElement).value)} />
+                <input
+                  value={s.baseUrl}
+                  onInput={(e) => set("baseUrl", (e.target as HTMLInputElement).value)}
+                />
               </Field>
-              <Field label="额外模型 ID" hint="逗号分隔，或点「刷新模型列表」从接口拉取全部可用模型后直接点选">
+              <Field
+                label="额外模型 ID"
+                hint="逗号分隔，或点「刷新模型列表」从接口拉取全部可用模型后直接点选"
+              >
                 <div class="row">
-                  <input value={s.extraModels} placeholder="例如 deepseek-chat" onInput={(e) => set("extraModels", (e.target as HTMLInputElement).value)} />
+                  <input
+                    value={s.extraModels}
+                    placeholder="例如 deepseek-chat"
+                    onInput={(e) => set("extraModels", (e.target as HTMLInputElement).value)}
+                  />
                   <button type="button" onClick={refreshDeepSeekModels} disabled={!!busy}>
                     {busy === "deepseek:models" ? "获取中…" : "刷新模型列表"}
                   </button>
@@ -342,14 +428,22 @@ function App() {
                 {remote.length > 0 && (
                   <div class="model-chips">
                     {remote.map((id) => {
-                      const isBuiltin = models.some((m) => m.source === "deepseek" && m.builtin && m.id === id);
+                      const isBuiltin = models.some(
+                        (m) => m.source === "deepseek" && m.builtin && m.id === id,
+                      );
                       const on = isBuiltin || activeDeepSeekExtra.has(id);
                       return (
                         <button
                           type="button"
                           class={`model-chip${on ? " on" : ""}`}
                           disabled={isBuiltin}
-                          title={isBuiltin ? "内置模型（始终显示）" : on ? "点击从模型菜单移出" : "点击加入模型菜单"}
+                          title={
+                            isBuiltin
+                              ? "内置模型（始终显示）"
+                              : on
+                                ? "点击从模型菜单移出"
+                                : "点击加入模型菜单"
+                          }
                           onClick={() => toggleIdInField("extraModels", id)}
                         >
                           {on ? "✓ " : "+ "}
@@ -365,27 +459,44 @@ function App() {
             <>
               {def.enabledKey && (
                 <Field label="启用" hint="启用后它的模型出现在所有模型菜单中">
-                  <Toggle checked={!!s[def.enabledKey]} onChange={(v) => def.enabledKey && set(def.enabledKey, v)} label={`在模型菜单中显示 ${def.label}`} />
+                  <Toggle
+                    checked={!!s[def.enabledKey]}
+                    onChange={(v) => def.enabledKey && set(def.enabledKey, v)}
+                    label={`在模型菜单中显示 ${def.label}`}
+                  />
                 </Field>
               )}
-              <details open={!!query}><summary>CLI 路径与检测</summary>
-              <Field
-                label="可执行文件"
-                hint={
-                  detected[def.id] ? (
-                    <span class={detected[def.id].ok ? "ok" : "err"}>{detected[def.id].message}</span>
-                  ) : (
-                    `留空则在 PATH 与登录 shell 的 PATH 中查找 ${def.bin}`
-                  )
-                }
-              >
-                <div class="row">
-                  <input value={def.pathKey ? s[def.pathKey] : ""} placeholder={`自动查找 ${def.bin}`} onInput={(e) => def.pathKey && set(def.pathKey, (e.target as HTMLInputElement).value.trim())} />
-                  <button type="button" onClick={() => detect(def)} disabled={busy === `${def.id}:detect`}>
-                    {busy === `${def.id}:detect` ? "检测中…" : "检测"}
-                  </button>
-                </div>
-              </Field>
+              <details open={!!query}>
+                <summary>CLI 路径与检测</summary>
+                <Field
+                  label="可执行文件"
+                  hint={
+                    detected[def.id] ? (
+                      <span class={detected[def.id].ok ? "ok" : "err"}>
+                        {detected[def.id].message}
+                      </span>
+                    ) : (
+                      `留空则在 PATH 与登录 shell 的 PATH 中查找 ${def.bin}`
+                    )
+                  }
+                >
+                  <div class="row">
+                    <input
+                      value={def.pathKey ? s[def.pathKey] : ""}
+                      placeholder={`自动查找 ${def.bin}`}
+                      onInput={(e) =>
+                        def.pathKey && set(def.pathKey, (e.target as HTMLInputElement).value.trim())
+                      }
+                    />
+                    <button
+                      type="button"
+                      onClick={() => detect(def)}
+                      disabled={busy === `${def.id}:detect`}
+                    >
+                      {busy === `${def.id}:detect` ? "检测中…" : "检测"}
+                    </button>
+                  </div>
+                </Field>
               </details>
               {def.id === "agy" ? (
                 <Field
@@ -394,7 +505,11 @@ function App() {
                 >
                   <div class="row">
                     <button type="button" onClick={refreshAgyCatalog} disabled={!!busy}>
-                      {busy === "agy:models" ? "同步中…" : agyCatalog.length ? `刷新模型列表（共 ${agyCatalog.length} 个）` : "获取可用模型列表"}
+                      {busy === "agy:models"
+                        ? "同步中…"
+                        : agyCatalog.length
+                          ? `刷新模型列表（共 ${agyCatalog.length} 个）`
+                          : "获取可用模型列表"}
                     </button>
                     <input
                       value={s.cliAgyModels}
@@ -414,8 +529,16 @@ function App() {
                             class={`model-chip${active ? " on" : ""}`}
                             title={`ID: ${m.id} · 思考档位: ${effortNote}（点击设为默认对话与脉络模型）`}
                             onClick={() => {
-                              setS((prev: any) => ({ ...prev, cliAgyEnabled: true, model: fullId, outlineModel: fullId }));
-                              say("agy", { ok: true, text: `已选择「${m.label}」作为默认对话与脉络模型（自动保存，也可随时在聊天框或脉络栏切换）` });
+                              setS((prev: any) => ({
+                                ...prev,
+                                cliAgyEnabled: true,
+                                model: fullId,
+                                outlineModel: fullId,
+                              }));
+                              say("agy", {
+                                ok: true,
+                                text: `已选择「${m.label}」作为默认对话与脉络模型（自动保存，也可随时在聊天框或脉络栏切换）`,
+                              });
                             }}
                           >
                             <span>{m.label}</span>
@@ -427,7 +550,10 @@ function App() {
                   )}
                 </Field>
               ) : (
-                <Field label="可选模型列表" hint={`点选常用模型加入菜单，或在输入框补充自定义 ID（逗号分隔；${def.modelsHint}）`}>
+                <Field
+                  label="可选模型列表"
+                  hint={`点选常用模型加入菜单，或在输入框补充自定义 ID（逗号分隔；${def.modelsHint}）`}
+                >
                   {cliPresets.length > 0 && (
                     <div class="model-chips" style="margin-top:0;margin-bottom:6px">
                       {cliPresets.map((p) => {
@@ -448,13 +574,24 @@ function App() {
                       <button
                         type="button"
                         class="model-chip"
-                        onClick={() => def.modelsKey && addAllToField(def.modelsKey, cliPresets.map((p) => p.id))}
+                        onClick={() =>
+                          def.modelsKey &&
+                          addAllToField(
+                            def.modelsKey,
+                            cliPresets.map((p) => p.id),
+                          )
+                        }
                       >
                         全选预设
                       </button>
                     </div>
                   )}
-                  <input value={def.modelsKey ? s[def.modelsKey] : ""} onInput={(e) => def.modelsKey && set(def.modelsKey, (e.target as HTMLInputElement).value)} />
+                  <input
+                    value={def.modelsKey ? s[def.modelsKey] : ""}
+                    onInput={(e) =>
+                      def.modelsKey && set(def.modelsKey, (e.target as HTMLInputElement).value)
+                    }
+                  />
                 </Field>
               )}
               {def.id === "agy" && (
@@ -464,7 +601,9 @@ function App() {
                     hint="Antigravity 只从全局配置读取 MCP 服务器，需要安装一个小插件（gloss）指向 Zotero 本地服务；只在 Zotero 发起 agy 对话时提供工具。"
                   >
                     <div class="row">
-                      <span class={agy?.installed ? "ok" : "muted"}>{agy ? agy.message : "未检测"}</span>
+                      <span class={agy?.installed ? "ok" : "muted"}>
+                        {agy ? agy.message : "未检测"}
+                      </span>
                       <button
                         type="button"
                         disabled={!!busy}
@@ -477,7 +616,11 @@ function App() {
                           })
                         }
                       >
-                        {busy === "agy:install" ? "安装中…" : agy?.installed ? "重新安装" : "安装插件"}
+                        {busy === "agy:install"
+                          ? "安装中…"
+                          : agy?.installed
+                            ? "重新安装"
+                            : "安装插件"}
                       </button>
                       {agy?.installed && (
                         <button
@@ -496,7 +639,10 @@ function App() {
                       )}
                     </div>
                   </Field>
-                  <Field label="执行模式" hint="「auto」让 agy 不经确认即可调用工具（在独立工作区中运行）；选「CLI 默认」则需要 agy 自己允许工具调用">
+                  <Field
+                    label="执行模式"
+                    hint="「auto」让 agy 不经确认即可调用工具（在独立工作区中运行）；选「CLI 默认」则需要 agy 自己允许工具调用"
+                  >
                     <Dropdown
                       value={s.cliAgyMode}
                       onChange={(v) => set("cliAgyMode", v)}
@@ -508,8 +654,15 @@ function App() {
                   </Field>
                 </>
               )}
-              <Field label="隔离 CLI 配置" hint="不加载 Claude Code / Codex 自己的用户设置、hooks 与 MCP 服务器（推荐）；若你依赖其中的代理或自定义模型提供方，可关闭">
-                <Toggle checked={!!s.cliIsolateConfig} onChange={(v) => set("cliIsolateConfig", v)} label="使用干净的 CLI 环境" />
+              <Field
+                label="隔离 CLI 配置"
+                hint="不加载 Claude Code / Codex 自己的用户设置、hooks 与 MCP 服务器（推荐）；若你依赖其中的代理或自定义模型提供方，可关闭"
+              >
+                <Toggle
+                  checked={!!s.cliIsolateConfig}
+                  onChange={(v) => set("cliIsolateConfig", v)}
+                  label="使用干净的 CLI 环境"
+                />
               </Field>
             </>
           )}
@@ -532,28 +685,62 @@ function App() {
 
       <section hidden={!query && group !== "模型"}>
         <h2>模型分配</h2>
-        <Field label="默认对话模型" hint="新会话使用；每个会话可在输入框下方单独切换（包括切换来源）">
-          <Dropdown value={s.model} onChange={(v) => set("model", v)} options={modelOptions(models, [], s.model)} />
+        <Field
+          label="默认对话模型"
+          hint="新会话使用；每个会话可在输入框下方单独切换（包括切换来源）"
+        >
+          <Dropdown
+            value={s.model}
+            onChange={(v) => set("model", v)}
+            options={modelOptions(models, [], s.model)}
+          />
         </Field>
-        <Field label="默认思考强度" hint={chatFixedThinking ? "当前默认对话模型为固定思考档位，运行时会自动省略 effort 参数" : "CLI 模型对应其 effort 参数；不支持的强度会改用最接近的一档"}>
+        <Field
+          label="默认思考强度"
+          hint={
+            chatFixedThinking
+              ? "当前默认对话模型为固定思考档位，运行时会自动省略 effort 参数"
+              : "CLI 模型对应其 effort 参数；不支持的强度会改用最接近的一档"
+          }
+        >
           {chatFixedThinking ? (
-            <Dropdown value="fixed" onChange={() => undefined} options={[{ value: "fixed", label: "模型自带固定档位", disabled: true }]} />
+            <Dropdown
+              value="fixed"
+              onChange={() => undefined}
+              options={[{ value: "fixed", label: "模型自带固定档位", disabled: true }]}
+            />
           ) : (
             <Dropdown
               value={s.thinkingLevel}
               onChange={(v) => set("thinkingLevel", v)}
-              options={LEVEL_ORDER.filter((l) => levels.includes(l) || l === s.thinkingLevel).map((l) => ({ value: l, label: LEVEL_LABELS[l] || l }))}
+              options={LEVEL_ORDER.filter((l) => levels.includes(l) || l === s.thinkingLevel).map(
+                (l) => ({ value: l, label: LEVEL_LABELS[l] || l }),
+              )}
             />
           )}
         </Field>
-        <Field label="翻译 / 结论模型" hint="划词翻译、自动生成会话结论与图片描述（速度优先，DeepSeek 不开启思考）">
-          <Dropdown value={s.quickModel} onChange={(v) => set("quickModel", v)} options={modelOptions(models, [], s.quickModel)} />
+        <Field
+          label="翻译 / 结论模型"
+          hint="划词翻译、自动生成会话结论与图片描述（速度优先，DeepSeek 不开启思考）"
+        >
+          <Dropdown
+            value={s.quickModel}
+            onChange={(v) => set("quickModel", v)}
+            options={modelOptions(models, [], s.quickModel)}
+          />
         </Field>
-        <Field label="脉络分析模型" hint="默认使用「翻译 / 结论模型」；也可以直接在 PDF 左侧「文章脉络」栏随时切换模型">
+        <Field
+          label="脉络分析模型"
+          hint="默认使用「翻译 / 结论模型」；也可以直接在 PDF 左侧「文章脉络」栏随时切换模型"
+        >
           <Dropdown
             value={s.outlineModel}
             onChange={(v) => set("outlineModel", v)}
-            options={modelOptions(models, [{ value: "", label: "与翻译 / 结论模型相同" }], s.outlineModel || undefined)}
+            options={modelOptions(
+              models,
+              [{ value: "", label: "与翻译 / 结论模型相同" }],
+              s.outlineModel || undefined,
+            )}
           />
         </Field>
         <Field
@@ -565,7 +752,11 @@ function App() {
           }
         >
           {outlineFixedThinking ? (
-            <Dropdown value="fixed" onChange={() => undefined} options={[{ value: "fixed", label: "模型自带固定档位", disabled: true }]} />
+            <Dropdown
+              value="fixed"
+              onChange={() => undefined}
+              options={[{ value: "fixed", label: "模型自带固定档位", disabled: true }]}
+            />
           ) : (
             <Dropdown
               value={s.outlineThinking}
@@ -573,10 +764,12 @@ function App() {
               options={[
                 { value: "off", label: "关闭" },
                 ...(outlineModelObj?.thinkingLevels?.length
-                  ? outlineModelObj.thinkingLevels.filter((l: string) => l !== "off").map((l: string) => ({
-                      value: l,
-                      label: l === "medium" ? "中（默认）" : LEVEL_LABELS[l] || l,
-                    }))
+                  ? outlineModelObj.thinkingLevels
+                      .filter((l: string) => l !== "off")
+                      .map((l: string) => ({
+                        value: l,
+                        label: l === "medium" ? "中（默认）" : LEVEL_LABELS[l] || l,
+                      }))
                   : [
                       { value: "low", label: "低" },
                       { value: "medium", label: "中（默认）" },

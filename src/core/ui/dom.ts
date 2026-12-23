@@ -1,6 +1,11 @@
 export const HTML_NS = "http://www.w3.org/1999/xhtml";
 
-export function h(doc: Document, tag: string, attrs: Record<string, string> = {}, children: (Node | string)[] = []): HTMLElement {
+export function h(
+  doc: Document,
+  tag: string,
+  attrs: Record<string, string> = {},
+  children: (Node | string)[] = [],
+): HTMLElement {
   const el = doc.createElementNS(HTML_NS, tag) as HTMLElement;
   for (const [k, v] of Object.entries(attrs)) {
     if (k === "text") el.textContent = v;
@@ -10,7 +15,11 @@ export function h(doc: Document, tag: string, attrs: Record<string, string> = {}
   return el;
 }
 
-export function ensureStylesheet(doc: Document, id = "gloss-css", href = "chrome://gloss/content/panel.css"): void {
+export function ensureStylesheet(
+  doc: Document,
+  id = "gloss-css",
+  href = "chrome://gloss/content/panel.css",
+): void {
   // 在宿主窗口注入组件样式前先确保设计 Token 已加载（独立作用域，不污染 Zotero :root）
   if (id === "gloss-css" || id === "gloss-outline-css" || id === "gloss-lightbox-css") {
     ensureStylesheet(doc, "gloss-tokens-css", "chrome://gloss/content/tokens.css");

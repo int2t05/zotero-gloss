@@ -3,9 +3,16 @@ import assert from "node:assert/strict";
 import { quotePrompt, translationPrompt } from "../src/core/selection-prompt.ts";
 
 test("划词保留公式、引用和分行，优先用 PDF 页序", () => {
-  const selection = { text: "$& $1 $x^2$ [3]\r\n{{text}}", pageLabel: "xi", position: { pageIndex: 0 } };
+  const selection = {
+    text: "$& $1 $x^2$ [3]\r\n{{text}}",
+    pageLabel: "xi",
+    position: { pageIndex: 0 },
+  };
   for (const token of ["{text}", "{{text}}"]) {
-    assert.equal(quotePrompt(selection, "解释 " + token), "解释 PDF 第 1 页\n> $& $1 $x^2$ [3]\n> {{text}}");
+    assert.equal(
+      quotePrompt(selection, "解释 " + token),
+      "解释 PDF 第 1 页\n> $& $1 $x^2$ [3]\n> {{text}}",
+    );
   }
   assert.equal(quotePrompt({ text: "A", pageLabel: "ix" }, "总结"), "总结\n\n印刷页 ix\n> A");
 });

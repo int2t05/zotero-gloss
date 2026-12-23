@@ -72,16 +72,32 @@ export const RESEARCH_SECTIONS: SectionDef[] = [
     hint: `the abstract broken down in the same logic — one child per role the abstract covers, in order, child title EXACTLY one of: ${ABSTRACT_ROLES.research.join(" / ")}; summary paraphrases that part; anchor quotes the matching abstract sentence verbatim`,
   },
   { key: "background", title: "任务背景", hint: "the task / problem setting and why it matters" },
-  { key: "traditional", title: "传统方法及问题", hint: "classic / earlier approaches and their shortcomings" },
+  {
+    key: "traditional",
+    title: "传统方法及问题",
+    hint: "classic / earlier approaches and their shortcomings",
+  },
   {
     key: "related",
     title: "近期工作",
     hint: "recent lines of work (related work) — one child per line of work: what it tries, and what problem remains",
   },
   { key: "gap", title: "核心 Gap", hint: "the precise gap / open question this paper targets" },
-  { key: "method", title: "本文方法", hint: "the proposed method — children = key components / ideas" },
-  { key: "experiment", title: "实验设置", hint: "datasets / environments, baselines, metrics, protocol" },
-  { key: "results", title: "数据结果", hint: "main quantitative results with key numbers, ablations" },
+  {
+    key: "method",
+    title: "本文方法",
+    hint: "the proposed method — children = key components / ideas",
+  },
+  {
+    key: "experiment",
+    title: "实验设置",
+    hint: "datasets / environments, baselines, metrics, protocol",
+  },
+  {
+    key: "results",
+    title: "数据结果",
+    hint: "main quantitative results with key numbers, ablations",
+  },
   { key: "conclusion", title: "结论", hint: "conclusions, limitations, future work" },
 ];
 
@@ -91,7 +107,11 @@ export const SURVEY_SECTIONS: SectionDef[] = [
     title: "摘要拆解",
     hint: `the abstract broken down — one child per role the abstract covers, in order, child title EXACTLY one of: ${ABSTRACT_ROLES.survey.join(" / ")}; summary paraphrases that part; anchor quotes the matching abstract sentence verbatim`,
   },
-  { key: "scope", title: "领域与范围", hint: "the field, scope of the survey, and how it organizes the literature (taxonomy criteria)" },
+  {
+    key: "scope",
+    title: "领域与范围",
+    hint: "the field, scope of the survey, and how it organizes the literature (taxonomy criteria)",
+  },
   {
     key: "evolution",
     title: "发展脉络",
@@ -102,7 +122,11 @@ export const SURVEY_SECTIONS: SectionDef[] = [
     title: "研究分支",
     hint: "the taxonomy — one child per research branch (core idea + main limitation), grandchildren = sub-branches / representative methods",
   },
-  { key: "comparison", title: "评测与对比", hint: "benchmarks, datasets, metrics and the survey's comparison findings" },
+  {
+    key: "comparison",
+    title: "评测与对比",
+    hint: "benchmarks, datasets, metrics and the survey's comparison findings",
+  },
   { key: "challenges", title: "开放问题", hint: "open challenges and future directions" },
   { key: "conclusion", title: "结论", hint: "the survey's overall conclusions" },
 ];
@@ -146,7 +170,12 @@ export function extractJson(text: string): any {
 }
 
 /** Scan JSON text: whether it ends inside a string and the stack of open containers. */
-function scanJson(s: string): { inString: boolean; escaped: boolean; stack: string[]; strStart: number } {
+function scanJson(s: string): {
+  inString: boolean;
+  escaped: boolean;
+  stack: string[];
+  strStart: number;
+} {
   const stack: string[] = [];
   let inString = false;
   let escaped = false;
@@ -172,7 +201,10 @@ function scanJson(s: string): { inString: boolean; escaped: boolean; stack: stri
  * Parse the prefix of a streamed JSON object: close an open string, drop a dangling key /
  * comma, and close open containers. Returns null when the prefix isn't parseable yet.
  */
-export function parsePartialJson(text: string, opts: { completeStringsOnly?: boolean } = {}): any | null {
+export function parsePartialJson(
+  text: string,
+  opts: { completeStringsOnly?: boolean } = {},
+): any | null {
   let s = String(text || "");
   const fence = s.indexOf("```");
   if (fence !== -1 && s.indexOf("{") > fence) s = s.slice(s.indexOf("{"));
@@ -200,7 +232,12 @@ export function parsePartialJson(text: string, opts: { completeStringsOnly?: boo
     if (s === before) break;
   }
   const { stack } = scanJson(s);
-  const closed = s + stack.reverse().map((c) => (c === "{" ? "}" : "]")).join("");
+  const closed =
+    s +
+    stack
+      .reverse()
+      .map((c) => (c === "{" ? "}" : "]"))
+      .join("");
   try {
     return JSON.parse(closed);
   } catch {
@@ -220,22 +257,31 @@ function normAnchor(a: any, totalPages: number): OutlineAnchor | null {
   const page = Math.round(Number(a.page));
   const out: OutlineAnchor = { page: page >= 1 && page <= Math.max(1, totalPages) ? page : 0 };
   if (typeof a.quote === "string" && a.quote.trim()) out.quote = a.quote.trim().slice(0, 300);
-  if (out.quote && typeof a.comment === "string" && a.comment.trim()) out.comment = clipText(a.comment, 240);
+  if (out.quote && typeof a.comment === "string" && a.comment.trim())
+    out.comment = clipText(a.comment, 240);
   if (typeof a.figure === "string" && a.figure.trim()) out.figure = clipText(a.figure, 24);
-  if (typeof a.caption === "string" && a.caption.trim()) out.caption = a.caption.trim().slice(0, 200);
+  if (typeof a.caption === "string" && a.caption.trim())
+    out.caption = a.caption.trim().slice(0, 200);
   if (!out.page && !out.quote && !out.figure) return null;
   return out;
 }
 
 /** `partial`: a streamed prefix — no error for missing sections. */
-export function normalizeOutline(raw: any, totalPages: number, model = "", partial = false): PaperOutline {
+export function normalizeOutline(
+  raw: any,
+  totalPages: number,
+  model = "",
+  partial = false,
+): PaperOutline {
   if (!raw || typeof raw !== "object") throw new Error("脉络格式无效");
   const kind: PaperKind = raw.kind === "survey" ? "survey" : "research";
   const defs = sectionDefs(kind);
   const used = new Set<string>();
   let auto = 0;
   const uniqueId = (id: any): string => {
-    let s = String(id ?? "").trim().slice(0, 24);
+    let s = String(id ?? "")
+      .trim()
+      .slice(0, 24);
     if (!s || used.has(s)) {
       do s = `n${++auto}`;
       while (used.has(s));
@@ -254,9 +300,18 @@ export function normalizeOutline(raw: any, totalPages: number, model = "", parti
       .slice(0, MAX_ANCHORS) as OutlineAnchor[];
     const children =
       depth < MAX_DEPTH && Array.isArray(n.children)
-        ? (n.children.map((c: any) => node(c, depth + 1)).filter(Boolean) as OutlineNode[]).slice(0, MAX_CHILDREN)
+        ? (n.children.map((c: any) => node(c, depth + 1)).filter(Boolean) as OutlineNode[]).slice(
+            0,
+            MAX_CHILDREN,
+          )
         : [];
-    const out: OutlineNode = { id: uniqueId(n.id), title: title || clipText(summary, 14), summary, anchors, children };
+    const out: OutlineNode = {
+      id: uniqueId(n.id),
+      title: title || clipText(summary, 14),
+      summary,
+      anchors,
+      children,
+    };
     if (n.period) out.period = clipText(n.period, 16);
     return out;
   };
@@ -281,7 +336,10 @@ export function normalizeOutline(raw: any, totalPages: number, model = "", parti
   sections.forEach(walk);
   const types: RelationType[] = ["evolves", "improves", "combines", "contrasts", "addresses"];
   const relations: OutlineRelation[] = (Array.isArray(raw.relations) ? raw.relations : [])
-    .filter((r: any) => r && ids.has(String(r.from)) && ids.has(String(r.to)) && String(r.from) !== String(r.to))
+    .filter(
+      (r: any) =>
+        r && ids.has(String(r.from)) && ids.has(String(r.to)) && String(r.from) !== String(r.to),
+    )
     .map((r: any) => ({
       from: String(r.from),
       to: String(r.to),
@@ -302,7 +360,9 @@ export function normalizeOutline(raw: any, totalPages: number, model = "", parti
 }
 
 /** All nodes in display order with their depth (for search / navigation). */
-export function flattenOutline(outline: PaperOutline): { node: OutlineNode; depth: number; section: string }[] {
+export function flattenOutline(
+  outline: PaperOutline,
+): { node: OutlineNode; depth: number; section: string }[] {
   const out: { node: OutlineNode; depth: number; section: string }[] = [];
   const walk = (n: OutlineNode, depth: number, section: string) => {
     out.push({ node: n, depth, section });
@@ -315,18 +375,29 @@ export function flattenOutline(outline: PaperOutline): { node: OutlineNode; dept
 }
 
 /** Compact markdown rendering of the outline (for the agent / export). */
-export function outlineToMarkdown(outline: PaperOutline, includeSources = false, branch?: OutlineNode): string {
-  const lines: string[] = [`**${outline.kind === "survey" ? "综述" : "研究"}** · ${outline.oneLine}`];
+export function outlineToMarkdown(
+  outline: PaperOutline,
+  includeSources = false,
+  branch?: OutlineNode,
+): string {
+  const lines: string[] = [
+    `**${outline.kind === "survey" ? "综述" : "研究"}** · ${outline.oneLine}`,
+  ];
   const included = new Set<string>();
   const walk = (n: OutlineNode, depth: number, num: string) => {
-    const pages = [...new Set(n.anchors.map((a) => a.page).filter(Boolean))].map((p) => `p.${p}`).join(", ");
+    const pages = [...new Set(n.anchors.map((a) => a.page).filter(Boolean))]
+      .map((p) => `p.${p}`)
+      .join(", ");
     const head = `${"  ".repeat(depth)}- ${num} ${n.title}${n.period ? ` (${n.period})` : ""}`;
     lines.push(`${head}: ${n.summary}${pages ? ` [${pages}]` : ""}`);
     included.add(n.id);
     if (includeSources) {
       for (const anchor of n.anchors) {
         const source = [anchor.figure, anchor.caption, anchor.quote].filter(Boolean).join(" · ");
-        if (source) lines.push("  ".repeat(depth + 1) + "- " + (anchor.page ? "p." + anchor.page + " " : "") + source);
+        if (source)
+          lines.push(
+            "  ".repeat(depth + 1) + "- " + (anchor.page ? "p." + anchor.page + " " : "") + source,
+          );
         if (anchor.comment) lines.push("  ".repeat(depth + 2) + anchor.comment);
       }
     }
@@ -340,11 +411,14 @@ export function outlineToMarkdown(outline: PaperOutline, includeSources = false,
       walk(s, 0, String(i + 1));
     });
   }
-  const relations = outline.relations.filter(r => included.has(r.from) && included.has(r.to));
+  const relations = outline.relations.filter((r) => included.has(r.from) && included.has(r.to));
   if (relations.length) {
     const title = new Map(flattenOutline(outline).map((f) => [f.node.id, f.node.title]));
     lines.push("", "关系：");
-    for (const r of relations) lines.push(`- ${title.get(r.from)} →(${RELATION_LABELS[r.type]}${r.label ? `: ${r.label}` : ""}) ${title.get(r.to)}`);
+    for (const r of relations)
+      lines.push(
+        `- ${title.get(r.from)} →(${RELATION_LABELS[r.type]}${r.label ? `: ${r.label}` : ""}) ${title.get(r.to)}`,
+      );
   }
   return lines.join("\n");
 }

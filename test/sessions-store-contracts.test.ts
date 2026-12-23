@@ -138,16 +138,32 @@ test("annotate.saveSelectionAsHighlight 与 saveImageAnnotation 内置 markdownT
   const prevZotero = (globalThis as any).Zotero;
   (globalThis as any).Zotero = {
     DataObjectUtilities: { generateKey: () => "ANNKEY1" },
-    Annotations: { saveFromJSON: async (_att: any, json: any) => { saved.push(json); } },
+    Annotations: {
+      saveFromJSON: async (_att: any, json: any) => {
+        saved.push(json);
+      },
+    },
   };
   try {
     const annotate = await bundleAndImport(
       "src/core/annotate.ts",
       new Map([
-        ["./config", `export const getSettings = () => ({ annotationColor: "#a28ae5", annotationTag: "AI", readingColors: {} });`],
-        ["./paper", `export const getMainAttachment = async () => null; export const resolveAnnotation = () => null;`],
-        ["./reader-utils", `export const ensureReader = async () => null; export const getPageCount = async () => 0; export const getPageData = async () => ({ chars: [], viewBox: [0,0,100,100] }); export const getPageLabel = async () => "1"; export const getCurrentPageIndex = () => 0;`],
-        ["./text", `export const buildCharIndex = () => null; export const findQuote = () => null; export const getRangeRects = () => []; export const pageOrder = () => [];`],
+        [
+          "./config",
+          `export const getSettings = () => ({ annotationColor: "#a28ae5", annotationTag: "AI", readingColors: {} });`,
+        ],
+        [
+          "./paper",
+          `export const getMainAttachment = async () => null; export const resolveAnnotation = () => null;`,
+        ],
+        [
+          "./reader-utils",
+          `export const ensureReader = async () => null; export const getPageCount = async () => 0; export const getPageData = async () => ({ chars: [], viewBox: [0,0,100,100] }); export const getPageLabel = async () => "1"; export const getCurrentPageIndex = () => 0;`,
+        ],
+        [
+          "./text",
+          `export const buildCharIndex = () => null; export const findQuote = () => null; export const getRangeRects = () => []; export const pageOrder = () => [];`,
+        ],
       ]),
     );
 
@@ -174,15 +190,36 @@ test("annotate.saveSelectionAsHighlight 与 saveImageAnnotation 内置 markdownT
 
 test("SessionRuntime.send 使用注入的 getContext 而非直接依赖全局 Zotero.Gloss.context", async () => {
   const stubs = new Map<string, string>([
-    ["@earendil-works/pi-agent-core", `export class Agent { constructor() { this.state = { model: { id: "m" }, thinkingLevel: "low", messages: [], isStreaming: false }; } subscribe() { return () => {}; } abort() {} async prompt() {} followUp() {} }`],
-    ["./agents/engine", `export class CliAgentEngine { constructor() { this.state = { model: { id: "m" }, thinkingLevel: "low", messages: [], isStreaming: false }; } subscribe() { return () => {}; } abort() {} async prompt() {} followUp() {} }`],
-    ["./agents/engine-types", `export const extractEngineSnapshot = () => ({ modelId: "m", thinkingLevel: "low", isStreaming: false, hasStreamingMessage: false, pendingTools: [] }); export const filterVisibleMessages = (m) => m;`],
-    ["./config", `export const getSettings = () => ({ model: "m", thinkingLevel: "low", autoConclusion: false });`],
-    ["./llm", `export const clampThinking = (_, l) => l; export const completeText = async () => "{}"; export const getModel = (id) => ({ id }); export const isCliModel = () => false; export const streamFn = async () => {};`],
-    ["./paper", `export const getItem = () => ({ key: "P1" }); export const paperKey = (r) => r.libraryID + ":" + r.itemKey; export const paperTitle = () => "Paper 1";`],
+    [
+      "@earendil-works/pi-agent-core",
+      `export class Agent { constructor() { this.state = { model: { id: "m" }, thinkingLevel: "low", messages: [], isStreaming: false }; } subscribe() { return () => {}; } abort() {} async prompt() {} followUp() {} }`,
+    ],
+    [
+      "./agents/engine",
+      `export class CliAgentEngine { constructor() { this.state = { model: { id: "m" }, thinkingLevel: "low", messages: [], isStreaming: false }; } subscribe() { return () => {}; } abort() {} async prompt() {} followUp() {} }`,
+    ],
+    [
+      "./agents/engine-types",
+      `export const extractEngineSnapshot = () => ({ modelId: "m", thinkingLevel: "low", isStreaming: false, hasStreamingMessage: false, pendingTools: [] }); export const filterVisibleMessages = (m) => m;`,
+    ],
+    [
+      "./config",
+      `export const getSettings = () => ({ model: "m", thinkingLevel: "low", autoConclusion: false });`,
+    ],
+    [
+      "./llm",
+      `export const clampThinking = (_, l) => l; export const completeText = async () => "{}"; export const getModel = (id) => ({ id }); export const isCliModel = () => false; export const streamFn = async () => {};`,
+    ],
+    [
+      "./paper",
+      `export const getItem = () => ({ key: "P1" }); export const paperKey = (r) => r.libraryID + ":" + r.itemKey; export const paperTitle = () => "Paper 1";`,
+    ],
     ["./prompts", `export const buildSystemPrompt = () => "";`],
     ["./tools", `export const buildTools = () => [];`],
-    ["./vision", `export const modelSupportsImages = () => true; export const visionModelId = () => "v";`],
+    [
+      "./vision",
+      `export const modelSupportsImages = () => true; export const visionModelId = () => "v";`,
+    ],
     [
       "./store",
       `
@@ -212,7 +249,18 @@ test("SessionRuntime.send 使用注入的 getContext 而非直接依赖全局 Zo
 
   try {
     const rt = new SessionRuntime(
-      { id: "s1", libraryID: 1, itemKey: "P1", paperTitle: "Paper 1", title: "新会话", conclusion: "", model: "m", created: 1, updated: 1, messageCount: 0 },
+      {
+        id: "s1",
+        libraryID: 1,
+        itemKey: "P1",
+        paperTitle: "Paper 1",
+        title: "新会话",
+        conclusion: "",
+        model: "m",
+        created: 1,
+        updated: 1,
+        messageCount: 0,
+      },
       [],
       null,
       () => ({ ref: { libraryID: 1, itemKey: "P1" }, attachmentID: 42 }),
@@ -228,7 +276,13 @@ test("SessionRuntime.send 使用注入的 getContext 而非直接依赖全局 Zo
 test("create_zotero_note 在 ctx.paper 指向附件时解包到顶层条目", async () => {
   const createdNotes: any[] = [];
   const topPaper = { id: 100, key: "TOP1", libraryID: 1, isAttachment: () => false };
-  const attItem = { id: 101, key: "ATT1", libraryID: 1, isAttachment: () => true, parentItem: topPaper };
+  const attItem = {
+    id: 101,
+    key: "ATT1",
+    libraryID: 1,
+    isAttachment: () => true,
+    parentItem: topPaper,
+  };
 
   const prevZotero = (globalThis as any).Zotero;
   (globalThis as any).Zotero = {
@@ -274,12 +328,15 @@ test("create_zotero_note 在 ctx.paper 指向附件时解包到顶层条目", as
           export const saveSessionConclusion = async () => {};
           `,
         ],
-        ["./common", `
+        [
+          "./common",
+          `
           export const ok = (text, details = {}) => ({ content: [{ type: "text", text }], details });
           export const clip = (s, n) => String(s ?? "").slice(0, n);
           export const tool = (def) => def;
           export const resolvePaperItem = () => null;
-        `],
+        `,
+        ],
       ]),
     );
     (globalThis as any).__attItem = attItem;

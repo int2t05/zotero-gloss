@@ -10,7 +10,13 @@ const md = createMarkdown((tex, display) => {
   let html = cache.get(key);
   if (html === undefined) {
     try {
-      html = katex.renderToString(tex, { displayMode: display, throwOnError: false, strict: "ignore", trust: false, output: "htmlAndMathml" });
+      html = katex.renderToString(tex, {
+        displayMode: display,
+        throwOnError: false,
+        strict: "ignore",
+        trust: false,
+        output: "htmlAndMathml",
+      });
     } catch {
       html = `<code>${md.utils.escapeHtml(tex)}</code>`;
     }
@@ -21,7 +27,9 @@ const md = createMarkdown((tex, display) => {
 });
 
 // Open links outside, mark page links
-const defaultLinkOpen = md.renderer.rules["link_open"] || ((tokens, idx, options, _env, self) => self.renderToken(tokens, idx, options));
+const defaultLinkOpen =
+  md.renderer.rules["link_open"] ||
+  ((tokens, idx, options, _env, self) => self.renderToken(tokens, idx, options));
 md.renderer.rules["link_open"] = (tokens, idx, options, env, self) => {
   const token = tokens[idx];
   if (token) {
@@ -41,18 +49,30 @@ md.renderer.rules["fence"] = (tokens, idx, options, env, self) => {
     const code = md.utils.escapeHtml(t.content.trim());
     return `<div class="mermaid-block" data-code="${code}"><pre class="mermaid-src"><code>${code}</code></pre></div>\n`;
   }
-  return defaultFence ? defaultFence(tokens, idx, options, env, self) : self.renderToken(tokens, idx, options);
+  return defaultFence
+    ? defaultFence(tokens, idx, options, env, self)
+    : self.renderToken(tokens, idx, options);
 };
 
 export function renderMarkdown(text: string): string {
   return md.render(text || "");
 }
 
-export function Markdown({ text, className, live = false }: { text: string; className?: string; live?: boolean }) {
+export function Markdown({
+  text,
+  className,
+  live = false,
+}: {
+  text: string;
+  className?: string;
+  live?: boolean;
+}) {
   const html = useMemo(() => renderMarkdown(text), [text]);
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (ref.current && html.includes("mermaid-block")) hydrateMermaid(ref.current, live);
   }, [html, live]);
-  return <div ref={ref} class={"md " + (className || "")} dangerouslySetInnerHTML={{ __html: html }} />;
+  return (
+    <div ref={ref} class={"md " + (className || "")} dangerouslySetInnerHTML={{ __html: html }} />
+  );
 }

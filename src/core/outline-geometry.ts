@@ -40,7 +40,12 @@ function roundRect(r: Rect): Rect {
 }
 
 /** Expand [start, end] to the surrounding paragraph (bounded by paragraphBreakAfter), capped in length. */
-export function paragraphRange(chars: PdfChar[], start: number, end: number, maxChars = 1400): [number, number] {
+export function paragraphRange(
+  chars: PdfChar[],
+  start: number,
+  end: number,
+  maxChars = 1400,
+): [number, number] {
   let s = start;
   while (s > 0 && !chars[s - 1]?.paragraphBreakAfter && start - s < maxChars / 2) s--;
   let e = end;
@@ -117,7 +122,12 @@ export function columnBounds(chars: PdfChar[], x1: number, x2: number): [number,
  * caption (up for figures, down for tables, with the other direction as fallback)
  * over non-prose lines until body text is reached.
  */
-export function figureRegion(chars: PdfChar[], capStart: number, capEnd: number, kind: "figure" | "table"): Rect | null {
+export function figureRegion(
+  chars: PdfChar[],
+  capStart: number,
+  capEnd: number,
+  kind: "figure" | "table",
+): Rect | null {
   const [ps, pe] = paragraphRange(chars, capStart, capEnd, 900);
   const capRects: number[][] = [];
   for (let i = ps; i <= pe; i++) {
@@ -129,7 +139,9 @@ export function figureRegion(chars: PdfChar[], capStart: number, capEnd: number,
   const [capX1, capY1, capX2, capY2] = cap;
   const [cx1, cx2] = columnBounds(chars, capX1, capX2);
   const colW = cx2 - cx1;
-  const lines = splitLines(chars).filter((l) => (l.start < ps || l.start > pe) && l.rect[2] > cx1 + 2 && l.rect[0] < cx2 - 2);
+  const lines = splitLines(chars).filter(
+    (l) => (l.start < ps || l.start > pe) && l.rect[2] > cx1 + 2 && l.rect[0] < cx2 - 2,
+  );
 
   let pageTop = -Infinity;
   let pageBottom = Infinity;

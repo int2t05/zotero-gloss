@@ -26,7 +26,12 @@ export function viewerBackground(view: any, isSdt = false): string {
     if (!win || !doc) return "";
     const candidates = isSdt
       ? [doc.getElementById("sdt-content"), doc.body, doc.documentElement]
-      : [doc.getElementById("viewerContainer"), doc.getElementById("mainContainer"), doc.body, doc.documentElement];
+      : [
+          doc.getElementById("viewerContainer"),
+          doc.getElementById("mainContainer"),
+          doc.body,
+          doc.documentElement,
+        ];
     for (const el of candidates) {
       if (!el) continue;
       const bg = win.getComputedStyle(el).backgroundColor;
@@ -52,7 +57,12 @@ export function getPageCandidateBlocks(sdt: any, sdtDoc: Document, pageIndex: nu
 }
 
 /** 连续段落在阅读模式下可能被拆成多个块，按同一条引文创建一个范围。 */
-export function findDomRangeInElement(doc: Document, root: Element, quote: string, adjacent: Element[] = []): Range | null {
+export function findDomRangeInElement(
+  doc: Document,
+  root: Element,
+  quote: string,
+  adjacent: Element[] = [],
+): Range | null {
   const blocks = [root];
   for (const el of adjacent) {
     if (!root.matches("p") || !el.matches("p") || blocks.at(-1)?.nextElementSibling !== el) break;

@@ -20,7 +20,11 @@ function makeAnnotation(overrides: Record<string, unknown> = {}) {
 describe("assertEditablePaperAnnotation", () => {
   it("allows editable annotation belonging to the current paper or attachment", () => {
     assert.doesNotThrow(() =>
-      assertEditablePaperAnnotation(makeAnnotation(), { id: 100, isAttachment: () => false }, "删除"),
+      assertEditablePaperAnnotation(
+        makeAnnotation(),
+        { id: 100, isAttachment: () => false },
+        "删除",
+      ),
     );
     assert.doesNotThrow(() =>
       assertEditablePaperAnnotation(makeAnnotation(), { id: 10, isAttachment: () => true }, "修改"),
@@ -31,10 +35,17 @@ describe("assertEditablePaperAnnotation", () => {
     const paper = { id: 100, isAttachment: () => false };
     const attachment = { id: 10, isAttachment: () => true };
 
-    assert.throws(() => assertEditablePaperAnnotation(null, paper, "删除"), /仅可删除当前论文的可编辑批注/);
-    assert.throws(() => assertEditablePaperAnnotation(undefined, paper, "修改"), /仅可修改当前论文的可编辑批注/);
     assert.throws(
-      () => assertEditablePaperAnnotation(makeAnnotation({ isAnnotation: () => false }), paper, "删除"),
+      () => assertEditablePaperAnnotation(null, paper, "删除"),
+      /仅可删除当前论文的可编辑批注/,
+    );
+    assert.throws(
+      () => assertEditablePaperAnnotation(undefined, paper, "修改"),
+      /仅可修改当前论文的可编辑批注/,
+    );
+    assert.throws(
+      () =>
+        assertEditablePaperAnnotation(makeAnnotation({ isAnnotation: () => false }), paper, "删除"),
       /仅可删除当前论文的可编辑批注/,
     );
     assert.throws(
@@ -42,15 +53,26 @@ describe("assertEditablePaperAnnotation", () => {
       /仅可删除当前论文的可编辑批注/,
     );
     assert.throws(
-      () => assertEditablePaperAnnotation(makeAnnotation({ annotationIsExternal: true }), paper, "删除"),
+      () =>
+        assertEditablePaperAnnotation(
+          makeAnnotation({ annotationIsExternal: true }),
+          paper,
+          "删除",
+        ),
       /仅可删除当前论文的可编辑批注/,
     );
     assert.throws(
-      () => assertEditablePaperAnnotation(makeAnnotation({ isEditable: () => false }), paper, "删除"),
+      () =>
+        assertEditablePaperAnnotation(makeAnnotation({ isEditable: () => false }), paper, "删除"),
       /仅可删除当前论文的可编辑批注/,
     );
     assert.throws(
-      () => assertEditablePaperAnnotation(makeAnnotation({ parentItem: { parentID: 999 } }), paper, "删除"),
+      () =>
+        assertEditablePaperAnnotation(
+          makeAnnotation({ parentItem: { parentID: 999 } }),
+          paper,
+          "删除",
+        ),
       /仅可删除当前论文的可编辑批注/,
     );
     assert.throws(
@@ -97,19 +119,30 @@ describe("parseAnnotationViewport", () => {
 
   it("rejects missing, deleted, non-annotation, cross-paper, and detached annotations", () => {
     assert.throws(() => parseAnnotationViewport(null, paper, "ANN_X"), /找不到批注 ANN_X/);
-    assert.throws(() => parseAnnotationViewport(makeViewAnnotation({ deleted: true }), paper, "ANN_D"), /找不到批注 ANN_D/);
     assert.throws(
-      () => parseAnnotationViewport(makeViewAnnotation({ isAnnotation: () => false }), paper, "ANN_N"),
+      () => parseAnnotationViewport(makeViewAnnotation({ deleted: true }), paper, "ANN_D"),
+      /找不到批注 ANN_D/,
+    );
+    assert.throws(
+      () =>
+        parseAnnotationViewport(makeViewAnnotation({ isAnnotation: () => false }), paper, "ANN_N"),
       /找不到批注 ANN_N/,
     );
     assert.throws(
-      () => parseAnnotationViewport(makeViewAnnotation({ parentItem: { id: 10, deleted: true, parentID: 100 } }), paper, "ANN_AD"),
+      () =>
+        parseAnnotationViewport(
+          makeViewAnnotation({ parentItem: { id: 10, deleted: true, parentID: 100 } }),
+          paper,
+          "ANN_AD",
+        ),
       /所属附件不存在或已删除/,
     );
     assert.throws(
       () =>
         parseAnnotationViewport(
-          makeViewAnnotation({ parentItem: { id: 99, deleted: false, parentID: 999, parentItem: { key: "OTHER" } } }),
+          makeViewAnnotation({
+            parentItem: { id: 99, deleted: false, parentID: 999, parentItem: { key: "OTHER" } },
+          }),
           paper,
           "ANN_O",
         ),
@@ -118,7 +151,9 @@ describe("parseAnnotationViewport", () => {
     assert.throws(
       () =>
         parseAnnotationViewport(
-          makeViewAnnotation({ parentItem: { id: 99, deleted: false, parentID: 100, parentItem: { key: "PAPER1" } } }),
+          makeViewAnnotation({
+            parentItem: { id: 99, deleted: false, parentID: 100, parentItem: { key: "PAPER1" } },
+          }),
           attachment,
           "ANN_ATT",
         ),
@@ -128,15 +163,30 @@ describe("parseAnnotationViewport", () => {
 
   it("returns readable Chinese errors on invalid JSON or missing pageIndex", () => {
     assert.throws(
-      () => parseAnnotationViewport(makeViewAnnotation({ annotationPosition: "{broken" }), paper, "ANN_BAD"),
+      () =>
+        parseAnnotationViewport(
+          makeViewAnnotation({ annotationPosition: "{broken" }),
+          paper,
+          "ANN_BAD",
+        ),
       /位置信息无效，无法解析/,
     );
     assert.throws(
-      () => parseAnnotationViewport(makeViewAnnotation({ annotationPosition: JSON.stringify({ pageIndex: -1 }) }), paper, "ANN_NEG"),
+      () =>
+        parseAnnotationViewport(
+          makeViewAnnotation({ annotationPosition: JSON.stringify({ pageIndex: -1 }) }),
+          paper,
+          "ANN_NEG",
+        ),
       /缺少有效页码/,
     );
     assert.throws(
-      () => parseAnnotationViewport(makeViewAnnotation({ annotationPosition: JSON.stringify({}) }), paper, "ANN_MISS"),
+      () =>
+        parseAnnotationViewport(
+          makeViewAnnotation({ annotationPosition: JSON.stringify({}) }),
+          paper,
+          "ANN_MISS",
+        ),
       /缺少有效页码/,
     );
   });

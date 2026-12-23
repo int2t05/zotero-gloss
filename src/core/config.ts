@@ -10,9 +10,20 @@ export interface QuickAction {
 }
 
 export const DEFAULT_QUICK_ACTIONS: QuickAction[] = [
-  { id: "explain", label: "解释", mode: "agent", prompt: "请结合论文上下文解释下面这段内容（必要时查阅论文其他部分），说明其含义、作用以及涉及的关键概念：\n\n{text}" },
+  {
+    id: "explain",
+    label: "解释",
+    mode: "agent",
+    prompt:
+      "请结合论文上下文解释下面这段内容（必要时查阅论文其他部分），说明其含义、作用以及涉及的关键概念：\n\n{text}",
+  },
   { id: "translate", label: "翻译", mode: "translate", prompt: "" },
-  { id: "summarize", label: "总结", mode: "agent", prompt: "请用简洁的要点总结下面这段内容的核心意思：\n\n{text}" },
+  {
+    id: "summarize",
+    label: "总结",
+    mode: "agent",
+    prompt: "请用简洁的要点总结下面这段内容的核心意思：\n\n{text}",
+  },
 ];
 
 export interface Settings {
@@ -125,8 +136,21 @@ const DEFAULTS: Omit<Settings, "quickActions"> = {
 
 /** 分组复位仅返回界面选项，不触碰凭证、模型分配和历史记录。 */
 export function readingDefaults() {
-  const { readingStyle, readingSize, readingLeading, readingSpacing, readingWidth,
-    outlineSide, outlineX, outlineY, outlineWidth, outlineVisible, annotationTag, annotationColor, readingColors } = DEFAULTS;
+  const {
+    readingStyle,
+    readingSize,
+    readingLeading,
+    readingSpacing,
+    readingWidth,
+    outlineSide,
+    outlineX,
+    outlineY,
+    outlineWidth,
+    outlineVisible,
+    annotationTag,
+    annotationColor,
+    readingColors,
+  } = DEFAULTS;
   return {
     layout: { readingStyle, readingSize, readingLeading, readingSpacing, readingWidth },
     outline: { outlineSide, outlineX, outlineY, outlineWidth, outlineVisible },

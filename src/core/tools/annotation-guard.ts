@@ -54,7 +54,11 @@ export function parseAnnotationViewport(
   ann: ViewAnnotationLike | null | undefined,
   target: { id?: number; key?: string; isAttachment(): boolean },
   annotationKey: string,
-): { attachment: NonNullable<ViewAnnotationLike["parentItem"]>; pageIndex: number; rect: number[] | null } {
+): {
+  attachment: NonNullable<ViewAnnotationLike["parentItem"]>;
+  pageIndex: number;
+  rect: number[] | null;
+} {
   if (!ann || ann.deleted || !ann.isAnnotation?.()) {
     throw new Error(`找不到批注 ${annotationKey}`);
   }

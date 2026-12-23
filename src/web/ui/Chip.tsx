@@ -13,9 +13,9 @@ export function Chip({
   active?: boolean;
   children?: ComponentChildren;
 } & JSX.HTMLAttributes<HTMLButtonElement> & {
-  type?: "button" | "submit" | "reset";
-  disabled?: boolean;
-}) {
+    type?: "button" | "submit" | "reset";
+    disabled?: boolean;
+  }) {
   const cls = ["gl-chip", active ? "active" : "", className].filter(Boolean).join(" ");
   return (
     <button type={type} class={cls} {...rest}>

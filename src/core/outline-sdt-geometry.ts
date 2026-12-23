@@ -7,7 +7,11 @@ import { normalizeRect } from "./text.ts";
 import { unionRects, type Rect } from "./outline-geometry.ts";
 
 /** 将 SDT `catalog.pages[pageIndex].contentRange` 裁剪到有效的根内容索引区间。 */
-function resolvePageContentRange(structure: any, pageIndex: number, contentLength: number): [number, number] {
+function resolvePageContentRange(
+  structure: any,
+  pageIndex: number,
+  contentLength: number,
+): [number, number] {
   const range = structure?.catalog?.pages?.[pageIndex]?.contentRange;
   if (Array.isArray(range) && range.length >= 2) {
     const s = Array.isArray(range[0]) ? Number(range[0][0]) : Number(range[0]);
@@ -86,7 +90,10 @@ export function findSdtBlockForRect(
         const mediaBonus = preferMedia && isMediaSdtNode(node) ? 1.5 : 0;
         const depthBonus = preferMedia ? 0 : Math.min(0.15, depth * 0.03);
         const score = maxOverlap + mediaBonus + depthBonus;
-        if (score > bestScore + 1e-6 || (Math.abs(score - bestScore) <= 1e-6 && minDist < bestDist)) {
+        if (
+          score > bestScore + 1e-6 ||
+          (Math.abs(score - bestScore) <= 1e-6 && minDist < bestDist)
+        ) {
           bestScore = score;
           bestDist = minDist;
           bestPath = path;
@@ -123,7 +130,9 @@ export function getSdtBlockSourceInfo(
   }
   const pageRects = node?.anchor?.pageRects ?? node?.pageRects;
   if (!Array.isArray(pageRects) || !pageRects.length) return null;
-  const first = pageRects.find((pr: any) => Array.isArray(pr) && pr.length >= 5 && Number.isInteger(Number(pr[0])));
+  const first = pageRects.find(
+    (pr: any) => Array.isArray(pr) && pr.length >= 5 && Number.isInteger(Number(pr[0])),
+  );
   if (!first) return null;
   const pageIndex = Number(first[0]);
   const rects = pageRects
@@ -158,13 +167,16 @@ export function scoreOutlineTitleMatch(outlineTitle: string, candidateText: stri
   const c = normalizeHeadingText(candidateText);
   if (!o.full || !c.full) return 0;
   if (o.full === c.full) return 1.0;
-  if (o.core.length >= 3 && (o.core === c.core || o.core === c.full || o.full === c.core)) return 0.96;
+  if (o.core.length >= 3 && (o.core === c.core || o.core === c.full || o.full === c.core))
+    return 0.96;
   // 候选文本明显长于标题（如正文首段包含标题），只允许前缀命中且长度比合理
   const lenRatio = c.full.length / Math.max(1, o.full.length);
   if (o.full.length >= 4 && c.full.startsWith(o.full) && lenRatio <= 2.2) return 0.9;
-  if (o.core.length >= 4 && c.core.startsWith(o.core) && c.core.length / o.core.length <= 2.2) return 0.86;
+  if (o.core.length >= 4 && c.core.startsWith(o.core) && c.core.length / o.core.length <= 2.2)
+    return 0.86;
   if (o.core.length >= 5 && c.full.includes(o.core) && lenRatio <= 2.5) return 0.78;
-  if (c.core.length >= 5 && o.full.includes(c.core) && o.full.length / c.core.length <= 2.2) return 0.72;
+  if (c.core.length >= 5 && o.full.includes(c.core) && o.full.length / c.core.length <= 2.2)
+    return 0.72;
   return 0;
 }
 
@@ -186,7 +198,9 @@ export function matchReadingHeading(
   const target = normalizeHeadingText(title);
   const prefix = (t: typeof target) => t.full.slice(0, t.full.length - t.core.length).trim();
   const number = prefix(target);
-  const words = target.core.split(" ").filter(w => w.length > 1 && !/^(the|and|of|for|in|on|to)$/.test(w));
+  const words = target.core
+    .split(" ")
+    .filter((w) => w.length > 1 && !/^(the|and|of|for|in|on|to)$/.test(w));
   let best = 0;
   let result: number | null = null;
   for (const c of candidates) {
@@ -198,14 +212,20 @@ export function matchReadingHeading(
     if (score < 0.95) {
       if (!local || !c.heading || !sameNumber) continue;
       const tokens = new Set(other.core.split(" "));
-      const common = words.filter(w => tokens.has(w));
-      if (!common.some(w => w.length >= 5) && common.length < 2) continue;
-      score = 0.75 + 0.15 * common.length / words.length;
+      const common = words.filter((w) => tokens.has(w));
+      if (!common.some((w) => w.length >= 5) && common.length < 2) continue;
+      score = 0.75 + (0.15 * common.length) / words.length;
     }
     if (!c.heading && !local && c.index !== ref) continue;
     score += (local ? 0.25 : 0) + (c.heading ? 0.05 : 0) + (c.index === ref ? 0.4 : 0);
-    if (hint?.depth && hint.depth === c.depth) score += .01;
-    if (hint?.after !== undefined && hint.before !== undefined && hint.after < c.index && c.index < hint.before) score += .02;
+    if (hint?.depth && hint.depth === c.depth) score += 0.01;
+    if (
+      hint?.after !== undefined &&
+      hint.before !== undefined &&
+      hint.after < c.index &&
+      c.index < hint.before
+    )
+      score += 0.02;
     if (score > best) {
       best = score;
       result = c.index;
@@ -219,7 +239,13 @@ export function readingPageSpan(range: any): [number, number] | null {
   const [a, b] = range;
   const first = Array.isArray(a) ? a[0] : a;
   const last = Array.isArray(b) ? b[0] - (b.length === 1 ? 1 : 0) : b;
-  if (!Number.isInteger(first) || !Number.isInteger(last) || last < first || JSON.stringify(a) === JSON.stringify(b)) return null;
+  if (
+    !Number.isInteger(first) ||
+    !Number.isInteger(last) ||
+    last < first ||
+    JSON.stringify(a) === JSON.stringify(b)
+  )
+    return null;
   return [first, last];
 }
 
@@ -239,7 +265,8 @@ export function findNearestSdtBlockForPoint(
   const [startIdx, endIdx] = resolvePageContentRange(structure, pageIndex, content.length);
 
   const targetY = point.y;
-  const targetX = typeof point.x === "number" && Number.isFinite(point.x) && point.x > 5 ? point.x : null;
+  const targetX =
+    typeof point.x === "number" && Number.isFinite(point.x) && point.x > 5 ? point.x : null;
   let bestPath: string | null = null;
   let bestCost = Infinity;
 
@@ -247,7 +274,9 @@ export function findNearestSdtBlockForPoint(
     if (!node || typeof node !== "object") return;
     const pageRects = node.anchor?.pageRects ?? node.pageRects;
     if (Array.isArray(pageRects)) {
-      const samePage = pageRects.filter((pr: any) => Array.isArray(pr) && pr.length >= 5 && Number(pr[0]) === pageIndex);
+      const samePage = pageRects.filter(
+        (pr: any) => Array.isArray(pr) && pr.length >= 5 && Number(pr[0]) === pageIndex,
+      );
       if (samePage.length) {
         let minX = Infinity;
         let maxX = -Infinity;
@@ -299,20 +328,47 @@ export function findNearestSdtBlockForPoint(
 type CropBox = Pick<DOMRect, "left" | "right" | "top" | "bottom">;
 
 /** 将完全位于单幅原生裁剪图内的选区还原到 PDF，跨界时仅保留截图。 */
-export function mapCropSelection(source: number[], image: CropBox, selection: CropBox, rotation = 0): number[] {
-  const w = image.right - image.left, h = image.bottom - image.top;
+export function mapCropSelection(
+  source: number[],
+  image: CropBox,
+  selection: CropBox,
+  rotation = 0,
+): number[] {
+  const w = image.right - image.left,
+    h = image.bottom - image.top;
   if (!(w > 0 && h > 0) || ![0, 90, 180, 270].includes(rotation)) return [];
   const [x1, y1, x2, y2] = source;
-  if (x1 === undefined || y1 === undefined || x2 === undefined || y2 === undefined || !(x2 > x1 && y2 > y1)) return [];
+  if (
+    x1 === undefined ||
+    y1 === undefined ||
+    x2 === undefined ||
+    y2 === undefined ||
+    !(x2 > x1 && y2 > y1)
+  )
+    return [];
   const point = (x: number, y: number): [number, number] => {
-    const u = (x - image.left) / w, v = (y - image.top) / h;
-    const [a, b] = rotation === 90 ? [v, u] : rotation === 180 ? [1-u, v] : rotation === 270 ? [1-v, 1-u] : [u, 1-v];
+    const u = (x - image.left) / w,
+      v = (y - image.top) / h;
+    const [a, b] =
+      rotation === 90
+        ? [v, u]
+        : rotation === 180
+          ? [1 - u, v]
+          : rotation === 270
+            ? [1 - v, 1 - u]
+            : [u, 1 - v];
     return [x1 + a * (x2 - x1), y1 + b * (y2 - y1)];
   };
-  if (selection.left < image.left || selection.right > image.right || selection.top < image.top || selection.bottom > image.bottom) return [];
+  if (
+    selection.left < image.left ||
+    selection.right > image.right ||
+    selection.top < image.top ||
+    selection.bottom > image.bottom
+  )
+    return [];
   const [l, t] = point(selection.left, selection.top);
   const [r, b] = point(selection.right, selection.bottom);
-  return [Math.min(l,r), Math.min(t,b), Math.max(l,r), Math.max(t,b)];
+  return [Math.min(l, r), Math.min(t, b), Math.max(l, r), Math.max(t, b)];
 }
 
 /** PDF 图片批注在裁剪图内的相对范围，与 mapCropSelection 互逆。 */
@@ -320,32 +376,55 @@ export function cropAnnotationBox(source: number[], rect: number[], rotation = 0
   const [x, y, r, t] = source;
   const [l, b, right, top] = rect;
   if (
-    x === undefined || y === undefined || r === undefined || t === undefined
-    || l === undefined || b === undefined || right === undefined || top === undefined
-    || !(x <= l && l < right && right <= r && y <= b && b < top && top <= t)
-  ) return null;
-  const u = (l-x)/(r-x), v = (b-y)/(t-y), w = (right-x)/(r-x), h = (top-y)/(t-y);
+    x === undefined ||
+    y === undefined ||
+    r === undefined ||
+    t === undefined ||
+    l === undefined ||
+    b === undefined ||
+    right === undefined ||
+    top === undefined ||
+    !(x <= l && l < right && right <= r && y <= b && b < top && top <= t)
+  )
+    return null;
+  const u = (l - x) / (r - x),
+    v = (b - y) / (t - y),
+    w = (right - x) / (r - x),
+    h = (top - y) / (t - y);
   switch (rotation) {
-    case 0: return { left: u, top: 1-h, right: w, bottom: 1-v };
-    case 90: return { left: v, top: u, right: h, bottom: w };
-    case 180: return { left: 1-w, top: v, right: 1-u, bottom: h };
-    case 270: return { left: 1-h, top: 1-w, right: 1-v, bottom: 1-u };
-    default: return null;
+    case 0:
+      return { left: u, top: 1 - h, right: w, bottom: 1 - v };
+    case 90:
+      return { left: v, top: u, right: h, bottom: w };
+    case 180:
+      return { left: 1 - w, top: v, right: 1 - u, bottom: h };
+    case 270:
+      return { left: 1 - h, top: 1 - w, right: 1 - v, bottom: 1 - u };
+    default:
+      return null;
   }
 }
 
 /** 同栏相邻公式、被拆出的行内公式和它们重叠的正文，按原 PDF 连续裁剪。 */
 export function formulaGroups(content: any[]) {
   const groups: { first: number; last: number; pageIndex: number; rect: Rect }[] = [];
-  const boxes = content.map(block => {
+  const boxes = content.map((block) => {
     const rows = block?.anchor?.pageRects;
-    if (rows?.length !== 1 || !["math", "paragraph"].includes(block.type) || block.flowClass === "excluded"
-        || block.nextPart || block.previousPart) return null;
+    if (
+      rows?.length !== 1 ||
+      !["math", "paragraph"].includes(block.type) ||
+      block.flowClass === "excluded" ||
+      block.nextPart ||
+      block.previousPart
+    )
+      return null;
     const row = rows[0];
     if (!Array.isArray(row) || row.length !== 5 || !row.every(Number.isFinite)) return null;
     const [page, l, b, r, t] = row;
     if (r <= l || t <= b) return null;
-    const fragment = block.type === "paragraph" && t-b < 40 &&
+    const fragment =
+      block.type === "paragraph" &&
+      t - b < 40 &&
       /[=∈]/.test(block.content?.map((x: any) => x.text).join("") || "");
     return { page, l, b, r, t, math: block.type === "math", fragment };
   });
@@ -355,12 +434,14 @@ export function formulaGroups(content: any[]) {
     let { l, b, r, t } = start;
     let last = first;
     while (last + 1 < boxes.length) {
-      const prev = boxes[last], next = boxes[last + 1];
+      const prev = boxes[last],
+        next = boxes[last + 1];
       if (!prev || !next || next.page !== start.page || !(prev.math || next.math)) break;
       const overlap = Math.min(r, next.r) - Math.max(l, next.l);
       const vertical = Math.min(t, next.t) - Math.max(b, next.b);
       const formula = (prev.math || prev.fragment) && (next.math || next.fragment);
-      if (overlap < (formula ? -4 : 1) || vertical < (formula ? (next.fragment ? -19 : -12) : 2)) break;
+      if (overlap < (formula ? -4 : 1) || vertical < (formula ? (next.fragment ? -19 : -12) : 2))
+        break;
       if (Math.max(t, next.t) - Math.min(b, next.b) > 260) break;
       l = Math.min(l, next.l);
       b = Math.min(b, next.b);
@@ -369,7 +450,7 @@ export function formulaGroups(content: any[]) {
       last++;
     }
     if (last > first) {
-      groups.push({ first, last, pageIndex: start.page, rect: [l-1, b-1, r+1, t+1] });
+      groups.push({ first, last, pageIndex: start.page, rect: [l - 1, b - 1, r + 1, t + 1] });
       first = last;
     }
   }

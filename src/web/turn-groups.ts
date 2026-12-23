@@ -59,7 +59,10 @@ export function hasToolCall(m: MessageLike | null | undefined): boolean {
 }
 
 /** 将已提交消息与流式消息按 user/assistant 轮次分组。 */
-export function groupTurns<M extends MessageLike>(messages: M[], streaming: M | null): TurnGroup<M>[] {
+export function groupTurns<M extends MessageLike>(
+  messages: M[],
+  streaming: M | null,
+): TurnGroup<M>[] {
   const visible = messages.filter((m) => m.role === "user" || m.role === "assistant");
   const all = streaming ? [...visible, streaming] : visible;
   const turns: TurnGroup<M>[] = [];

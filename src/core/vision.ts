@@ -34,7 +34,10 @@ function norm(r: number[]): [number, number, number, number] {
 }
 
 /** Convert a top-left-origin fractional region {x,y,w,h} (0–1) to a PDF rect. */
-export function fractionToRect(view: number[], f: { x: number; y: number; w: number; h: number }): number[] {
+export function fractionToRect(
+  view: number[],
+  f: { x: number; y: number; w: number; h: number },
+): number[] {
   const vx1 = view[0] ?? 0;
   const vy1 = view[1] ?? 0;
   const vx2 = view[2] ?? 0;
@@ -58,13 +61,19 @@ export async function getPageView(reader: any, pageIndex: number): Promise<numbe
 }
 
 /** Render a page (or a rect of it) to PNG/JPEG. Longest side ≤ maxSide px. */
-export async function renderRegion(reader: any, pageIndex: number, rect?: number[] | null, maxSide = 1600): Promise<RenderedRegion> {
+export async function renderRegion(
+  reader: any,
+  pageIndex: number,
+  rect?: number[] | null,
+  maxSide = 1600,
+): Promise<RenderedRegion> {
   const Cu = Components.utils;
   const app = await getPdfApp(reader);
   const win = getViewerWindow(reader);
   if (!win) throw new Error("无法访问 PDF 视图窗口");
   const doc = waive(app.pdfDocument);
-  if (pageIndex < 0 || pageIndex >= doc.numPages) throw new Error(`页码超出范围（共 ${doc.numPages} 页）`);
+  if (pageIndex < 0 || pageIndex >= doc.numPages)
+    throw new Error(`页码超出范围（共 ${doc.numPages} 页）`);
   const page = waive(await doc.getPage(pageIndex + 1));
   const view = Array.from(page.view as number[]);
   const rawRect = rect ? norm(rect) : norm(view);
@@ -83,7 +92,9 @@ export async function renderRegion(reader: any, pageIndex: number, rect?: number
   const full = waive(page.getViewport(Cu.cloneInto({ scale }, win)));
   const vr = Array.from(full.convertToViewportRectangle(Cu.cloneInto(r, win)) as number[]);
   const [vx1, vy1, vx2, vy2] = norm(vr);
-  const viewport = waive(page.getViewport(Cu.cloneInto({ scale, offsetX: -vx1, offsetY: -vy1 }, win)));
+  const viewport = waive(
+    page.getViewport(Cu.cloneInto({ scale, offsetX: -vx1, offsetY: -vy1 }, win)),
+  );
   const width = Math.max(1, Math.round(vx2 - vx1));
   const height = Math.max(1, Math.round(vy2 - vy1));
   const canvas = waive(win.document.createElement("canvas"));
@@ -114,7 +125,12 @@ export async function renderRegion(reader: any, pageIndex: number, rect?: number
 }
 
 /** Capture a dragged region directly from Zotero Reading Mode (SDTView) pixels. */
-export async function captureSdtRegion(win: any, reader: any, sel: SelectedRegion, maxSide = 1600): Promise<RenderedRegion> {
+export async function captureSdtRegion(
+  win: any,
+  reader: any,
+  sel: SelectedRegion,
+  maxSide = 1600,
+): Promise<RenderedRegion> {
   // Let the removed selection overlay repaint before capturing pixels
   await new Promise((r) => win.requestAnimationFrame(() => r(undefined)));
   const sdt = getSdtView(reader);
@@ -154,7 +170,14 @@ export async function captureSdtRegion(win: any, reader: any, sel: SelectedRegio
     try {
       ctx.save();
       ctx.scale(scale, scale);
-      ctx.drawWindow(unwaivedSdtWin, (Number(sdtWin.scrollX) || 0) + sel.sdtBox.x, (Number(sdtWin.scrollY) || 0) + sel.sdtBox.y, w, h, bgColor);
+      ctx.drawWindow(
+        unwaivedSdtWin,
+        (Number(sdtWin.scrollX) || 0) + sel.sdtBox.x,
+        (Number(sdtWin.scrollY) || 0) + sel.sdtBox.y,
+        w,
+        h,
+        bgColor,
+      );
       ctx.restore();
       captured = true;
     } catch {
@@ -165,7 +188,12 @@ export async function captureSdtRegion(win: any, reader: any, sel: SelectedRegio
     try {
       const global = win.browsingContext?.currentWindowGlobal;
       if (typeof global?.drawSnapshot === "function") {
-        const snapRect = new win.DOMRect(sel.screen.left, sel.screen.top, sel.screen.right - sel.screen.left, sel.screen.bottom - sel.screen.top);
+        const snapRect = new win.DOMRect(
+          sel.screen.left,
+          sel.screen.top,
+          sel.screen.right - sel.screen.left,
+          sel.screen.bottom - sel.screen.top,
+        );
         const bmp = await global.drawSnapshot(snapRect, scale, bgColor);
         if (bmp) {
           ctx.drawImage(bmp, 0, 0, cw, ch);
@@ -181,7 +209,8 @@ export async function captureSdtRegion(win: any, reader: any, sel: SelectedRegio
 
   const mimeType = cw * ch > 1_200_000 ? "image/jpeg" : "image/png";
   const dataUrl: string = canvas.toDataURL(mimeType, 0.9);
-  const pageView = sel.rect.length === 4 ? await getPageView(reader, sel.pageIndex).catch(() => []) : [];
+  const pageView =
+    sel.rect.length === 4 ? await getPageView(reader, sel.pageIndex).catch(() => []) : [];
   return {
     data: dataUrl.slice(dataUrl.indexOf(",") + 1),
     mimeType,
@@ -205,7 +234,10 @@ export function modelSupportsImages(model: any): boolean {
   return Array.isArray(model?.input) && model.input.includes("image");
 }
 
-function isModelConfigured(id: string | undefined, s: ReturnType<typeof getSettings>): id is string {
+function isModelConfigured(
+  id: string | undefined,
+  s: ReturnType<typeof getSettings>,
+): id is string {
   if (!id) return false;
   if (isCliModel(id)) {
     const provider = id.split(":")[0];
@@ -221,9 +253,13 @@ function isModelConfigured(id: string | undefined, s: ReturnType<typeof getSetti
 /** A configured model that accepts image input (prefers the quick model, falls back to agy disk images). */
 export function visionModelId(preferred?: string): string | null {
   const s = getSettings();
-  const candidates = [preferred, s.quickModel, s.model, "deepseek-flash", ...listModels().map((m) => m.id)].filter((id): id is string =>
-    isModelConfigured(id, s),
-  );
+  const candidates = [
+    preferred,
+    s.quickModel,
+    s.model,
+    "deepseek-flash",
+    ...listModels().map((m) => m.id),
+  ].filter((id): id is string => isModelConfigured(id, s));
   for (const id of candidates) {
     if (modelSupportsImages(getModel(id))) return id;
   }
@@ -232,9 +268,16 @@ export function visionModelId(preferred?: string): string | null {
 }
 
 /** Ask a vision model about an image and return its text answer (for text-only sessions). */
-export async function describeImage(img: { data: string; mimeType: string }, question: string, signal?: AbortSignal): Promise<string> {
+export async function describeImage(
+  img: { data: string; mimeType: string },
+  question: string,
+  signal?: AbortSignal,
+): Promise<string> {
   const id = visionModelId();
-  if (!id) throw new Error("没有可用的视觉模型（需要 DeepSeek V4.1 Flash、Claude Code、Codex 或 Antigravity）");
+  if (!id)
+    throw new Error(
+      "没有可用的视觉模型（需要 DeepSeek V4.1 Flash、Claude Code、Codex 或 Antigravity）",
+    );
   return completeText(
     {
       systemPrompt:
@@ -242,7 +285,10 @@ export async function describeImage(img: { data: string; mimeType: string }, que
       messages: [
         {
           role: "user",
-          content: [{ type: "text", text: question || "Describe this image from a paper in detail." }, toImageContent(img)],
+          content: [
+            { type: "text", text: question || "Describe this image from a paper in detail." },
+            toImageContent(img),
+          ],
           timestamp: Date.now(),
         },
       ],

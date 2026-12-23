@@ -8,7 +8,14 @@ import { resolveSdtSource } from "./sdt-formulas";
  *   放大查看细节依然锐利；
  * - 支持滚轮缩放、鼠标拖拽平移、双击复位，以及「↗ 原版PDF看此图」一键切回原版 PDF 定位。
  */
-import { getPrimaryView, getSdtView, getViewerWindow, isReadingModeEnabled, toggleReadingMode, waive } from "../reader-utils";
+import {
+  getPrimaryView,
+  getSdtView,
+  getViewerWindow,
+  isReadingModeEnabled,
+  toggleReadingMode,
+  waive,
+} from "../reader-utils";
 import { renderRegion } from "../vision";
 import { clamp, ensureStylesheet, h } from "./dom";
 import { makeSvgEl } from "./outline-svg";
@@ -77,12 +84,34 @@ export class SdtLightbox {
     ensureStylesheet(this.doc, "gloss-lightbox-css", "chrome://gloss/content/lightbox.css");
 
     // 悬停在阅读模式图片右上角的极简图标按钮条
-    const zoomBtn = h(this.doc, "button", { class: "glo-lb-hbtn", title: "全屏高清查看（双击图片也可打开）" }, [
-      svgIcon(this.doc, ["M10 2.5h3.5V6", "M6 13.5H2.5V10", "M13.5 2.5L9.2 6.8", "M2.5 13.5l4.3-4.3"], 13),
-    ]);
-    const jumpPdfBtn = h(this.doc, "button", { class: "glo-lb-hbtn", title: "切回原版 PDF 定位此图" }, [
-      svgIcon(this.doc, ["M9.5 2.5h4v4", "M13.5 2.5L7.5 8.5", "M12 9v3.2a1.3 1.3 0 0 1-1.3 1.3H3.8A1.3 1.3 0 0 1 2.5 12.2V5.3A1.3 1.3 0 0 1 3.8 4H7"], 13),
-    ]);
+    const zoomBtn = h(
+      this.doc,
+      "button",
+      { class: "glo-lb-hbtn", title: "全屏高清查看（双击图片也可打开）" },
+      [
+        svgIcon(
+          this.doc,
+          ["M10 2.5h3.5V6", "M6 13.5H2.5V10", "M13.5 2.5L9.2 6.8", "M2.5 13.5l4.3-4.3"],
+          13,
+        ),
+      ],
+    );
+    const jumpPdfBtn = h(
+      this.doc,
+      "button",
+      { class: "glo-lb-hbtn", title: "切回原版 PDF 定位此图" },
+      [
+        svgIcon(
+          this.doc,
+          [
+            "M9.5 2.5h4v4",
+            "M13.5 2.5L7.5 8.5",
+            "M12 9v3.2a1.3 1.3 0 0 1-1.3 1.3H3.8A1.3 1.3 0 0 1 2.5 12.2V5.3A1.3 1.3 0 0 1 3.8 4H7",
+          ],
+          13,
+        ),
+      ],
+    );
     zoomBtn.addEventListener("click", (e) => {
       e.stopPropagation();
       if (this.hovered) void this.open(this.hovered);
@@ -109,7 +138,11 @@ export class SdtLightbox {
     });
 
     // 底部悬浮极简磨砂胶囊控制条
-    this.zoomLabel = h(this.doc, "button", { class: "glo-lb-zoom", title: "点击复位 100%（双击图片也可复位）", text: "100%" });
+    this.zoomLabel = h(this.doc, "button", {
+      class: "glo-lb-zoom",
+      title: "点击复位 100%（双击图片也可复位）",
+      text: "100%",
+    });
     const outBtn = h(this.doc, "button", { class: "glo-lb-ibtn", title: "缩小（-）" }, [
       svgIcon(this.doc, ["M3.5 8h9"], 14),
     ]);
@@ -117,10 +150,23 @@ export class SdtLightbox {
       svgIcon(this.doc, ["M8 3.5v9", "M3.5 8h9"], 14),
     ]);
     this.pdfSep = h(this.doc, "span", { class: "glo-lb-sep" });
-    this.pdfBtn = h(this.doc, "button", { class: "glo-lb-tbtn", title: "切回原版 PDF 并定位到此图" }, [
-      svgIcon(this.doc, ["M9.5 2.5h4v4", "M13.5 2.5L7.5 8.5", "M12 9v3.2a1.3 1.3 0 0 1-1.3 1.3H3.8A1.3 1.3 0 0 1 2.5 12.2V5.3A1.3 1.3 0 0 1 3.8 4H7"], 13),
-      h(this.doc, "span", { text: "原版 PDF" }),
-    ]) as HTMLButtonElement;
+    this.pdfBtn = h(
+      this.doc,
+      "button",
+      { class: "glo-lb-tbtn", title: "切回原版 PDF 并定位到此图" },
+      [
+        svgIcon(
+          this.doc,
+          [
+            "M9.5 2.5h4v4",
+            "M13.5 2.5L7.5 8.5",
+            "M12 9v3.2a1.3 1.3 0 0 1-1.3 1.3H3.8A1.3 1.3 0 0 1 2.5 12.2V5.3A1.3 1.3 0 0 1 3.8 4H7",
+          ],
+          13,
+        ),
+        h(this.doc, "span", { text: "原版 PDF" }),
+      ],
+    ) as HTMLButtonElement;
 
     outBtn.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -149,9 +195,16 @@ export class SdtLightbox {
       this.pdfBtn,
     ]);
 
-    this.imgEl = h(this.doc, "img", { class: "glo-lb-img", draggable: "false" }) as HTMLImageElement;
+    this.imgEl = h(this.doc, "img", {
+      class: "glo-lb-img",
+      draggable: "false",
+    }) as HTMLImageElement;
     this.stage = h(this.doc, "div", { class: "glo-lb-stage" }, [this.imgEl]);
-    this.overlay = h(this.doc, "div", { class: "glo-lb-overlay", hidden: "true" }, [this.stage, closeBtn, dock]);
+    this.overlay = h(this.doc, "div", { class: "glo-lb-overlay", hidden: "true" }, [
+      this.stage,
+      closeBtn,
+      dock,
+    ]);
 
     this.imgEl.addEventListener("dragstart", (e) => e.preventDefault());
     this.stage.addEventListener("dragstart", (e) => e.preventDefault());
@@ -239,8 +292,12 @@ export class SdtLightbox {
     if (!this.boundReader || !this.boundSdt) return null;
     const rawTarget = e.target as Element | null;
     if (!rawTarget || typeof rawTarget.closest !== "function") return null;
-    const img = (rawTarget.tagName === "IMG" ? rawTarget : rawTarget.closest("img")) as HTMLImageElement | null;
-    const fig = rawTarget.closest("figure.gloss-formula, figure.sdt-source-crop, figure.sdt-image, figure[data-ref-path]");
+    const img = (
+      rawTarget.tagName === "IMG" ? rawTarget : rawTarget.closest("img")
+    ) as HTMLImageElement | null;
+    const fig = rawTarget.closest(
+      "figure.gloss-formula, figure.sdt-source-crop, figure.sdt-image, figure[data-ref-path]",
+    );
     if (rawTarget.closest("button")) return null;
     const figureEl = fig || img;
     if (!figureEl) return null;
@@ -362,7 +419,9 @@ export class SdtLightbox {
         );
       } else {
         const viewer = waive(viewWin?.PDFViewerApplication?.pdfViewer);
-        viewer?.scrollPageIntoView?.(Components.utils.cloneInto({ pageNumber: info.pageIndex + 1 }, viewWin));
+        viewer?.scrollPageIntoView?.(
+          Components.utils.cloneInto({ pageNumber: info.pageIndex + 1 }, viewWin),
+        );
       }
     } catch {
       // ignore navigation errors
@@ -437,10 +496,16 @@ export class SdtLightbox {
     }
     if (!this.overlay.contains(e.target as Node)) return;
     if (e.key === "Tab") {
-      const buttons = Array.from(this.overlay.querySelectorAll<HTMLButtonElement>("button:not([hidden]):enabled"));
+      const buttons = Array.from(
+        this.overlay.querySelectorAll<HTMLButtonElement>("button:not([hidden]):enabled"),
+      );
       const index = buttons.indexOf(this.doc.activeElement as HTMLButtonElement);
       e.preventDefault();
-      const next = e.shiftKey ? (index <= 0 ? buttons.length - 1 : index - 1) : (index + 1) % buttons.length;
+      const next = e.shiftKey
+        ? index <= 0
+          ? buttons.length - 1
+          : index - 1
+        : (index + 1) % buttons.length;
       buttons[next]?.focus();
     } else if (e.key === "+" || e.key === "=") {
       e.preventDefault();

@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { clone, getApi } from "./api";
 import { Markdown } from "./markdown";
-import { CONCLUSION_SOURCE_META, type AnnotationInfo, type ConclusionSource } from "../shared/protocol";
+import {
+  CONCLUSION_SOURCE_META,
+  type AnnotationInfo,
+  type ConclusionSource,
+} from "../shared/protocol";
 
 const api = getApi();
 type Page = { text: string; number: number; total: number };
@@ -70,13 +74,17 @@ export function Reading({
     try {
       await api.reading.edit(item.key, item.comment, value);
       await load("批注");
-    } catch (e) { setMessage(String(e)); }
+    } catch (e) {
+      setMessage(String(e));
+    }
   }
 
   async function remove() {
     try {
       if (await api.reading.remove(selected)) await load("批注");
-    } catch (e) { setMessage(String(e)); }
+    } catch (e) {
+      setMessage(String(e));
+    }
   }
 
   async function regenerateConclusion() {
@@ -107,12 +115,17 @@ export function Reading({
 
   const tabs = conclusion ? ["正文", "批注", "结论"] : ["正文", "批注"];
   const sourceMeta = CONCLUSION_SOURCE_META[conclusionSource ?? "legacy"];
-  const visible = items.filter(a => [a.text, a.comment, a.color, ...a.tags].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
+  const visible = items.filter((a) =>
+    [a.text, a.comment, a.color, ...a.tags]
+      .join(" ")
+      .toLowerCase()
+      .includes(query.trim().toLowerCase()),
+  );
 
   return (
     <div class={expanded ? "reading-wrap is-expanded" : "reading-wrap"}>
       <div class="reading-tabs" role="tablist" aria-label="论文内容">
-        {tabs.map(name => (
+        {tabs.map((name) => (
           <button
             type="button"
             class="reading-tab"
@@ -134,33 +147,63 @@ export function Reading({
           {expanded ? "还原" : "展开"}
         </button>
         {onClose && (
-          <button type="button" class="reading-close" title="收起" aria-label="收起" onClick={onClose}>×</button>
+          <button
+            type="button"
+            class="reading-close"
+            title="收起"
+            aria-label="收起"
+            onClick={onClose}
+          >
+            ×
+          </button>
         )}
       </div>
-      {message && <div class="reading-info" role="status">{message}</div>}
+      {message && (
+        <div class="reading-info" role="status">
+          {message}
+        </div>
+      )}
       {view && (
-        <section class={view === "结论" ? "reading-panel reading-panel--summary" : "reading-panel"} key={view + (page?.number ?? "")}>
+        <section
+          class={view === "结论" ? "reading-panel reading-panel--summary" : "reading-panel"}
+          key={view + (page?.number ?? "")}
+        >
           {view === "结论" && (
             <>
               <div class="reading-toolbar reading-conclusion-bar">
-                <span class={`reading-source-badge is-${conclusionSource ?? "legacy"}`} title={sourceMeta.title}>
+                <span
+                  class={`reading-source-badge is-${conclusionSource ?? "legacy"}`}
+                  title={sourceMeta.title}
+                >
                   {sourceMeta.label}
                 </span>
                 <span class="reading-conclusion-actions">
                   {onRegenerateConclusion && (
-                    <button type="button" class="reading-btn" disabled={busyConclusion} onClick={() => void regenerateConclusion()}>
+                    <button
+                      type="button"
+                      class="reading-btn"
+                      disabled={busyConclusion}
+                      onClick={() => void regenerateConclusion()}
+                    >
                       {busyConclusion ? "生成中…" : "重新生成"}
                     </button>
                   )}
                   {onClearConclusion && (
-                    <button type="button" class="reading-btn" disabled={busyConclusion} onClick={() => void clearConclusion()}>
+                    <button
+                      type="button"
+                      class="reading-btn"
+                      disabled={busyConclusion}
+                      onClick={() => void clearConclusion()}
+                    >
                       清空
                     </button>
                   )}
                 </span>
               </div>
               <div class="reading-scroll">
-                <div class="reading-summary"><Markdown text={conclusion} /></div>
+                <div class="reading-summary">
+                  <Markdown text={conclusion} />
+                </div>
               </div>
             </>
           )}
@@ -168,11 +211,34 @@ export function Reading({
             <>
               <div class="reading-toolbar">
                 <div class="reading-pager">
-                  <button type="button" class="reading-btn" disabled={page.number === 1} onClick={() => load(view, page.number - 1)}>上一页</button>
-                  <span class="reading-page-num">{page.number} / {page.total}</span>
-                  <button type="button" class="reading-btn" disabled={page.number === page.total} onClick={() => load(view, page.number + 1)}>下一页</button>
+                  <button
+                    type="button"
+                    class="reading-btn"
+                    disabled={page.number === 1}
+                    onClick={() => load(view, page.number - 1)}
+                  >
+                    上一页
+                  </button>
+                  <span class="reading-page-num">
+                    {page.number} / {page.total}
+                  </span>
+                  <button
+                    type="button"
+                    class="reading-btn"
+                    disabled={page.number === page.total}
+                    onClick={() => load(view, page.number + 1)}
+                  >
+                    下一页
+                  </button>
                 </div>
-                <button type="button" class="reading-btn accent" disabled={!page.text} onClick={() => quote(page.text, String(page.number))}>引用本页</button>
+                <button
+                  type="button"
+                  class="reading-btn accent"
+                  disabled={!page.text}
+                  onClick={() => quote(page.text, String(page.number))}
+                >
+                  引用本页
+                </button>
               </div>
               <div class="reading-scroll">
                 <div class="reading-text">{page.text || "此页没有可提取的文字"}</div>
@@ -188,42 +254,74 @@ export function Reading({
                   placeholder="搜原文、评论或标签"
                   aria-label="搜索批注"
                   value={query}
-                  onInput={e => { setQuery(e.currentTarget.value); setSelected([]); }}
+                  onInput={(e) => {
+                    setQuery(e.currentTarget.value);
+                    setSelected([]);
+                  }}
                 />
                 <span class="reading-count">{visible.length} 条</span>
                 {visible.length > 0 && (
-                  <button type="button" class="reading-btn" onClick={() => setSelected(selected.length ? [] : visible.map(a => a.key))}>
+                  <button
+                    type="button"
+                    class="reading-btn"
+                    onClick={() => setSelected(selected.length ? [] : visible.map((a) => a.key))}
+                  >
                     {selected.length ? "取消" : "全选"}
                   </button>
                 )}
                 {selected.length > 0 && (
-                  <button type="button" class="reading-btn danger" onClick={remove}>删除 {selected.length}</button>
+                  <button type="button" class="reading-btn danger" onClick={remove}>
+                    删除 {selected.length}
+                  </button>
                 )}
-                <button type="button" class="reading-btn" onClick={() => load(view)}>刷新</button>
+                <button type="button" class="reading-btn" onClick={() => load(view)}>
+                  刷新
+                </button>
               </div>
               <div class="reading-scroll">
                 {!message && !visible.length && (
                   <div class="reading-info">{query ? "没有匹配的批注" : "当前附件暂无批注"}</div>
                 )}
                 <div class="reading-cards">
-                  {visible.map(a => (
+                  {visible.map((a) => (
                     <article class="reading-card" key={a.key} style={{ borderLeftColor: a.color }}>
                       <div class="reading-card-head">
                         <input
                           type="checkbox"
                           aria-label={"选择第 " + a.page + " 页批注"}
                           checked={selected.includes(a.key)}
-                          onChange={() => setSelected(prev => prev.includes(a.key) ? prev.filter(k => k !== a.key) : [...prev, a.key])}
+                          onChange={() =>
+                            setSelected((prev) =>
+                              prev.includes(a.key)
+                                ? prev.filter((k) => k !== a.key)
+                                : [...prev, a.key],
+                            )
+                          }
                         />
-                        <button type="button" class="reading-meta-btn" onClick={() => api.openAnnotation(libraryID, a.key)}>第 {a.page} 页</button>
-                        {a.tags.length > 0 && <span class="reading-tags">{a.tags.join(" · ")}</span>}
+                        <button
+                          type="button"
+                          class="reading-meta-btn"
+                          onClick={() => api.openAnnotation(libraryID, a.key)}
+                        >
+                          第 {a.page} 页
+                        </button>
+                        {a.tags.length > 0 && (
+                          <span class="reading-tags">{a.tags.join(" · ")}</span>
+                        )}
                         <span class="reading-card-actions">
-                          <button type="button" class="reading-meta-btn" onClick={() => edit(a)}>编辑</button>
+                          <button type="button" class="reading-meta-btn" onClick={() => edit(a)}>
+                            编辑
+                          </button>
                           {(a.text || a.comment) && (
                             <button
                               type="button"
                               class="reading-meta-btn"
-                              onClick={() => quote([a.text, a.comment].filter(Boolean).join("\n"), String(a.pageIndex == null ? a.page : a.pageIndex + 1))}
+                              onClick={() =>
+                                quote(
+                                  [a.text, a.comment].filter(Boolean).join("\n"),
+                                  String(a.pageIndex == null ? a.page : a.pageIndex + 1),
+                                )
+                              }
                             >
                               引用
                             </button>

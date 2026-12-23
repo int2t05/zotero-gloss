@@ -18,10 +18,13 @@ export class ReadingRegions {
     // Zotero 在开启阅读模式时过滤掉已有图片批注。仅扩展默认类型，保留用户的搜索、标签和颜色筛选。
     if (types?.join(",") === "highlight,underline,note" && manager.setFilter) {
       this.filter = { manager, types: Array.from(types), win: reader._iframeWindow };
-      void manager.setFilter(Components.utils.cloneInto({ enabledTypes: [...types, "image"] }, reader._iframeWindow));
+      void manager.setFilter(
+        Components.utils.cloneInto({ enabledTypes: [...types, "image"] }, reader._iframeWindow),
+      );
     }
-    const areas = ir?._state?.annotations?.filter((a: any) =>
-      a.type === "image" && !a._hidden && a.position?.rects?.length === 1);
+    const areas = ir?._state?.annotations?.filter(
+      (a: any) => a.type === "image" && !a._hidden && a.position?.rects?.length === 1,
+    );
     if (!areas?.length || ir._state.showAnnotations === false) return this.clearMarks();
     if (this.style?.ownerDocument !== doc) {
       this.clearMarks();
@@ -30,7 +33,9 @@ export class ReadingRegions {
       doc.head.append(this.style);
     }
     const active = new Set<string>();
-    for (const figure of doc.querySelectorAll<HTMLElement>("figure.gloss-formula, figure.sdt-source-crop[data-ref-path]")) {
+    for (const figure of doc.querySelectorAll<HTMLElement>(
+      "figure.gloss-formula, figure.sdt-source-crop[data-ref-path]",
+    )) {
       const source = resolveSdtSource(figure, view._structure, figure.dataset["refPath"]);
       if (!source) continue;
       const page = view._structure.catalog?.pages?.[source.pageIndex];
@@ -50,12 +55,16 @@ export class ReadingRegions {
           const btn = doc.createElement("button");
           btn.type = "button";
           btn.textContent = "↗";
-          btn.style.cssText = "position:absolute;right:0;top:0;pointer-events:auto;opacity:1;background:Canvas;color:CanvasText;border:0;cursor:pointer;font:12px/16px sans-serif";
-          btn.onclick = e => {
+          btn.style.cssText =
+            "position:absolute;right:0;top:0;pointer-events:auto;opacity:1;background:Canvas;color:CanvasText;border:0;cursor:pointer;font:12px/16px sans-serif";
+          btn.onclick = (e) => {
             e.stopPropagation();
             ir.toggleSidebar(true);
             ir.setSidebarView("annotations");
-            ir.setSelectedAnnotations(Components.utils.cloneInto([area.id], reader._iframeWindow), true);
+            ir.setSelectedAnnotations(
+              Components.utils.cloneInto([area.id], reader._iframeWindow),
+              true,
+            );
           };
           mark.append(btn);
           mark.className = "gloss-area";
@@ -64,14 +73,15 @@ export class ReadingRegions {
         }
         const button = mark.firstElementChild as HTMLElement;
         button.title = area.comment || "查看图片批注";
-        const f = figure.getBoundingClientRect(), i = img.getBoundingClientRect();
+        const f = figure.getBoundingClientRect(),
+          i = img.getBoundingClientRect();
         const scale = f.width / figure.offsetWidth;
         Object.assign(mark.style, {
           color: area.color,
           left: (i.left - f.left + i.width * box.left) / scale + "px",
           top: (i.top - f.top + i.height * box.top) / scale + "px",
-          width: i.width * (box.right - box.left) / scale + "px",
-          height: i.height * (box.bottom - box.top) / scale + "px",
+          width: (i.width * (box.right - box.left)) / scale + "px",
+          height: (i.height * (box.bottom - box.top)) / scale + "px",
         });
         active.add(area.id);
       }
@@ -92,14 +102,18 @@ export class ReadingRegions {
       if (manager._filter.enabledTypes?.join(",") === [...types, "image"].join(",")) {
         void manager.setFilter(Components.utils.cloneInto({ enabledTypes: types }, win));
       }
-    } catch { /* 阅读器窗口已关闭 */ }
+    } catch {
+      /* 阅读器窗口已关闭 */
+    }
   }
 
   private clearMarks() {
     try {
       for (const el of this.marks.values()) el.remove();
       this.style?.remove();
-    } catch { /* 切回 PDF 时原 iframe 可能已销毁 */ }
+    } catch {
+      /* 切回 PDF 时原 iframe 可能已销毁 */
+    }
     this.marks.clear();
     this.style = undefined;
   }

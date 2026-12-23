@@ -19,8 +19,7 @@ export interface McpToolDef {
 }
 
 export type McpContent =
-  | { type: "text"; text: string }
-  | { type: "image"; data: string; mimeType: string };
+  { type: "text"; text: string } | { type: "image"; data: string; mimeType: string };
 
 export interface McpCallResult {
   content: McpContent[];
@@ -89,7 +88,9 @@ async function handleOne(msg: any, impl: McpServerImpl): Promise<any | null> {
     switch (req.method) {
       case "initialize": {
         const wanted = req.params?.protocolVersion;
-        const protocolVersion = SUPPORTED_PROTOCOL_VERSIONS.includes(wanted) ? wanted : LATEST_PROTOCOL_VERSION;
+        const protocolVersion = SUPPORTED_PROTOCOL_VERSIONS.includes(wanted)
+          ? wanted
+          : LATEST_PROTOCOL_VERSION;
         return rpcResult(id, {
           protocolVersion,
           capabilities: { tools: { listChanged: false } },
@@ -103,11 +104,18 @@ async function handleOne(msg: any, impl: McpServerImpl): Promise<any | null> {
         return rpcResult(id, { tools: impl.listTools() });
       case "tools/call": {
         const name = req.params?.name;
-        if (typeof name !== "string") return rpcError(id, INVALID_PARAMS, "tools/call needs a tool name");
-        const exists = impl.hasTool ? impl.hasTool(name) : impl.listTools().some((t) => t.name === name);
+        if (typeof name !== "string")
+          return rpcError(id, INVALID_PARAMS, "tools/call needs a tool name");
+        const exists = impl.hasTool
+          ? impl.hasTool(name)
+          : impl.listTools().some((t) => t.name === name);
         if (!exists) return rpcError(id, INVALID_PARAMS, `Unknown tool: ${name}`);
-        const args = req.params?.arguments && typeof req.params.arguments === "object" ? req.params.arguments : {};
-        const rawToolUseId = req.params?._meta?.["claudecode/toolUseId"] || req.params?._meta?.callId;
+        const args =
+          req.params?.arguments && typeof req.params.arguments === "object"
+            ? req.params.arguments
+            : {};
+        const rawToolUseId =
+          req.params?._meta?.["claudecode/toolUseId"] || req.params?._meta?.callId;
         const meta: McpCallMeta = rawToolUseId
           ? { requestId: id, toolUseId: String(rawToolUseId) }
           : { requestId: id };
@@ -115,7 +123,10 @@ async function handleOne(msg: any, impl: McpServerImpl): Promise<any | null> {
           return rpcResult(id, await impl.callTool(name, args, meta));
         } catch (e: any) {
           // Tool failures are results the model should see, not protocol errors.
-          return rpcResult(id, { content: [{ type: "text", text: `Error: ${e?.message || e}` }], isError: true });
+          return rpcResult(id, {
+            content: [{ type: "text", text: `Error: ${e?.message || e}` }],
+            isError: true,
+          });
         }
       }
       case "resources/list":
@@ -145,8 +156,11 @@ export async function handleMcpPost(body: any, impl: McpServerImpl): Promise<Mcp
     }
   }
   if (Array.isArray(parsed)) {
-    if (!parsed.length) return { status: 400, body: rpcError(null, INVALID_REQUEST, "Empty batch") };
-    const out = (await Promise.all(parsed.map((m) => handleOne(m, impl)))).filter((r) => r !== null);
+    if (!parsed.length)
+      return { status: 400, body: rpcError(null, INVALID_REQUEST, "Empty batch") };
+    const out = (await Promise.all(parsed.map((m) => handleOne(m, impl)))).filter(
+      (r) => r !== null,
+    );
     return out.length ? { status: 200, body: out } : { status: 202, body: null };
   }
   const res = await handleOne(parsed, impl);

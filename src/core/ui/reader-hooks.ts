@@ -92,7 +92,12 @@ function ensureSelectionPopupStyle(doc: Document): void {
 
 export interface ReaderHookHost {
   pluginID: string;
-  runQuickAction(reader: any, action: QuickAction | "ask" | "quote", sel: Selection, anchor: DOMRect | null): void;
+  runQuickAction(
+    reader: any,
+    action: QuickAction | "ask" | "quote",
+    sel: Selection,
+    anchor: DOMRect | null,
+  ): void;
   togglePanel(): void;
   toggleOutline(): void;
   startRegionAsk(reader: any): void;
@@ -120,7 +125,14 @@ export function registerReaderHooks(host: ReaderHookHost): void {
       let sel: Selection;
       try {
         const a = waive(params.annotation);
-        sel = JSON.parse(JSON.stringify({ text: a.text, position: a.position, sortIndex: a.sortIndex, pageLabel: a.pageLabel }));
+        sel = JSON.parse(
+          JSON.stringify({
+            text: a.text,
+            position: a.position,
+            sortIndex: a.sortIndex,
+            pageLabel: a.pageLabel,
+          }),
+        );
       } catch {
         return;
       }
@@ -132,7 +144,12 @@ export function registerReaderHooks(host: ReaderHookHost): void {
       ensureSelectionPopupStyle(doc);
       const wrap = doc.createElement("div");
       wrap.className = "gl-sel-wrap";
-      const makeBtn = (text: string, title: string, fn: () => void, opts?: { primary?: boolean; withLogo?: boolean }) => {
+      const makeBtn = (
+        text: string,
+        title: string,
+        fn: () => void,
+        opts?: { primary?: boolean; withLogo?: boolean },
+      ) => {
         const b = doc.createElement("button");
         b.className = `gl-sel-btn${opts?.primary ? " gl-sel-primary" : ""}`;
         b.type = "button";
@@ -158,21 +175,34 @@ export function registerReaderHooks(host: ReaderHookHost): void {
 
       const settings = getSettings();
       const actions = settings.quickActions;
-      const translate = actions.find(a => a.mode === "translate");
+      const translate = actions.find((a) => a.mode === "translate");
       const bar = doc.createElement("div");
       bar.className = "gl-sel-grid";
-      bar.style.gridTemplateColumns = translate ? "repeat(4, minmax(0,1fr))" : "repeat(3, minmax(0,1fr))";
+      bar.style.gridTemplateColumns = translate
+        ? "repeat(4, minmax(0,1fr))"
+        : "repeat(3, minmax(0,1fr))";
       const more = doc.createElement("div");
       more.className = "gl-sel-grid";
       more.style.gridTemplateColumns = "repeat(4, minmax(0,1fr))";
       more.hidden = true;
-      const run = (action: QuickAction) => host.runQuickAction(reader, action, sel, anchorRect(reader, wrap));
-      if (translate) bar.append(makeBtn(translate.label, "翻译选中文字", () => run(translate), { primary: true }));
-      bar.append(makeBtn("问 AI", "针对选中文字提问", () => host.runQuickAction(reader, "ask", sel, anchorRect(reader, wrap))));
+      const run = (action: QuickAction) =>
+        host.runQuickAction(reader, action, sel, anchorRect(reader, wrap));
+      if (translate)
+        bar.append(
+          makeBtn(translate.label, "翻译选中文字", () => run(translate), { primary: true }),
+        );
+      bar.append(
+        makeBtn("问 AI", "针对选中文字提问", () =>
+          host.runQuickAction(reader, "ask", sel, anchorRect(reader, wrap)),
+        ),
+      );
       for (const action of actions) {
-        if (action !== translate) more.append(makeBtn(action.label, action.prompt.slice(0, 80), () => run(action)));
+        if (action !== translate)
+          more.append(makeBtn(action.label, action.prompt.slice(0, 80), () => run(action)));
       }
-      more.append(makeBtn("引用", "引用到 AI 对话栏", () => host.runQuickAction(reader, "quote", sel, null)));
+      more.append(
+        makeBtn("引用", "引用到 AI 对话栏", () => host.runQuickAction(reader, "quote", sel, null)),
+      );
       const editor = doc.createElement("div");
       editor.hidden = true;
       const tags: HTMLInputElement = doc.createElement("input");
@@ -209,19 +239,31 @@ export function registerReaderHooks(host: ReaderHookHost): void {
       const status = doc.createElement("span");
       let saving = false;
       for (const type of ["highlight", "underline"] as const) {
-        saveRow.append(makeBtn(type === "highlight" ? "高亮" : "下划线", "保存到 Zotero", async () => {
-          if (saving) return;
-          saving = true;
-          try {
-            const names = [...new Set([...tags.value.split(/[,，]/), selectedRole].map(t => t.trim()).filter(Boolean))];
-            await saveSelectionAsHighlight(Zotero.Items.get(reader.itemID), sel, note.value, color, { type, tags: names });
-            status.textContent = "✓ 已保存";
-            saveRow.remove();
-          } catch (e) {
-            status.textContent = String(e);
-            saving = false;
-          }
-        }));
+        saveRow.append(
+          makeBtn(type === "highlight" ? "高亮" : "下划线", "保存到 Zotero", async () => {
+            if (saving) return;
+            saving = true;
+            try {
+              const names = [
+                ...new Set(
+                  [...tags.value.split(/[,，]/), selectedRole].map((t) => t.trim()).filter(Boolean),
+                ),
+              ];
+              await saveSelectionAsHighlight(
+                Zotero.Items.get(reader.itemID),
+                sel,
+                note.value,
+                color,
+                { type, tags: names },
+              );
+              status.textContent = "✓ 已保存";
+              saveRow.remove();
+            } catch (e) {
+              status.textContent = String(e);
+              saving = false;
+            }
+          }),
+        );
       }
       const suggestions = doc.createElement("div");
       editor.append(palette, tags, suggestions, note, saveRow, status);
@@ -234,10 +276,15 @@ export function registerReaderHooks(host: ReaderHookHost): void {
           for (const tag of item.getTags()) names.add(tag.tag);
         }
         for (const name of [...names].slice(0, 6)) {
-          suggestions.append(makeBtn(name, "添加已有标签", () => {
-            const current = tags.value.split(/[,，]/).map(t => t.trim()).filter(Boolean);
-            tags.value = [...new Set([...current, name])].join(", ");
-          }));
+          suggestions.append(
+            makeBtn(name, "添加已有标签", () => {
+              const current = tags.value
+                .split(/[,，]/)
+                .map((t) => t.trim())
+                .filter(Boolean);
+              tags.value = [...new Set([...current, name])].join(", ");
+            }),
+          );
         }
       };
       const annotate = makeBtn("批注", "高亮、下划线、评论与标签", () => {
@@ -253,26 +300,32 @@ export function registerReaderHooks(host: ReaderHookHost): void {
         syncButtons();
         more.querySelector("button")?.focus({ preventScroll: true });
       });
-      more.append(makeBtn("返回", "返回常用操作", () => {
-        more.hidden = true;
-        bar.hidden = false;
-        syncButtons();
-        options.focus({ preventScroll: true });
-      }));
+      more.append(
+        makeBtn("返回", "返回常用操作", () => {
+          more.hidden = true;
+          bar.hidden = false;
+          syncButtons();
+          options.focus({ preventScroll: true });
+        }),
+      );
       const syncButtons = () => {
         annotate.setAttribute("aria-expanded", String(!editor.hidden));
         options.setAttribute("aria-expanded", String(!more.hidden));
       };
-      wrap.addEventListener("keydown", (e: KeyboardEvent) => {
-        if (e.key !== "Escape" || (editor.hidden && more.hidden)) return;
-        e.preventDefault();
-        e.stopPropagation();
-        const focus = editor.hidden ? options : annotate;
-        editor.hidden = more.hidden = true;
-        bar.hidden = false;
-        syncButtons();
-        focus.focus({ preventScroll: true });
-      }, true);
+      wrap.addEventListener(
+        "keydown",
+        (e: KeyboardEvent) => {
+          if (e.key !== "Escape" || (editor.hidden && more.hidden)) return;
+          e.preventDefault();
+          e.stopPropagation();
+          const focus = editor.hidden ? options : annotate;
+          editor.hidden = more.hidden = true;
+          bar.hidden = false;
+          syncButtons();
+          focus.focus({ preventScroll: true });
+        },
+        true,
+      );
       syncButtons();
       bar.append(annotate, options);
       wrap.append(bar, more, editor);
@@ -295,7 +348,9 @@ export function registerReaderHooks(host: ReaderHookHost): void {
       const { reader, params, append } = event;
       const libraryID = Zotero.Items.get(reader.itemID)?.libraryID;
       const keys: string[] = Array.from(params.ids || []);
-      const imageKey = keys.find((k) => Zotero.Items.getByLibraryAndKey(libraryID, k)?.annotationType === "image");
+      const imageKey = keys.find(
+        (k) => Zotero.Items.getByLibraryAndKey(libraryID, k)?.annotationType === "image",
+      );
       if (!imageKey) return;
       append({
         label: `${BRAND_ZH} · 问 AI（这张图）`,
@@ -317,7 +372,8 @@ function buildToolbarButtons(doc: any, host: ReaderHookHost, _reader: any): any 
     button.className = "toolbar-button";
     button.title = title;
     button.setAttribute("aria-label", title);
-    button.style.cssText = "display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border-radius:5px";
+    button.style.cssText =
+      "display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border-radius:5px";
     if (svg) button.innerHTML = svg;
     else button.append(logoMark(doc, 16));
     button.addEventListener("click", action);

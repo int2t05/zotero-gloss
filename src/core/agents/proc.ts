@@ -5,7 +5,10 @@
  */
 let subprocessModule: any = null;
 function sp(): any {
-  if (!subprocessModule) subprocessModule = ChromeUtils.importESModule("resource://gre/modules/Subprocess.sys.mjs").Subprocess;
+  if (!subprocessModule)
+    subprocessModule = ChromeUtils.importESModule(
+      "resource://gre/modules/Subprocess.sys.mjs",
+    ).Subprocess;
   return subprocessModule;
 }
 
@@ -29,7 +32,11 @@ export function invalidateSearchPath(): void {
 }
 
 /** 在超时保护下执行异步任务：`finally` 必清定时器，异常时尝试终止关联子进程。 */
-export async function withProcessTimeout<T>(kill: () => void, timeoutMs: number, run: () => Promise<T>): Promise<T> {
+export async function withProcessTimeout<T>(
+  kill: () => void,
+  timeoutMs: number,
+  run: () => Promise<T>,
+): Promise<T> {
   const safeKill = () => {
     try {
       kill();
@@ -77,7 +84,11 @@ export function parseNpmrcPrefix(content: string): string {
 }
 
 /** Windows 额外可执行文件搜索目录（覆盖自定义 npm prefix 与常见安装位置，按优先级去重）。 */
-export function winExtraDirs(env: Record<string, string | undefined>, homeDir: string, npmPrefix = ""): string[] {
+export function winExtraDirs(
+  env: Record<string, string | undefined>,
+  homeDir: string,
+  npmPrefix = "",
+): string[] {
   const appData = (env["APPDATA"] || "").trim();
   const localAppData = (env["LOCALAPPDATA"] || "").trim();
   const volta = (env["VOLTA_HOME"] || "").trim() || (localAppData && `${localAppData}\\Volta`);
@@ -107,7 +118,11 @@ export function winExtraDirs(env: Record<string, string | undefined>, homeDir: s
 }
 
 /** 读取 Windows 自定义 npm 全局目录：优先环境变量与 `~/.npmrc`，缺失时回退执行 `npm prefix -g`。 */
-async function winNpmPrefix(env: Record<string, string | undefined>, homeDir: string, prelimPath: string): Promise<string> {
+async function winNpmPrefix(
+  env: Record<string, string | undefined>,
+  homeDir: string,
+  prelimPath: string,
+): Promise<string> {
   const fromEnv = (env["NPM_CONFIG_PREFIX"] || env["npm_config_prefix"] || "").trim();
   if (fromEnv) return fromEnv;
   if (homeDir) {
@@ -138,12 +153,21 @@ async function winNpmPrefix(env: Record<string, string | undefined>, homeDir: st
     await proc.stdin.close().catch(() => undefined);
     let out = "";
     let exitCode = -1;
-    await withProcessTimeout(() => proc.kill(), 5000, async () => {
-      out = await readAll(proc.stdout, 4096);
-      ({ exitCode } = await proc.wait());
-    });
+    await withProcessTimeout(
+      () => proc.kill(),
+      5000,
+      async () => {
+        out = await readAll(proc.stdout, 4096);
+        ({ exitCode } = await proc.wait());
+      },
+    );
     if (exitCode !== 0) return "";
-    return out.split(/\r?\n/).map((l) => l.trim()).find(Boolean) || "";
+    return (
+      out
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .find(Boolean) || ""
+    );
   } catch (e) {
     Zotero.debug(`[Gloss] Windows npm prefix lookup failed: ${e}`);
     return "";
@@ -152,7 +176,17 @@ async function winNpmPrefix(env: Record<string, string | undefined>, homeDir: st
 
 function extraDirs(): string[] {
   const h = home();
-  return ["/opt/homebrew/bin", "/usr/local/bin", `${h}/.local/bin`, `${h}/.npm-global/bin`, `${h}/.bun/bin`, `${h}/.volta/bin`, `${h}/bin`, "/usr/bin", "/bin"];
+  return [
+    "/opt/homebrew/bin",
+    "/usr/local/bin",
+    `${h}/.local/bin`,
+    `${h}/.npm-global/bin`,
+    `${h}/.bun/bin`,
+    `${h}/.volta/bin`,
+    `${h}/bin`,
+    "/usr/bin",
+    "/bin",
+  ];
 }
 
 const WIN_EXEC_EXT_RE = /\.(exe|com|cmd|bat)$/i;
@@ -212,13 +246,21 @@ async function loginShellPath(): Promise<string> {
   const env = sp().getEnvironment();
   const shell = env.SHELL && /^\/[\w/.-]+$/.test(env.SHELL) ? env.SHELL : "/bin/zsh";
   try {
-    const proc = await sp().call({ command: shell, arguments: ["-ilc", 'printf "__ZPATH__%s__ZPATH__" "$PATH"'], stderr: "ignore" });
-    await proc.stdin.close().catch(() => undefined);
-    const out = await withProcessTimeout(() => proc.kill(), 8000, async () => {
-      const text = await readAll(proc.stdout);
-      await proc.wait();
-      return text;
+    const proc = await sp().call({
+      command: shell,
+      arguments: ["-ilc", 'printf "__ZPATH__%s__ZPATH__" "$PATH"'],
+      stderr: "ignore",
     });
+    await proc.stdin.close().catch(() => undefined);
+    const out = await withProcessTimeout(
+      () => proc.kill(),
+      8000,
+      async () => {
+        const text = await readAll(proc.stdout);
+        await proc.wait();
+        return text;
+      },
+    );
     return out.match(/__ZPATH__(.*?)__ZPATH__/s)?.[1] || "";
   } catch (e) {
     Zotero.debug(`[Gloss] login shell PATH lookup failed: ${e}`);
@@ -233,7 +275,9 @@ export async function searchPath(): Promise<string> {
       const envPath = String(env.PATH || "");
       if (isWindows()) {
         const h = home();
-        const prelim = [...new Set([...envPath.split(";"), ...winExtraDirs(env, h)].filter(Boolean))].join(";");
+        const prelim = [
+          ...new Set([...envPath.split(";"), ...winExtraDirs(env, h)].filter(Boolean)),
+        ].join(";");
         const npmPrefix = await winNpmPrefix(env, h, prelim);
         const parts = [...envPath.split(";"), ...winExtraDirs(env, h, npmPrefix)];
         return [...new Set(parts.filter(Boolean))].join(";");
@@ -287,7 +331,12 @@ export interface SpawnOptions {
   onStdout(chunk: string): void;
 }
 
-async function startProcess(command: string, args: string[], opts: SpawnOptions, keepStdinOpen: boolean): Promise<InteractiveProcess> {
+async function startProcess(
+  command: string,
+  args: string[],
+  opts: SpawnOptions,
+  keepStdinOpen: boolean,
+): Promise<InteractiveProcess> {
   const environment = { PATH: await searchPath(), ...(opts.env || {}) };
   const proc = await sp().call({
     command,
@@ -341,20 +390,36 @@ async function startProcess(command: string, args: string[], opts: SpawnOptions,
   };
 }
 
-export async function spawn(command: string, args: string[], opts: SpawnOptions): Promise<ChildProcess> {
+export async function spawn(
+  command: string,
+  args: string[],
+  opts: SpawnOptions,
+): Promise<ChildProcess> {
   return startProcess(command, args, opts, false);
 }
 
-export async function spawnInteractive(command: string, args: string[], opts: Omit<SpawnOptions, "stdin">): Promise<InteractiveProcess> {
+export async function spawnInteractive(
+  command: string,
+  args: string[],
+  opts: Omit<SpawnOptions, "stdin">,
+): Promise<InteractiveProcess> {
   return startProcess(command, args, opts, true);
 }
 
 /** Run a command to completion and return its output (for version checks). */
-export async function runCapture(command: string, args: string[], timeoutMs = 15000): Promise<{ code: number; stdout: string; stderr: string }> {
+export async function runCapture(
+  command: string,
+  args: string[],
+  timeoutMs = 15000,
+): Promise<{ code: number; stdout: string; stderr: string }> {
   let stdout = "";
   const child = await spawn(command, args, { onStdout: (c) => (stdout += c) });
-  return withProcessTimeout(() => child.kill(), timeoutMs, async () => {
-    const code = await child.wait();
-    return { code, stdout, stderr: child.stderr() };
-  });
+  return withProcessTimeout(
+    () => child.kill(),
+    timeoutMs,
+    async () => {
+      const code = await child.wait();
+      return { code, stdout, stderr: child.stderr() };
+    },
+  );
 }

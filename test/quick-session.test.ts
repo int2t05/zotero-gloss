@@ -8,12 +8,24 @@ const root = path.resolve(import.meta.dirname, "..");
 /** 通过 esbuild 内存打包真实模块，仅 stub 宿主/外部依赖以便在 Node 中验证核心生命周期。 */
 async function loadQuickService() {
   const stubs = new Map<string, string>([
-    ["./config", `export const getSettings = () => ({ targetLanguage: "简体中文", quickModel: "m", annotationTag: "AI" });`],
+    [
+      "./config",
+      `export const getSettings = () => ({ targetLanguage: "简体中文", quickModel: "m", annotationTag: "AI" });`,
+    ],
     ["./ui/save-file", `export const saveReadingFile = async () => {};`],
     ["./llm", `export const streamText = async () => "translated";`],
-    ["./paper", `export const refFromItem = (att) => att ? { libraryID: att.libraryID, itemKey: att.parentKey } : null;`],
-    ["./annotate", `export const saveImageAnnotation = async () => "IMG1"; export const saveSelectionAsHighlight = async () => "HL1";`],
-    ["./vision", `export const toImageContent = (img) => ({ type: "image", data: img.data, mimeType: img.mimeType });`],
+    [
+      "./paper",
+      `export const refFromItem = (att) => att ? { libraryID: att.libraryID, itemKey: att.parentKey } : null;`,
+    ],
+    [
+      "./annotate",
+      `export const saveImageAnnotation = async () => "IMG1"; export const saveSelectionAsHighlight = async () => "HL1";`,
+    ],
+    [
+      "./vision",
+      `export const toImageContent = (img) => ({ type: "image", data: img.data, mimeType: img.mimeType });`,
+    ],
   ]);
 
   const res = await esbuild.build({
@@ -48,15 +60,36 @@ async function loadQuickService() {
 
 async function loadSessionManager() {
   const stubs = new Map<string, string>([
-    ["@earendil-works/pi-agent-core", `export class Agent { constructor() { this.state = { messages: [], isStreaming: false }; } subscribe() { return () => {}; } abort() {} }`],
-    ["./agents/engine", `export class CliAgentEngine { constructor() { this.state = { messages: [], isStreaming: false }; } subscribe() { return () => {}; } abort() {} }`],
-    ["./agents/engine-types", `export const extractEngineSnapshot = () => ({}); export const filterVisibleMessages = (m) => m;`],
-    ["./config", `export const getSettings = () => ({ model: "test-model", thinkingLevel: "low", autoConclusion: false });`],
-    ["./llm", `export const clampThinking = (_, l) => l; export const completeText = async () => "{}"; export const getModel = (id) => ({ id }); export const isCliModel = () => false; export const streamFn = async () => {};`],
-    ["./paper", `export const getItem = () => ({ key: "P1" }); export const paperKey = (r) => r.libraryID + ":" + r.itemKey; export const paperTitle = () => "Paper 1";`],
+    [
+      "@earendil-works/pi-agent-core",
+      `export class Agent { constructor() { this.state = { messages: [], isStreaming: false }; } subscribe() { return () => {}; } abort() {} }`,
+    ],
+    [
+      "./agents/engine",
+      `export class CliAgentEngine { constructor() { this.state = { messages: [], isStreaming: false }; } subscribe() { return () => {}; } abort() {} }`,
+    ],
+    [
+      "./agents/engine-types",
+      `export const extractEngineSnapshot = () => ({}); export const filterVisibleMessages = (m) => m;`,
+    ],
+    [
+      "./config",
+      `export const getSettings = () => ({ model: "test-model", thinkingLevel: "low", autoConclusion: false });`,
+    ],
+    [
+      "./llm",
+      `export const clampThinking = (_, l) => l; export const completeText = async () => "{}"; export const getModel = (id) => ({ id }); export const isCliModel = () => false; export const streamFn = async () => {};`,
+    ],
+    [
+      "./paper",
+      `export const getItem = () => ({ key: "P1" }); export const paperKey = (r) => r.libraryID + ":" + r.itemKey; export const paperTitle = () => "Paper 1";`,
+    ],
     ["./prompts", `export const buildSystemPrompt = () => "";`],
     ["./tools", `export const buildTools = () => [];`],
-    ["./vision", `export const modelSupportsImages = () => true; export const visionModelId = () => "v";`],
+    [
+      "./vision",
+      `export const modelSupportsImages = () => true; export const visionModelId = () => "v";`,
+    ],
     [
       "./store",
       `

@@ -3,29 +3,62 @@
  * 视图适配、SVG 叠加层与脉络树视图分别由 `reader-view.ts`、`overlay.ts`、`tree-view.ts` 承担；
  * 本模块仅负责生命周期编排、原生侧栏/悬浮布局、头部与菜单交互、快捷悬浮卡及事件接线。
  */
-import { colorRoles, readingColors, ROLE_COLORS, SECTION_COLORS } from "../../../shared/reading-colors";
+import {
+  colorRoles,
+  readingColors,
+  ROLE_COLORS,
+  SECTION_COLORS,
+} from "../../../shared/reading-colors";
 import { saveRegionHighlight, sortIndex } from "../../annotate";
 import { getPref, getSettings, saveSettings, setPref, type QuickAction } from "../../config";
 import type { ContextTracker, PaperContext } from "../../context";
 import { globalEvents } from "../../events";
 import { listModels, type ModelInfo } from "../../llm";
-import { resolveAnchor, type AnchorRegion, type OutlineService, type OutlineState } from "../../outline";
+import {
+  resolveAnchor,
+  type AnchorRegion,
+  type OutlineService,
+  type OutlineState,
+} from "../../outline";
 import { prepareImport, saveImport } from "../../outline-import";
 import { outlineToMarkdown, type OutlineAnchor, type PaperOutline } from "../../outline-schema";
 import { paperKey } from "../../paper";
 import type { Selection } from "../../quick";
-import { findReader, getPageLabel, getReadingModeButton, toggleReadingMode } from "../../reader-utils";
+import {
+  findReader,
+  getPageLabel,
+  getReadingModeButton,
+  toggleReadingMode,
+} from "../../reader-utils";
 import { ensureStylesheet, h } from "../dom";
 import { logoMark } from "../mark";
 import { saveReadingFile } from "../save-file";
 import { SdtLightbox } from "../sdt-lightbox";
 import { isInsideBox } from "./geometry-helpers";
-import { createModelBar, populateModelMenu, populateThinkingMenu, positionOutlineMenu } from "./menus";
-import { isNativeSidebarSupported, NativeSidebarHost, SIDEBAR_PANEL_ID, SIDEBAR_TAB_ID } from "./native-sidebar";
+import {
+  createModelBar,
+  populateModelMenu,
+  populateThinkingMenu,
+  positionOutlineMenu,
+} from "./menus";
+import {
+  isNativeSidebarSupported,
+  NativeSidebarHost,
+  SIDEBAR_PANEL_ID,
+  SIDEBAR_TAB_ID,
+} from "./native-sidebar";
 import { OutlineOverlay, type MarksSummary } from "./overlay";
 import { ReaderViewAdapter } from "./reader-view";
 import { OutlineTreeView } from "./tree-view";
-import { MAX_W, MIN_PDF_W, MIN_W, type MarkItem, type Mode, type OutlineHost, type PopTarget } from "./types";
+import {
+  MAX_W,
+  MIN_PDF_W,
+  MIN_W,
+  type MarkItem,
+  type Mode,
+  type OutlineHost,
+  type PopTarget,
+} from "./types";
 
 export type { OutlineHost } from "./types";
 
@@ -187,7 +220,11 @@ export class OutlineGutter {
         }
       },
     });
-    this.resizer = h(doc, "div", { class: "glo-resizer", hidden: "true", title: "拖动调整脉络宽度（PDF 随之缩放）" });
+    this.resizer = h(doc, "div", {
+      class: "glo-resizer",
+      hidden: "true",
+      title: "拖动调整脉络宽度（PDF 随之缩放）",
+    });
     this.resizer.addEventListener("pointerdown", (e) => this.startResize(e as PointerEvent));
     this.resizer.addEventListener("dblclick", () => {
       this.width = 300;
@@ -205,7 +242,9 @@ export class OutlineGutter {
   private onGutterWheel = (e: Event): void => {
     const we = e as WheelEvent;
     const b = this.shell.treeView.body;
-    const canScroll = b.isConnected && (we.deltaY < 0 ? b.scrollTop > 0 : b.scrollTop + b.clientHeight < b.scrollHeight - 1);
+    const canScroll =
+      b.isConnected &&
+      (we.deltaY < 0 ? b.scrollTop > 0 : b.scrollTop + b.clientHeight < b.scrollHeight - 1);
     if (canScroll && b.contains(we.target as Node)) return;
     this.view.scrollWheel(this.reader, we);
   };
@@ -286,7 +325,13 @@ export class OutlineGutter {
   private onDocDown = (e: Event): void => {
     if (!this.menuKind) return;
     const t = e.target as Node | null;
-    if (t && (this.menu.contains(t) || this.shell.headEl?.contains(t) || this.shell.modelBarEl?.contains(t))) return;
+    if (
+      t &&
+      (this.menu.contains(t) ||
+        this.shell.headEl?.contains(t) ||
+        this.shell.modelBarEl?.contains(t))
+    )
+      return;
     this.closeMenu();
   };
 
@@ -354,12 +399,15 @@ export class OutlineGutter {
   // ------------------------------------------------------------------ 上下文与视图模式
 
   private attach(ctx: PaperContext | null): void {
-    const reader = ctx?.source === "reader" && ctx.attachmentID ? findReader(ctx.attachmentID) : null;
+    const reader =
+      ctx?.source === "reader" && ctx.attachmentID ? findReader(ctx.attachmentID) : null;
     const isPdf = reader && (reader.type === "pdf" || reader._type === "pdf" || !reader.type);
     // 脉络和坐标跟随附件；保留对话和文献上下文的父条目引用。
     const attachment = isPdf && ctx ? Zotero.Items.get(ctx.attachmentID) : null;
-    if (attachment && ctx) ctx = { ...ctx, ref: { libraryID: attachment.libraryID, itemKey: attachment.key } };
-    const sameKey = reader === this.reader && ctx && this.ctx && paperKey(ctx.ref) === paperKey(this.ctx.ref);
+    if (attachment && ctx)
+      ctx = { ...ctx, ref: { libraryID: attachment.libraryID, itemKey: attachment.key } };
+    const sameKey =
+      reader === this.reader && ctx && this.ctx && paperKey(ctx.ref) === paperKey(this.ctx.ref);
     this.ctx = isPdf ? ctx : null;
     this.reader = isPdf ? reader : null;
     if (!sameKey) {
@@ -476,7 +524,8 @@ export class OutlineGutter {
     this.updatePopups();
     this.updateReadingPosition();
     const el = this.gutter.querySelector(".glo-elapsed");
-    if (el && this.loadingSince) el.textContent = `${Math.round((Date.now() - this.loadingSince) / 1000)}s`;
+    if (el && this.loadingSince)
+      el.textContent = `${Math.round((Date.now() - this.loadingSince) / 1000)}s`;
   }
 
   private layout(): void {
@@ -506,7 +555,13 @@ export class OutlineGutter {
         this.gutter.hidden = true;
       }
       this.resizer.hidden = true;
-      this.lightbox.sync(g && g.viewMode === "sdt" ? this.reader : null, vo.ox, vo.oy, vo.sx, vo.sy);
+      this.lightbox.sync(
+        g && g.viewMode === "sdt" ? this.reader : null,
+        vo.ox,
+        vo.oy,
+        vo.sx,
+        vo.sy,
+      );
       return;
     }
     this.mountGutter(null);
@@ -541,11 +596,19 @@ export class OutlineGutter {
     if (!g || !showCard) return;
 
     const height = g.view.bottom - g.view.top - 16;
-    const offset = floating ? Math.max(8, Math.min(height - 100, this.moving?.y ?? settings.outlineY)) : 8;
+    const offset = floating
+      ? Math.max(8, Math.min(height - 100, this.moving?.y ?? settings.outlineY))
+      : 8;
     const top = g.view.top + offset;
     const cardW = mode === "docked" ? width - 12 : Math.min(width, g.hostWidth - 24);
     const maxLeft = g.hostWidth - cardW - 6;
-    const left = g.hostLeft + (floating ? Math.max(6, Math.min(maxLeft, this.moving?.x ?? settings.outlineX)) : right ? maxLeft : 6);
+    const left =
+      g.hostLeft +
+      (floating
+        ? Math.max(6, Math.min(maxLeft, this.moving?.x ?? settings.outlineX))
+        : right
+          ? maxLeft
+          : 6);
     this.place(this.gutter, left, top, cardW, height + 8 - offset);
     const r = this.gutter.getBoundingClientRect();
     Object.assign(this.resizer.style, {
@@ -616,7 +679,14 @@ export class OutlineGutter {
   }
 
   private placeMenu(anchor: HTMLElement, minWidth = 220): void {
-    positionOutlineMenu(this.win, this.gutter, this.menu, anchor, minWidth, this.gutterFrameOffset());
+    positionOutlineMenu(
+      this.win,
+      this.gutter,
+      this.menu,
+      anchor,
+      minWidth,
+      this.gutterFrameOffset(),
+    );
   }
 
   private openActions(anchor: HTMLElement): void {
@@ -657,7 +727,9 @@ export class OutlineGutter {
     });
     option("导出 Markdown", () => {
       if (this.outline) {
-        void saveReadingFile("文章脉络", "md", outlineToMarkdown(this.outline, true)).catch((e) => this.win.alert(String(e)));
+        void saveReadingFile("文章脉络", "md", outlineToMarkdown(this.outline, true)).catch((e) =>
+          this.win.alert(String(e)),
+        );
       }
     });
     sep();
@@ -694,9 +766,20 @@ export class OutlineGutter {
         plan.skipped +
         " 条。";
       if (!plan.items.length) return this.win.alert(counts);
-      if (!this.win.confirm(counts + "\n\n按主题添加高亮、标签和解读。仅补齐「脉络」高亮的空评论，保留已有评论。\n\n导入当前论文？")) return;
+      if (
+        !this.win.confirm(
+          counts +
+            "\n\n按主题添加高亮、标签和解读。仅补齐「脉络」高亮的空评论，保留已有评论。\n\n导入当前论文？",
+        )
+      )
+        return;
       const failed = await saveImport(plan);
-      this.win.alert("已处理 " + (plan.items.length - failed) + " 条批注。" + (failed ? "失败 " + failed + " 条，可重试。" : ""));
+      this.win.alert(
+        "已处理 " +
+          (plan.items.length - failed) +
+          " 条批注。" +
+          (failed ? "失败 " + failed + " 条，可重试。" : ""),
+      );
     } catch (error) {
       this.win.alert("无法导入批注。" + String(error));
     } finally {
@@ -753,7 +836,8 @@ export class OutlineGutter {
 
     const doc = shell.doc;
     const streaming = state.status === "loading";
-    this.outline = state.status === "ready" ? state.outline : streaming ? state.partial || null : null;
+    this.outline =
+      state.status === "ready" ? state.outline : streaming ? state.partial || null : null;
     this.loadingSince = streaming ? state.started : 0;
     const o = this.outline;
     const hasNodes = !!o?.sections.length;
@@ -766,7 +850,14 @@ export class OutlineGutter {
 
     if (shell.modelSig !== modelSig || !shell.modelBarEl) {
       shell.modelSig = modelSig;
-      shell.modelBarEl = this.buildModelBar(s.outlineModel, effId, s.outlineThinking, curModel, fixedEffort, streaming);
+      shell.modelBarEl = this.buildModelBar(
+        s.outlineModel,
+        effId,
+        s.outlineThinking,
+        curModel,
+        fixedEffort,
+        streaming,
+      );
     }
 
     let status: HTMLElement | null = null;
@@ -775,7 +866,12 @@ export class OutlineGutter {
         const cancel = h(doc, "button", { class: "glo-link", text: "取消" });
         cancel.addEventListener("click", () => this.ctx && this.service.cancel(this.ctx.ref));
         const stage = h(doc, "span");
-        const skeleton = h(doc, "div", { class: "glo-skeleton" }, [1, 2, 3, 4, 5].map(() => h(doc, "div", { class: "glo-skel-line" })));
+        const skeleton = h(
+          doc,
+          "div",
+          { class: "glo-skeleton" },
+          [1, 2, 3, 4, 5].map(() => h(doc, "div", { class: "glo-skel-line" })),
+        );
         const el = h(doc, "div", { class: "glo-status" }, [
           h(doc, "div", { class: "glo-progress" }, [
             h(doc, "div", { class: "glo-spinner" }),
@@ -797,8 +893,14 @@ export class OutlineGutter {
       shell.progress = null;
       if (state.status === "error") {
         const retry = h(doc, "button", { class: "glo-go", text: "重新生成文章脉络" });
-        retry.addEventListener("click", () => this.ctx && this.service.generate(this.ctx.ref, true));
-        status = h(doc, "div", { class: "glo-status glo-error" }, [h(doc, "div", { text: state.message }), retry]);
+        retry.addEventListener(
+          "click",
+          () => this.ctx && this.service.generate(this.ctx.ref, true),
+        );
+        status = h(doc, "div", { class: "glo-status glo-error" }, [
+          h(doc, "div", { text: state.message }),
+          retry,
+        ]);
       } else if (state.status === "idle") {
         const go = h(doc, "button", { class: "glo-go", text: "生成文章脉络" });
         go.addEventListener("click", () => this.ctx && this.service.generate(this.ctx.ref));
@@ -829,14 +931,25 @@ export class OutlineGutter {
       shell.treeView.clear();
     }
 
-    const parts = [shell.headEl, shell.modelBarEl, status, think, shell.oneEl, hasNodes ? shell.treeView.body : null].filter(
-      Boolean,
-    ) as HTMLElement[];
+    const parts = [
+      shell.headEl,
+      shell.modelBarEl,
+      status,
+      think,
+      shell.oneEl,
+      hasNodes ? shell.treeView.body : null,
+    ].filter(Boolean) as HTMLElement[];
     this.setParts(parts);
     this.syncMarks();
   }
 
-  private buildHeader(doc: Document, state: OutlineState, hasRmBtn: boolean, dockSide: string, inSidebar: boolean): HTMLElement {
+  private buildHeader(
+    doc: Document,
+    state: OutlineState,
+    hasRmBtn: boolean,
+    dockSide: string,
+    inSidebar: boolean,
+  ): HTMLElement {
     const head = h(doc, "div", { class: "glo-head" }, [
       h(doc, "span", { class: "glo-logo" }, [logoMark(doc, 11)]),
       h(doc, "span", { class: "glo-heading", text: "脉络" }),
@@ -851,7 +964,9 @@ export class OutlineGutter {
       const rmOn = this.view.viewMode === "sdt";
       const rmBtn = this.btn(
         "阅读",
-        rmOn ? "已联动 Zotero 阅读模式（点击切回 PDF 原版视图）" : "切换至 Zotero 阅读模式（文章脉络将自动联动重排定位）",
+        rmOn
+          ? "已联动 Zotero 阅读模式（点击切回 PDF 原版视图）"
+          : "切换至 Zotero 阅读模式（文章脉络将自动联动重排定位）",
         () => {
           if (this.reader) toggleReadingMode(this.reader);
         },
@@ -862,7 +977,11 @@ export class OutlineGutter {
     }
     if (state.status === "ready") {
       const on = this.marksOn();
-      const t = this.btn("重点", on ? "隐藏文中所有重点块与重点句" : "在文中显示所有重点块（浅色底）与重点句", () => this.toggleMarks());
+      const t = this.btn(
+        "重点",
+        on ? "隐藏文中所有重点块与重点句" : "在文中显示所有重点块（浅色底）与重点句",
+        () => this.toggleMarks(),
+      );
       t.classList.add("glo-btn-text");
       t.setAttribute("data-on", String(on));
       t.classList.add("glo-marks-toggle");
@@ -870,11 +989,15 @@ export class OutlineGutter {
     }
     if (!inSidebar) {
       const nextSide = dockSide === "right" ? "left" : "right";
-      const swap = this.btn(dockSide === "right" ? "⇤" : "⇥", nextSide === "right" ? "停靠到右侧" : "停靠到左侧", () => {
-        saveSettings({ outlineSide: nextSide });
-        this.layout();
-        if (this.ctx) this.render(this.service.state(this.ctx.ref));
-      });
+      const swap = this.btn(
+        dockSide === "right" ? "⇤" : "⇥",
+        nextSide === "right" ? "停靠到右侧" : "停靠到左侧",
+        () => {
+          saveSettings({ outlineSide: nextSide });
+          this.layout();
+          if (this.ctx) this.render(this.service.state(this.ctx.ref));
+        },
+      );
       swap.setAttribute("aria-label", nextSide === "right" ? "停靠到右侧" : "停靠到左侧");
       head.append(swap);
     }
@@ -883,7 +1006,11 @@ export class OutlineGutter {
       more.setAttribute("aria-label", "脉络操作");
       head.append(more);
     }
-    head.append(this.btn(!inSidebar && dockSide === "right" ? "›" : "‹", "收起脉络", () => this.setExpanded(false)));
+    head.append(
+      this.btn(!inSidebar && dockSide === "right" ? "›" : "‹", "收起脉络", () =>
+        this.setExpanded(false),
+      ),
+    );
     return head;
   }
 
@@ -930,7 +1057,11 @@ export class OutlineGutter {
   }
 
   private updateReadingPosition(): void {
-    if (!this.outline || (this.mode !== "sidebar" && this.mode !== "docked" && this.mode !== "floating")) return;
+    if (
+      !this.outline ||
+      (this.mode !== "sidebar" && this.mode !== "docked" && this.mode !== "floating")
+    )
+      return;
     const page = this.view.currentPageNumber(this.reader);
     if (page < 1 || page === this.lastPage) return;
     this.lastPage = page;
@@ -939,7 +1070,11 @@ export class OutlineGutter {
 
   // ------------------------------------------------------------------ 跳转与重点标记
 
-  private async jump(anchor: OutlineAnchor, rowEl: HTMLElement, color = this.colors["purple"] ?? ""): Promise<void> {
+  private async jump(
+    anchor: OutlineAnchor,
+    rowEl: HTMLElement,
+    color = this.colors["purple"] ?? "",
+  ): Promise<void> {
     const reader = this.reader;
     if (!reader) return;
     const region = await resolveAnchor(reader, anchor);
@@ -1026,7 +1161,9 @@ export class OutlineGutter {
   }
 
   private isOwnSidebarMutation(records: MutationRecord[]): boolean {
-    return records.every((r) => (r.target as Element).closest?.(`#${SIDEBAR_PANEL_ID}, #${SIDEBAR_TAB_ID}`));
+    return records.every((r) =>
+      (r.target as Element).closest?.(`#${SIDEBAR_PANEL_ID}, #${SIDEBAR_TAB_ID}`),
+    );
   }
 
   private syncReaderObserver(): void {
@@ -1047,7 +1184,9 @@ export class OutlineGutter {
         records.some(
           (r) =>
             r.type === "childList" &&
-            [...r.addedNodes, ...r.removedNodes].some((node) => (node as Element).id === "sidebarContainer"),
+            [...r.addedNodes, ...r.removedNodes].some(
+              (node) => (node as Element).id === "sidebarContainer",
+            ),
         )
       ) {
         this.layout();
@@ -1055,7 +1194,12 @@ export class OutlineGutter {
       if (this.isOwnSidebarMutation(records)) return;
       this.schedulePopupCheck();
     });
-    mo.observe(doc.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "style"] });
+    mo.observe(doc.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["class", "style"],
+    });
     doc.addEventListener("pointerdown", this.onDocDown, true);
     doc.addEventListener("keydown", this.onMenuKey, true);
     this.readerObs = { doc, mo };
@@ -1085,7 +1229,9 @@ export class OutlineGutter {
   }
 
   private updatePopups(): void {
-    const els = this.sidebarMounted ? [this.resizer, this.pop] : [this.gutter, this.resizer, this.pop];
+    const els = this.sidebarMounted
+      ? [this.resizer, this.pop]
+      : [this.gutter, this.resizer, this.pop];
     if (this.sidebarMounted && this.gutter.style.clipPath) this.gutter.style.clipPath = "";
     this.overlay.updatePopups(this.reader, this.readerObs?.doc || null, this.mode, els);
   }
@@ -1095,7 +1241,9 @@ export class OutlineGutter {
     const vo = this.view.vo;
     const x = vo.ox + e.clientX * vo.sx;
     const y = vo.oy + e.clientY * vo.sy;
-    const hits = this.overlay.marksItems.filter((it) => it.focus.some((b) => isInsideBox(b, x, y, 2)));
+    const hits = this.overlay.marksItems.filter((it) =>
+      it.focus.some((b) => isInsideBox(b, x, y, 2)),
+    );
     if (hits.length) {
       const ids = [...new Set(hits.map((it) => it.nodeId))];
       const nextId = ids[(ids.indexOf(this.activeId || "") + 1) % ids.length];
@@ -1116,7 +1264,10 @@ export class OutlineGutter {
     if (over(guide)) target = guide;
     else {
       const items = this.overlay.marksItems;
-      target = items.find((it) => it.nodeId === this.activeId && over(it)) || items.find((it) => over(it)) || null;
+      target =
+        items.find((it) => it.nodeId === this.activeId && over(it)) ||
+        items.find((it) => over(it)) ||
+        null;
     }
     if (target) {
       if (this.popOpen && this.popTarget !== target) this.hidePop(true);
@@ -1149,7 +1300,11 @@ export class OutlineGutter {
     const doc = this.doc;
     this.pop.textContent = "";
     const add = (label: string, title: string, fn: (b: HTMLElement) => void, cls = "") => {
-      const b = h(doc, "button", { class: "glo-pop-btn" + (cls ? ` ${cls}` : ""), text: label, title });
+      const b = h(doc, "button", {
+        class: "glo-pop-btn" + (cls ? ` ${cls}` : ""),
+        text: label,
+        title,
+      });
       b.addEventListener("click", (e) => {
         e.stopPropagation();
         fn(b);
@@ -1161,10 +1316,17 @@ export class OutlineGutter {
     if (source) add("复制", "复制重点原文", (b) => this.copy(b, source));
     if (!this.popTarget?.region.text) return;
     for (const a of getSettings().quickActions) {
-      add(a.label, a.mode === "translate" ? "翻译这句话" : a.prompt.slice(0, 80), () => this.runAction(a));
+      add(a.label, a.mode === "translate" ? "翻译这句话" : a.prompt.slice(0, 80), () =>
+        this.runAction(a),
+      );
     }
     add("问 AI", "把这句话引用到右侧 AI 侧栏，输入你的问题", () => this.askPanel());
-    add("划重点", "用本节的代表颜色把这句话保存为高亮批注", (b) => void this.highlightSentence(b), "glo-pop-mark");
+    add(
+      "划重点",
+      "用本节的代表颜色把这句话保存为高亮批注",
+      (b) => void this.highlightSentence(b),
+      "glo-pop-mark",
+    );
     const mark = this.pop.querySelector(".glo-pop-mark") as HTMLElement;
     mark.style.setProperty("--glo-mark", this.popTarget?.color || this.colors["purple"] || "");
   }
@@ -1217,7 +1379,11 @@ export class OutlineGutter {
     const top = region.focus.reduce((m, r) => Math.max(m, r[3] ?? -Infinity), -Infinity);
     const idx =
       region.viewBox && region.viewBox.length >= 4 && region.start !== undefined
-        ? sortIndex(region.pageIndex, region.start, (region.viewBox[3] ?? 0) - (region.viewBox[1] ?? 0) - top)
+        ? sortIndex(
+            region.pageIndex,
+            region.start,
+            (region.viewBox[3] ?? 0) - (region.viewBox[1] ?? 0) - top,
+          )
         : undefined;
     const sel: Selection = {
       text: region.text,
@@ -1251,7 +1417,8 @@ export class OutlineGutter {
   private async highlightSentence(btn: HTMLElement): Promise<void> {
     const gd = this.popTarget;
     const region = gd?.region;
-    if (!gd || !region?.text || !region.viewBox || region.start === undefined || !this.reader) return;
+    if (!gd || !region?.text || !region.viewBox || region.start === undefined || !this.reader)
+      return;
     btn.setAttribute("disabled", "true");
     btn.textContent = "标注中…";
     try {
@@ -1259,8 +1426,15 @@ export class OutlineGutter {
       const id = gd.nodeId;
       const node = this.shell.treeView.getNode(id);
       const section = this.shell.treeView.getNodeSection(id);
-      const role = (section === "abstract" && node && ROLE_COLORS[node.title]) || SECTION_COLORS[section] || "gray";
-      const comment = node?.anchors.find((a) => a.page === region.pageIndex + 1 && a.quote === region.query)?.comment || node?.summary || "";
+      const role =
+        (section === "abstract" && node && ROLE_COLORS[node.title]) ||
+        SECTION_COLORS[section] ||
+        "gray";
+      const comment =
+        node?.anchors.find((a) => a.page === region.pageIndex + 1 && a.quote === region.query)
+          ?.comment ||
+        node?.summary ||
+        "";
       await saveRegionHighlight(
         attachment,
         {

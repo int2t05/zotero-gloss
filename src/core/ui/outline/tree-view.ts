@@ -132,7 +132,9 @@ export class OutlineTreeView {
     let best: string | null = null;
     let bestPage = -1;
     for (const s of o.sections) {
-      const pages = flattenOutline({ ...o, sections: [s] }).flatMap((f) => f.node.anchors.map((a) => a.page)).filter(Boolean);
+      const pages = flattenOutline({ ...o, sections: [s] })
+        .flatMap((f) => f.node.anchors.map((a) => a.page))
+        .filter(Boolean);
       if (!pages.length) continue;
       const min = Math.min(...pages);
       if (min <= page && min >= bestPage) {
@@ -264,7 +266,9 @@ export class OutlineTreeView {
         if (animate) {
           const grown = el;
           grown.classList.add("glo-grow");
-          grown.addEventListener("animationend", () => grown.classList.remove("glo-grow"), { once: true });
+          grown.addEventListener("animationend", () => grown.classList.remove("glo-grow"), {
+            once: true,
+          });
         }
         this.rows.set(n.id, el);
       }
@@ -283,12 +287,17 @@ export class OutlineTreeView {
 
   private createNode(id: string, depth: number, section: string): HTMLElement {
     const doc = this.doc;
-    const el = h(doc, "div", { class: `glo-node glo-d${depth}`, "data-id": id, "data-section": section });
+    const el = h(doc, "div", {
+      class: `glo-node glo-d${depth}`,
+      "data-id": id,
+      "data-section": section,
+    });
     const twisty = h(doc, "span", { class: "glo-twisty" });
     twisty.addEventListener("click", (e) => {
       e.stopPropagation();
       const n = this.nodeData.get(id);
-      if (n?.children.length) this.setOpen(id, !this.callbacks.getExpandedSet(this.treeKey).has(id));
+      if (n?.children.length)
+        this.setOpen(id, !this.callbacks.getExpandedSet(this.treeKey).has(id));
     });
     const title = h(doc, "div", { class: "glo-title" }, [
       h(doc, "span", { class: "glo-num" }),
@@ -300,11 +309,16 @@ export class OutlineTreeView {
       h(doc, "div", { class: "glo-anchors" }),
       h(doc, "div", { class: "glo-rels" }),
     ]);
-    const copy = h(doc, "button", { class: "glo-btn glo-copy-branch", title: "复制此分支及原文", text: "⧉" });
+    const copy = h(doc, "button", {
+      class: "glo-btn glo-copy-branch",
+      title: "复制此分支及原文",
+      text: "⧉",
+    });
     copy.addEventListener("click", (e) => {
       e.stopPropagation();
       const node = this.nodeData.get(id);
-      if (this.outline && node) this.callbacks.onCopy(copy, outlineToMarkdown(this.outline, true, node));
+      if (this.outline && node)
+        this.callbacks.onCopy(copy, outlineToMarkdown(this.outline, true, node));
     });
     title.append(copy);
     const row = h(doc, "div", { class: "glo-row" }, [twisty, text]);
@@ -312,7 +326,8 @@ export class OutlineTreeView {
       const n = this.nodeData.get(id);
       if (!n) return;
       this.callbacks.onSelect(id);
-      if (n.children.length && !this.callbacks.getExpandedSet(this.treeKey).has(id)) this.setOpen(id, true);
+      if (n.children.length && !this.callbacks.getExpandedSet(this.treeKey).has(id))
+        this.setOpen(id, true);
       const a = n.anchors.find((x) => x.quote || x.figure) || n.anchors[0];
       if (a) this.callbacks.onJump(a, row, this.colorOf(id));
     });
@@ -322,7 +337,14 @@ export class OutlineTreeView {
     return el;
   }
 
-  private updateNode(el: HTMLElement, n: OutlineNode, depth: number, num: string, section: string, expanded: Set<string>): void {
+  private updateNode(
+    el: HTMLElement,
+    n: OutlineNode,
+    depth: number,
+    num: string,
+    section: string,
+    expanded: Set<string>,
+  ): void {
     const doc = this.doc;
     const hasKids = n.children.length > 0;
     el.classList.toggle("glo-has-kids", hasKids);
@@ -355,20 +377,29 @@ export class OutlineTreeView {
     if (sum.textContent !== sumText) {
       if (sumText && sum.hidden) {
         sum.classList.add("glo-sum-in");
-        sum.addEventListener("animationend", () => sum.classList.remove("glo-sum-in"), { once: true });
+        sum.addEventListener("animationend", () => sum.classList.remove("glo-sum-in"), {
+          once: true,
+        });
       }
       sum.textContent = sumText;
       sum.hidden = !sumText;
     }
 
     const rels = this.relationsOf(n.id);
-    const sig = JSON.stringify([n.anchors, rels.map((r) => [r.dir, r.type, r.partner.id, r.partner.title, r.label])]);
+    const sig = JSON.stringify([
+      n.anchors,
+      rels.map((r) => [r.dir, r.type, r.partner.id, r.partner.title, r.label]),
+    ]);
     if (el.getAttribute("data-sig") === sig) return;
     el.setAttribute("data-sig", sig);
     const chips = row.querySelector(".glo-anchors") as HTMLElement;
     chips.textContent = "";
     for (const a of n.anchors) {
-      const chip = h(doc, "span", { class: "glo-chip", text: anchorLabel(a), title: a.quote ? `“${a.quote}”` : a.caption || `第 ${a.page} 页` });
+      const chip = h(doc, "span", {
+        class: "glo-chip",
+        text: anchorLabel(a),
+        title: a.quote ? `“${a.quote}”` : a.caption || `第 ${a.page} 页`,
+      });
       chip.addEventListener("click", (e) => {
         e.stopPropagation();
         this.callbacks.onSelect(n.id);
@@ -396,12 +427,29 @@ export class OutlineTreeView {
     const o = this.outline;
     if (!o?.relations.length) return [];
     const nodes = new Map(flattenOutline(o).map((f) => [f.node.id, f.node]));
-    const out: { dir: "in" | "out"; type: keyof typeof RELATION_LABELS; label?: string; partner: OutlineNode }[] = [];
+    const out: {
+      dir: "in" | "out";
+      type: keyof typeof RELATION_LABELS;
+      label?: string;
+      partner: OutlineNode;
+    }[] = [];
     for (const r of o.relations) {
       const toNode = r.from === id ? nodes.get(r.to) : undefined;
       const fromNode = r.to === id ? nodes.get(r.from) : undefined;
-      if (toNode) out.push({ dir: "out", type: r.type, ...(r.label !== undefined ? { label: r.label } : {}), partner: toNode });
-      else if (fromNode) out.push({ dir: "in", type: r.type, ...(r.label !== undefined ? { label: r.label } : {}), partner: fromNode });
+      if (toNode)
+        out.push({
+          dir: "out",
+          type: r.type,
+          ...(r.label !== undefined ? { label: r.label } : {}),
+          partner: toNode,
+        });
+      else if (fromNode)
+        out.push({
+          dir: "in",
+          type: r.type,
+          ...(r.label !== undefined ? { label: r.label } : {}),
+          partner: fromNode,
+        });
     }
     return out.slice(0, 4);
   }
@@ -429,7 +477,10 @@ export class OutlineTreeView {
       const hit = el.getAttribute("data-from") === id || el.getAttribute("data-to") === id;
       el.classList.toggle("glo-hot", on && hit);
       if (on && hit) {
-        const other = el.getAttribute("data-from") === id ? el.getAttribute("data-to") : el.getAttribute("data-from");
+        const other =
+          el.getAttribute("data-from") === id
+            ? el.getAttribute("data-to")
+            : el.getAttribute("data-from");
         if (other) this.rows.get(other)?.classList.add("glo-related");
       }
     }

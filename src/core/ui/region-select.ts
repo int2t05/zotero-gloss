@@ -27,7 +27,11 @@ export function cancelRegionSelect(): void {
   active?.();
 }
 
-export async function selectRegion(win: any, reader: any, annotate = false): Promise<SelectedRegion | null> {
+export async function selectRegion(
+  win: any,
+  reader: any,
+  annotate = false,
+): Promise<SelectedRegion | null> {
   cancelRegionSelect();
   const sdt = getSdtView(reader);
   const app = sdt ? null : await getPdfApp(reader);
@@ -52,12 +56,15 @@ export async function selectRegion(win: any, reader: any, annotate = false): Pro
       style: `position:fixed;left:${rr.left}px;top:${rr.top}px;width:${rr.width}px;height:${rr.height}px;z-index:2147483100;cursor:crosshair;background:rgba(20,20,40,.12);`,
     });
     const hint = h(doc, "div", {
-      text: annotate ? "框选正文高亮，图表或公式保存局部图片 · Esc 取消" : "拖动鼠标框选要提问的区域 · Esc 取消",
+      text: annotate
+        ? "框选正文高亮，图表或公式保存局部图片 · Esc 取消"
+        : "拖动鼠标框选要提问的区域 · Esc 取消",
       style:
         "position:absolute;left:50%;top:12px;transform:translateX(-50%);background:var(--accent-blue,AccentColor,#2563eb);color:#fff;padding:4px 12px;border-radius:14px;font:message-box;font-size:12.5px;pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.25);",
     });
     const box = h(doc, "div", {
-      style: "position:absolute;border:2px solid var(--accent-blue,AccentColor,#2563eb);background:color-mix(in srgb,var(--accent-blue,AccentColor,#2563eb) 15%,transparent);display:none;pointer-events:none;",
+      style:
+        "position:absolute;border:2px solid var(--accent-blue,AccentColor,#2563eb);background:color-mix(in srgb,var(--accent-blue,AccentColor,#2563eb) 15%,transparent);display:none;pointer-events:none;",
     });
     overlay.append(hint, box);
     doc.documentElement.appendChild(overlay);
@@ -121,15 +128,29 @@ export async function selectRegion(win: any, reader: any, annotate = false): Pro
 }
 
 /** 按完整词切分连续片段。禁止把重排后位于框外的文字夹进原 PDF 高亮。 */
-function textInsideBox(view: any, doc: Document, left: number, top: number, right: number, bottom: number): Selection[] {
+function textInsideBox(
+  view: any,
+  doc: Document,
+  left: number,
+  top: number,
+  right: number,
+  bottom: number,
+): Selection[] {
   if (!view.getAnnotationFromRange) return [];
   const overlaps = (el: Element) => {
     const r = el.getBoundingClientRect();
-    return r.width && r.height && r.bottom > top && r.top < bottom && r.left < right && r.right > left;
+    return (
+      r.width && r.height && r.bottom > top && r.top < bottom && r.left < right && r.right > left
+    );
   };
-  if (Array.from(doc.querySelectorAll("#sdt-content figure img, #sdt-content table")).some(overlaps)) return [];
+  if (
+    Array.from(doc.querySelectorAll("#sdt-content figure img, #sdt-content table")).some(overlaps)
+  )
+    return [];
   const runs: Range[][] = [];
-  for (const block of doc.querySelectorAll("#sdt-content > :is(p,h1,h2,h3,h4,h5,h6,ol,ul,blockquote)[data-ref-path]")) {
+  for (const block of doc.querySelectorAll(
+    "#sdt-content > :is(p,h1,h2,h3,h4,h5,h6,ol,ul,blockquote)[data-ref-path]",
+  )) {
     if (!overlaps(block)) continue;
     const walker = doc.createTreeWalker(block, 4);
     const word = doc.createRange();
@@ -166,11 +187,12 @@ function textInsideBox(view: any, doc: Document, left: number, top: number, righ
       range.setEnd(endRange.endContainer, endRange.endOffset);
       return view.getAnnotationFromRange(range, "highlight");
     };
-    for (let start = 0; start < run.length;) {
+    for (let start = 0; start < run.length; ) {
       let end = run.length - 1;
       let a = map(start, end);
       if (a?.position?.nextPageRects?.length) {
-        let lo = start, hi = end;
+        let lo = start,
+          hi = end;
         while (lo < hi) {
           const mid = Math.ceil((lo + hi) / 2);
           const pos = map(start, mid)?.position;
@@ -180,9 +202,24 @@ function textInsideBox(view: any, doc: Document, left: number, top: number, righ
         end = lo;
         a = map(start, end);
       }
-      if (!Number.isInteger(a?.position?.pageIndex) || a.position.pageIndex < 0 ||
-          !a.position.rects?.length || a.position.nextPageRects?.length || !a.text?.trim()) return [];
-      passages.push(JSON.parse(JSON.stringify({ text: a.text, position: a.position, pageLabel: a.pageLabel, sortIndex: a.sortIndex })));
+      if (
+        !Number.isInteger(a?.position?.pageIndex) ||
+        a.position.pageIndex < 0 ||
+        !a.position.rects?.length ||
+        a.position.nextPageRects?.length ||
+        !a.text?.trim()
+      )
+        return [];
+      passages.push(
+        JSON.parse(
+          JSON.stringify({
+            text: a.text,
+            position: a.position,
+            pageLabel: a.pageLabel,
+            sortIndex: a.sortIndex,
+          }),
+        ),
+      );
       start = end + 1;
     }
   }
@@ -224,7 +261,9 @@ function mapToSdt(
     const stack = Array.from(sdtDoc.elementsFromPoint?.(cx, cy) || []) as Element[];
     let picked: Element | null = null;
     for (const el of stack) {
-      const media = el.closest?.("figure.gloss-formula, figure[data-ref-path], table[data-ref-path]");
+      const media = el.closest?.(
+        "figure.gloss-formula, figure[data-ref-path], table[data-ref-path]",
+      );
       if (media) {
         picked = media;
         break;
@@ -257,8 +296,14 @@ function mapToSdt(
           const [x1, y1, x2, y2] = page.viewRect as number[];
           const [l, b, r, t] = source.rect;
           if (
-            x1 !== undefined && y1 !== undefined && x2 !== undefined && y2 !== undefined &&
-            l !== undefined && b !== undefined && r !== undefined && t !== undefined
+            x1 !== undefined &&
+            y1 !== undefined &&
+            x2 !== undefined &&
+            y2 !== undefined &&
+            l !== undefined &&
+            b !== undefined &&
+            r !== undefined &&
+            t !== undefined
           ) {
             rect = mapCropSelection(
               [Math.max(x1, l), Math.max(y1, b), Math.min(x2, r), Math.min(y2, t)],
@@ -276,7 +321,8 @@ function mapToSdt(
 
   if (pageIndex === null) {
     try {
-      const idx = typeof sdt._getVisiblePageIndex === "function" ? sdt._getVisiblePageIndex() : null;
+      const idx =
+        typeof sdt._getVisiblePageIndex === "function" ? sdt._getVisiblePageIndex() : null;
       if (typeof idx === "number" && idx >= 0) pageIndex = idx;
     } catch {
       // ignore
@@ -286,7 +332,11 @@ function mapToSdt(
 
   let passages: Selection[] = [];
   if (!rect.length) {
-    try { passages = textInsideBox(sdt, sdtDoc, vx1, vy1, vx2, vy2); } catch { /* 保留自由框选提问 */ }
+    try {
+      passages = textInsideBox(sdt, sdtDoc, vx1, vy1, vx2, vy2);
+    } catch {
+      /* 保留自由框选提问 */
+    }
   }
   const region: SelectedRegion = {
     mode: "sdt",
@@ -325,7 +375,8 @@ function mapToPdf(
     const d = waive(pv.div).getBoundingClientRect();
     const w = Math.min(vx2, d.right) - Math.max(vx1, d.left);
     const hgt = Math.min(vy2, d.bottom) - Math.max(vy1, d.top);
-    if (w > 0 && hgt > 0 && (!best || w * hgt > best.area)) best = { idx: i, area: w * hgt, div: d };
+    if (w > 0 && hgt > 0 && (!best || w * hgt > best.area))
+      best = { idx: i, area: w * hgt, div: d };
   }
   if (!best) return null;
   const pv = waive(viewer.getPageView(best.idx));
@@ -341,5 +392,10 @@ function mapToPdf(
   const rect = [Math.min(p1x, p2x), Math.min(p1y, p2y), Math.max(p1x, p2x), Math.max(p1y, p2y)].map(
     (v) => Math.round(v * 1000) / 1000,
   );
-  return { mode: "pdf", pageIndex: best.idx, rect, screen: { left: b.x1, top: b.y1, right: b.x2, bottom: b.y2 } };
+  return {
+    mode: "pdf",
+    pageIndex: best.idx,
+    rect,
+    screen: { left: b.x1, top: b.y1, right: b.x2, bottom: b.y2 },
+  };
 }

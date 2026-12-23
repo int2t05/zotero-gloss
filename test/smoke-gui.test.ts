@@ -20,7 +20,10 @@ describe("smoke-gui helpers", () => {
     assert.equal(defaults.keep, false);
     assert.equal(defaults.skipBuild, false);
 
-    const parsed = parseSmokeArgs(["--keep", "--skip-build", "--port", "24119", "--timeout", "12000", "--out", "tmp/smoke"], {});
+    const parsed = parseSmokeArgs(
+      ["--keep", "--skip-build", "--port", "24119", "--timeout", "12000", "--out", "tmp/smoke"],
+      {},
+    );
     assert.deepEqual(parsed, {
       zoteroBin: "",
       keep: true,
@@ -67,14 +70,29 @@ describe("smoke-gui helpers", () => {
   });
 
   it("flags blank or tiny screenshots and accepts normal ones", () => {
-    assert.equal(evaluateImageStats({ width: 100, height: 100, uniqueColors: 10, brightnessSpread: 40 }).ok, false);
-    assert.equal(evaluateImageStats({ width: 1200, height: 800, uniqueColors: 1, brightnessSpread: 0 }).ok, false);
-    assert.equal(evaluateImageStats({ width: 1200, height: 800, uniqueColors: 20, brightnessSpread: 3 }).ok, false);
-    assert.equal(evaluateImageStats({ width: 1200, height: 800, uniqueColors: 128, brightnessSpread: 180 }).ok, true);
+    assert.equal(
+      evaluateImageStats({ width: 100, height: 100, uniqueColors: 10, brightnessSpread: 40 }).ok,
+      false,
+    );
+    assert.equal(
+      evaluateImageStats({ width: 1200, height: 800, uniqueColors: 1, brightnessSpread: 0 }).ok,
+      false,
+    );
+    assert.equal(
+      evaluateImageStats({ width: 1200, height: 800, uniqueColors: 20, brightnessSpread: 3 }).ok,
+      false,
+    );
+    assert.equal(
+      evaluateImageStats({ width: 1200, height: 800, uniqueColors: 128, brightnessSpread: 180 }).ok,
+      true,
+    );
   });
 
   it("escapes HTML and renders smoke report gallery", () => {
-    assert.equal(escapeHtml(`<script>"a"&'b'</script>`), "&lt;script&gt;&quot;a&quot;&amp;&#39;b&#39;&lt;/script&gt;");
+    assert.equal(
+      escapeHtml(`<script>"a"&'b'</script>`),
+      "&lt;script&gt;&quot;a&quot;&amp;&#39;b&#39;&lt;/script&gt;",
+    );
     const html = renderSmokeReportHtml({
       timestamp: "2026-12-23T00:00:00.000Z",
       zoteroBin: "D:\\Tools\\Zotero\\zotero.exe",
@@ -108,7 +126,10 @@ describe("smoke-gui helpers", () => {
   it("picks free X11 display and selects matching Linux window", () => {
     assert.equal(pickXDisplay([0, 99, 100]), ":101");
     assert.equal(pickXDisplay([]), ":99");
-    assert.deepEqual(parseXdotoolGeometry("WINDOW=123\nX=0\nY=0\nWIDTH=1024\nHEIGHT=768\n"), { width: 1024, height: 768 });
+    assert.deepEqual(parseXdotoolGeometry("WINDOW=123\nX=0\nY=0\nWIDTH=1024\nHEIGHT=768\n"), {
+      width: 1024,
+      height: 768,
+    });
 
     const wins = [
       { id: "1", width: 80, height: 40, title: "tiny" },
@@ -134,8 +155,14 @@ describe("smoke-gui helpers", () => {
     assert.equal(selectLinuxWindow(candidates, "Gloss")?.id, "big-match");
     // 标题匹配但尺寸过小时忽略，回退到最大有效窗口
     assert.equal(selectLinuxWindow(candidates, "nonexistent")?.id, "big-match");
-    assert.equal(selectLinuxWindow([{ id: "min-ok", width: 120, height: 80, title: "ok" }], "")?.id, "min-ok");
-    assert.equal(selectLinuxWindow([{ id: "tiny", width: 119, height: 80, title: "no" }], ""), null);
+    assert.equal(
+      selectLinuxWindow([{ id: "min-ok", width: 120, height: 80, title: "ok" }], "")?.id,
+      "min-ok",
+    );
+    assert.equal(
+      selectLinuxWindow([{ id: "tiny", width: 119, height: 80, title: "no" }], ""),
+      null,
+    );
     assert.equal(selectLinuxWindow([], "Zotero"), null);
 
     // 畸形/缺失的 xdotool 输出返回 0x0
@@ -145,10 +172,22 @@ describe("smoke-gui helpers", () => {
 
   it("checks screenshot stat thresholds and escapes all HTML fields in report", () => {
     assert.equal(evaluateImageStats(null).ok, false);
-    assert.equal(evaluateImageStats({ width: 199, height: 120, uniqueColors: 10, brightnessSpread: 20 }).ok, false);
-    assert.equal(evaluateImageStats({ width: 200, height: 120, uniqueColors: 2, brightnessSpread: 20 }).ok, false);
-    assert.equal(evaluateImageStats({ width: 200, height: 120, uniqueColors: 3, brightnessSpread: 7 }).ok, false);
-    assert.equal(evaluateImageStats({ width: 200, height: 120, uniqueColors: 3, brightnessSpread: 8 }).ok, true);
+    assert.equal(
+      evaluateImageStats({ width: 199, height: 120, uniqueColors: 10, brightnessSpread: 20 }).ok,
+      false,
+    );
+    assert.equal(
+      evaluateImageStats({ width: 200, height: 120, uniqueColors: 2, brightnessSpread: 20 }).ok,
+      false,
+    );
+    assert.equal(
+      evaluateImageStats({ width: 200, height: 120, uniqueColors: 3, brightnessSpread: 7 }).ok,
+      false,
+    );
+    assert.equal(
+      evaluateImageStats({ width: 200, height: 120, uniqueColors: 3, brightnessSpread: 8 }).ok,
+      true,
+    );
 
     const html = renderSmokeReportHtml({
       timestamp: "2026-12-23T00:00:00.000Z",

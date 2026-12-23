@@ -1,7 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { agyParser, claudeParser, codexParser, LineSplitter, type CliEvent, type CliParser } from "../src/core/agents/parsers.ts";
+import {
+  agyParser,
+  claudeParser,
+  codexParser,
+  LineSplitter,
+  type CliEvent,
+  type CliParser,
+} from "../src/core/agents/parsers.ts";
 
 function run(parser: CliParser, file: string): CliEvent[] {
   const text = readFileSync(new URL(`./fixtures/${file}`, import.meta.url), "utf8");
@@ -18,15 +25,34 @@ test("claude: session, streamed text, MCP calls left to the bridge, success", ()
   const matches = textOf(ev).match(/PINEAPPLE-42/g);
   assert.ok(matches);
   assert.equal(matches.length, 1);
-  assert.ok(!ev.some((e) => e.type === "tool_start"), "mcp__zotero__ calls are reported by the bridge");
+  assert.ok(
+    !ev.some((e) => e.type === "tool_start"),
+    "mcp__zotero__ calls are reported by the bridge",
+  );
   assert.deepEqual(ev[ev.length - 1], { type: "done", ok: true });
 });
 
 test("claude: native tools and errors without partial messages", () => {
   const p = claudeParser();
   const ev = [
-    { type: "assistant", message: { id: "m1", content: [{ type: "text", text: "Let me look." }, { type: "tool_use", id: "t1", name: "WebSearch", input: { query: "x" } }] } },
-    { type: "user", message: { content: [{ type: "tool_result", tool_use_id: "t1", content: [{ type: "text", text: "found" }] }] } },
+    {
+      type: "assistant",
+      message: {
+        id: "m1",
+        content: [
+          { type: "text", text: "Let me look." },
+          { type: "tool_use", id: "t1", name: "WebSearch", input: { query: "x" } },
+        ],
+      },
+    },
+    {
+      type: "user",
+      message: {
+        content: [
+          { type: "tool_result", tool_use_id: "t1", content: [{ type: "text", text: "found" }] },
+        ],
+      },
+    },
     { type: "result", subtype: "error_during_execution", is_error: true, errors: ["rate limited"] },
   ].flatMap((d) => p.line(JSON.stringify(d)));
   assert.deepEqual(ev, [
@@ -50,8 +76,20 @@ test("codex: thread id, messages joined as paragraphs, own MCP calls skipped", (
 test("codex: shell commands and failures", () => {
   const p = codexParser();
   const ev = [
-    { type: "item.started", item: { id: "i1", type: "command_execution", command: "ls", status: "in_progress" } },
-    { type: "item.completed", item: { id: "i1", type: "command_execution", command: "ls", aggregated_output: "a\n", exit_code: 0 } },
+    {
+      type: "item.started",
+      item: { id: "i1", type: "command_execution", command: "ls", status: "in_progress" },
+    },
+    {
+      type: "item.completed",
+      item: {
+        id: "i1",
+        type: "command_execution",
+        command: "ls",
+        aggregated_output: "a\n",
+        exit_code: 0,
+      },
+    },
     { type: "error", message: "stream disconnected" },
     { type: "turn.failed", error: {} },
   ].flatMap((d) => p.line(JSON.stringify(d)));
@@ -72,8 +110,17 @@ test("agy: conversation id, text deltas, success", () => {
 
 test("agy: separate response steps become paragraphs; failure status", () => {
   const p = agyParser();
-  const step = (i: number, t: string) => JSON.stringify({ event: "step_update", step_update: { step_index: i, step_type: "agent_response", text_delta: t } });
-  const ev = [step(1, "A"), step(1, "B"), step(3, "C"), JSON.stringify({ event: "result", result: { status: "ERROR", error: "quota" } })].flatMap((l) => p.line(l));
+  const step = (i: number, t: string) =>
+    JSON.stringify({
+      event: "step_update",
+      step_update: { step_index: i, step_type: "agent_response", text_delta: t },
+    });
+  const ev = [
+    step(1, "A"),
+    step(1, "B"),
+    step(3, "C"),
+    JSON.stringify({ event: "result", result: { status: "ERROR", error: "quota" } }),
+  ].flatMap((l) => p.line(l));
   assert.equal(textOf(ev), "AB\n\nC");
   assert.deepEqual(ev[ev.length - 1], { type: "done", ok: false, error: "quota" });
 });

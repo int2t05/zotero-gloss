@@ -5,7 +5,12 @@
  */
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, readdirSync } from "node:fs";
-import { evaluateImageStats, parseXdotoolGeometry, pickXDisplay, selectLinuxWindow } from "./smoke-gui-helpers.mjs";
+import {
+  evaluateImageStats,
+  parseXdotoolGeometry,
+  pickXDisplay,
+  selectLinuxWindow,
+} from "./smoke-gui-helpers.mjs";
 
 /** PowerShell Win32 窗口截图脚本：按 PID 找窗口、优先 CopyFromScreen（异常回退 PrintWindow）并返回采样统计 JSON。 */
 export const CAPTURE_PS1 = `
@@ -315,10 +320,16 @@ export function captureWindow({ captureScript, display, pid, outPath, titleConta
     const wins = listLinuxWindows(pid, env);
     const chosen = selectLinuxWindow(wins, titleContains);
     if (!chosen) {
-      throw new Error(`未找到 PID=${pid} 的可见 Zotero 窗口（DISPLAY=${display || process.env.DISPLAY || "unset"}）`);
+      throw new Error(
+        `未找到 PID=${pid} 的可见 Zotero 窗口（DISPLAY=${display || process.env.DISPLAY || "unset"}）`,
+      );
     }
     execFileSync("import", ["-window", chosen.id, outPath], { env });
-    const stats = { ...sampleImageStatsLinux(outPath), title: chosen.title, hwnd: Number(chosen.id) };
+    const stats = {
+      ...sampleImageStatsLinux(outPath),
+      title: chosen.title,
+      hwnd: Number(chosen.id),
+    };
     const verdict = evaluateImageStats(stats);
     if (!verdict.ok) {
       throw new Error(`截图校验失败：${verdict.reason}`);
@@ -328,7 +339,17 @@ export function captureWindow({ captureScript, display, pid, outPath, titleConta
   if (process.platform !== "win32") {
     throw new Error(`当前平台 ${process.platform} 暂不支持窗口截图`);
   }
-  const args = ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", captureScript, "-TargetPid", String(pid), "-OutPath", outPath];
+  const args = [
+    "-NoProfile",
+    "-ExecutionPolicy",
+    "Bypass",
+    "-File",
+    captureScript,
+    "-TargetPid",
+    String(pid),
+    "-OutPath",
+    outPath,
+  ];
   if (titleContains) args.push("-TitleContains", titleContains);
   let lastLine = "";
   let lastErr = null;
