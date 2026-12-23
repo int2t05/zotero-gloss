@@ -31,9 +31,9 @@
   - **深模块测试原则（Deep Modules）**：新增单元/集成/冒烟测试只穿过模块的窄接口（seam）验证外部行为与契约，避免复述内部实现细节或脆弱断言；重构前优先识别可收拢的浅模块。
 - **PR 前必审（独立双轴）与正文规范**：每个 PR 合入前，必须由主 agent 另派独立审查子代理执行双轴 `code-review`（Standards 轴对照 [CODING_STANDARDS.md](./CODING_STANDARDS.md)，Spec 轴对照关联 Issue），避免实现代理自审；修复阻塞问题并完成后，**必须回写更新 PR 正文的 `Code Review（PR 前必审）` 勾选状态与审查结论**（不得残留未勾选或「待审查」占位）。PR 正文按 [pull_request_template.md](./.github/pull_request_template.md)（对齐 `pr` skill：`Summary` / `Evidence` / `Merge Danger`）编写，并包含 `Closes #<id>` 以便合入 `main` 时自动关闭对应 Issue。
 - **PR 自动合入与自动清理规范**：
-  1. **可自动合入条件（三道门禁全过）**：① `npm run verify`（`check` / `typecheck` / `typecheck:test` / `test` / `build`）及 GitHub CI 全绿；② 涉及 UI/交互/阅读器的改动已在 Linux `Xvfb` 跑通 `npm run smoke:gui` 且**已完成逐图视觉验收无异常**；③ 已完成独立双轴 `code-review` 且无未解决阻塞项；④ **不含**插件 ID / 配置前缀 / 数据迁移 / 对外接口破坏性变更。满足上述条件时直接自动合入；任一未过则贴 `needs-human`、暂停合入并附上 `.xpi` 绝对路径与异常截图/验证要点交人工确认；
+  1. **可自动合入条件（四项门禁全过）**：① `npm run verify`（`check` / `typecheck` / `typecheck:test` / `test` / `build`）及 GitHub CI 全绿；② 涉及 UI/交互/阅读器的改动已在 Linux `Xvfb` 跑通 `npm run smoke:gui` 且**已完成逐图视觉验收无异常**；③ 已完成独立双轴 `code-review` 且无未解决阻塞项；④ **不含**插件 ID / 配置前缀 / 数据迁移 / 对外接口破坏性变更。满足上述条件时直接自动合入；任一未过则贴 `needs-human`、暂停合入并附上 `.xpi` 绝对路径与异常截图/验证要点交人工确认；
   2. **合入后彻底自动清理**：执行 `gh pr merge --delete-branch` → 清理/卸载对应子代理 `worktree` → `git worktree prune` → `git fetch --prune origin` → `git branch -d <本地临时分支>` → `git pull --ff-only origin main` → 清理临时冒烟截图目录（`build/smoke*`）与过期临时 profile（保留最新 `build/zotero-gloss-<version>.xpi`）。
-- **硬边界**：禁止强推、直推 `main` 或清理未合入/无关分支及工作树；保留 `LICENSE` 中原作者 MIT 版权声明。
+- **硬边界**：禁止强推、直推 `main` 或清理未合入/无关分支及工作树；保留 `LICENSE` 中原作者（`sdyzjx`）与维护者（`int2t05`）MIT 版权声明。
 
 ## 索引
 

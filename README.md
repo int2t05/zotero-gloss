@@ -82,4 +82,4 @@ test/                  node --test 单元测试
 
 ## 开源与致谢
 
-本项目基于 `sdyzjx/zotero-coread-ai` 独立演进，遵循 MIT 许可证并完整保留 [LICENSE](./LICENSE) 中的原作者版权声明。
+本项目基于 `sdyzjx/zotero-coread-ai` 独立演进，遵循 MIT 许可证；[LICENSE](./LICENSE) 保留原作者（`sdyzjx`）版权声明，并声明独立演进部分版权（`int2t05`）。
