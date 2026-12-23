@@ -294,6 +294,9 @@ function PanelApp() {
           libraryID={ctx.ref.libraryID}
           quote={(text, pageLabel) => setQuote({ text, pageLabel })}
           conclusion={conclusion}
+          conclusionSource={snap?.conclusionSource ?? null}
+          onRegenerateConclusion={runtime && !snap?.isStreaming ? () => runtime.regenerateConclusion() : undefined}
+          onClearConclusion={runtime ? () => runtime.clearConclusion() : undefined}
           onClose={() => setReadingOpen(false)}
         />
       )}

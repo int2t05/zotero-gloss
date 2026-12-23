@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { clone, getApi } from "./api";
 import { Markdown } from "./markdown";
+import { CONCLUSION_SOURCE_META, type ConclusionSource } from "../core/conclusion";
 import type { AnnotationInfo } from "../core/paper";
 
 const api = getApi();
@@ -10,10 +11,16 @@ export function Reading({
   libraryID,
   quote,
   conclusion,
+  conclusionSource,
+  onRegenerateConclusion,
+  onClearConclusion,
   onClose,
 }: {
   libraryID: number;
   conclusion: string;
+  conclusionSource?: ConclusionSource | null;
+  onRegenerateConclusion?: () => Promise<void> | void;
+  onClearConclusion?: () => Promise<void> | void;
   quote: (text: string, pageLabel: string) => void;
   onClose?: () => void;
 }) {
@@ -23,6 +30,7 @@ export function Reading({
   const [selected, setSelected] = useState<string[]>([]);
   const [query, setQuery] = useState("");
   const [message, setMessage] = useState("");
+  const [busyConclusion, setBusyConclusion] = useState(false);
   const seq = useRef(0);
 
   useEffect(() => {
@@ -71,7 +79,31 @@ export function Reading({
     } catch (e) { setMessage(String(e)); }
   }
 
+  async function regenerateConclusion() {
+    if (!onRegenerateConclusion || busyConclusion) return;
+    setBusyConclusion(true);
+    setMessage("");
+    try {
+      await onRegenerateConclusion();
+    } catch (e) {
+      setMessage(String(e));
+    } finally {
+      setBusyConclusion(false);
+    }
+  }
+
+  async function clearConclusion() {
+    if (!onClearConclusion || busyConclusion) return;
+    setMessage("");
+    try {
+      await onClearConclusion();
+    } catch (e) {
+      setMessage(String(e));
+    }
+  }
+
   const tabs = conclusion ? ["正文", "批注", "结论"] : ["正文", "批注"];
+  const sourceMeta = CONCLUSION_SOURCE_META[conclusionSource ?? "legacy"];
   const visible = items.filter(a => [a.text, a.comment, a.color, ...a.tags].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
 
   return (
@@ -94,9 +126,28 @@ export function Reading({
       </div>
       {message && <div class="reading-info" role="status">{message}</div>}
       {view && (
-        <section class="reading-panel" key={view + (page?.number ?? "")}>
+        <section class={view === "结论" ? "reading-panel reading-panel--summary" : "reading-panel"} key={view + (page?.number ?? "")}>
           {view === "结论" && (
-            <div class="reading-summary"><Markdown text={conclusion} /></div>
+            <>
+              <div class="reading-toolbar reading-conclusion-bar">
+                <span class={`reading-source-badge is-${conclusionSource ?? "legacy"}`} title={sourceMeta.title}>
+                  {sourceMeta.label}
+                </span>
+                <span class="reading-conclusion-actions">
+                  {onRegenerateConclusion && (
+                    <button class="reading-btn" disabled={busyConclusion} onClick={() => void regenerateConclusion()}>
+                      {busyConclusion ? "生成中…" : "重新生成"}
+                    </button>
+                  )}
+                  {onClearConclusion && (
+                    <button class="reading-btn" disabled={busyConclusion} onClick={() => void clearConclusion()}>
+                      清空
+                    </button>
+                  )}
+                </span>
+              </div>
+              <div class="reading-summary"><Markdown text={conclusion} /></div>
+            </>
           )}
           {view === "正文" && page && (
             <>
