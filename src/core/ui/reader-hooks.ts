@@ -186,7 +186,7 @@ export function registerReaderHooks(host: ReaderHookHost): void {
       const colors = readingColors(settings.readingColors);
       const palette: HTMLElement = doc.createElement("div");
       palette.style.cssText = "display:flex;gap:4px;margin:4px 0";
-      let color = colors.purple;
+      let color = colors["purple"];
       let selectedRole = colorRoles.purple;
       for (const [key, role] of Object.entries(colorRoles)) {
         const swatch = makeBtn("", role, () => {

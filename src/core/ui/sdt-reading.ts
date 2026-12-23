@@ -13,8 +13,8 @@ export function revealReadingBlock(el: Element | null): void {
 }
 
 export class ReadingLayout {
-  private root?: HTMLElement;
-  private style?: HTMLElement;
+  private root: HTMLElement | undefined;
+  private style: HTMLElement | undefined;
   private crops?: AbortController;
   private signature = "";
   private controls: HTMLButtonElement[] = [];

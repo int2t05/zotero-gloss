@@ -251,6 +251,8 @@ export class OutlineOverlay {
         resolved.focus.forEach((fb, i) => {
           it.focus.push(fb);
           const f = it.els.focus[i];
+          const l = it.els.lines[i];
+          if (!f || !l) return;
           const lineKey = ["line", fb.left, fb.top, fb.right, fb.bottom].join(",");
           const duplicate = painted.has(lineKey);
           painted.add(lineKey);
@@ -259,7 +261,6 @@ export class OutlineOverlay {
           f.setAttribute("y", String(fb.top - 1));
           f.setAttribute("width", String(fb.right - fb.left + 3));
           f.setAttribute("height", String(fb.bottom - fb.top + 2));
-          const l = it.els.lines[i];
           l.style.display = duplicate ? "none" : "";
           l.setAttribute("x1", String(fb.left));
           l.setAttribute("x2", String(fb.right));
@@ -360,19 +361,22 @@ export class OutlineOverlay {
 
       this.ensureFocusPool(group, focus, marks, resolved.focus.length, "glo-guide-focus", "glo-guide-mark", path);
       resolved.focus.forEach((fb, i) => {
+        const f = focus[i];
+        const m = marks[i];
+        if (!f || !m) return;
         guide.focus.push(fb);
-        focus[i].style.display = "";
-        focus[i].setAttribute("x", String(fb.left - 2));
-        focus[i].setAttribute("y", String(fb.top - 1.5));
-        focus[i].setAttribute("width", String(fb.right - fb.left + 4));
-        focus[i].setAttribute("height", String(fb.bottom - fb.top + 3));
-        focus[i].style.opacity = appear;
-        marks[i].style.display = "";
-        marks[i].setAttribute("x1", String(fb.left - 1));
-        marks[i].setAttribute("x2", String(fb.right + 1));
-        marks[i].setAttribute("y1", String(fb.bottom + 2));
-        marks[i].setAttribute("y2", String(fb.bottom + 2));
-        marks[i].style.opacity = appear;
+        f.style.display = "";
+        f.setAttribute("x", String(fb.left - 2));
+        f.setAttribute("y", String(fb.top - 1.5));
+        f.setAttribute("width", String(fb.right - fb.left + 4));
+        f.setAttribute("height", String(fb.bottom - fb.top + 3));
+        f.style.opacity = appear;
+        m.style.display = "";
+        m.setAttribute("x1", String(fb.left - 1));
+        m.setAttribute("x2", String(fb.right + 1));
+        m.setAttribute("y1", String(fb.bottom + 2));
+        m.setAttribute("y2", String(fb.bottom + 2));
+        m.style.opacity = appear;
       });
       this.hideUnusedFocusPool(focus, marks, resolved.focus.length);
       this.callbacks.onActiveTargetMoved(guide);
@@ -443,8 +447,10 @@ export class OutlineOverlay {
 
   private hideUnusedFocusPool(focus: SVGElement[], lines: SVGElement[], used: number): void {
     for (let i = used; i < focus.length; i++) {
-      focus[i].style.display = "none";
-      lines[i].style.display = "none";
+      const f = focus[i];
+      const l = lines[i];
+      if (f) f.style.display = "none";
+      if (l) l.style.display = "none";
     }
   }
 

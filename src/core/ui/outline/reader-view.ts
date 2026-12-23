@@ -318,15 +318,18 @@ export class ReaderViewAdapter {
         }
       }
       if (focus.length) {
-        box = focus.reduce(
-          (acc, b) => ({
-            left: Math.min(acc.left, b.left),
-            top: Math.min(acc.top, b.top),
-            right: Math.max(acc.right, b.right),
-            bottom: Math.max(acc.bottom, b.bottom),
-          }),
-          { ...(box || focus[0]) },
-        );
+        const base = box || focus[0];
+        if (base) {
+          box = focus.reduce(
+            (acc, b) => ({
+              left: Math.min(acc.left, b.left),
+              top: Math.min(acc.top, b.top),
+              right: Math.max(acc.right, b.right),
+              bottom: Math.max(acc.bottom, b.bottom),
+            }),
+            { ...base },
+          );
+        }
       }
       return { box, focus, exact: !target.pageFallback };
     }
@@ -348,11 +351,14 @@ export class ReaderViewAdapter {
       const vp = waive(page.viewport);
       const p1 = Array.from(waive(vp.convertToViewportPoint(rect[0], rect[1])) as number[]);
       const p2 = Array.from(waive(vp.convertToViewportPoint(rect[2], rect[3])) as number[]);
+      const [x1, y1] = p1;
+      const [x2, y2] = p2;
+      if (x1 === undefined || y1 === undefined || x2 === undefined || y2 === undefined) return null;
       return {
-        left: g.ox + D.left + Math.min(p1[0], p2[0]),
-        top: g.oy + D.top + Math.min(p1[1], p2[1]),
-        right: g.ox + D.left + Math.max(p1[0], p2[0]),
-        bottom: g.oy + D.top + Math.max(p1[1], p2[1]),
+        left: g.ox + D.left + Math.min(x1, x2),
+        top: g.oy + D.top + Math.min(y1, y2),
+        right: g.ox + D.left + Math.max(x1, x2),
+        bottom: g.oy + D.top + Math.max(y1, y2),
       };
     } catch {
       return null;
@@ -534,7 +540,8 @@ export class ReaderViewAdapter {
         const div = waive(waive(viewer.getPageView(i)).div);
         if (cy >= div.offsetTop && cy < div.offsetTop + div.offsetHeight) {
           const pt = Array.from(waive(waive(waive(viewer.getPageView(i)).viewport).convertToPdfPoint(0, cy - div.offsetTop)) as number[]);
-          anchor = { idx: i, y: pt[1] };
+          const y = pt[1];
+          if (y !== undefined) anchor = { idx: i, y };
           break;
         }
       }

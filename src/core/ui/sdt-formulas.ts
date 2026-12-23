@@ -87,7 +87,10 @@ export async function renderFormulas(reader: any, structure: any, root: HTMLElem
       const img = doc.createElement("img");
       img.src = source.dataUrl;
       // 以论文常用 10pt 正文为基准，避免不同宽度的公式被强制拉成一样大。
-      img.style.width = (source.rect[2] - source.rect[0]) / 10 + "em";
+      const [sr0, , sr2] = source.rect;
+      if (sr0 !== undefined && sr2 !== undefined) {
+        img.style.width = (sr2 - sr0) / 10 + "em";
+      }
       img.alt = "公式与上下文，第 " + source.pageLabel + " 页";
       await img.decode();
       if (signal.aborted || !root.isConnected) return;
@@ -104,7 +107,7 @@ export async function renderFormulas(reader: any, structure: any, root: HTMLElem
       };
       button.onclick = () => toggle(!img.hidden);
       figure.append(img, button);
-      parts[0].before(figure);
+      parts[0]?.before(figure);
       for (const part of parts) part.setAttribute("data-gloss-part", String(group.first));
       toggle(false);
       signal.addEventListener("abort", () => {
