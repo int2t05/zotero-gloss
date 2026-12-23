@@ -2,11 +2,12 @@
  * 仓库机械规范检查脚本：
  * 1. 禁止旧命名空间与品牌硬编码紫色回流；
  * 2. 禁止过程性文档进入 docs/；
- * 3. 对核心契约文件执行显式 any 棘轮上限（只降不升）；
+ * 3. 对 src/ 下的 TypeScript 文件执行显式 any 棘轮上限（只降不升）；
  * 4. 禁止 src/web/ 回流 window.alert()，并禁止 chat.tsx / quick.tsx 回流原生 <select> / <details>。
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
+import ts from "typescript";
 
 const ROOT = process.cwd();
 const SCAN_DIRS = ["src", "addon", "scripts", "test"];
@@ -29,8 +30,70 @@ const PROCESS_DOC_PATTERN = /(^|[-_.])(plan|spec|ticket|todo|wip|notes)([-_.]|\.
 
 // 显式 any 棘轮上限（减少后请同步下调）
 const ANY_RATCHET = new Map([
-  [path.join("src", "shared", "protocol.ts"), 1],
-  [path.join("src", "core", "agents", "engine-types.ts"), 4],
+  ["src/core/academic.ts", 3],
+  ["src/core/agents/engine-types.ts", 4],
+  ["src/core/agents/engine.ts", 14],
+  ["src/core/agents/event-translator.ts", 14],
+  ["src/core/agents/parsers.ts", 6],
+  ["src/core/agents/proc.ts", 4],
+  ["src/core/agents/providers.ts", 3],
+  ["src/core/agents/runner.ts", 5],
+  ["src/core/annotate.ts", 12],
+  ["src/core/config.ts", 4],
+  ["src/core/context.ts", 1],
+  ["src/core/dev.ts", 3],
+  ["src/core/events.ts", 4],
+  ["src/core/index.ts", 13],
+  ["src/core/llm.ts", 13],
+  ["src/core/mcp/bridge.ts", 10],
+  ["src/core/mcp/protocol.ts", 14],
+  ["src/core/outline-import.ts", 4],
+  ["src/core/outline-schema.ts", 12],
+  ["src/core/outline-sdt-geometry.ts", 15],
+  ["src/core/outline.ts", 7],
+  ["src/core/paper.ts", 19],
+  ["src/core/polyfill.ts", 5],
+  ["src/core/quick.ts", 3],
+  ["src/core/reader-utils.ts", 25],
+  ["src/core/reading-access.ts", 3],
+  ["src/core/reading-role.ts", 1],
+  ["src/core/sessions.ts", 16],
+  ["src/core/store.ts", 8],
+  ["src/core/tools/common.ts", 9],
+  ["src/core/tools/library-tools.ts", 4],
+  ["src/core/tools/vision-tools.ts", 1],
+  ["src/core/ui/mark.ts", 2],
+  ["src/core/ui/outline/dom-helpers.ts", 2],
+  ["src/core/ui/outline/index.ts", 6],
+  ["src/core/ui/outline/menus.ts", 1],
+  ["src/core/ui/outline/native-sidebar.ts", 15],
+  ["src/core/ui/outline/overlay.ts", 6],
+  ["src/core/ui/outline/reader-view.ts", 20],
+  ["src/core/ui/outline/types.ts", 4],
+  ["src/core/ui/panel.ts", 2],
+  ["src/core/ui/quickcard.ts", 2],
+  ["src/core/ui/reader-hooks.ts", 16],
+  ["src/core/ui/region-select.ts", 7],
+  ["src/core/ui/sdt-formulas.ts", 3],
+  ["src/core/ui/sdt-lightbox.ts", 8],
+  ["src/core/ui/sdt-nav-patch.ts", 21],
+  ["src/core/ui/sdt-reading.ts", 2],
+  ["src/core/ui/sdt-regions.ts", 5],
+  ["src/core/vision.ts", 6],
+  ["src/core/web.ts", 12],
+  ["src/shared/protocol.ts", 1],
+  ["src/web/api.ts", 4],
+  ["src/web/chat.tsx", 9],
+  ["src/web/components.tsx", 30],
+  ["src/web/components/Composer.tsx", 1],
+  ["src/web/components/tool-meta.ts", 7],
+  ["src/web/mermaid.ts", 5],
+  ["src/web/quick.tsx", 5],
+  ["src/web/session-hooks.ts", 15],
+  ["src/web/settings.tsx", 22],
+  ["src/web/settings/ReadingSection.tsx", 4],
+  ["src/web/settings/WorkspaceSection.tsx", 3],
+  ["src/web/settings/controls.tsx", 4],
 ]);
 
 // 已收口到 <Dropdown> / <Menu> 原语的入口文件，禁止原生 <select> / <details> 回流
@@ -86,14 +149,22 @@ for (const rel of walk("docs")) {
   }
 }
 
-// 3. 契约文件显式 any 棘轮
-for (const [rel, maxCount] of ANY_RATCHET.entries()) {
-  const content = readFileSync(path.join(ROOT, rel), "utf8");
-  const matches = content.match(/\bany\b/g) || [];
-  if (matches.length > maxCount) {
-    errors.push(`[any-ratchet] ${rel} 显式 any 数量 ${matches.length} 超过上限 ${maxCount}`);
-  } else if (matches.length < maxCount) {
-    console.log(`[any-ratchet] ${rel} 已降至 ${matches.length}/${maxCount}，可顺手下调上限`);
+// 3. 只统计类型节点，未列入基线的文件上限为 0
+for (const rel of walk("src")) {
+  if (!/\.tsx?$/.test(rel)) continue;
+  const file = rel.split(path.sep).join("/");
+  const maxCount = ANY_RATCHET.get(file) ?? 0;
+  const source = ts.createSourceFile(file, readFileSync(path.join(ROOT, rel), "utf8"), ts.ScriptTarget.Latest);
+  let count = 0;
+  function visit(node) {
+    if (node.kind === ts.SyntaxKind.AnyKeyword) count++;
+    ts.forEachChild(node, visit);
+  }
+  visit(source);
+  if (count > maxCount) {
+    errors.push(`[any-ratchet] ${file} 显式 any 数量 ${count} 超过上限 ${maxCount}`);
+  } else if (count < maxCount) {
+    console.log(`[any-ratchet] ${file} 已降至 ${count}/${maxCount}，请下调上限`);
   }
 }
 

@@ -12,7 +12,7 @@ import {
   type Status,
 } from "./settings/controls";
 import { LEVEL_LABELS, LEVEL_ORDER } from "./thinking-levels";
-import { ReadingSection } from "./settings/ReadingSection";
+import { ReadingSection, type ReadingSectionProps } from "./settings/ReadingSection";
 import { SOURCES, sourceOf, type SourceDef, type SourceId } from "./settings/sources";
 import { WorkspaceSection } from "./settings/WorkspaceSection";
 
@@ -69,7 +69,8 @@ function App() {
     return () => window.removeEventListener("keydown", shortcut);
   }, [query]);
   const [group, setGroup] = useState("阅读");
-  const reset = (name: string) => setS((prev: any) => ({ ...prev, ...clone(api.readingDefaults()[name]) }));
+  const reset: ReadingSectionProps["reset"] = (name) =>
+    setS((prev: any) => ({ ...prev, ...clone(api.readingDefaults()[name]) }));
   const set = (k: string, v: any) => setS((prev: any) => ({ ...prev, [k]: v }));
 
   // Model lists follow unsaved edits (enabled sources, discovered catalogs, extra model ids)

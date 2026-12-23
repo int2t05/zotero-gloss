@@ -1,6 +1,7 @@
 /**
  * 设置页「阅读与回答 / 文章脉络 / 网络搜索 / 批注与颜色 / 划词操作」区块。
  */
+import type { GlossApi } from "../../shared/protocol";
 import { colorRoles } from "../../shared/reading-colors";
 import { Dropdown } from "../ui";
 import { Field, Toggle } from "./controls";
@@ -13,7 +14,7 @@ export interface ReadingSectionProps {
   actions: any[];
   set: (key: string, value: any) => void;
   setAction: (index: number, patch: any) => void;
-  reset: (name: string) => void;
+  reset: (name: keyof ReturnType<GlossApi["readingDefaults"]>) => void;
 }
 
 export function ReadingSection({
