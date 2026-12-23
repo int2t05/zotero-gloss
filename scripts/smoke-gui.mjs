@@ -1081,25 +1081,45 @@ async function main() {
             const frame = win.document.querySelector("#gloss-root iframe.gl-frame");
             const doc = frame?.contentDocument;
             if (!doc) return null;
-            const tabBtn = [...doc.querySelectorAll("button")].find((b) => (b.textContent || "").trim() === "结论");
+            const byText = (sel, txt) => [...doc.querySelectorAll(sel)].find((el) => (el.textContent || "").trim() === txt);
+            // 抽屉默认折叠：先打开顶部菜单并点击「正文与批注」
+            if (!doc.querySelector(".reading-wrap")) {
+              const item = byText('[role="menuitem"], button', "正文与批注");
+              if (item) {
+                item.click();
+                return null;
+              }
+              const menuBtn = doc.querySelector('.gl-menu-trigger, button[aria-haspopup="menu"]');
+              if (menuBtn) {
+                menuBtn.click();
+                return null;
+              }
+              return null;
+            }
+            const tabBtn = byText("button", "结论");
             if (!tabBtn) return null;
-            tabBtn.click();
+            if (tabBtn.getAttribute("aria-selected") !== "true") {
+              tabBtn.click();
+              return null;
+            }
             const wrap = doc.querySelector(".reading-wrap");
             const scroll = doc.querySelector(".reading-scroll");
             const bar = doc.querySelector(".reading-conclusion-bar");
             if (!wrap || !scroll || !bar) return null;
-            const expandBtn = [...doc.querySelectorAll("button")].find((b) => (b.textContent || "").trim() === "展开");
-            if (!expandBtn) return null;
-            expandBtn.click();
-            const expanded = wrap.classList.contains("is-expanded");
-            const collapseBtn = [...doc.querySelectorAll("button")].find((b) => (b.textContent || "").trim() === "还原");
+            if (!wrap.classList.contains("is-expanded")) {
+              const expandBtn = byText("button", "展开");
+              if (!expandBtn) return null;
+              expandBtn.click();
+              return null;
+            }
+            const collapseBtn = byText("button", "还原");
             const scrollOverflow = scroll.scrollHeight > scroll.clientHeight;
             const barHeight = Math.round(bar.getBoundingClientRect().height);
             const scrollHeight = Math.round(scroll.clientHeight);
-            return { expanded, hasCollapse: Boolean(collapseBtn), scrollOverflow, barHeight, scrollHeight };
+            return { expanded: true, hasCollapse: Boolean(collapseBtn), scrollOverflow, barHeight, scrollHeight };
           `,
           ),
-        { timeoutMs: 12_000, intervalMs: 300, label: "reading conclusion drawer expanded" },
+        { timeoutMs: 15_000, intervalMs: 300, label: "reading conclusion drawer expanded" },
       );
       if (!uiInfo.expanded || !uiInfo.hasCollapse) {
         throw new Error(`结论抽屉展开状态异常：${JSON.stringify(uiInfo)}`);
