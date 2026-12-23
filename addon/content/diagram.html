@@ -6,16 +6,16 @@
     <style>
       :root { --bg: var(--material-background, #fff); --bg2: var(--material-toolbar, var(--material-sidepane, #f6f7f9)); --fg: var(--fill-primary, #1f2328); --muted: var(--fill-secondary, #6b7280); --border: var(--material-border, rgba(0,0,0,.12)); --accent: var(--accent-blue, AccentColor, #2563eb); color-scheme: light dark; }
       @media (prefers-color-scheme: dark) { :root { --bg: var(--material-background, #1e1f22); --bg2: var(--material-toolbar, var(--material-sidepane, #26272b)); --fg: var(--fill-primary, #e6e6e6); --muted: var(--fill-secondary, #9aa0a6); --border: var(--material-border, rgba(255,255,255,.12)); --accent: var(--accent-blue, AccentColor, #58a6ff); } }
-      html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: message-box; font-size: 13px; }
+      html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--fg); font: message-box; font-size: 13px; }
       body { display: flex; flex-direction: column; }
       .bar { display: flex; gap: 6px; align-items: center; padding: 6px 10px; border-bottom: 1px solid var(--border); background: var(--bg2); }
       .bar button { font: inherit; padding: 3px 10px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); color: var(--fg); cursor: pointer; }
       .bar button:hover { border-color: var(--accent); }
       .bar .zoom { min-width: 48px; text-align: center; color: var(--muted); }
       .bar .hint { margin-left: auto; color: var(--muted); font-size: 12px; }
-      .stage { flex: 1 1 auto; overflow: auto; cursor: grab; }
+      .stage { position: relative; flex: 1 1 auto; overflow: hidden; cursor: grab; user-select: none; -moz-user-select: none; touch-action: none; }
       .stage.dragging { cursor: grabbing; }
-      .stage img { display: block; margin: 20px auto; user-select: none; -moz-user-select: none; background: #fff; padding: 12px; border-radius: 6px; }
+      .stage img { position: absolute; left: 0; top: 0; margin: 0; transform-origin: 0 0; will-change: transform; user-select: none; -moz-user-select: none; background: #fff; padding: 12px; border-radius: 6px; }
     </style>
   </head>
   <body>
@@ -26,7 +26,7 @@
       <span class="zoom" id="zoom">100%</span>
       <button id="plus">+</button>
       <button id="copy">复制源码</button>
-      <span class="hint">⌘/Ctrl + 滚轮缩放 · 拖动平移</span>
+      <span class="hint">滚轮缩放 · 拖动平移 · 双击重置</span>
     </div>
     <div class="stage" id="stage"><img id="img" alt="diagram" draggable="false" /></div>
     <script src="diagram.js"></script>
