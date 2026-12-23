@@ -63,6 +63,7 @@ async function loadSessionManager() {
       export const createSession = async (meta) => ({ ...meta, created: 1, updated: 1, messageCount: 0 });
       export const kvSet = async (k, v) => { kv.set(k, v); };
       export const kvGet = async (k) => kv.get(k) ?? null;
+      export const kvDelete = async (k) => { kv.delete(k); };
       export const getSession = async (id) => ({ id, libraryID: 1, itemKey: "PAPER1" });
       export const listSessionsForPaper = async () => [];
       export const loadMessages = async () => [];

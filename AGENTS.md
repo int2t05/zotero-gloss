@@ -21,11 +21,17 @@
 - **先提案后落盘**：`GLOSSARY.md` 与 `docs/adr/` 先起草提案、经人拍板后再写入。
 - **上下文卫生**：Spec / Tickets 落盘后默认暂停确认，再开干净会话或 `/compact` 执行实现。
 - **防漂移**：实现与原设计有偏差时，在同一 PR 回写受影响文档。
+- **角色分工（按工具/模型特性）**：
+  - **主 agent（协调与决策）**：Antigravity — 负责拆解 Issue/Spec、派单、汇总验证证据、逐图验收截图与 PR 合入/清理；不亲自承担大段实现。
+  - **开发 agent**：`Codex CLI` 优先，其次主 agent 开发子代理 — 负责源码深度排查（如 `omni.ja`）、实现、根因修复与单测。调用 Codex CLI 固定使用 `-s workspace-write`（禁用已废弃的 `--full-auto`）；若沙箱内遇到 `spawn EPERM` 无法跑验证命令，直接交回主 agent/测试代理在沙箱外执行。
+  - **审查与测试 agent**：主 agent 独立子代理优先，其次 `Codex CLI` — 负责独立双轴 `code-review`、沙箱外 `npm run verify` 与 GUI 冒烟测试、**逐张打开截图做视觉验收**。
+- **反馈通路与主冒烟平台**：
+  - **主 GUI 冒烟平台**：优先在 Linux 服务器 `int2t@192.168.2.172`（`~/Projects/zotero-gloss`）通过 `Xvfb` 执行 `npm run smoke:gui`（不抢占本机 Windows 焦点、无需弹窗）；仅在排查 Windows 专属问题时在本机回退执行。
+  - **强制逐图验收**：冒烟完成后必须拉回并逐张用 `read_file` 查看全部 `*.png` 截图（检查裁切、错位、重叠、重复按钮、对比度与滚动条），严禁只看 `PASS` 文本而不看图；逐图结论须写入 PR 正文 `Evidence`。
 - **PR 前必审（独立双轴）与正文规范**：每个 PR 合入前，必须由主 agent 另派独立审查子代理执行双轴 `code-review`（Standards 轴对照 [CODING_STANDARDS.md](./CODING_STANDARDS.md)，Spec 轴对照关联 Issue），避免实现代理自审；修复阻塞问题并完成后，**必须回写更新 PR 正文的 `Code Review（PR 前必审）` 勾选状态与审查结论**（不得残留未勾选或「待审查」占位）。PR 正文按 [pull_request_template.md](./.github/pull_request_template.md)（对齐 `pr` skill：`Summary` / `Evidence` / `Merge Danger`）编写，并包含 `Closes #<id>` 以便合入 `main` 时自动关闭对应 Issue。
-- **PR 合入与分支清理规范**：
-  1. 需人工验证的 PR 在双轴审查通过且 `npm run verify` / CI 全绿后**暂停合入**，通知用户时直接附上构建产物 `.xpi` 绝对路径与验证要点，待用户确认验证通过后再合入；
-  2. 符合自动合入条件的双向门 PR 须同时满足：`npm run verify`（`check` / `typecheck` / `typecheck:test` / `test` / `build`）及 CI 全绿、不含插件 ID / 配置前缀 / 数据迁移 / 对外接口破坏性变更、已完成独立双轴 `code-review` 且无未解决阻塞项（任一未过转人审并贴 `needs-human`）；
-  3. **合入后彻底清理远程与本地**：执行 `gh pr merge --delete-branch` → 清理/卸载对应子代理 `worktree` → `git worktree prune` → `git fetch --prune origin` → `git branch -d <本地临时分支>` → `git pull --ff-only origin main`，确保远程和本地均不残留已合入分支。
+- **PR 自动合入与自动清理规范**：
+  1. **可自动合入条件（三道门禁全过）**：① `npm run verify`（`check` / `typecheck` / `typecheck:test` / `test` / `build`）及 GitHub CI 全绿；② 涉及 UI/交互/阅读器的改动已在 Linux `Xvfb` 跑通 `npm run smoke:gui` 且**已完成逐图视觉验收无异常**；③ 已完成独立双轴 `code-review` 且无未解决阻塞项；④ **不含**插件 ID / 配置前缀 / 数据迁移 / 对外接口破坏性变更。满足上述条件时直接自动合入；任一未过则贴 `needs-human`、暂停合入并附上 `.xpi` 绝对路径与异常截图/验证要点交人工确认；
+  2. **合入后彻底自动清理**：执行 `gh pr merge --delete-branch` → 清理/卸载对应子代理 `worktree` → `git worktree prune` → `git fetch --prune origin` → `git branch -d <本地临时分支>` → `git pull --ff-only origin main` → 清理临时冒烟截图目录（`build/smoke*`）与过期临时 profile（保留最新 `build/zotero-gloss-<version>.xpi`）。
 - **硬边界**：禁止强推、直推 `main` 或清理未合入/无关分支及工作树；保留 `LICENSE` 中原作者 MIT 版权声明。
 
 ## 索引

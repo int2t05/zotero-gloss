@@ -457,8 +457,22 @@ function captureWindow({ captureScript, display, pid, outPath, titleContains = "
   }
   const args = ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", captureScript, "-TargetPid", String(pid), "-OutPath", outPath];
   if (titleContains) args.push("-TitleContains", titleContains);
-  const raw = execFileSync("pwsh", args, { encoding: "utf8" }).trim();
-  const lastLine = raw.split(/\r?\n/).filter(Boolean).at(-1) || "";
+  let lastLine = "";
+  let lastErr = null;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const raw = execFileSync("pwsh", args, { encoding: "utf8" }).trim();
+      lastLine = raw.split(/\r?\n/).filter(Boolean).at(-1) || "";
+      lastErr = null;
+      break;
+    } catch (err) {
+      lastErr = err;
+      if (attempt < 3) {
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 400 * attempt);
+      }
+    }
+  }
+  if (lastErr) throw lastErr;
   const stats = JSON.parse(lastLine);
   const verdict = evaluateImageStats(stats);
   if (!verdict.ok) {
@@ -491,6 +505,8 @@ async function main() {
   const totalStart = Date.now();
   const pkg = JSON.parse(await readFile(path.join(ROOT, "package.json"), "utf8"));
   const outDir = path.resolve(ROOT, opts.outDir);
+  // 每轮运行前清理旧产物，避免将上轮陈旧截图误当作本轮验收依据
+  await rm(outDir, { recursive: true, force: true }).catch(() => {});
   await mkdir(outDir, { recursive: true });
 
   if (!opts.skipBuild) {
@@ -1028,6 +1044,83 @@ async function main() {
       await zoteroEval(port, `Services.wm.getMostRecentWindow("gloss:settings")?.close();`);
       return {
         detail: `"${settingsInfo.title}" · ${settingsInfo.sections} 个设置分区`,
+        screenshot: file,
+        imageStats: stats,
+      };
+    });
+
+    // 7. 聊天面板「结论」抽屉长文本独立滚动与展开/还原
+    await runScenario("07-reading-conclusion", "结论抽屉滚动与展开/还原", async () => {
+      if (!createdItem) throw new Error("前置样例 PDF 未创建");
+      const longLines = Array.from(
+        { length: 14 },
+        (_, i) => `- 要点 ${i + 1}：通过长文本冒烟样例验证阅读抽屉工具栏固定、独立滚动区域与展开/还原切换（p. ${(i % 2) + 1}）。`,
+      ).join("\n");
+      const prep = await zoteroEval(
+        port,
+        `
+        const ref = { libraryID: ${JSON.stringify(createdItem.libraryID)}, itemKey: ${JSON.stringify(createdItem.itemKey)} };
+        const sessionId = await addon.sessions.activeSessionId(ref, true);
+        const rt = await addon.sessions.open(sessionId);
+        rt.meta.conclusion = ${JSON.stringify(longLines)};
+        rt.conclusionSource = "auto";
+        rt.scheduleEmit?.();
+        addon.panel?.show();
+        return { sessionId, hasConclusion: Boolean(rt.meta?.conclusion) };
+      `,
+      );
+      if (!prep?.sessionId || !prep?.hasConclusion) {
+        throw new Error(`未找到可注入结论的会话：${JSON.stringify(prep)}`);
+      }
+      const uiInfo = await waitFor(
+        () =>
+          zoteroEval(
+            port,
+            `
+            const win = Zotero.getMainWindow();
+            const frame = win.document.querySelector("#gloss-root iframe.gl-frame");
+            const doc = frame?.contentDocument;
+            if (!doc) return null;
+            const tabBtn = [...doc.querySelectorAll("button")].find((b) => (b.textContent || "").trim() === "结论");
+            if (!tabBtn) return null;
+            tabBtn.click();
+            const wrap = doc.querySelector(".reading-wrap");
+            const scroll = doc.querySelector(".reading-scroll");
+            const bar = doc.querySelector(".reading-conclusion-bar");
+            if (!wrap || !scroll || !bar) return null;
+            const expandBtn = [...doc.querySelectorAll("button")].find((b) => (b.textContent || "").trim() === "展开");
+            if (!expandBtn) return null;
+            expandBtn.click();
+            const expanded = wrap.classList.contains("is-expanded");
+            const collapseBtn = [...doc.querySelectorAll("button")].find((b) => (b.textContent || "").trim() === "还原");
+            const scrollOverflow = scroll.scrollHeight > scroll.clientHeight;
+            const barHeight = Math.round(bar.getBoundingClientRect().height);
+            const scrollHeight = Math.round(scroll.clientHeight);
+            return { expanded, hasCollapse: Boolean(collapseBtn), scrollOverflow, barHeight, scrollHeight };
+          `,
+          ),
+        { timeoutMs: 12_000, intervalMs: 300, label: "reading conclusion drawer expanded" },
+      );
+      if (!uiInfo.expanded || !uiInfo.hasCollapse) {
+        throw new Error(`结论抽屉展开状态异常：${JSON.stringify(uiInfo)}`);
+      }
+      if (uiInfo.barHeight < 20 || uiInfo.scrollHeight < 80) {
+        throw new Error(`结论抽屉布局尺寸异常：${JSON.stringify(uiInfo)}`);
+      }
+      await sleep(500);
+      const file = "07-reading-conclusion.png";
+      const stats = captureWindow({ captureScript, display: xvfb?.display, pid: child.pid, outPath: path.join(outDir, file), titleContains: "Zotero" });
+      await zoteroEval(
+        port,
+        `
+        const win = Zotero.getMainWindow();
+        const doc = win.document.querySelector("#gloss-root iframe.gl-frame")?.contentDocument;
+        const collapseBtn = doc ? [...doc.querySelectorAll("button")].find((b) => (b.textContent || "").trim() === "还原") : null;
+        collapseBtn?.click();
+      `,
+      );
+      return {
+        detail: `expanded=${uiInfo.expanded} · bar=${uiInfo.barHeight}px · scroll=${uiInfo.scrollHeight}px · overflow=${uiInfo.scrollOverflow}`,
         screenshot: file,
         imageStats: stats,
       };

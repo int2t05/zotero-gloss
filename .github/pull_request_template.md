@@ -16,11 +16,10 @@ Closes #
 - [ ] `npm test`
 - [ ] `npm run build`
 
-Zotero GUI Smoke Check（未在真实 GUI 验证时保持未勾选并说明原因）：
-- [ ] 文章脉络大纲显示与拖拽停靠
-- [ ] 划词提问弹窗与响应
-- [ ] 区域截图提问
-- [ ] 设置页配置保存与生效
+GUI Smoke Check（主平台：Linux 服务器 `Xvfb`，未在真实 GUI 验证时保持未勾选并说明原因）：
+- [ ] `npm run smoke:gui`（Linux `Xvfb`）全场景 PASS
+- [ ] 已逐张用 `read_file` 查看全部 `*.png` 截图（无裁切 / 错位 / 重叠 / 重复按钮 / 对比度异常）
+- 逐图结论：
 
 ## Merge Danger
 
