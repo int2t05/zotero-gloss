@@ -69,9 +69,13 @@ export async function renderFormulas(reader: any, structure: any, root: HTMLElem
         const rects = Components.utils.cloneInto(page.map(g => g.rect), reader._iframeWindow);
         try {
           const images = await renderer.renderRegionCrops(group.pageIndex, rects);
-          page.forEach((g, i) => rendered.set(g.first, images[i] || ""));
+          page.forEach((g, i) => {
+            rendered.set(g.first, images[i] || "");
+          });
         } catch {
-          page.forEach(g => rendered.set(g.first, ""));
+          page.forEach((g) => {
+            rendered.set(g.first, "");
+          });
         }
       }
       if (signal.aborted) return;

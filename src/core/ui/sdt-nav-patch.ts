@@ -155,7 +155,9 @@ export class SdtOutlineNavPatch {
     let timers: ReturnType<typeof setTimeout>[] = [];
     const cancel = () => {
       revision++;
-      timers.forEach(t => clearTimeout(t));
+      timers.forEach((t) => {
+        clearTimeout(t);
+      });
       timers = [];
     };
     // Jasminum 只传 XYZ。同页条目可能完全重合，标题只对本次点击生效。

@@ -620,7 +620,10 @@ export class OutlineGutter {
   }
 
   private openActions(anchor: HTMLElement): void {
-    if (this.menuKind === "actions") return this.closeMenu();
+    if (this.menuKind === "actions") {
+      this.closeMenu();
+      return;
+    }
     this.menuKind = "actions";
     this.menu.textContent = "";
     const option = (label: string, fn: () => void) => {

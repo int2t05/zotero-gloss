@@ -140,7 +140,10 @@ export function populateModelMenu(
   const groups = new Map<string, ModelInfo[]>();
   for (const m of models) {
     let list = groups.get(m.group);
-    if (!list) groups.set(m.group, (list = []));
+    if (!list) {
+      list = [];
+      groups.set(m.group, list);
+    }
     list.push(m);
   }
   for (const [group, list] of groups) {

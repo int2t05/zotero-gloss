@@ -106,7 +106,10 @@ export class QuickCard {
 
   /** Grow / shrink the card to its content (header + quote + translation + actions). */
   private fitToContent(): void {
-    if (!this.fit || this.card.hidden) return this.stopFit();
+    if (!this.fit || this.card.hidden) {
+      this.stopFit();
+      return;
+    }
     try {
       const doc = this.frame?.contentDocument;
       const app = doc?.querySelector(".app") as HTMLElement | null;

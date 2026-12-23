@@ -6,7 +6,7 @@ import { saveSelectionAsHighlight } from "../annotate";
  * toolbar button that toggles the chat panel.
  */
 import { getSettings, type QuickAction } from "../config";
-import { getCurrentPageIndex, getSdtView, waive } from "../reader-utils";
+import { getCurrentPageIndex, waive } from "../reader-utils";
 import type { Selection } from "../quick";
 import { BRAND, BRAND_ZH, logoMark } from "./mark";
 

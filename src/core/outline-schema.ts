@@ -146,16 +146,16 @@ export function extractJson(text: string): any {
 }
 
 /** Scan JSON text: whether it ends inside a string and the stack of open containers. */
-function scanJson(s: string): { inString: boolean; escape: boolean; stack: string[]; strStart: number } {
+function scanJson(s: string): { inString: boolean; escaped: boolean; stack: string[]; strStart: number } {
   const stack: string[] = [];
   let inString = false;
-  let escape = false;
+  let escaped = false;
   let strStart = -1;
   for (let i = 0; i < s.length; i++) {
     const c = s[i];
     if (inString) {
-      if (escape) escape = false;
-      else if (c === "\\") escape = true;
+      if (escaped) escaped = false;
+      else if (c === "\\") escaped = true;
       else if (c === '"') inString = false;
       continue;
     }
@@ -165,7 +165,7 @@ function scanJson(s: string): { inString: boolean; escape: boolean; stack: strin
     } else if (c === "{" || c === "[") stack.push(c);
     else if (c === "}" || c === "]") stack.pop();
   }
-  return { inString, escape, stack, strStart };
+  return { inString, escaped, stack, strStart };
 }
 
 /**
@@ -185,7 +185,7 @@ export function parsePartialJson(text: string, opts: { completeStringsOnly?: boo
       // Drop the unfinished string so text only ever appears whole (no typewriter jitter)
       s = s.slice(0, first.strStart);
     } else {
-      if (first.escape) s = s.slice(0, -1);
+      if (first.escaped) s = s.slice(0, -1);
       s += '"';
     }
   }
@@ -306,7 +306,9 @@ export function flattenOutline(outline: PaperOutline): { node: OutlineNode; dept
   const out: { node: OutlineNode; depth: number; section: string }[] = [];
   const walk = (n: OutlineNode, depth: number, section: string) => {
     out.push({ node: n, depth, section });
-    n.children.forEach((c) => walk(c, depth + 1, section));
+    n.children.forEach((c) => {
+      walk(c, depth + 1, section);
+    });
   };
   for (const s of outline.sections) walk(s, 0, s.key);
   return out;
@@ -328,10 +330,16 @@ export function outlineToMarkdown(outline: PaperOutline, includeSources = false,
         if (anchor.comment) lines.push("  ".repeat(depth + 2) + anchor.comment);
       }
     }
-    n.children.forEach((c, i) => walk(c, depth + 1, `${num}.${i + 1}`));
+    n.children.forEach((c, i) => {
+      walk(c, depth + 1, `${num}.${i + 1}`);
+    });
   };
   if (branch) walk(branch, 0, "1");
-  else outline.sections.forEach((s, i) => walk(s, 0, String(i + 1)));
+  else {
+    outline.sections.forEach((s, i) => {
+      walk(s, 0, String(i + 1));
+    });
+  }
   const relations = outline.relations.filter(r => included.has(r.from) && included.has(r.to));
   if (relations.length) {
     const title = new Map(flattenOutline(outline).map((f) => [f.node.id, f.node.title]));

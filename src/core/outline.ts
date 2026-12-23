@@ -282,7 +282,10 @@ export async function resolveAnchor(reader: any, anchor: OutlineAnchor): Promise
   const pageIndex = anchor.page - 1;
   const key = `${pageIndex}|${anchor.quote || ""}|${anchor.figure || ""}|${anchor.caption || ""}`;
   let cache = regionCache.get(reader);
-  if (!cache) regionCache.set(reader, (cache = new Map()));
+  if (!cache) {
+    cache = new Map();
+    regionCache.set(reader, cache);
+  }
   const hit = cache.get(key);
   if (hit) return hit;
 

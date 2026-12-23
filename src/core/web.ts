@@ -105,7 +105,9 @@ export function htmlToReadable(html: string, baseUrl?: string): { title: string;
   const root: Element | null =
     doc.querySelector("article") || doc.querySelector("main") || doc.querySelector('[role="main"]') || doc.body;
   if (!root) return { title, text: "" };
-  root.querySelectorAll("nav, footer, aside, header").forEach((n) => n.remove());
+  root.querySelectorAll("nav, footer, aside, header").forEach((n) => {
+    n.remove();
+  });
   return { title, text: domToText(root, baseUrl) };
 }
 

@@ -9,11 +9,14 @@
     "build:dev": "node scripts/build.mjs --dev",
     "build:public": "node scripts/build.mjs --public",
     "check": "node scripts/check-standards.mjs",
+    "lint": "biome lint",
+    "format:check": "biome format",
     "typecheck": "tsc --noEmit",
     "typecheck:test": "tsc -p tsconfig.test.json --noEmit",
     "test": "node --test test/*.test.ts",
+    "test:coverage": "node --test --experimental-test-coverage test/*.test.ts",
     "smoke:gui": "node scripts/smoke-gui.mjs",
-    "verify": "npm run check && npm run typecheck && npm run typecheck:test && npm test && npm run build"
+    "verify": "npm run check && npm run lint && npm run typecheck && npm run typecheck:test && npm test && npm run build"
   },
   "license": "MIT",
   "dependencies": {
@@ -25,6 +28,7 @@
     "preact": "^10.27.2"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.12",
     "@types/markdown-it": "^14.1.2",
     "esbuild": "^0.25.11",
     "typescript": "^5.9.3",

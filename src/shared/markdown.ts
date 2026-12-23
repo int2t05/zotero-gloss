@@ -93,7 +93,7 @@ function mathPlugin(md: MD, render: MathRenderer) {
     } else return false;
 
     let content = "";
-    let rest = first.slice(open.length);
+    const rest = first.slice(open.length);
     let line = startLine;
     let found = false;
     const closeIdx = rest.indexOf(close);

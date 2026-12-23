@@ -146,7 +146,10 @@ function textInsideBox(view: any, doc: Document, left: number, top: number, righ
           run = undefined;
           continue;
         }
-        if (!run) runs.push(run = []);
+        if (!run) {
+          run = [];
+          runs.push(run);
+        }
         run.push(word.cloneRange());
       }
     }

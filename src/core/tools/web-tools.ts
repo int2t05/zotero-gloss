@@ -94,7 +94,9 @@ export function webTools(ctx: ToolContext): Tool[] {
         ];
         if (sections) {
           lines.push("Sections (call arxiv_read with section=<index>):");
-          sections.forEach((s, i) => lines.push(`${i}. ${s.title} (${s.text.length} chars)`));
+          sections.forEach((s, i) => {
+            lines.push(`${i}. ${s.title} (${s.text.length} chars)`);
+          });
         } else {
           lines.push("No HTML full text available for this paper; only the abstract can be read.");
         }
