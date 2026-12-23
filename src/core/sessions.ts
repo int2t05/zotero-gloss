@@ -360,15 +360,22 @@ export class SessionRuntime {
     await this.generateConclusion(true);
   }
 
-  /** 清空会话结论并移除来源标记。 */
-  async clearConclusion(): Promise<void> {
+  /** 更新会话结论正文及来源标记，持久化并通知界面刷新。 */
+  async setConclusion(conclusion: string, source: ConclusionSource | null = null): Promise<void> {
+    const text = conclusion.trim();
+    const nextSource = text ? normalizeConclusionSource(source) : null;
     clearTimeout(this.conclusionTimer);
     this.summary?.abort();
-    await store.saveSessionConclusion(this.meta.id, "", null);
-    this.meta.conclusion = "";
-    this.conclusionSource = null;
+    await store.saveSessionConclusion(this.meta.id, text, nextSource);
+    this.meta.conclusion = text;
+    this.conclusionSource = nextSource;
     this.scheduleEmit();
     globalEvents.emit({ type: "sessions-changed", libraryID: this.meta.libraryID, itemKey: this.meta.itemKey });
+  }
+
+  /** 清空会话结论并移除来源标记。 */
+  async clearConclusion(): Promise<void> {
+    await this.setConclusion("", null);
   }
 
   private scheduleConclusion(): void {

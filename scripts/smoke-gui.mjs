@@ -525,7 +525,6 @@ async function main() {
             const sidebarHost = readerDoc?.querySelector("#glossOutlineView");
             const sidebarGutter = sidebarHost?.querySelector(".glo-gutter");
             const gutter = sidebarGutter || mainGutter;
-            const pill = win.document.querySelector(".glo-pill");
             const text = gutter?.textContent || "";
             const inSidebar = Boolean(sidebarGutter);
             const sidebarActive = readerDoc?.querySelector("#sidebarContainer")?.getAttribute("data-gloss-active") === "true";
@@ -549,7 +548,6 @@ async function main() {
                 gutterOwnerEqReader: g?.gutter?.ownerDocument === readerDoc,
                 panelExists: Boolean(sidebarHost),
                 panelKids: sidebarHost?.children?.length ?? -1,
-                pillHidden: pill?.hidden,
                 textSample: text.slice(0, 120),
                 outlineVisible: addon.getSettings().outlineVisible,
               },
@@ -712,9 +710,7 @@ async function main() {
         const ref = { libraryID: ${JSON.stringify(createdItem.libraryID)}, itemKey: ${JSON.stringify(createdItem.itemKey)} };
         const sessionId = await addon.sessions.activeSessionId(ref, true);
         const rt = await addon.sessions.open(sessionId);
-        rt.meta.conclusion = ${JSON.stringify(longLines)};
-        rt.conclusionSource = "auto";
-        rt.scheduleEmit?.();
+        await rt.setConclusion(${JSON.stringify(longLines)}, "auto");
         addon.panel?.show();
         return { sessionId, hasConclusion: Boolean(rt.meta?.conclusion) };
       `,
@@ -739,7 +735,7 @@ async function main() {
                 item.click();
                 return null;
               }
-              const menuBtn = doc.querySelector('.gl-menu-trigger, button[aria-haspopup="menu"]');
+              const menuBtn = doc.querySelector('button[aria-haspopup="menu"]');
               if (menuBtn) {
                 menuBtn.click();
                 return null;
@@ -771,24 +767,31 @@ async function main() {
           ),
         { timeoutMs: 15_000, intervalMs: 300, label: "reading conclusion drawer expanded" },
       );
-      if (!uiInfo.expanded || !uiInfo.hasCollapse) {
-        throw new Error(`结论抽屉展开状态异常：${JSON.stringify(uiInfo)}`);
-      }
-      if (uiInfo.barHeight < 20 || uiInfo.scrollHeight < 80) {
-        throw new Error(`结论抽屉布局尺寸异常：${JSON.stringify(uiInfo)}`);
-      }
-      await sleep(500);
+      let stats;
       const file = "07-reading-conclusion.png";
-      const stats = captureWindow({ captureScript, display: xvfb?.display, pid: child.pid, outPath: path.join(outDir, file), titleContains: "Zotero" });
-      await zoteroEval(
-        port,
-        `
-        const win = Zotero.getMainWindow();
-        const doc = win.document.querySelector("#gloss-root iframe.gl-frame")?.contentDocument;
-        const collapseBtn = doc ? [...doc.querySelectorAll("button")].find((b) => (b.textContent || "").trim() === "还原") : null;
-        collapseBtn?.click();
-      `,
-      );
+      try {
+        if (!uiInfo.expanded || !uiInfo.hasCollapse) {
+          throw new Error(`结论抽屉展开状态异常：${JSON.stringify(uiInfo)}`);
+        }
+        if (uiInfo.scrollOverflow !== true) {
+          throw new Error(`结论抽屉长文本未触发滚动溢出：${JSON.stringify(uiInfo)}`);
+        }
+        if (uiInfo.barHeight < 20 || uiInfo.scrollHeight < 80) {
+          throw new Error(`结论抽屉布局尺寸异常：${JSON.stringify(uiInfo)}`);
+        }
+        await sleep(500);
+        stats = captureWindow({ captureScript, display: xvfb?.display, pid: child.pid, outPath: path.join(outDir, file), titleContains: "Zotero" });
+      } finally {
+        await zoteroEval(
+          port,
+          `
+          const win = Zotero.getMainWindow();
+          const doc = win.document.querySelector("#gloss-root iframe.gl-frame")?.contentDocument;
+          const collapseBtn = doc ? [...doc.querySelectorAll("button")].find((b) => (b.textContent || "").trim() === "还原") : null;
+          collapseBtn?.click();
+        `,
+        ).catch(() => {});
+      }
       return {
         detail: `expanded=${uiInfo.expanded} · bar=${uiInfo.barHeight}px · scroll=${uiInfo.scrollHeight}px · overflow=${uiInfo.scrollOverflow}`,
         screenshot: file,
