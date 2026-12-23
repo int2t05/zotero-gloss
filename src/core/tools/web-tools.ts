@@ -4,6 +4,7 @@ import { getSettings } from "../config";
 import { sliceWithHint } from "../text";
 import { fetchPage, webSearch } from "../web";
 import { clip, ok, tool, type Tool, type ToolContext } from "./common";
+import { webSearchDescription } from "./tool-descriptions";
 
 const pageCache = new Map<string, { title: string; text: string; url: string }>();
 
@@ -11,8 +12,7 @@ export function webTools(ctx: ToolContext): Tool[] {
   const search = tool({
     name: "web_search",
     label: "网络搜索",
-    description:
-      "Search the web (DeepSeek search). Supports operators: site:, -site:, \"exact phrase\", -term, lang:zh,en, after:2025-01-01, before:2026. Returns titles, URLs and summaries; use web_fetch to read a page.",
+    description: webSearchDescription(getSettings().searchEngine),
     parameters: Type.Object({
       query: Type.String({ description: "Search query, max 128 chars" }),
       max_results: Type.Optional(Type.Number({ description: "Default 8, max 20" })),

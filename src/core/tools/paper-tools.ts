@@ -18,6 +18,7 @@ import { loadCachedOutline } from "../outline";
 import { outlineToMarkdown } from "../outline-schema";
 import { searchPages, sliceWithHint } from "../text";
 import { clip, ok, parsePages, tool, type Tool, type ToolContext } from "./common";
+import { PAPER_OVERVIEW_DESCRIPTION } from "./tool-descriptions";
 
 const itemKeyParam = Type.Optional(
   Type.String({ description: "Zotero item key of another library paper. Omit for the current paper." }),
@@ -45,9 +46,13 @@ export function paperTools(ctx: ToolContext): Tool[] {
   const overview = tool({
     name: "paper_overview",
     label: "论文概览",
-    description:
-      "Get a paper's metadata, abstract, page count, detected section headings (with page numbers) and annotation/session counts. Call this first before reading a paper; the full text is not in your context.",
-    parameters: Type.Object({ item_key: itemKeyParam }),
+    description: PAPER_OVERVIEW_DESCRIPTION,
+    parameters: Type.Object({
+      item_key: itemKeyParam,
+      include_outline: Type.Optional(
+        Type.Boolean({ description: "Whether to include the cached AI-generated outline summary (default true)." }),
+      ),
+    }),
     async execute(_id, p) {
       const item = resolvePaperItem(ctx, p.item_key);
       const meta = paperMetadata(item.parentItem || item);
@@ -69,9 +74,17 @@ export function paperTools(ctx: ToolContext): Tool[] {
       } else if (text.source !== "none") {
         lines.push("", "No section headings detected; use paper_search or read by pages.");
       }
-      const outline = ctx.sharedAttachmentID ? null : await loadCachedOutline({ libraryID: item.libraryID, itemKey: item.key });
+      const includeOutline = p.include_outline !== false;
+      const outline =
+        includeOutline && !ctx.sharedAttachmentID
+          ? await loadCachedOutline({ libraryID: item.libraryID, itemKey: item.key })
+          : null;
       if (outline) {
-        lines.push("", "Paper outline (文章脉络, AI-generated, shown to the user next to the PDF):", clip(outlineToMarkdown(outline), 4000));
+        lines.push(
+          "",
+          "Paper outline (文章脉络, AI-generated reference summary — not the PDF's original TOC, shown to the user next to the PDF):",
+          clip(outlineToMarkdown(outline), 4000),
+        );
       }
       if (ctx.sharedAttachmentID) lines.push("", "annotations: " + anns.length);
       else lines.push("", `annotations: ${anns.length}; AI chat sessions about this paper: ${sessions.length}`);
