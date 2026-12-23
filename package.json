@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit",
     "typecheck:test": "tsc -p tsconfig.test.json --noEmit",
     "test": "node --test test/*.test.ts",
+    "smoke:gui": "node scripts/smoke-gui.mjs",
     "verify": "npm run check && npm run typecheck && npm run typecheck:test && npm test && npm run build"
   },
   "license": "MIT",
