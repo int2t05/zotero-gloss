@@ -294,6 +294,7 @@ function mapToPdf(
   b: { x1: number; y1: number; x2: number; y2: number },
 ): SelectedRegion | null {
   const view = getPrimaryView(reader);
+  if (!view?._iframe) return null;
   const inner: Element = view._iframe;
   const ir = inner.getBoundingClientRect(); // in reader-document coordinates
   const ox = rr.left + ir.left;

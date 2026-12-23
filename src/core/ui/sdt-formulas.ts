@@ -1,4 +1,4 @@
-import { getPrimaryView, waive } from "../reader-utils";
+import { getPrimaryView } from "../reader-utils";
 import { formulaGroups, getSdtBlockSourceInfo } from "../outline-geometry";
 import { renderRegion } from "../vision";
 
