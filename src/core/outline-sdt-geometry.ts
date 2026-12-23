@@ -31,10 +31,12 @@ function pdfOverlapRatio(a: Rect, b: Rect): number {
 }
 
 function pdfCenterDistSq(a: Rect, b: Rect): number {
-  const ax = (a[0] + a[2]) / 2;
-  const ay = (a[1] + a[3]) / 2;
-  const bx = (b[0] + b[2]) / 2;
-  const by = (b[1] + b[3]) / 2;
+  const [ax1 = 0, ay1 = 0, ax2 = 0, ay2 = 0] = a;
+  const [bx1 = 0, by1 = 0, bx2 = 0, by2 = 0] = b;
+  const ax = (ax1 + ax2) / 2;
+  const ay = (ay1 + ay2) / 2;
+  const bx = (bx1 + bx2) / 2;
+  const by = (by1 + by2) / 2;
   return (ax - bx) ** 2 + (ay - by) ** 2;
 }
 
@@ -301,8 +303,8 @@ export function mapCropSelection(source: number[], image: CropBox, selection: Cr
   const w = image.right - image.left, h = image.bottom - image.top;
   if (!(w > 0 && h > 0) || ![0, 90, 180, 270].includes(rotation)) return [];
   const [x1, y1, x2, y2] = source;
-  if (!(x2 > x1 && y2 > y1)) return [];
-  const point = (x: number, y: number) => {
+  if (x1 === undefined || y1 === undefined || x2 === undefined || y2 === undefined || !(x2 > x1 && y2 > y1)) return [];
+  const point = (x: number, y: number): [number, number] => {
     const u = (x - image.left) / w, v = (y - image.top) / h;
     const [a, b] = rotation === 90 ? [v, u] : rotation === 180 ? [1-u, v] : rotation === 270 ? [1-v, 1-u] : [u, 1-v];
     return [x1 + a * (x2 - x1), y1 + b * (y2 - y1)];
@@ -317,7 +319,11 @@ export function mapCropSelection(source: number[], image: CropBox, selection: Cr
 export function cropAnnotationBox(source: number[], rect: number[], rotation = 0): CropBox | null {
   const [x, y, r, t] = source;
   const [l, b, right, top] = rect;
-  if (!(x <= l && l < right && right <= r && y <= b && b < top && top <= t)) return null;
+  if (
+    x === undefined || y === undefined || r === undefined || t === undefined
+    || l === undefined || b === undefined || right === undefined || top === undefined
+    || !(x <= l && l < right && right <= r && y <= b && b < top && top <= t)
+  ) return null;
   const u = (l-x)/(r-x), v = (b-y)/(t-y), w = (right-x)/(r-x), h = (top-y)/(t-y);
   switch (rotation) {
     case 0: return { left: u, top: 1-h, right: w, bottom: 1-v };
