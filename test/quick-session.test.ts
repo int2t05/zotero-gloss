@@ -30,10 +30,11 @@ async function loadQuickService() {
             if (stubs.has(args.path)) return { path: args.path, namespace: "stub" };
             return null;
           });
-          build.onLoad({ filter: /.*/, namespace: "stub" }, (args) => ({
-            contents: stubs.get(args.path)!,
-            loader: "js",
-          }));
+          build.onLoad({ filter: /.*/, namespace: "stub" }, (args) => {
+            const contents = stubs.get(args.path);
+            if (contents === undefined) throw new Error(`Missing stub for ${args.path}`);
+            return { contents, loader: "js" };
+          });
         },
       },
     ],
@@ -98,10 +99,11 @@ async function loadSessionManager() {
             if (stubs.has(args.path)) return { path: args.path, namespace: "stub" };
             return null;
           });
-          build.onLoad({ filter: /.*/, namespace: "stub" }, (args) => ({
-            contents: stubs.get(args.path)!,
-            loader: "js",
-          }));
+          build.onLoad({ filter: /.*/, namespace: "stub" }, (args) => {
+            const contents = stubs.get(args.path);
+            if (contents === undefined) throw new Error(`Missing stub for ${args.path}`);
+            return { contents, loader: "js" };
+          });
         },
       },
     ],

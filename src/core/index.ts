@@ -281,7 +281,7 @@ class GlossAddon implements GlossApi {
     let count = 0;
     try {
       const sel = await selectRegion(win, reader, true);
-      if (!sel || sel.mode !== "sdt") return;
+      if (sel?.mode !== "sdt") return;
       const att = Zotero.Items.get(reader.itemID);
       if (!att?.isEditable() || !att.isPDFAttachment()) throw new Error("当前 PDF 不允许批注");
       if (sel.rect.length === 4) {
@@ -336,9 +336,11 @@ class GlossAddon implements GlossApi {
   }
 
   private async openRegion(reader: any, sel: SelectedRegion): Promise<void> {
+    const win = this.win;
+    if (!win) return;
     const img =
       sel.mode === "sdt"
-        ? await captureSdtRegion(this.win!, reader, sel)
+        ? await captureSdtRegion(win, reader, sel)
         : await renderRegion(reader, sel.pageIndex, sel.rect);
     this.card?.open(`框图提问 · ${BRAND_ZH}`, { left: sel.screen.left, top: sel.screen.top, bottom: sel.screen.bottom });
     this.quick.startImage(reader.itemID, img);

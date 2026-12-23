@@ -45,7 +45,7 @@ function loadMermaid(): Promise<any> {
  */
 function sizeSvg(svg: string): string {
   let el: Element | null = new DOMParser().parseFromString(svg, "image/svg+xml").documentElement;
-  if (!el || el.nodeName !== "svg") {
+  if (el?.nodeName !== "svg") {
     el = new DOMParser().parseFromString(svg, "text/html").querySelector("svg");
     if (!el) throw new Error("invalid SVG output");
   }

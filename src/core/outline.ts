@@ -119,7 +119,8 @@ export class OutlineService {
     this.running = true;
     try {
       while (this.queue.length) {
-        const ref = this.queue.shift()!;
+        const ref = this.queue.shift();
+        if (!ref) break;
         const job = { key: paperKey(ref), ctrl: new AbortController() };
         this.current = job;
         try {

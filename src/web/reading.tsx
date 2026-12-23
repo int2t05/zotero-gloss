@@ -114,10 +114,10 @@ export function Reading({
       <div class="reading-tabs" role="tablist" aria-label="论文内容">
         {tabs.map(name => (
           <button
+            type="button"
             class="reading-tab"
             role="tab"
             aria-selected={name === view}
-            aria-pressed={name === view}
             onClick={() => load(name)}
           >
             {name}
@@ -134,7 +134,7 @@ export function Reading({
           {expanded ? "还原" : "展开"}
         </button>
         {onClose && (
-          <button class="reading-close" title="收起" aria-label="收起" onClick={onClose}>×</button>
+          <button type="button" class="reading-close" title="收起" aria-label="收起" onClick={onClose}>×</button>
         )}
       </div>
       {message && <div class="reading-info" role="status">{message}</div>}
@@ -148,12 +148,12 @@ export function Reading({
                 </span>
                 <span class="reading-conclusion-actions">
                   {onRegenerateConclusion && (
-                    <button class="reading-btn" disabled={busyConclusion} onClick={() => void regenerateConclusion()}>
+                    <button type="button" class="reading-btn" disabled={busyConclusion} onClick={() => void regenerateConclusion()}>
                       {busyConclusion ? "生成中…" : "重新生成"}
                     </button>
                   )}
                   {onClearConclusion && (
-                    <button class="reading-btn" disabled={busyConclusion} onClick={() => void clearConclusion()}>
+                    <button type="button" class="reading-btn" disabled={busyConclusion} onClick={() => void clearConclusion()}>
                       清空
                     </button>
                   )}
@@ -168,11 +168,11 @@ export function Reading({
             <>
               <div class="reading-toolbar">
                 <div class="reading-pager">
-                  <button class="reading-btn" disabled={page.number === 1} onClick={() => load(view, page.number - 1)}>上一页</button>
+                  <button type="button" class="reading-btn" disabled={page.number === 1} onClick={() => load(view, page.number - 1)}>上一页</button>
                   <span class="reading-page-num">{page.number} / {page.total}</span>
-                  <button class="reading-btn" disabled={page.number === page.total} onClick={() => load(view, page.number + 1)}>下一页</button>
+                  <button type="button" class="reading-btn" disabled={page.number === page.total} onClick={() => load(view, page.number + 1)}>下一页</button>
                 </div>
-                <button class="reading-btn accent" disabled={!page.text} onClick={() => quote(page.text, String(page.number))}>引用本页</button>
+                <button type="button" class="reading-btn accent" disabled={!page.text} onClick={() => quote(page.text, String(page.number))}>引用本页</button>
               </div>
               <div class="reading-scroll">
                 <div class="reading-text">{page.text || "此页没有可提取的文字"}</div>
@@ -192,14 +192,14 @@ export function Reading({
                 />
                 <span class="reading-count">{visible.length} 条</span>
                 {visible.length > 0 && (
-                  <button class="reading-btn" onClick={() => setSelected(selected.length ? [] : visible.map(a => a.key))}>
+                  <button type="button" class="reading-btn" onClick={() => setSelected(selected.length ? [] : visible.map(a => a.key))}>
                     {selected.length ? "取消" : "全选"}
                   </button>
                 )}
                 {selected.length > 0 && (
-                  <button class="reading-btn danger" onClick={remove}>删除 {selected.length}</button>
+                  <button type="button" class="reading-btn danger" onClick={remove}>删除 {selected.length}</button>
                 )}
-                <button class="reading-btn" onClick={() => load(view)}>刷新</button>
+                <button type="button" class="reading-btn" onClick={() => load(view)}>刷新</button>
               </div>
               <div class="reading-scroll">
                 {!message && !visible.length && (
@@ -215,12 +215,13 @@ export function Reading({
                           checked={selected.includes(a.key)}
                           onChange={() => setSelected(prev => prev.includes(a.key) ? prev.filter(k => k !== a.key) : [...prev, a.key])}
                         />
-                        <button class="reading-meta-btn" onClick={() => api.openAnnotation(libraryID, a.key)}>第 {a.page} 页</button>
+                        <button type="button" class="reading-meta-btn" onClick={() => api.openAnnotation(libraryID, a.key)}>第 {a.page} 页</button>
                         {a.tags.length > 0 && <span class="reading-tags">{a.tags.join(" · ")}</span>}
                         <span class="reading-card-actions">
-                          <button class="reading-meta-btn" onClick={() => edit(a)}>编辑</button>
+                          <button type="button" class="reading-meta-btn" onClick={() => edit(a)}>编辑</button>
                           {(a.text || a.comment) && (
                             <button
+                              type="button"
                               class="reading-meta-btn"
                               onClick={() => quote([a.text, a.comment].filter(Boolean).join("\n"), String(a.pageIndex == null ? a.page : a.pageIndex + 1))}
                             >

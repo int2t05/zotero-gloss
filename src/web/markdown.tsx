@@ -31,14 +31,14 @@ md.renderer.rules.link_open = (tokens, idx, options, env, self) => {
 };
 
 // ```mermaid fences → placeholder hydrated into a diagram after render
-const defaultFence = md.renderer.rules.fence!;
+const defaultFence = md.renderer.rules.fence;
 md.renderer.rules.fence = (tokens, idx, options, env, self) => {
   const t = tokens[idx];
   if (t.info.trim().toLowerCase() === "mermaid") {
     const code = md.utils.escapeHtml(t.content.trim());
     return `<div class="mermaid-block" data-code="${code}"><pre class="mermaid-src"><code>${code}</code></pre></div>\n`;
   }
-  return defaultFence(tokens, idx, options, env, self);
+  return defaultFence ? defaultFence(tokens, idx, options, env, self) : self.renderToken(tokens, idx, options);
 };
 
 export function renderMarkdown(text: string): string {

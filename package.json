@@ -9,7 +9,7 @@
     "build:dev": "node scripts/build.mjs --dev",
     "build:public": "node scripts/build.mjs --public",
     "check": "node scripts/check-standards.mjs",
-    "lint": "biome lint",
+    "lint": "biome lint --error-on-warnings",
     "format:check": "biome format",
     "typecheck": "tsc --noEmit",
     "typecheck:test": "tsc -p tsconfig.test.json --noEmit",

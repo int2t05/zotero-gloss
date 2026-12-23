@@ -241,8 +241,9 @@ export class SdtLightbox {
     if (!rawTarget || typeof rawTarget.closest !== "function") return null;
     const img = (rawTarget.tagName === "IMG" ? rawTarget : rawTarget.closest("img")) as HTMLImageElement | null;
     const fig = rawTarget.closest("figure.gloss-formula, figure.sdt-source-crop, figure.sdt-image, figure[data-ref-path]");
-    if ((!fig && !img) || rawTarget.closest("button")) return null;
-    const figureEl = fig || img!;
+    if (rawTarget.closest("button")) return null;
+    const figureEl = fig || img;
+    if (!figureEl) return null;
     const rect = figureEl.getBoundingClientRect();
     // 过滤极小图标，避免误触
     if (!figureEl.matches(".sdt-math") && (rect.width < 48 || rect.height < 36)) return null;

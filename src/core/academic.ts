@@ -84,7 +84,8 @@ const htmlCache = new Map<string, ArxivSection[] | null>();
 /** Full text from arxiv.org/html/<id> split into top-level sections. */
 export async function arxivSections(id: string, signal?: AbortSignal): Promise<ArxivSection[] | null> {
   const key = normalizeArxivId(id);
-  if (htmlCache.has(key)) return htmlCache.get(key)!;
+  const cached = htmlCache.get(key);
+  if (cached !== undefined) return cached;
   const res = await httpGet(`https://arxiv.org/html/${key}`, { signal });
   if (!res.ok) {
     htmlCache.set(key, null);
@@ -106,7 +107,10 @@ export async function arxivSections(id: string, signal?: AbortSignal): Promise<A
   }
   if (sections.length <= 1) sections.push({ title: "Full text", text: domToText(article, res.url, false) });
   htmlCache.set(key, sections);
-  if (htmlCache.size > 20) htmlCache.delete(htmlCache.keys().next().value!);
+  if (htmlCache.size > 20) {
+    const oldestKey = htmlCache.keys().next().value;
+    if (oldestKey !== undefined) htmlCache.delete(oldestKey);
+  }
   return sections;
 }
 

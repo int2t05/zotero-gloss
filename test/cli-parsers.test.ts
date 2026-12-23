@@ -15,7 +15,9 @@ test("claude: session, streamed text, MCP calls left to the bridge, success", ()
   assert.deepEqual(ev[0], { type: "session", id: "5694c7b7-734b-4049-b944-8b266d83c6db" });
   assert.match(textOf(ev), /PINEAPPLE-42/);
   // text arrived as deltas: the full assistant message must not be emitted again
-  assert.equal(textOf(ev).match(/PINEAPPLE-42/g)!.length, 1);
+  const matches = textOf(ev).match(/PINEAPPLE-42/g);
+  assert.ok(matches);
+  assert.equal(matches.length, 1);
   assert.ok(!ev.some((e) => e.type === "tool_start"), "mcp__zotero__ calls are reported by the bridge");
   assert.deepEqual(ev[ev.length - 1], { type: "done", ok: true });
 });

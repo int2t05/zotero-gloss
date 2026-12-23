@@ -79,8 +79,9 @@ export class QuickCard {
     const W = this.win.innerWidth;
     const H = this.win.innerHeight;
     this.stopFit();
-    this.fit = !!opts?.fitText;
-    const saved = this.fit ? fitSize(opts!.fitText!) : this.savedSize();
+    const fitText = opts?.fitText;
+    this.fit = !!fitText;
+    const saved = fitText ? fitSize(fitText) : this.savedSize();
     const w = clamp(saved.w, this.fit ? FIT_MIN_W : MIN_W, W - 20);
     const hgt = clamp(saved.h, this.fit ? FIT_MIN_H : MIN_H, H - 20);
     this.card.classList.toggle("gl-card-fit", this.fit);

@@ -88,7 +88,7 @@ export function columnBounds(chars: PdfChar[], x1: number, x2: number): [number,
     minX = Math.min(minX, ch.rect[0]);
     maxX = Math.max(maxX, ch.rect[2]);
   }
-  if (!isFinite(minX)) return [x1, x2];
+  if (!Number.isFinite(minX)) return [x1, x2];
   const mid = (minX + maxX) / 2;
   const slack = (maxX - minX) * 0.03;
   if (x2 <= mid + slack) return [minX, mid];
