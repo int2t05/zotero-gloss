@@ -15,7 +15,11 @@ export interface PaperContext {
 
 function sameCtx(a: PaperContext | null, b: PaperContext | null): boolean {
   if (!a || !b) return a === b;
-  return a.ref.libraryID === b.ref.libraryID && a.ref.itemKey === b.ref.itemKey && a.attachmentID === b.attachmentID;
+  return (
+    a.ref.libraryID === b.ref.libraryID &&
+    a.ref.itemKey === b.ref.itemKey &&
+    a.attachmentID === b.attachmentID
+  );
 }
 
 export class ContextTracker {
@@ -27,13 +31,15 @@ export class ContextTracker {
 
   start(): void {
     this.notifierID = Zotero.Notifier.registerObserver(
-      { notify: () => {
-        if (this.pending) return;
-        this.pending = setTimeout(() => {
-          this.pending = undefined;
-          this.refresh();
-        }, 50);
-      } },
+      {
+        notify: () => {
+          if (this.pending) return;
+          this.pending = setTimeout(() => {
+            this.pending = undefined;
+            this.refresh();
+          }, 50);
+        },
+      },
       ["tab", "item"],
       "gloss-context",
     );

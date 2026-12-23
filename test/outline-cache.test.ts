@@ -78,8 +78,14 @@ test("单 PDF 文献：loadCachedOutline 迁移旧父条目键，clear 同步清
     isPDFAttachment: () => true,
     isFileAttachment: () => true,
   };
-  const items = new Map<number, any>([[1, parent], [2, att]]);
-  const byKey = new Map<string, any>([["1/PARENT1", parent], ["1/ATT1", att]]);
+  const items = new Map<number, any>([
+    [1, parent],
+    [2, att],
+  ]);
+  const byKey = new Map<string, any>([
+    ["1/PARENT1", parent],
+    ["1/ATT1", att],
+  ]);
   const Zotero = {
     Items: {
       get: (ids: number[]) => ids.map((id) => items.get(id)).filter(Boolean),
@@ -136,8 +142,16 @@ test("多 PDF 文献：pump 写入权威主附件键，不迁移旧父键，clea
     isPDFAttachment: () => true,
     isFileAttachment: () => true,
   };
-  const items = new Map<number, any>([[1, parent], [2, att1], [3, att2]]);
-  const byKey = new Map<string, any>([["1/PARENT2", parent], ["1/ATT_A", att1], ["1/ATT_B", att2]]);
+  const items = new Map<number, any>([
+    [1, parent],
+    [2, att1],
+    [3, att2],
+  ]);
+  const byKey = new Map<string, any>([
+    ["1/PARENT2", parent],
+    ["1/ATT_A", att1],
+    ["1/ATT_B", att2],
+  ]);
   const Zotero = {
     Items: {
       get: (ids: number[]) => ids.map((id) => items.get(id)).filter(Boolean),
@@ -146,13 +160,19 @@ test("多 PDF 文献：pump 写入权威主附件键，不迁移旧父键，clea
     ItemTypes: { getName: () => "journalArticle" },
     PDFWorker: { getFullText: async () => ({ text: "Hello world testing quote", totalPages: 1 }) },
     Prefs: { get: () => undefined },
-    logError: (e: unknown) => { throw e; },
+    logError: (e: unknown) => {
+      throw e;
+    },
   };
   const { OutlineService, loadCachedOutline } = await loadOutlineModule(Zotero, store);
   store.set("outline:v1:1/PARENT2", JSON.stringify(makeOutline("legacy")));
   store.set("outline:v1:1/ATT_B", JSON.stringify(makeOutline("att-b")));
 
-  assert.equal(await loadCachedOutline({ libraryID: 1, itemKey: "PARENT2" }), null, "多 PDF 不得迁移旧父键");
+  assert.equal(
+    await loadCachedOutline({ libraryID: 1, itemKey: "PARENT2" }),
+    null,
+    "多 PDF 不得迁移旧父键",
+  );
   assert.equal((await loadCachedOutline({ libraryID: 1, itemKey: "ATT_B" }))?.oneLine, "att-b");
 
   const service = new OutlineService();
@@ -168,7 +188,10 @@ test("多 PDF 文献：pump 写入权威主附件键，不迁移旧父键，clea
   const legacyRaw = store.get("outline:v1:1/PARENT2");
   assert.ok(legacyRaw !== undefined, "旧父键缓存应保留");
   assert.equal(JSON.parse(legacyRaw).oneLine, "legacy", "不得覆盖旧父键");
-  assert.equal((await loadCachedOutline({ libraryID: 1, itemKey: "PARENT2" }))?.oneLine, "generated");
+  assert.equal(
+    (await loadCachedOutline({ libraryID: 1, itemKey: "PARENT2" }))?.oneLine,
+    "generated",
+  );
 
   await service.clear({ libraryID: 1, itemKey: "PARENT2" });
   assert.equal(store.has("outline:v1:1/ATT_A"), false);
@@ -191,7 +214,8 @@ test("无 PDF 附件时回退使用 ref 键读写与清除", async () => {
   const Zotero = {
     Items: {
       get: () => [],
-      getByLibraryAndKey: (lib: number, key: string) => (lib === 2 && key === "NO_PDF" ? item : null),
+      getByLibraryAndKey: (lib: number, key: string) =>
+        lib === 2 && key === "NO_PDF" ? item : null,
     },
     Prefs: { get: () => undefined },
   };
@@ -241,11 +265,17 @@ test("paper_overview 在多 PDF 场景下将当前附件 item 键传给 loadCach
     isFileAttachment: () => true,
     getAnnotations: () => [],
   };
-  const items = new Map<number, any>([[1, parent], [2, attA], [3, attB]]);
+  const items = new Map<number, any>([
+    [1, parent],
+    [2, attA],
+    [3, attB],
+  ]);
   const Zotero = {
     Items: {
-      get: (ids: number[]) => (Array.isArray(ids) ? ids.map((id) => items.get(id)).filter(Boolean) : items.get(ids)),
-      getByLibraryAndKey: (lib: number, key: string) => (lib === 1 && key === "PARENT_KEY" ? parent : null),
+      get: (ids: number[]) =>
+        Array.isArray(ids) ? ids.map((id) => items.get(id)).filter(Boolean) : items.get(ids),
+      getByLibraryAndKey: (lib: number, key: string) =>
+        lib === 1 && key === "PARENT_KEY" ? parent : null,
     },
     ItemTypes: { getName: () => "journalArticle" },
     PDFWorker: { getFullText: async () => ({ text: "Hello world", totalPages: 1 }) },
@@ -261,12 +291,18 @@ test("paper_overview 在多 PDF 场景下将当前附件 item 键传给 loadCach
       {
         name: "mock-deps",
         setup(b) {
-          b.onResolve({ filter: /^\.\.\/outline$/ }, () => ({ path: "mock-outline", namespace: "mock" }));
+          b.onResolve({ filter: /^\.\.\/outline$/ }, () => ({
+            path: "mock-outline",
+            namespace: "mock",
+          }));
           b.onLoad({ filter: /^mock-outline$/, namespace: "mock" }, () => ({
             contents: `export const loadCachedOutline = async (ref) => { globalThis.__captured.push(ref); return null; };`,
             loader: "js",
           }));
-          b.onResolve({ filter: /^\.\.\/store$/ }, () => ({ path: "mock-store", namespace: "mock" }));
+          b.onResolve({ filter: /^\.\.\/store$/ }, () => ({
+            path: "mock-store",
+            namespace: "mock",
+          }));
           b.onLoad({ filter: /^mock-store$/, namespace: "mock" }, () => ({
             contents: `export const listSessionsForPaper = async () => [];`,
             loader: "js",
@@ -278,7 +314,10 @@ test("paper_overview 在多 PDF 场景下将当前附件 item 键传给 loadCach
   (globalThis as any).__captured = captured;
   const outFile = outputFiles[0];
   assert.ok(outFile !== undefined);
-  const { paperTools } = new Function("module", "Zotero", outFile.text + "\nreturn module.exports")({}, Zotero);
+  const { paperTools } = new Function("module", "Zotero", outFile.text + "\nreturn module.exports")(
+    {},
+    Zotero,
+  );
   const tools = paperTools({
     paper: { libraryID: 1, itemKey: "PARENT_KEY" },
     currentAttachment: () => attB,

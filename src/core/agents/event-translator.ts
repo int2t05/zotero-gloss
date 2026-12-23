@@ -82,10 +82,20 @@ export class CliEventTranslator {
   /** 记录一次工具调用开始。 */
   toolStart(call: ToolCallInfo): AgentEvent[] {
     const cur = this.ensureCur();
-    cur.content.push({ type: "toolCall", id: call.id, name: call.name, arguments: call.args || {} });
+    cur.content.push({
+      type: "toolCall",
+      id: call.id,
+      name: call.name,
+      arguments: call.args || {},
+    });
     this.pending.add(call.id);
     return [
-      { type: "tool_execution_start", toolCallId: call.id, toolName: call.name, args: call.args } as AgentEvent,
+      {
+        type: "tool_execution_start",
+        toolCallId: call.id,
+        toolName: call.name,
+        args: call.args,
+      } as AgentEvent,
       { type: "message_update", message: cur } as AgentEvent,
     ];
   }
@@ -104,7 +114,13 @@ export class CliEventTranslator {
       timestamp: this.now(),
     });
     const out: AgentEvent[] = [
-      { type: "tool_execution_end", toolCallId: call.id, toolName: call.name, result: { content, details }, isError } as AgentEvent,
+      {
+        type: "tool_execution_end",
+        toolCallId: call.id,
+        toolName: call.name,
+        result: { content, details },
+        isError,
+      } as AgentEvent,
     ];
     const calls = cur.content.filter((c: any) => c.type === "toolCall");
     if (calls.length && calls.every((c: any) => this.results.has(c.id))) {
@@ -185,7 +201,9 @@ export class CliEventTranslator {
       if (type === "text") last.text += delta;
       else last.thinking += delta;
     } else {
-      cur.content.push(type === "text" ? { type: "text", text: delta } : { type: "thinking", thinking: delta });
+      cur.content.push(
+        type === "text" ? { type: "text", text: delta } : { type: "thinking", thinking: delta },
+      );
     }
     out.push({ type: "message_update", message: cur } as AgentEvent);
     return out;

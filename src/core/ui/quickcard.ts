@@ -34,7 +34,11 @@ export class QuickCard {
     if (e.key === "Escape" && !this.card.hidden) this.close();
   };
 
-  constructor(private win: any, private onClose: () => void, private onOpenPanel: () => void) {
+  constructor(
+    private win: any,
+    private onClose: () => void,
+    private onOpenPanel: () => void,
+  ) {
     this.doc = win.document;
     ensureStylesheet(this.doc);
     this.root = h(this.doc, "div", { id: "gloss-quick-root", class: "gl-root" });
@@ -70,10 +74,17 @@ export class QuickCard {
    * is sized from the text length and then follows its content height, instead of reusing the
    * remembered size of the chat-style card.
    */
-  open(title: string, anchor: { left: number; top: number; bottom: number } | null, opts?: { fitText?: number }): void {
+  open(
+    title: string,
+    anchor: { left: number; top: number; bottom: number } | null,
+    opts?: { fitText?: number },
+  ): void {
     this.titleEl.textContent = title;
     if (!this.frame) {
-      this.frame = h(this.doc, "iframe", { class: "gl-frame", src: `chrome://gloss/content/chat.html?mode=quick&v=${__BUILD_ID__}` }) as HTMLIFrameElement;
+      this.frame = h(this.doc, "iframe", {
+        class: "gl-frame",
+        src: `chrome://gloss/content/chat.html?mode=quick&v=${__BUILD_ID__}`,
+      }) as HTMLIFrameElement;
       this.card.append(this.frame);
     }
     const W = this.win.innerWidth;
@@ -90,7 +101,12 @@ export class QuickCard {
     if (anchor && top + hgt > H - 10) top = anchor.top - hgt - 8;
     left = clamp(left, 10, W - w - 10);
     top = clamp(top, 10, H - hgt - 10);
-    Object.assign(this.card.style, { left: `${left}px`, top: `${top}px`, width: `${w}px`, height: `${hgt}px` });
+    Object.assign(this.card.style, {
+      left: `${left}px`,
+      top: `${top}px`,
+      width: `${w}px`,
+      height: `${hgt}px`,
+    });
     this.card.hidden = false;
     if (this.fit) {
       this.anchorTop = anchor ? { top: anchor.top, bottom: anchor.bottom } : null;
@@ -125,7 +141,10 @@ export class QuickCard {
       if (Math.abs(want - r.height) < 3) return;
       let top = r.top;
       // Keep the card next to the passage: if it grows past the bottom, open above the anchor
-      if (top + want > H - 10) top = this.anchorTop ? Math.max(10, this.anchorTop.top - want - 8) : Math.max(10, H - want - 10);
+      if (top + want > H - 10)
+        top = this.anchorTop
+          ? Math.max(10, this.anchorTop.top - want - 8)
+          : Math.max(10, H - want - 10);
       this.card.style.height = `${want}px`;
       this.card.style.top = `${top}px`;
     } catch {

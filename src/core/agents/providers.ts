@@ -32,7 +32,8 @@ export const CLI_PROVIDERS: Record<CliProviderId, CliProviderDef> = {
     thinkingLevels: ["low", "medium", "high", "xhigh", "max"],
     supportsImages: true,
     parser: claudeParser,
-    install: "npm i -g @anthropic-ai/claude-code（或 brew install claude-code），然后运行一次 claude 登录",
+    install:
+      "npm i -g @anthropic-ai/claude-code（或 brew install claude-code），然后运行一次 claude 登录",
   },
   codex: {
     id: "codex",
@@ -73,8 +74,16 @@ export const CLI_PRESET_MODELS: Record<CliProviderId, DiscoveredCliModel[]> = {
     { id: "sonnet", label: "Claude Sonnet", efforts: ["low", "medium", "high", "xhigh", "max"] },
     { id: "opus", label: "Claude Opus", efforts: ["low", "medium", "high", "xhigh", "max"] },
     { id: "haiku", label: "Claude Haiku", efforts: ["low", "medium", "high"] },
-    { id: "claude-sonnet-4-6", label: "Claude Sonnet 4.6", efforts: ["low", "medium", "high", "xhigh", "max"] },
-    { id: "claude-opus-4-6", label: "Claude Opus 4.6", efforts: ["low", "medium", "high", "xhigh", "max"] },
+    {
+      id: "claude-sonnet-4-6",
+      label: "Claude Sonnet 4.6",
+      efforts: ["low", "medium", "high", "xhigh", "max"],
+    },
+    {
+      id: "claude-opus-4-6",
+      label: "Claude Opus 4.6",
+      efforts: ["low", "medium", "high", "xhigh", "max"],
+    },
     { id: "claude-haiku-4-5", label: "Claude Haiku 4.5", efforts: ["low", "medium", "high"] },
   ],
   codex: [
@@ -116,14 +125,16 @@ export function parseAgyModelsOutput(raw: string): DiscoveredCliModel[] {
     if (suffixBase && suffixEffort && !/orchestrator/i.test(rawId)) {
       const baseId = suffixBase;
       const effort = suffixEffort.toLowerCase();
-      const baseLabel = rawLabel.replace(/\s*\((minimal|low|medium|high|xhigh|max)\)\s*$/i, "").trim() || baseId;
+      const baseLabel =
+        rawLabel.replace(/\s*\((minimal|low|medium|high|xhigh|max)\)\s*$/i, "").trim() || baseId;
       let g = byBase.get(baseId);
       if (!g) {
         g = { kind: "family", baseId, baseLabel, variants: [] };
         byBase.set(baseId, g);
         order.push(g);
       }
-      if (!g.variants.some((v) => v.effort === effort)) g.variants.push({ rawId, rawLabel: rawLabel.trim(), effort });
+      if (!g.variants.some((v) => v.effort === effort))
+        g.variants.push({ rawId, rawLabel: rawLabel.trim(), effort });
     } else {
       order.push({ kind: "fixed", baseId: rawId, baseLabel: rawLabel.trim(), variants: [] });
     }
@@ -150,7 +161,9 @@ export function parseAgyCatalogJson(raw?: string | null): DiscoveredCliModel[] {
       .map((x) => ({
         id: String(x.id).trim(),
         label: String(x.label || x.id).trim(),
-        efforts: Array.isArray(x.efforts) ? x.efforts.filter((e: any) => EFFORT_ORDER.includes(e)) : [],
+        efforts: Array.isArray(x.efforts)
+          ? x.efforts.filter((e: any) => EFFORT_ORDER.includes(e))
+          : [],
       }));
   } catch {
     return [];
@@ -158,7 +171,11 @@ export function parseAgyCatalogJson(raw?: string | null): DiscoveredCliModel[] {
 }
 
 /** Supported --effort levels for a specific CLI model; empty = fixed effort (never pass --effort). */
-export function cliModelEfforts(provider: CliProviderId, modelName: string, agyCatalog: DiscoveredCliModel[] = []): string[] {
+export function cliModelEfforts(
+  provider: CliProviderId,
+  modelName: string,
+  agyCatalog: DiscoveredCliModel[] = [],
+): string[] {
   const m = (modelName || "").trim();
   if (!m) return CLI_PROVIDERS[provider].thinkingLevels;
   if (provider === "agy") {
@@ -171,7 +188,9 @@ export function cliModelEfforts(provider: CliProviderId, modelName: string, agyC
   return preset ? preset.efforts : CLI_PROVIDERS[provider].thinkingLevels;
 }
 
-export function parseCliModelId(id: string | undefined | null): { provider: CliProviderId; model: string } | null {
+export function parseCliModelId(
+  id: string | undefined | null,
+): { provider: CliProviderId; model: string } | null {
   if (!id) return null;
   const i = id.indexOf(":");
   const provider = (i < 0 ? id : id.slice(0, i)) as CliProviderId;
@@ -223,17 +242,32 @@ export function cliModelEntries(
   for (const p of CLI_PROVIDER_IDS) {
     if (!enabled[p]) continue;
     const def = CLI_PROVIDERS[p];
-    out.push({ id: p, name: `${def.label}（默认模型）`, provider: p, model: "", efforts: def.thinkingLevels });
+    out.push({
+      id: p,
+      name: `${def.label}（默认模型）`,
+      provider: p,
+      model: "",
+      efforts: def.thinkingLevels,
+    });
     if (p === "agy") {
       for (const c of agyCatalog) {
         const fullId = `agy:${c.id}`;
         if (!out.some((e) => e.id === fullId)) {
-          out.push({ id: fullId, name: `${def.label} · ${c.label}`, provider: "agy", model: c.id, efforts: c.efforts });
+          out.push({
+            id: fullId,
+            name: `${def.label} · ${c.label}`,
+            provider: "agy",
+            model: c.id,
+            efforts: c.efforts,
+          });
         }
       }
     }
     const presets = CLI_PRESET_MODELS[p];
-    for (const m of String(extra[p] || "").split(/[,\s]+/).map((s) => s.trim()).filter(Boolean)) {
+    for (const m of String(extra[p] || "")
+      .split(/[,\s]+/)
+      .map((s) => s.trim())
+      .filter(Boolean)) {
       const fullId = `${p}:${m}`;
       if (out.some((e) => e.id === fullId)) continue;
       const known = (p === "agy" ? agyCatalog : presets).find((c) => c.id === m);
@@ -282,28 +316,48 @@ function inlineInstructions(spec: CliTurnSpec): string {
   return `<instructions>\n${spec.systemPrompt.trim()}\n</instructions>\n\n${spec.prompt}`;
 }
 
-export function buildAgyStreamArgs(spec: Pick<CliTurnSpec, "resumeId" | "agyMode" | "model" | "effort" | "ephemeral">): string[] {
+export function buildAgyStreamArgs(
+  spec: Pick<CliTurnSpec, "resumeId" | "agyMode" | "model" | "effort" | "ephemeral">,
+): string[] {
   const args = ["--input-format", "stream-json", "--output-format", "stream-json"];
   if (spec.ephemeral) args.push("--disable-slash-commands");
   if (spec.resumeId) args.push("--conversation", spec.resumeId);
   if (spec.agyMode === "auto") args.push("--dangerously-skip-permissions");
   else if (spec.agyMode) args.push("--mode", spec.agyMode);
   if (spec.model) args.push("--model", spec.model);
-  const allowEffort = !spec.model || (!BAKED_EFFORT_RE.test(spec.model) && !/orchestrator/i.test(spec.model));
+  const allowEffort =
+    !spec.model || (!BAKED_EFFORT_RE.test(spec.model) && !/orchestrator/i.test(spec.model));
   if (spec.effort && allowEffort) args.push("--effort", spec.effort);
   return args;
 }
 
-export function formatAgyStreamTurn(spec: Pick<CliTurnSpec, "prompt" | "systemPrompt" | "resumeId" | "instructionsInWorkspace" | "imagePaths">): string {
+export function formatAgyStreamTurn(
+  spec: Pick<
+    CliTurnSpec,
+    "prompt" | "systemPrompt" | "resumeId" | "instructionsInWorkspace" | "imagePaths"
+  >,
+): string {
   let prompt = inlineInstructions(spec as CliTurnSpec);
-  if (spec.imagePaths?.length) prompt += `\n\n(Attached image files: ${spec.imagePaths.join(", ")})`;
+  if (spec.imagePaths?.length)
+    prompt += `\n\n(Attached image files: ${spec.imagePaths.join(", ")})`;
   return JSON.stringify({ event: "user", message: { content: prompt } }) + "\n";
 }
 
 export function buildInvocation(provider: CliProviderId, spec: CliTurnSpec): CliInvocation {
   switch (provider) {
     case "claude-code": {
-      const args = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--strict-mcp-config", "--tools", ""];
+      const args = [
+        "-p",
+        "--input-format",
+        "stream-json",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--include-partial-messages",
+        "--strict-mcp-config",
+        "--tools",
+        "",
+      ];
       if (spec.mcpUrl) {
         args.push(
           "--mcp-config",
@@ -322,7 +376,11 @@ export function buildInvocation(provider: CliProviderId, spec: CliTurnSpec): Cli
       else if (spec.resumeId) args.push("--resume", spec.resumeId);
       else if (spec.newSessionId) args.push("--session-id", spec.newSessionId);
       const content: any[] = [{ type: "text", text: spec.prompt }];
-      for (const img of spec.images || []) content.push({ type: "image", source: { type: "base64", media_type: img.mimeType, data: img.data } });
+      for (const img of spec.images || [])
+        content.push({
+          type: "image",
+          source: { type: "base64", media_type: img.mimeType, data: img.data },
+        });
       const msg = { type: "user", message: { role: "user", content } };
       return { args, stdin: JSON.stringify(msg) + "\n" };
     }

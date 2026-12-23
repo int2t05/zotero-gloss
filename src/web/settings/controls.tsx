@@ -17,10 +17,22 @@ export function Field({ label, hint, children }: { label: string; hint?: any; ch
   );
 }
 
-export function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label?: string }) {
+export function Toggle({
+  checked,
+  onChange,
+  label,
+}: {
+  checked: boolean;
+  onChange: (v: boolean) => void;
+  label?: string;
+}) {
   return (
     <span class="toggle-row">
-      <input type="checkbox" checked={checked} onChange={(e) => onChange((e.target as HTMLInputElement).checked)} />
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(e) => onChange((e.target as HTMLInputElement).checked)}
+      />
       {label && <span>{label}</span>}
     </span>
   );
@@ -38,10 +50,19 @@ export function fmtTime(ms: number): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-export function modelOptions(models: any[], extra: DropdownOption[] = [], current?: string): DropdownOption[] {
+export function modelOptions(
+  models: any[],
+  extra: DropdownOption[] = [],
+  current?: string,
+): DropdownOption[] {
   const opts: DropdownOption[] = [
     ...extra,
-    ...models.map((m) => ({ value: m.id, label: m.name, note: m.id === m.name ? undefined : m.id, group: m.group })),
+    ...models.map((m) => ({
+      value: m.id,
+      label: m.name,
+      note: m.id === m.name ? undefined : m.id,
+      group: m.group,
+    })),
   ];
   if (current && !opts.some((o) => o.value === current)) {
     opts.push({ value: current, label: current, note: "未启用的来源", group: "其他" });

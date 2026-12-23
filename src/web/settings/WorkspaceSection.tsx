@@ -43,7 +43,8 @@ export function WorkspaceSection({
       <details open={!!query}>
         <summary>目录与清理选项</summary>
         <div class="hint top">
-          每篇论文一个工作目录，作为 CLI 的工作区：保存 Agent 说明（AGENTS.md）、论文信息与随消息发送的图片；CLI 自己的会话按目录续接。
+          每篇论文一个工作目录，作为 CLI 的工作区：保存 Agent
+          说明（AGENTS.md）、论文信息与随消息发送的图片；CLI 自己的会话按目录续接。
         </div>
         <Field label="工作区根目录" hint={`留空使用 ${api.cli.defaultWorkspaceRoot()}`}>
           <div class="row">
@@ -93,11 +94,15 @@ export function WorkspaceSection({
           >
             清理 30 天前的附件
           </button>
-          {panelMsg["ws"] && <span class={panelMsg["ws"].ok ? "ok" : "err"}>{panelMsg["ws"].text}</span>}
+          {panelMsg["ws"] && (
+            <span class={panelMsg["ws"].ok ? "ok" : "err"}>{panelMsg["ws"].text}</span>
+          )}
         </div>
         {workspaces && (
           <div class="ws-list">
-            {!workspaces.length && <div class="muted">还没有工作区（使用 CLI 模型对话后自动创建）。</div>}
+            {!workspaces.length && (
+              <div class="muted">还没有工作区（使用 CLI 模型对话后自动创建）。</div>
+            )}
             {workspaces.map((w) => (
               <div class={`ws${w.orphan ? " orphan" : ""}`}>
                 <div class="ws-main">
@@ -107,7 +112,9 @@ export function WorkspaceSection({
                     {w.files} 个文件 · {fmtBytes(w.bytes)} · {fmtTime(w.modified)}
                   </div>
                 </div>
-                <button type="button" onClick={() => void api.cli.reveal(w.dir)}>打开</button>
+                <button type="button" onClick={() => void api.cli.reveal(w.dir)}>
+                  打开
+                </button>
                 <button
                   type="button"
                   onClick={() =>

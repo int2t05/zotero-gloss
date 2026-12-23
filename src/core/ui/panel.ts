@@ -89,7 +89,12 @@ export class ChatPanel {
     this.root = h(doc, "div", { id: "gloss-root", class: "gl-root" });
 
     this.titleEl = h(doc, "span", { class: "gl-title", text: BRAND });
-    const btn = (label: string, title: string, fn: () => void, extra: Record<string, string> = {}) => {
+    const btn = (
+      label: string,
+      title: string,
+      fn: () => void,
+      extra: Record<string, string> = {},
+    ) => {
       const b = h(doc, "button", { class: "gl-btn", title, text: label, ...extra });
       b.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -108,17 +113,27 @@ export class ChatPanel {
       btn("✕", "关闭 (⌘/Ctrl+Shift+L 重新打开)", () => this.hide()),
     ]);
     header.addEventListener("pointerdown", (e) => this.startDrag(e as PointerEvent));
-    header.addEventListener("dblclick", () => this.dock(this.state.mode === "floating" ? "right" : "floating"));
+    header.addEventListener("dblclick", () =>
+      this.dock(this.state.mode === "floating" ? "right" : "floating"),
+    );
 
-    const frame = h(doc, "iframe", { class: "gl-frame", src: `chrome://gloss/content/chat.html?mode=panel&v=${__BUILD_ID__}` }) as HTMLIFrameElement;
+    const frame = h(doc, "iframe", {
+      class: "gl-frame",
+      src: `chrome://gloss/content/chat.html?mode=panel&v=${__BUILD_ID__}`,
+    }) as HTMLIFrameElement;
     const shield = h(doc, "div", { class: "gl-shield" });
     this.panel = h(doc, "div", { class: "gl-panel" }, [header, frame, shield]);
     attachResizeHandles(doc, this.panel, (e, dir) => this.startResize(e, dir));
 
-    this.bubble = h(doc, "div", { class: "gl-bubble", title: `展开 ${BRAND}（可拖动）` }, [logoMark(doc, 22)]);
+    this.bubble = h(doc, "div", { class: "gl-bubble", title: `展开 ${BRAND}（可拖动）` }, [
+      logoMark(doc, 22),
+    ]);
     this.bubble.addEventListener("pointerdown", (e) => this.startBubbleDrag(e as PointerEvent));
 
-    this.tab = h(doc, "div", { class: "gl-tab", title: `展开 ${BRAND}` }, [logoMark(doc, 13), doc.createTextNode(" " + BRAND_ZH)]);
+    this.tab = h(doc, "div", { class: "gl-tab", title: `展开 ${BRAND}` }, [
+      logoMark(doc, 13),
+      doc.createTextNode(" " + BRAND_ZH),
+    ]);
     this.tab.addEventListener("click", () => this.setCollapsed(false));
 
     this.snap = h(doc, "div", { class: "gl-snap", hidden: "true" });
@@ -313,7 +328,15 @@ export class ChatPanel {
     e.stopPropagation();
     const target = e.currentTarget as HTMLElement;
     const s = this.state;
-    const start = { x: e.clientX, y: e.clientY, sx: s.x, sy: s.y, w: s.w, h: s.hgt, dw: s.dockWidth };
+    const start = {
+      x: e.clientX,
+      y: e.clientY,
+      sx: s.x,
+      sy: s.y,
+      w: s.w,
+      h: s.hgt,
+      dw: s.dockWidth,
+    };
     this.root.classList.add("gl-dragging");
     bindPointerDrag(target, e, {
       onMove: (ev) => {
@@ -322,7 +345,14 @@ export class ChatPanel {
         if (s.mode === "right") s.dockWidth = start.dw - dx;
         else if (s.mode === "left") s.dockWidth = start.dw + dx;
         else {
-          const next = computeResizeRect({ l: start.sx, t: start.sy, w: start.w, h: start.h }, dir, dx, dy, MIN_W, MIN_H);
+          const next = computeResizeRect(
+            { l: start.sx, t: start.sy, w: start.w, h: start.h },
+            dir,
+            dx,
+            dy,
+            MIN_W,
+            MIN_H,
+          );
           s.x = next.l;
           s.y = next.t;
           s.w = next.w;

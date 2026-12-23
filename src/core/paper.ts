@@ -82,7 +82,9 @@ export async function getMainAttachment(item: any): Promise<any> {
 
 export function creatorsString(item: any, max = 6): string {
   const creators = item.getCreators?.() || [];
-  const names = creators.slice(0, max).map((c: any) => (c.firstName ? `${c.firstName} ${c.lastName}` : c.lastName));
+  const names = creators
+    .slice(0, max)
+    .map((c: any) => (c.firstName ? `${c.firstName} ${c.lastName}` : c.lastName));
   if (creators.length > max) names.push("et al.");
   return names.join(", ");
 }
@@ -106,7 +108,12 @@ export function paperMetadata(item: any): Record<string, string> {
     itemType: Zotero.ItemTypes.getName(item.itemTypeID),
     authors: creatorsString(item),
     year: get("year") || (get("date") || "").slice(0, 4),
-    venue: get("publicationTitle") || get("proceedingsTitle") || get("conferenceName") || get("publisher") || get("repository"),
+    venue:
+      get("publicationTitle") ||
+      get("proceedingsTitle") ||
+      get("conferenceName") ||
+      get("publisher") ||
+      get("repository"),
     DOI: get("DOI"),
     url: get("url"),
     abstract: get("abstractNote"),
@@ -142,7 +149,12 @@ export async function getPaperText(item: any): Promise<PaperText> {
       const pages = String(r.text || "")
         .split("\f")
         .map((p: string) => p.replace(/\n{3,}/g, "\n\n").trim());
-      result = { pages, headings: detectHeadings(pages), totalPages: r.totalPages || pages.length, source: "pdf" };
+      result = {
+        pages,
+        headings: detectHeadings(pages),
+        totalPages: r.totalPages || pages.length,
+        source: "pdf",
+      };
     } else {
       let text = "";
       try {
@@ -153,7 +165,12 @@ export async function getPaperText(item: any): Promise<PaperText> {
       // No real pages: chunk into ~3000 char pseudo-pages
       const pages: string[] = [];
       for (let i = 0; i < text.length; i += 3000) pages.push(text.slice(i, i + 3000));
-      result = { pages, headings: detectHeadings(pages), totalPages: pages.length, source: text ? "fulltext" : "none" };
+      result = {
+        pages,
+        headings: detectHeadings(pages),
+        totalPages: pages.length,
+        source: text ? "fulltext" : "none",
+      };
     }
     textCache.set(att.id, { at: Date.now(), text: result });
     if (textCache.size > CACHE_MAX) {
@@ -212,6 +229,10 @@ export async function getAnnotations(item: any): Promise<AnnotationInfo[]> {
       });
     }
   }
-  out.sort((a, b) => (a.pageIndex ?? 9999) - (b.pageIndex ?? 9999) || String(a.dateModified || "").localeCompare(String(b.dateModified || "")));
+  out.sort(
+    (a, b) =>
+      (a.pageIndex ?? 9999) - (b.pageIndex ?? 9999) ||
+      String(a.dateModified || "").localeCompare(String(b.dateModified || "")),
+  );
   return out;
 }

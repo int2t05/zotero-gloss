@@ -13,7 +13,10 @@ export function logoMark(doc: any, size = 14): any {
   svg.setAttribute("width", String(size));
   svg.setAttribute("height", String(size));
   svg.setAttribute("aria-hidden", "true");
-  svg.setAttribute("style", "display:inline-block;vertical-align:middle;flex:none;overflow:visible");
+  svg.setAttribute(
+    "style",
+    "display:inline-block;vertical-align:middle;flex:none;overflow:visible",
+  );
   const el = (tag: string, attrs: Record<string, string>) => {
     const node = doc.createElementNS(NS, tag);
     for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
@@ -30,9 +33,41 @@ export function logoMark(doc: any, size = 14): any {
     "stroke-width": "1.8",
     "stroke-linejoin": "round",
   });
-  el("line", { x1: "7", y1: "8.5", x2: "12.5", y2: "8.5", stroke: "currentColor", "stroke-width": "1.6", "stroke-linecap": "round" });
-  el("line", { x1: "7", y1: "12", x2: "12.5", y2: "12", stroke: "currentColor", "stroke-width": "1.6", "stroke-linecap": "round" });
-  el("line", { x1: "7", y1: "15.5", x2: "10.5", y2: "15.5", stroke: "currentColor", "stroke-width": "1.6", "stroke-linecap": "round" });
-  el("line", { x1: "19.5", y1: "6.5", x2: "19.5", y2: "15.5", stroke: "currentColor", "stroke-width": "2.2", "stroke-linecap": "round" });
+  el("line", {
+    x1: "7",
+    y1: "8.5",
+    x2: "12.5",
+    y2: "8.5",
+    stroke: "currentColor",
+    "stroke-width": "1.6",
+    "stroke-linecap": "round",
+  });
+  el("line", {
+    x1: "7",
+    y1: "12",
+    x2: "12.5",
+    y2: "12",
+    stroke: "currentColor",
+    "stroke-width": "1.6",
+    "stroke-linecap": "round",
+  });
+  el("line", {
+    x1: "7",
+    y1: "15.5",
+    x2: "10.5",
+    y2: "15.5",
+    stroke: "currentColor",
+    "stroke-width": "1.6",
+    "stroke-linecap": "round",
+  });
+  el("line", {
+    x1: "19.5",
+    y1: "6.5",
+    x2: "19.5",
+    y2: "15.5",
+    stroke: "currentColor",
+    "stroke-width": "2.2",
+    "stroke-linecap": "round",
+  });
   return svg;
 }

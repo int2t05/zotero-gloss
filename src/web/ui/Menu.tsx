@@ -26,7 +26,9 @@ export function Menu({
   const list = useRef<HTMLDivElement>(null);
 
   const getItems = () =>
-    Array.from(list.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ?? []);
+    Array.from(
+      list.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ?? [],
+    );
 
   const close = (restoreFocus = false) => {
     setOpen(false);
@@ -57,7 +59,12 @@ export function Menu({
       e.preventDefault();
       const idx = items.indexOf(document.activeElement as HTMLButtonElement);
       const step = e.key === "ArrowDown" ? 1 : -1;
-      const next = idx === -1 ? (step === 1 ? 0 : items.length - 1) : (idx + step + items.length) % items.length;
+      const next =
+        idx === -1
+          ? step === 1
+            ? 0
+            : items.length - 1
+          : (idx + step + items.length) % items.length;
       items[next]?.focus();
     }
   };
@@ -80,9 +87,15 @@ export function Menu({
           title={title || ariaLabel}
           onClick={() => setOpen((v) => !v)}
           onKeyDown={(e) => {
-            if (open && e.key === "Escape") {
+            if (!open) return;
+            if (e.key === "Escape") {
               e.preventDefault();
               close(true);
+            } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+              const items = getItems();
+              if (!items.length) return;
+              e.preventDefault();
+              (e.key === "ArrowDown" ? items[0] : items[items.length - 1])?.focus();
             }
           }}
         >

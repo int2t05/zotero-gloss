@@ -1,6 +1,11 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { anchorLabel, buildEvenOddHolePath, isInsideBox, rectSig } from "../src/core/ui/outline/geometry-helpers.ts";
+import {
+  anchorLabel,
+  buildEvenOddHolePath,
+  isInsideBox,
+  rectSig,
+} from "../src/core/ui/outline/geometry-helpers.ts";
 
 describe("outline geometry helpers", () => {
   it("formats rect signature by rounding coordinates", () => {
@@ -18,7 +23,11 @@ describe("outline geometry helpers", () => {
   it("builds evenodd hole path only when boxes overlap container", () => {
     const container = { left: 100, top: 100, width: 200, height: 200 };
     assert.equal(buildEvenOddHolePath(container, [{ left: 0, top: 0, right: 50, bottom: 50 }]), "");
-    const path = buildEvenOddHolePath(container, [{ left: 120, top: 130, right: 160, bottom: 170 }], 5);
+    const path = buildEvenOddHolePath(
+      container,
+      [{ left: 120, top: 130, right: 160, bottom: 170 }],
+      5,
+    );
     assert.match(path, /^M0 0 H200 V200 H0 Z M15 25 H65 V75 H15 Z$/);
   });
 

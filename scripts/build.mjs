@@ -30,7 +30,11 @@ const common = {
   logLevel: "warning",
 };
 
-await build({ ...common, entryPoints: [path.join(root, "src/core/index.ts")], outfile: path.join(content, "core.js") });
+await build({
+  ...common,
+  entryPoints: [path.join(root, "src/core/index.ts")],
+  outfile: path.join(content, "core.js"),
+});
 await build({
   ...common,
   entryPoints: {
@@ -54,7 +58,10 @@ await cp(path.join(katexDist, "fonts"), path.join(vendor, "fonts"), {
 });
 
 // Mermaid (loaded lazily by the chat page)
-await cp(path.join(root, "node_modules/mermaid/dist/mermaid.min.js"), path.join(content, "vendor/mermaid.min.js"));
+await cp(
+  path.join(root, "node_modules/mermaid/dist/mermaid.min.js"),
+  path.join(content, "vendor/mermaid.min.js"),
+);
 
 // Stage + zip
 const stage = path.join(root, "build/addon");
@@ -78,7 +85,10 @@ if (!pub && existsSync(envPath)) {
     const prefs = await readFile(prefsPath, "utf8");
     await writeFile(
       prefsPath,
-      prefs.replace('pref("extensions.gloss.apiKey", "");', `pref("extensions.gloss.apiKey", ${JSON.stringify(env.DEEPSEEK_API_KEY)});`),
+      prefs.replace(
+        'pref("extensions.gloss.apiKey", "");',
+        `pref("extensions.gloss.apiKey", ${JSON.stringify(env.DEEPSEEK_API_KEY)});`,
+      ),
     );
     embeddedKey = true;
   }
@@ -108,13 +118,17 @@ if (pub) {
   const prefs = await readFile(path.join(stage, "prefs.js"), "utf8");
   if (/apiKey", "[^"]+"/.test(prefs)) throw new Error("public build contains an API key");
 }
-console.log(`Built ${path.relative(root, xpi)}${dev ? " (dev)" : ""}${embeddedKey ? " — contains your DeepSeek API key from .env, do not share" : ""}`);
+console.log(
+  `Built ${path.relative(root, xpi)}${dev ? " (dev)" : ""}${embeddedKey ? " — contains your DeepSeek API key from .env, do not share" : ""}`,
+);
 
 /** Cross-platform ZIP archive builder (forward-slash paths required by Firefox/Zotero XPI). */
 async function writeZipDirectory(srcDir, outFile) {
   const files = [];
   const walk = async (dir) => {
-    const entries = (await readdir(dir, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name));
+    const entries = (await readdir(dir, { withFileTypes: true })).sort((a, b) =>
+      a.name.localeCompare(b.name),
+    );
     for (const entry of entries) {
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) await walk(full);

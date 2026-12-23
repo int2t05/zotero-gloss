@@ -5,7 +5,12 @@
  */
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, readdirSync } from "node:fs";
-import { evaluateImageStats, parseXdotoolGeometry, pickXDisplay, selectLinuxWindow } from "./smoke-gui-helpers.mjs";
+import {
+  evaluateImageStats,
+  parseXdotoolGeometry,
+  pickXDisplay,
+  selectLinuxWindow,
+} from "./smoke-gui-helpers.mjs";
 
 /** PowerShell Win32 窗口截图脚本：按 PID 找窗口、优先 CopyFromScreen（异常回退 PrintWindow）并返回采样统计 JSON。 */
 export const CAPTURE_PS1 = `
@@ -146,22 +151,71 @@ $minLum = 255.0
 $maxLum = 0.0
 $stepX = [Math]::Max(1, [int]($w / 24))
 $stepY = [Math]::Max(1, [int]($h / 24))
-for ($x = 0; $x -lt $w; $x += $stepX) {
-  for ($y = 0; $y -lt $h; $y += $stepY) {
+$cols = [int][Math]::Ceiling($w / $stepX)
+$rows = [int][Math]::Ceiling($h / $stepY)
+$isBlack = New-Object 'bool[]' ($cols * $rows)
+$total = 0
+$blackCount = 0
+for ($ci = 0; $ci -lt $cols; $ci++) {
+  $x = $ci * $stepX
+  for ($ri = 0; $ri -lt $rows; $ri++) {
+    $y = $ri * $stepY
     $px = $bmp.GetPixel($x, $y)
     [void]$colors.Add($px.ToArgb())
     $lum = 0.299 * $px.R + 0.587 * $px.G + 0.114 * $px.B
     if ($lum -lt $minLum) { $minLum = $lum }
     if ($lum -gt $maxLum) { $maxLum = $lum }
+    $total++
+    if ($px.R -le 4 -and $px.G -le 4 -and $px.B -le 4) {
+      $isBlack[$ri * $cols + $ci] = $true
+      $blackCount++
+    }
   }
 }
 $bmp.Dispose()
+
+$visited = New-Object 'bool[]' ($cols * $rows)
+$maxBlock = 0
+$queue = New-Object System.Collections.Generic.Queue[int]
+for ($idx = 0; $idx -lt $isBlack.Length; $idx++) {
+  if (-not $isBlack[$idx] -or $visited[$idx]) { continue }
+  $visited[$idx] = $true
+  $queue.Enqueue($idx)
+  $size = 0
+  while ($queue.Count -gt 0) {
+    $cur = $queue.Dequeue()
+    $size++
+    $r = [int]($cur / $cols)
+    $c = $cur % $cols
+    if ($r -gt 0) {
+      $n = $cur - $cols
+      if ($isBlack[$n] -and -not $visited[$n]) { $visited[$n] = $true; $queue.Enqueue($n) }
+    }
+    if ($r + 1 -lt $rows) {
+      $n = $cur + $cols
+      if ($isBlack[$n] -and -not $visited[$n]) { $visited[$n] = $true; $queue.Enqueue($n) }
+    }
+    if ($c -gt 0) {
+      $n = $cur - 1
+      if ($isBlack[$n] -and -not $visited[$n]) { $visited[$n] = $true; $queue.Enqueue($n) }
+    }
+    if ($c + 1 -lt $cols) {
+      $n = $cur + 1
+      if ($isBlack[$n] -and -not $visited[$n]) { $visited[$n] = $true; $queue.Enqueue($n) }
+    }
+  }
+  if ($size -gt $maxBlock) { $maxBlock = $size }
+}
+$blackRatio = if ($total -gt 0) { [Math]::Round($blackCount / $total, 4) } else { 0 }
+$maxBlockRatio = if ($total -gt 0) { [Math]::Round($maxBlock / $total, 4) } else { 0 }
 
 @{
   width = $w
   height = $h
   uniqueColors = $colors.Count
   brightnessSpread = [Math]::Round($maxLum - $minLum, 1)
+  blackPixelRatio = $blackRatio
+  largestBlackBlockRatio = $maxBlockRatio
   title = $chosen.Title
   hwnd = $chosen.Hwnd.ToInt64()
 } | ConvertTo-Json -Compress
@@ -290,18 +344,48 @@ colors = set()
 min_lum, max_lum = 255.0, 0.0
 step_x = max(1, w // 24)
 step_y = max(1, h // 24)
-for x in range(0, w, step_x):
-    for y in range(0, h, step_y):
+xs = list(range(0, w, step_x))
+ys = list(range(0, h, step_y))
+cols, rows = len(xs), len(ys)
+is_black = [[False] * cols for _ in range(rows)]
+black_count = 0
+for ci, x in enumerate(xs):
+    for ri, y in enumerate(ys):
         r, g, b = px[x, y]
         colors.add((r, g, b))
         lum = 0.299 * r + 0.587 * g + 0.114 * b
         if lum < min_lum: min_lum = lum
         if lum > max_lum: max_lum = lum
+        if r <= 4 and g <= 4 and b <= 4:
+            is_black[ri][ci] = True
+            black_count += 1
+total = cols * rows
+visited = [[False] * cols for _ in range(rows)]
+max_block = 0
+for ri in range(rows):
+    for ci in range(cols):
+        if not is_black[ri][ci] or visited[ri][ci]:
+            continue
+        visited[ri][ci] = True
+        stack = [(ri, ci)]
+        size = 0
+        while stack:
+            cr, cc = stack.pop()
+            size += 1
+            for dr, dc in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+                nr, nc = cr + dr, cc + dc
+                if 0 <= nr < rows and 0 <= nc < cols and is_black[nr][nc] and not visited[nr][nc]:
+                    visited[nr][nc] = True
+                    stack.append((nr, nc))
+        if size > max_block:
+            max_block = size
 print(json.dumps({
     "width": w,
     "height": h,
     "uniqueColors": len(colors),
     "brightnessSpread": round(max_lum - min_lum, 1),
+    "blackPixelRatio": round(black_count / total, 4) if total else 0,
+    "largestBlackBlockRatio": round(max_block / total, 4) if total else 0,
 }))
 `;
   const raw = execFileSync("python3", ["-c", script, outPath], { encoding: "utf8" }).trim();
@@ -315,10 +399,16 @@ export function captureWindow({ captureScript, display, pid, outPath, titleConta
     const wins = listLinuxWindows(pid, env);
     const chosen = selectLinuxWindow(wins, titleContains);
     if (!chosen) {
-      throw new Error(`未找到 PID=${pid} 的可见 Zotero 窗口（DISPLAY=${display || process.env.DISPLAY || "unset"}）`);
+      throw new Error(
+        `未找到 PID=${pid} 的可见 Zotero 窗口（DISPLAY=${display || process.env.DISPLAY || "unset"}）`,
+      );
     }
     execFileSync("import", ["-window", chosen.id, outPath], { env });
-    const stats = { ...sampleImageStatsLinux(outPath), title: chosen.title, hwnd: Number(chosen.id) };
+    const stats = {
+      ...sampleImageStatsLinux(outPath),
+      title: chosen.title,
+      hwnd: Number(chosen.id),
+    };
     const verdict = evaluateImageStats(stats);
     if (!verdict.ok) {
       throw new Error(`截图校验失败：${verdict.reason}`);
@@ -328,7 +418,17 @@ export function captureWindow({ captureScript, display, pid, outPath, titleConta
   if (process.platform !== "win32") {
     throw new Error(`当前平台 ${process.platform} 暂不支持窗口截图`);
   }
-  const args = ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", captureScript, "-TargetPid", String(pid), "-OutPath", outPath];
+  const args = [
+    "-NoProfile",
+    "-ExecutionPolicy",
+    "Bypass",
+    "-File",
+    captureScript,
+    "-TargetPid",
+    String(pid),
+    "-OutPath",
+    outPath,
+  ];
   if (titleContains) args.push("-TitleContains", titleContains);
   let lastLine = "";
   let lastErr = null;

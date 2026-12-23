@@ -15,7 +15,8 @@ export class PageIndex {
   }
   get(i: number): string {
     let n = this.norm[i];
-    if (n === undefined) n = this.norm[i] = normalizeForMatch(this.pages[i] || "").replace(/-/g, "");
+    if (n === undefined)
+      n = this.norm[i] = normalizeForMatch(this.pages[i] || "").replace(/-/g, "");
     return n;
   }
 }
@@ -31,7 +32,12 @@ export function findQuotePage(index: PageIndex, quote: string, hint: number): nu
   return -1;
 }
 
-const FIG_WORDS: Record<string, string> = { figure: "(?:figure|fig\\.?)", table: "(?:table|tab\\.?)", 图: "图", 表: "表" };
+const FIG_WORDS: Record<string, string> = {
+  figure: "(?:figure|fig\\.?)",
+  table: "(?:table|tab\\.?)",
+  图: "图",
+  表: "表",
+};
 
 /** Parse "Figure 3" / "Fig. 3a" / "Table II" / "图 3" into kind + number. */
 export function parseFigureLabel(label: string): { kind: "figure" | "table"; num: string } | null {
@@ -47,15 +53,24 @@ export function parseFigureLabel(label: string): { kind: "figure" | "table"; num
 export function captionRegex(label: string): RegExp | null {
   const p = parseFigureLabel(label);
   if (!p) return null;
-  const words = p.kind === "table" ? `(?:${FIG_WORDS["table"]}|${FIG_WORDS["表"]})` : `(?:${FIG_WORDS["figure"]}|${FIG_WORDS["图"]})`;
+  const words =
+    p.kind === "table"
+      ? `(?:${FIG_WORDS["table"]}|${FIG_WORDS["表"]})`
+      : `(?:${FIG_WORDS["figure"]}|${FIG_WORDS["图"]})`;
   return new RegExp(`(^|\\n)\\s*${words}\\s*${p.num}\\s*[:.:：|]`, "i");
 }
 
 /** Page (0-based) with the caption for the figure label; prefers the hint page. */
-export function findCaptionPage(pages: string[], label: string, hint: number): { page: number; caption: string } | null {
+export function findCaptionPage(
+  pages: string[],
+  label: string,
+  hint: number,
+): { page: number; caption: string } | null {
   const re = captionRegex(label);
   if (!re) return null;
-  const order = [hint, ...pages.map((_, i) => i).filter((i) => i !== hint)].filter((i) => i >= 0 && i < pages.length);
+  const order = [hint, ...pages.map((_, i) => i).filter((i) => i !== hint)].filter(
+    (i) => i >= 0 && i < pages.length,
+  );
   for (const p of order) {
     const pageText = pages[p];
     if (pageText === undefined) continue;
@@ -70,7 +85,10 @@ export function findCaptionPage(pages: string[], label: string, hint: number): {
 }
 
 /** Fix anchor pages against the real text; drop anchors that can't be found. Returns stats. */
-export function validateAnchors(outline: PaperOutline, pages: string[]): { total: number; resolved: number } {
+export function validateAnchors(
+  outline: PaperOutline,
+  pages: string[],
+): { total: number; resolved: number } {
   const index = new PageIndex(pages);
   let total = 0;
   let resolved = 0;
@@ -90,7 +108,12 @@ export function validateAnchors(outline: PaperOutline, pages: string[]): { total
       if (a.quote) {
         const p = findQuotePage(index, a.quote, hint);
         if (p !== -1) {
-          out.push({ page: p + 1, quote: a.quote, ...(a.comment ? { comment: a.comment } : {}), ...(a.figure ? { figure: a.figure } : {}) });
+          out.push({
+            page: p + 1,
+            quote: a.quote,
+            ...(a.comment ? { comment: a.comment } : {}),
+            ...(a.figure ? { figure: a.figure } : {}),
+          });
           resolved++;
           continue;
         }
@@ -98,7 +121,11 @@ export function validateAnchors(outline: PaperOutline, pages: string[]): { total
       if (a.caption) {
         const p = findQuotePage(index, a.caption, hint);
         if (p !== -1) {
-          out.push({ page: p + 1, ...(a.figure !== undefined ? { figure: a.figure } : {}), caption: a.caption });
+          out.push({
+            page: p + 1,
+            ...(a.figure !== undefined ? { figure: a.figure } : {}),
+            caption: a.caption,
+          });
           resolved++;
           continue;
         }

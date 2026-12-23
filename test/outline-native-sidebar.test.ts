@@ -378,10 +378,14 @@ describe("NativeSidebarHost", () => {
     const toggle = new FakeElement("button");
     toggle.id = "sidebarToggle";
     let clicks = 0;
-    toggle.addEventListener("click", () => {
-      clicks++;
-      reader._internalReader.toggleSidebar();
-    }, true);
+    toggle.addEventListener(
+      "click",
+      () => {
+        clicks++;
+        reader._internalReader.toggleSidebar();
+      },
+      true,
+    );
     doc.documentElement.append(toggle);
     host.sync(reader);
     toggle.click();

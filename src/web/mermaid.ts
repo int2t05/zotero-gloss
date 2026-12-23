@@ -25,7 +25,8 @@ function loadMermaid(): Promise<any> {
           securityLevel: "strict",
           // Always light, like a paper figure: model-written `style` fills assume a light theme.
           theme: "default",
-          fontFamily: "-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', 'Segoe UI', sans-serif",
+          fontFamily:
+            "-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', 'Segoe UI', sans-serif",
           flowchart: { curve: "basis" },
           suppressErrorRendering: true,
         });
@@ -74,7 +75,12 @@ export function renderMermaid(code: string): Promise<{ svg?: string; error?: str
       const { svg } = await m.render(`gl-mmd-${++seq}`, code);
       result = { svg: sizeSvg(svg) };
     } catch (e: any) {
-      result = { error: String(e?.message || e).split("\n").slice(0, 4).join("\n") };
+      result = {
+        error: String(e?.message || e)
+          .split("\n")
+          .slice(0, 4)
+          .join("\n"),
+      };
       // mermaid may leave its temporary render node behind on errors
       document.getElementById(`dgl-mmd-${seq}`)?.remove();
     }
@@ -92,7 +98,9 @@ function svgDataUrl(svg: string): string {
 
 /** Replace `.mermaid-block` placeholders inside `root` with rendered diagrams. */
 export function hydrateMermaid(root: HTMLElement, live: boolean): void {
-  for (const block of Array.from(root.querySelectorAll<HTMLElement>(".mermaid-block:not([data-done])"))) {
+  for (const block of Array.from(
+    root.querySelectorAll<HTMLElement>(".mermaid-block:not([data-done])"),
+  )) {
     const code = block.getAttribute("data-code") || "";
     if (live) {
       block.classList.add("pending");

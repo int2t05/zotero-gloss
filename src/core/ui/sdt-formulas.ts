@@ -35,7 +35,10 @@ export function resolveSdtSource(
 export function resolveFormulaFigure(el: Element | null | undefined): HTMLElement | null {
   const part = el?.closest("[data-gloss-replaced]")?.getAttribute("data-gloss-part");
   if (!part || !el) return null;
-  return (el.ownerDocument.getElementById("gloss-formula-" + part)?.parentElement as HTMLElement | null) ?? null;
+  return (
+    (el.ownerDocument.getElementById("gloss-formula-" + part)
+      ?.parentElement as HTMLElement | null) ?? null
+  );
 }
 
 /** 原图加载完成才替换显示。保留原生块，划词或跳转时可还原。 */
@@ -47,7 +50,12 @@ export function showFormulaText(el: Element | null): void {
   if (control?.getAttribute("aria-expanded") === "false") control.click();
 }
 
-export async function renderFormulas(reader: any, structure: any, root: HTMLElement, signal: AbortSignal) {
+export async function renderFormulas(
+  reader: any,
+  structure: any,
+  root: HTMLElement,
+  signal: AbortSignal,
+) {
   if (!reader || !Array.isArray(structure?.content)) return;
   const doc = root.ownerDocument;
   const groups = formulaGroups(structure.content);
@@ -58,15 +66,23 @@ export async function renderFormulas(reader: any, structure: any, root: HTMLElem
     const parts: HTMLElement[] = [];
     for (let i = group.first; i <= group.last; i++) {
       const el = doc.getElementById("sdt-" + i);
-      if (!el || el.parentElement !== root || (parts.length && parts.at(-1)?.nextElementSibling !== el)) break;
+      if (
+        !el ||
+        el.parentElement !== root ||
+        (parts.length && parts.at(-1)?.nextElementSibling !== el)
+      )
+        break;
       parts.push(el);
     }
     if (parts.length !== group.last - group.first + 1) continue;
     try {
       // 优先复用 Zotero 的同页批量裁剪，旧版本或失败时走单块渲染。
       if (renderer?.renderRegionCrops && !rendered.has(group.first)) {
-        const page = groups.filter(g => g.pageIndex === group.pageIndex);
-        const rects = Components.utils.cloneInto(page.map(g => g.rect), reader._iframeWindow);
+        const page = groups.filter((g) => g.pageIndex === group.pageIndex);
+        const rects = Components.utils.cloneInto(
+          page.map((g) => g.rect),
+          reader._iframeWindow,
+        );
         try {
           const images = await renderer.renderRegionCrops(group.pageIndex, rects);
           page.forEach((g, i) => {
@@ -110,13 +126,17 @@ export async function renderFormulas(reader: any, structure: any, root: HTMLElem
       parts[0]?.before(figure);
       for (const part of parts) part.setAttribute("data-gloss-part", String(group.first));
       toggle(false);
-      signal.addEventListener("abort", () => {
-        figure.remove();
-        for (const part of parts) {
-          part.removeAttribute("data-gloss-part");
-          part.removeAttribute("data-gloss-replaced");
-        }
-      }, { once: true });
+      signal.addEventListener(
+        "abort",
+        () => {
+          figure.remove();
+          for (const part of parts) {
+            part.removeAttribute("data-gloss-part");
+            part.removeAttribute("data-gloss-replaced");
+          }
+        },
+        { once: true },
+      );
     } catch (e) {
       if (!signal.aborted) Zotero.debug("[Gloss] PDF formula: " + e);
     }

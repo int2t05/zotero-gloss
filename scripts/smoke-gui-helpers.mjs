@@ -60,7 +60,13 @@ export function selectLinuxWindow(windows, titleContains = "") {
   const byArea = (a, b) => b.width * b.height - a.width * a.height;
   if (titleContains) {
     const needle = String(titleContains).toLowerCase();
-    const matched = valid.filter((w) => String(w.title || "").toLowerCase().includes(needle)).sort(byArea);
+    const matched = valid
+      .filter((w) =>
+        String(w.title || "")
+          .toLowerCase()
+          .includes(needle),
+      )
+      .sort(byArea);
     if (matched.length > 0) return matched[0];
   }
   return [...valid].sort(byArea)[0];
@@ -193,7 +199,8 @@ export function buildSampleOutline(now = Date.now()) {
         anchors: [
           {
             page: 1,
-            quote: "This minimal two-page PDF validates Zotero reader rendering and Gloss UI hooks.",
+            quote:
+              "This minimal two-page PDF validates Zotero reader rendering and Gloss UI hooks.",
             comment: "摘要核心目标",
           },
         ],
@@ -205,7 +212,8 @@ export function buildSampleOutline(now = Date.now()) {
             anchors: [
               {
                 page: 1,
-                quote: "We measure attention-guided outline anchoring with deterministic synthetic text.",
+                quote:
+                  "We measure attention-guided outline anchoring with deterministic synthetic text.",
               },
             ],
             children: [],
@@ -220,7 +228,8 @@ export function buildSampleOutline(now = Date.now()) {
         anchors: [
           {
             page: 2,
-            quote: "Our smoke test verifies toolbar injection, chat iframe mounting, and outline nodes.",
+            quote:
+              "Our smoke test verifies toolbar injection, chat iframe mounting, and outline nodes.",
           },
         ],
         children: [],
@@ -280,7 +289,12 @@ export function buildSeededPrefs({ port, dataDir }) {
   );
 }
 
-/** 根据截图采样统计判定是否为空白/损坏截图。 */
+/** 采样中纯黑/近黑像素（R,G,B <= 4）的最大允许占比：避开 Zotero 暗色主题背景（#1c1c1c–#2b2b2b）。 */
+const MAX_BLACK_PIXEL_RATIO = 0.25;
+/** 采样网格中最大 4 连通纯黑/近黑块的最大允许占比：捕获内嵌 iframe 未合成绘出的黑块矩形。 */
+const MAX_BLACK_BLOCK_RATIO = 0.12;
+
+/** 根据截图采样统计判定是否为空白/损坏或包含异常黑块的截图。 */
 export function evaluateImageStats(stats) {
   if (!stats || typeof stats.width !== "number" || typeof stats.height !== "number") {
     return { ok: false, reason: "缺少有效截图尺寸信息" };
@@ -293,6 +307,17 @@ export function evaluateImageStats(stats) {
   }
   if (typeof stats.brightnessSpread !== "number" || stats.brightnessSpread < 8) {
     return { ok: false, reason: `截图亮度变化过低（spread=${stats.brightnessSpread}）` };
+  }
+  if (
+    typeof stats.largestBlackBlockRatio === "number" &&
+    stats.largestBlackBlockRatio >= MAX_BLACK_BLOCK_RATIO
+  ) {
+    const pct = (stats.largestBlackBlockRatio * 100).toFixed(1);
+    return { ok: false, reason: `截图疑似存在大面积纯黑矩形（最大连通黑块=${pct}%）` };
+  }
+  if (typeof stats.blackPixelRatio === "number" && stats.blackPixelRatio > MAX_BLACK_PIXEL_RATIO) {
+    const pct = (stats.blackPixelRatio * 100).toFixed(1);
+    return { ok: false, reason: `截图纯黑像素占比过高（${pct}%）` };
   }
   return { ok: true, reason: "" };
 }
@@ -316,8 +341,12 @@ export function renderSmokeReportHtml(report) {
       const img = s.screenshot
         ? `<a href="${escapeHtml(s.screenshot)}" target="_blank"><img src="${escapeHtml(s.screenshot)}" alt="${escapeHtml(s.id)}" /></a>`
         : `<div class="no-img">无截图</div>`;
-      const details = s.error ? `<pre class="err">${escapeHtml(s.error)}</pre>` : `<p class="meta">${escapeHtml(s.detail || "")}</p>`;
-      const size = s.imageStats ? `${s.imageStats.width}×${s.imageStats.height} · 采样色 ${s.imageStats.uniqueColors}` : "";
+      const details = s.error
+        ? `<pre class="err">${escapeHtml(s.error)}</pre>`
+        : `<p class="meta">${escapeHtml(s.detail || "")}</p>`;
+      const size = s.imageStats
+        ? `${s.imageStats.width}×${s.imageStats.height} · 采样色 ${s.imageStats.uniqueColors}`
+        : "";
       return `
       <article class="card ${cls}">
         <header>

@@ -192,7 +192,12 @@ export class NativeSidebarHost {
     const doc = getReaderDoc(reader);
     const openState = getNativeSidebarOpenState(reader);
     if (!reader || !doc) {
-      return { supported: openState !== null, open: !!openState, active: this.isActive(reader), panel: null };
+      return {
+        supported: openState !== null,
+        open: !!openState,
+        active: this.isActive(reader),
+        panel: null,
+      };
     }
 
     // 首次遇到折叠的阅读器时预选脉络，后续保留用户显式选择的标签。
@@ -284,7 +289,12 @@ export class NativeSidebarHost {
     }
   }
 
-  private applyActiveDOM(container: Element, tabBtn: Element, panel: HTMLElement, active: boolean): void {
+  private applyActiveDOM(
+    container: Element,
+    tabBtn: Element,
+    panel: HTMLElement,
+    active: boolean,
+  ): void {
     // 严格幂等更新：避免每次 sync() 无条件写属性/class 触发阅读器 MutationObserver 死循环
     if (active) {
       if (container.getAttribute(SIDEBAR_ACTIVE_ATTR) !== "true") {

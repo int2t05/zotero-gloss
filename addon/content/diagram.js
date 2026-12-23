@@ -61,14 +61,18 @@ document.getElementById("copy").onclick = async (e) => {
   setTimeout(() => (e.target.textContent = "复制源码"), 1500);
 };
 
-stage.addEventListener("wheel", (e) => {
-  e.preventDefault();
-  if (!e.deltaY) return;
-  const rect = stage.getBoundingClientRect();
-  const px = e.clientX - rect.left;
-  const py = e.clientY - rect.top;
-  zoomAt(scale * (e.deltaY < 0 ? 1.1 : 1 / 1.1), px, py);
-}, { passive: false });
+stage.addEventListener(
+  "wheel",
+  (e) => {
+    e.preventDefault();
+    if (!e.deltaY) return;
+    const rect = stage.getBoundingClientRect();
+    const px = e.clientX - rect.left;
+    const py = e.clientY - rect.top;
+    zoomAt(scale * (e.deltaY < 0 ? 1.1 : 1 / 1.1), px, py);
+  },
+  { passive: false },
+);
 
 stage.addEventListener("dblclick", fit);
 
@@ -98,4 +102,6 @@ const stopDrag = (e) => {
 stage.addEventListener("pointerup", stopDrag);
 stage.addEventListener("pointercancel", stopDrag);
 stage.addEventListener("lostpointercapture", stopDrag);
-window.addEventListener("keydown", (e) => { if (e.key === "Escape") window.close(); });
+window.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") window.close();
+});

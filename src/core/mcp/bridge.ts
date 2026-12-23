@@ -86,14 +86,24 @@ function resolveRun(token: string): RunState | null {
 }
 
 function toMcpTool(t: Tool): McpToolDef {
-  return { name: t.name, title: t.label, description: t.description, inputSchema: normalizeInputSchema(t.parameters) };
+  return {
+    name: t.name,
+    title: t.label,
+    description: t.description,
+    inputSchema: normalizeInputSchema(t.parameters),
+  };
 }
 
 function toMcpResult(r: AgentToolResult<any>, isError: boolean): McpCallResult {
   const content = (r?.content || []).map((c: any) =>
-    c.type === "image" ? { type: "image" as const, data: c.data, mimeType: c.mimeType } : { type: "text" as const, text: String(c.text ?? "") },
+    c.type === "image"
+      ? { type: "image" as const, data: c.data, mimeType: c.mimeType }
+      : { type: "text" as const, text: String(c.text ?? "") },
   );
-  return { content: content.length ? content : [{ type: "text", text: "(no output)" }], ...(isError ? { isError: true } : {}) };
+  return {
+    content: content.length ? content : [{ type: "text", text: "(no output)" }],
+    ...(isError ? { isError: true } : {}),
+  };
 }
 
 /** MCP server for one run; exported for tests. */
@@ -101,7 +111,9 @@ export function serverFor(run: RunState | null): McpServerImpl {
   return {
     name: MCP_SERVER_NAME,
     version: String(__PLUGIN_VERSION__),
-    instructions: run?.instructions || "Tools of Gloss, the Zotero AI co-reader: the current paper, its annotations, the Zotero library, vision, web and academic search.",
+    instructions:
+      run?.instructions ||
+      "Tools of Gloss, the Zotero AI co-reader: the current paper, its annotations, the Zotero library, vision, web and academic search.",
     listTools: () => (run ? run.tools.map(toMcpTool) : []),
     hasTool: (name) => !!run?.tools.some((t) => t.name === name),
     async callTool(name, args, meta) {
@@ -117,12 +129,18 @@ export function serverFor(run: RunState | null): McpServerImpl {
         try {
           if (run.signal?.aborted) throw new Error("aborted");
           const prepared = tool.prepareArguments ? tool.prepareArguments(args) : args;
-          const params = validateToolArguments(tool as any, { type: "toolCall", id, name, arguments: prepared } as any);
+          const params = validateToolArguments(
+            tool as any,
+            { type: "toolCall", id, name, arguments: prepared } as any,
+          );
           result = await tool.execute(id, params, run.signal);
           isError = !!(result as any)?.isError;
         } catch (e: any) {
           isError = true;
-          result = { content: [{ type: "text", text: `Error: ${e?.message || e}` }], details: { error: true } };
+          result = {
+            content: [{ type: "text", text: `Error: ${e?.message || e}` }],
+            details: { error: true },
+          };
         }
         run.onToolEnd?.(call, result, isError);
         return toMcpResult(result, isError);
@@ -151,7 +169,8 @@ export function registerMcpEndpoint(): void {
       const isAgy = !!token && !!savedAgyToken && token === savedAgyToken;
       if (!run && !isAgy) return [404, "text/plain", "Unknown or expired MCP session\n"];
       // Stateless server: no server-initiated SSE stream, nothing to terminate.
-      if (req.method === "GET") return [405, { "Content-Type": "text/plain", Allow: "POST" }, "SSE stream not supported\n"];
+      if (req.method === "GET")
+        return [405, { "Content-Type": "text/plain", Allow: "POST" }, "SSE stream not supported\n"];
       if (req.method === "DELETE") return [200, "text/plain", ""];
       const res = await handleMcpPost(req.data, serverFor(run));
       if (res.body === null) return [202, "text/plain", ""];

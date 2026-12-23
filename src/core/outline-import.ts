@@ -6,16 +6,22 @@ import { flattenOutline, type PaperOutline } from "./outline-schema";
 import { buildCharIndex, findUniqueMatch, getRangeRects, normalizeForMatch } from "./text";
 import { colorRoles, readingColors, ROLE_COLORS, SECTION_COLORS } from "../shared/reading-colors";
 
-type Highlight = Parameters<typeof saveRegionHighlight>[1] & { color: string; tags: string[]; comment: string; existingKey?: string };
+type Highlight = Parameters<typeof saveRegionHighlight>[1] & {
+  color: string;
+  tags: string[];
+  comment: string;
+  existingKey?: string;
+};
 
 function positionKey(page: number, rects: number[][]): string {
-  return page + "|" + rects.map(r => r.map(n => Math.round(n * 10)).join(",")).join("|");
+  return page + "|" + rects.map((r) => r.map((n) => Math.round(n * 10)).join(",")).join("|");
 }
 
 /** 批量写入仅接受页内唯一的完整原文，拒绝模糊、重复和仅有页码的定位。 */
 export async function prepareImport(reader: any, outline: PaperOutline) {
   const attachment = Zotero.Items.get(reader.itemID);
-  if (!attachment?.isPDFAttachment() || !attachment.isEditable()) throw new Error("当前 PDF 不允许添加批注");
+  if (!attachment?.isPDFAttachment() || !attachment.isEditable())
+    throw new Error("当前 PDF 不允许添加批注");
   const colors = readingColors(getSettings().readingColors);
   const existingKeys = new Map<string, any>();
   for (const ann of attachment.getAnnotations()) {
@@ -23,14 +29,19 @@ export async function prepareImport(reader: any, outline: PaperOutline) {
     try {
       const pos = JSON.parse(ann.annotationPosition);
       if (pos?.rects) existingKeys.set(positionKey(pos.pageIndex, pos.rects), ann);
-    } catch { /* 跳过无效的历史坐标 */ }
+    } catch {
+      /* 跳过无效的历史坐标 */
+    }
   }
   const items = new Map<string, Highlight>();
   const pages = new Map<number, ReturnType<typeof buildCharIndex>>();
   const labels = new Map<number, string>();
-  let skipped = 0, merged = 0, existing = 0;
+  let skipped = 0,
+    merged = 0,
+    existing = 0;
   for (const { node, section } of flattenOutline(outline)) {
-    const role = (section === "abstract" && ROLE_COLORS[node.title]) || SECTION_COLORS[section] || "gray";
+    const role =
+      (section === "abstract" && ROLE_COLORS[node.title]) || SECTION_COLORS[section] || "gray";
     for (const anchor of node.anchors) {
       const pageIndex = anchor.page - 1;
       const quote = normalizeForMatch(anchor.quote || "");
@@ -56,7 +67,8 @@ export async function prepareImport(reader: any, outline: PaperOutline) {
         skipped++;
         continue;
       }
-      const start = index.map[pos], end = index.map[pos + quote.length - 1];
+      const start = index.map[pos],
+        end = index.map[pos + quote.length - 1];
       if (start === undefined || end === undefined) {
         skipped++;
         continue;
@@ -66,17 +78,34 @@ export async function prepareImport(reader: any, outline: PaperOutline) {
         !rects.length ||
         rects.some((r) => {
           const [x0, y0, x1, y1] = r;
-          return !r.every(Number.isFinite) || x0 === undefined || y0 === undefined || x1 === undefined || y1 === undefined || x0 >= x1 || y0 >= y1;
+          return (
+            !r.every(Number.isFinite) ||
+            x0 === undefined ||
+            y0 === undefined ||
+            x1 === undefined ||
+            y1 === undefined ||
+            x0 >= x1 ||
+            y0 >= y1
+          );
         })
       ) {
         skipped++;
         continue;
       }
       const key = positionKey(pageIndex, rects);
-      const comment = (anchor.comment?.trim() || node.summary?.trim() || node.title || "").slice(0, 240);
+      const comment = (anchor.comment?.trim() || node.summary?.trim() || node.title || "").slice(
+        0,
+        240,
+      );
       const old = existingKeys.get(key);
-      if (old && (!comment || old.annotationComment?.trim() || old.annotationIsExternal ||
-          !old.isEditable?.() || !old.getTags().some((t: any) => t.tag === "脉络"))) {
+      if (
+        old &&
+        (!comment ||
+          old.annotationComment?.trim() ||
+          old.annotationIsExternal ||
+          !old.isEditable?.() ||
+          !old.getTags().some((t: any) => t.tag === "脉络"))
+      ) {
         existing++;
         continue;
       }
@@ -110,7 +139,7 @@ export async function prepareImport(reader: any, outline: PaperOutline) {
       });
     }
   }
-  const updates = [...items.values()].filter(item => item.existingKey).length;
+  const updates = [...items.values()].filter((item) => item.existingKey).length;
   return { attachment, items: [...items.values()], updates, skipped, existing, merged };
 }
 
@@ -120,8 +149,15 @@ export async function saveImport(plan: Awaited<ReturnType<typeof prepareImport>>
     try {
       if (item.existingKey) {
         const ann = Zotero.Items.getByLibraryAndKey(plan.attachment.libraryID, item.existingKey);
-        if (!ann || ann.deleted || ann.parentID !== plan.attachment.id || ann.annotationIsExternal ||
-            !ann.isEditable() || ann.annotationComment?.trim() || !ann.getTags().some((t: any) => t.tag === "脉络")) {
+        if (
+          !ann ||
+          ann.deleted ||
+          ann.parentID !== plan.attachment.id ||
+          ann.annotationIsExternal ||
+          !ann.isEditable() ||
+          ann.annotationComment?.trim() ||
+          !ann.getTags().some((t: any) => t.tag === "脉络")
+        ) {
           failed++;
           continue;
         }

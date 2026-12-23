@@ -8,5 +8,11 @@ import { webTools } from "./web-tools";
 export type { ToolContext } from "./common";
 
 export function buildTools(ctx: ToolContext): Tool[] {
-  return [...paperTools(ctx), ...visionTools(ctx), ...annotationTools(ctx), ...libraryTools(ctx), ...webTools(ctx)];
+  return [
+    ...paperTools(ctx),
+    ...visionTools(ctx),
+    ...annotationTools(ctx),
+    ...libraryTools(ctx),
+    ...webTools(ctx),
+  ];
 }

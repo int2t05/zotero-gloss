@@ -1,4 +1,10 @@
-import { createModels, type Model, type Api, type Context, type AssistantMessage } from "@earendil-works/pi-ai";
+import {
+  createModels,
+  type Model,
+  type Api,
+  type Context,
+  type AssistantMessage,
+} from "@earendil-works/pi-ai";
 import { deepseekProvider } from "@earendil-works/pi-ai/providers/deepseek";
 import type { StreamFn } from "@earendil-works/pi-agent-core";
 import { getSettings, saveSettings } from "./config";
@@ -48,7 +54,15 @@ export function listModels(override?: Partial<ReturnType<typeof getSettings>>): 
   }));
   for (const id of extraModelIds(s.extraModels)) {
     if (!out.some((m) => m.id === id)) {
-      out.push({ id, name: id, reasoning: true, thinkingLevels: ["off", "low", "high", "max"], builtin: false, images: false, ...api });
+      out.push({
+        id,
+        name: id,
+        reasoning: true,
+        thinkingLevels: ["off", "low", "high", "max"],
+        builtin: false,
+        images: false,
+        ...api,
+      });
     }
   }
   const agyCatalog = parseAgyCatalogJson(s.cliAgyCatalog);
@@ -84,7 +98,9 @@ function cliModel(id: string): Model<Api> {
   const def = CLI_PROVIDERS[provider];
   const agyCatalog = provider === "agy" ? parseAgyCatalogJson(getSettings().cliAgyCatalog) : [];
   const efforts = cliModelEfforts(provider, model, agyCatalog);
-  const known = (provider === "agy" ? agyCatalog : CLI_PRESET_MODELS[provider]).find((c) => c.id === model);
+  const known = (provider === "agy" ? agyCatalog : CLI_PRESET_MODELS[provider]).find(
+    (c) => c.id === model,
+  );
   const thinkingLevelMap: Record<string, string | null> = {};
   for (const l of EFFORT_ORDER) thinkingLevelMap[l] = efforts.includes(l) ? l : null;
   return {
@@ -140,7 +156,8 @@ export function clampThinking(model: Model<Api>, level: string): string {
   // Fixed-effort CLI models have no adjustable thinking level
   if (isCliModel(model.id) && !model.reasoning) return "off";
   // Configurable CLI agents always think; "off" means their lowest effort
-  if (isCliModel(model.id) && (level === "off" || !level)) return levels.find((l) => l !== "off") || "low";
+  if (isCliModel(model.id) && (level === "off" || !level))
+    return levels.find((l) => l !== "off") || "low";
   if (levels.includes(level)) return level;
   if (level === "off") return "off";
   // pick the closest supported level
@@ -156,7 +173,10 @@ export function clampThinking(model: Model<Api>, level: string): string {
 
 function requireApiKey(): string {
   const key = getSettings().apiKey.trim();
-  if (!key) throw new Error("尚未配置 DeepSeek API Key，请在 Gloss 设置中填写，或改用 Claude Code / Codex / Antigravity。");
+  if (!key)
+    throw new Error(
+      "尚未配置 DeepSeek API Key，请在 Gloss 设置中填写，或改用 Claude Code / Codex / Antigravity。",
+    );
   return key;
 }
 
@@ -169,7 +189,8 @@ export async function completeText(
   opts: { model?: string; reasoning?: string; signal?: AbortSignal; maxTokens?: number } = {},
 ): Promise<string> {
   const model = getModel(opts.model || getSettings().quickModel);
-  const reasoning = opts.reasoning && opts.reasoning !== "off" ? clampThinking(model, opts.reasoning) : undefined;
+  const reasoning =
+    opts.reasoning && opts.reasoning !== "off" ? clampThinking(model, opts.reasoning) : undefined;
   if (isCliModel(model.id)) {
     return cliComplete(model.id, {
       ...contextToPrompt(context),
@@ -219,7 +240,8 @@ export async function streamText(
   onEvent: (e: { type: "thinking" | "text"; text: string; thinking: string }) => void,
 ): Promise<string> {
   const model = getModel(opts.model || getSettings().quickModel);
-  const reasoning = opts.reasoning && opts.reasoning !== "off" ? clampThinking(model, opts.reasoning) : undefined;
+  const reasoning =
+    opts.reasoning && opts.reasoning !== "off" ? clampThinking(model, opts.reasoning) : undefined;
   if (isCliModel(model.id)) {
     return cliComplete(
       model.id,
@@ -255,7 +277,11 @@ export async function streamText(
 }
 
 /** Flatten a pi context into one prompt (+ images) for a one-shot CLI call. */
-function contextToPrompt(context: Context): { systemPrompt?: string; prompt: string; images: { data: string; mimeType: string }[] } {
+function contextToPrompt(context: Context): {
+  systemPrompt?: string;
+  prompt: string;
+  images: { data: string; mimeType: string }[];
+} {
   const images: { data: string; mimeType: string }[] = [];
   const parts: string[] = [];
   const multi = context.messages.length > 1;
@@ -281,8 +307,14 @@ function contextToPrompt(context: Context): { systemPrompt?: string; prompt: str
 export async function testModel(id: string): Promise<{ ok: boolean; message: string }> {
   const t0 = Date.now();
   try {
-    const text = await completeText({ messages: [{ role: "user", content: "Reply with exactly: OK", timestamp: Date.now() }] }, { model: id, maxTokens: 20 });
-    return { ok: true, message: `${getModel(id).name} 回复：${text.trim().slice(0, 50)}（${((Date.now() - t0) / 1000).toFixed(1)} 秒）` };
+    const text = await completeText(
+      { messages: [{ role: "user", content: "Reply with exactly: OK", timestamp: Date.now() }] },
+      { model: id, maxTokens: 20 },
+    );
+    return {
+      ok: true,
+      message: `${getModel(id).name} 回复：${text.trim().slice(0, 50)}（${((Date.now() - t0) / 1000).toFixed(1)} 秒）`,
+    };
   } catch (e: any) {
     return { ok: false, message: String(e?.message || e) };
   }
@@ -298,14 +330,20 @@ export async function fetchRemoteModels(): Promise<string[]> {
     throw new Error(`HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`);
   }
   const data = await res.json();
-  const remoteModels: string[] = (data.data || []).map((m: any) => String(m?.id || "").trim()).filter(Boolean);
+  const remoteModels: string[] = (data.data || [])
+    .map((m: any) => String(m?.id || "").trim())
+    .filter(Boolean);
   saveSettings({ deepseekCatalog: JSON.stringify(remoteModels) });
   globalEvents.emit({ type: "settings-changed" });
   return remoteModels;
 }
 
 /** Check credentials and list models available on the account. */
-export async function testConnection(): Promise<{ ok: boolean; message: string; remoteModels: string[] }> {
+export async function testConnection(): Promise<{
+  ok: boolean;
+  message: string;
+  remoteModels: string[];
+}> {
   const settings = getSettings();
   let remoteModels: string[] = [];
   try {

@@ -44,7 +44,10 @@ export function positionOutlineMenu(
   const bottom = offset.y + r.bottom;
   const topEdge = offset.y + r.top;
   const below = H - bottom - 8;
-  const top = below >= mh || topEdge < below ? Math.round(bottom + 4) : Math.max(8, Math.round(topEdge - mh - 4));
+  const top =
+    below >= mh || topEdge < below
+      ? Math.round(bottom + 4)
+      : Math.max(8, Math.round(topEdge - mh - 4));
   menu.style.top = `${top}px`;
 }
 
@@ -71,7 +74,10 @@ export function createModelBar(
       title: `脉络分析模型：${displayName}（${opts.effectiveModel}）· 点击切换`,
       ...(opts.streaming ? { disabled: "true" } : {}),
     },
-    [h(doc, "span", { class: "glo-model-label", text: displayName }), h(doc, "span", { class: "glo-caret", text: "▾" })],
+    [
+      h(doc, "span", { class: "glo-model-label", text: displayName }),
+      h(doc, "span", { class: "glo-caret", text: "▾" }),
+    ],
   );
   modelBtn.addEventListener("click", (e) => {
     e.stopPropagation();
@@ -95,7 +101,10 @@ export function createModelBar(
         title: `脉络思考强度：${thinkLabel}（点击切换）`,
         ...(opts.streaming ? { disabled: "true" } : {}),
       },
-      [h(doc, "span", { text: `思考: ${thinkLabel}` }), h(doc, "span", { class: "glo-caret", text: "▾" })],
+      [
+        h(doc, "span", { text: `思考: ${thinkLabel}` }),
+        h(doc, "span", { class: "glo-caret", text: "▾" }),
+      ],
     );
     btn.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -104,7 +113,10 @@ export function createModelBar(
     effortEl = btn;
   }
 
-  return h(doc, "div", { class: "glo-modelbar", "data-custom": String(!!opts.configuredModel) }, [modelBtn, effortEl]);
+  return h(doc, "div", { class: "glo-modelbar", "data-custom": String(!!opts.configuredModel) }, [
+    modelBtn,
+    effortEl,
+  ]);
 }
 
 /** 填充模型选择菜单 DOM。 */
@@ -150,7 +162,12 @@ export function populateModelMenu(
     menu.append(h(doc, "div", { class: "glo-menu-group", text: group }));
     for (const m of list) {
       const short = m.name.startsWith(`${group} · `) ? m.name.slice(group.length + 3) : m.name;
-      const effortHint = m.source === "deepseek" ? undefined : m.thinkingLevels.length ? m.thinkingLevels.join("/") : "固定";
+      const effortHint =
+        m.source === "deepseek"
+          ? undefined
+          : m.thinkingLevels.length
+            ? m.thinkingLevels.join("/")
+            : "固定";
       addOpt(m.id, short, s.outlineModel === m.id, effortHint);
     }
   }
@@ -171,7 +188,8 @@ export function populateModelMenu(
       void refreshAgyModels()
         .then(() => opts.reopenMenu())
         .catch((err) => {
-          (syncBtn.firstElementChild as HTMLElement).textContent = `同步失败：${err?.message || err}`;
+          (syncBtn.firstElementChild as HTMLElement).textContent =
+            `同步失败：${err?.message || err}`;
         });
     });
     menu.append(syncBtn);
@@ -200,9 +218,12 @@ export function populateThinkingMenu(
     : ["off", "low", "medium", "high"];
   menu.textContent = "";
   for (const l of levels) {
-    const btn = h(doc, "button", { class: `glo-menu-opt${s.outlineThinking === l ? " selected" : ""}` }, [
-      h(doc, "span", { class: "glo-menu-label", text: THINKING_MENU_LABELS[l] || l }),
-    ]);
+    const btn = h(
+      doc,
+      "button",
+      { class: `glo-menu-opt${s.outlineThinking === l ? " selected" : ""}` },
+      [h(doc, "span", { class: "glo-menu-label", text: THINKING_MENU_LABELS[l] || l })],
+    );
     btn.addEventListener("click", (e) => {
       e.stopPropagation();
       saveSettings({ outlineThinking: l });

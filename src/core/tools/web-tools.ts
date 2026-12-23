@@ -18,19 +18,29 @@ export function webTools(ctx: ToolContext): Tool[] {
       max_results: Type.Optional(Type.Number({ description: "Default 8, max 20" })),
     }),
     async execute(_id, p, signal) {
-      const r = await webSearch(p.query, Math.min(p.max_results || 8, 20), signal, ctx.lastUserText());
+      const r = await webSearch(
+        p.query,
+        Math.min(p.max_results || 8, 20),
+        signal,
+        ctx.lastUserText(),
+      );
       if (!r.results.length) return ok(`No results for "${p.query}" (${r.engine}).`, { count: 0 });
       const lines = r.results.map(
-        (x, i) => `${i + 1}. ${x.title}${x.site ? ` — ${x.site}` : ""}${x.date ? ` (${x.date})` : ""}\n   ${x.url}\n   ${clip(x.snippet, 800)}`,
+        (x, i) =>
+          `${i + 1}. ${x.title}${x.site ? ` — ${x.site}` : ""}${x.date ? ` (${x.date})` : ""}\n   ${x.url}\n   ${clip(x.snippet, 800)}`,
       );
-      return ok((r.note ? `[${r.note}]\n` : "") + lines.join("\n"), { engine: r.engine, count: r.results.length });
+      return ok((r.note ? `[${r.note}]\n` : "") + lines.join("\n"), {
+        engine: r.engine,
+        count: r.results.length,
+      });
     },
   });
 
   const fetchTool = tool({
     name: "web_fetch",
     label: "读取网页",
-    description: "Fetch a web page and return its main content as markdown text (truncated; use offset to continue).",
+    description:
+      "Fetch a web page and return its main content as markdown text (truncated; use offset to continue).",
     parameters: Type.Object({ url: Type.String(), offset: Type.Optional(Type.Number()) }),
     async execute(_id, p, signal) {
       let page = pageCache.get(p.url);
@@ -44,8 +54,13 @@ export function webTools(ctx: ToolContext): Tool[] {
         }
       }
       const s = sliceWithHint(page.text, p.offset || 0, getSettings().maxReadChars);
-      const tail = s.nextOffset !== null ? `\n\n[Truncated at ${s.nextOffset}/${s.total}; call web_fetch with offset=${s.nextOffset} to continue]` : "";
-      return ok(`# ${page.title || page.url}\nURL: ${page.url}\n\n${s.text}${tail}`, { chars: s.total });
+      const tail =
+        s.nextOffset !== null
+          ? `\n\n[Truncated at ${s.nextOffset}/${s.total}; call web_fetch with offset=${s.nextOffset} to continue]`
+          : "";
+      return ok(`# ${page.title || page.url}\nURL: ${page.url}\n\n${s.text}${tail}`, {
+        chars: s.total,
+      });
     },
   });
 
@@ -57,7 +72,13 @@ export function webTools(ctx: ToolContext): Tool[] {
     parameters: Type.Object({
       query: Type.String(),
       max_results: Type.Optional(Type.Number({ description: "Default 8, max 30" })),
-      sort_by: Type.Optional(Type.Union([Type.Literal("relevance"), Type.Literal("submittedDate"), Type.Literal("lastUpdatedDate")])),
+      sort_by: Type.Optional(
+        Type.Union([
+          Type.Literal("relevance"),
+          Type.Literal("submittedDate"),
+          Type.Literal("lastUpdatedDate"),
+        ]),
+      ),
     }),
     async execute(_id, p, signal) {
       const r = await arxivSearch(p.query, {
@@ -81,7 +102,9 @@ export function webTools(ctx: ToolContext): Tool[] {
       "Read an arXiv paper progressively. Without `section`: metadata, abstract and the list of sections. With `section` (index or title part): that section's text (math as LaTeX). Use offset to continue long sections.",
     parameters: Type.Object({
       id: Type.String({ description: "arXiv id or URL, e.g. 2205.14135" }),
-      section: Type.Optional(Type.String({ description: "Section index (from the list) or title" })),
+      section: Type.Optional(
+        Type.String({ description: "Section index (from the list) or title" }),
+      ),
       offset: Type.Optional(Type.Number()),
     }),
     async execute(_id, p, signal) {
@@ -116,9 +139,15 @@ export function webTools(ctx: ToolContext): Tool[] {
         ? Number(sectionQuery)
         : sections.findIndex((s) => s.title.toLowerCase().includes(sectionQuery.toLowerCase()));
       const sec = sections[idx];
-      if (!sec) throw new Error(`找不到章节 ${p.section}。可选：${sections.map((s, i) => `${i}. ${s.title}`).join(" | ")}`);
+      if (!sec)
+        throw new Error(
+          `找不到章节 ${p.section}。可选：${sections.map((s, i) => `${i}. ${s.title}`).join(" | ")}`,
+        );
       const s = sliceWithHint(sec.text, p.offset || 0, getSettings().maxReadChars);
-      const tail = s.nextOffset !== null ? `\n\n[Truncated at ${s.nextOffset}/${s.total}; continue with offset=${s.nextOffset}]` : "";
+      const tail =
+        s.nextOffset !== null
+          ? `\n\n[Truncated at ${s.nextOffset}/${s.total}; continue with offset=${s.nextOffset}]`
+          : "";
       return ok(`## ${sec.title}\n\n${s.text}${tail}`);
     },
   });
@@ -146,7 +175,10 @@ export function webTools(ctx: ToolContext): Tool[] {
         (x, i) =>
           `${i + 1}. ${x.title}\n   ${x.authorsVenue}${x.citedBy ? ` | cited by ${x.citedBy}` : ""}\n   ${x.url}${x.pdf ? ` | PDF: ${x.pdf}` : ""}\n   ${clip(x.snippet, 400)}`,
       );
-      return ok((r.note ? `[${r.note}]\n` : `[source: ${r.source}]\n`) + lines.join("\n"), { source: r.source, count: r.results.length });
+      return ok((r.note ? `[${r.note}]\n` : `[source: ${r.source}]\n`) + lines.join("\n"), {
+        source: r.source,
+        count: r.results.length,
+      });
     },
   });
 

@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { attachResizeHandles, bindPointerDrag, computeResizeRect, RESIZE_DIRS } from "../src/core/ui/pointer-drag.ts";
+import {
+  attachResizeHandles,
+  bindPointerDrag,
+  computeResizeRect,
+  RESIZE_DIRS,
+} from "../src/core/ui/pointer-drag.ts";
 
 /** 构造可手动派发事件的最小 HTMLElement 替身。 */
 function createFakeTarget() {
@@ -42,14 +47,10 @@ describe("pointer-drag", () => {
       const moves: any[] = [];
       const ends: any[] = [];
 
-      bindPointerDrag(
-        target as unknown as HTMLElement,
-        { pointerId: 7 } as PointerEvent,
-        {
-          onMove: (ev) => moves.push(ev),
-          onEnd: (ev) => ends.push(ev),
-        },
-      );
+      bindPointerDrag(target as unknown as HTMLElement, { pointerId: 7 } as PointerEvent, {
+        onMove: (ev) => moves.push(ev),
+        onEnd: (ev) => ends.push(ev),
+      });
 
       assert.deepEqual(target.captured, [7]);
       target.dispatch("pointermove", { clientX: 10 });
@@ -72,10 +73,25 @@ describe("pointer-drag", () => {
 
   it("computeResizeRect 正确计算 8 向缩放并受最小宽高约束", () => {
     const start = { l: 100, t: 80, w: 300, h: 200 };
-    assert.deepEqual(computeResizeRect(start, "se", 50, 40, 120, 100), { l: 100, t: 80, w: 350, h: 240 });
+    assert.deepEqual(computeResizeRect(start, "se", 50, 40, 120, 100), {
+      l: 100,
+      t: 80,
+      w: 350,
+      h: 240,
+    });
     // 向内收缩超过最小尺寸时，nw 方向需同步补偿 l/t 以保持右下角不动
-    assert.deepEqual(computeResizeRect(start, "nw", 250, 180, 120, 100), { l: 280, t: 180, w: 120, h: 100 });
-    assert.deepEqual(computeResizeRect(start, "e", -500, 0, 120, 100), { l: 100, t: 80, w: 120, h: 200 });
+    assert.deepEqual(computeResizeRect(start, "nw", 250, 180, 120, 100), {
+      l: 280,
+      t: 180,
+      w: 120,
+      h: 100,
+    });
+    assert.deepEqual(computeResizeRect(start, "e", -500, 0, 120, 100), {
+      l: 100,
+      t: 80,
+      w: 120,
+      h: 200,
+    });
   });
 
   it("attachResizeHandles 挂载 8 个方向手柄并转发 pointerdown", () => {
@@ -98,9 +114,13 @@ describe("pointer-drag", () => {
       append: (el: any) => nodes.push(el),
     };
     const started: Array<{ dir: string; pointerId: number }> = [];
-    attachResizeHandles(fakeDoc as unknown as Document, container as unknown as HTMLElement, (e, dir) => {
-      started.push({ dir, pointerId: e.pointerId });
-    });
+    attachResizeHandles(
+      fakeDoc as unknown as Document,
+      container as unknown as HTMLElement,
+      (e, dir) => {
+        started.push({ dir, pointerId: e.pointerId });
+      },
+    );
 
     assert.equal(nodes.length, RESIZE_DIRS.length);
     assert.deepEqual(

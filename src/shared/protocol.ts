@@ -21,7 +21,10 @@ export type { AnnotationInfo };
 /** 结论来源标识（auto = 后台自动摘要，agent = 工具/Agent 显式记录）。 */
 export type ConclusionSource = "auto" | "agent";
 
-export const CONCLUSION_SOURCE_META: Record<ConclusionSource | "legacy", { label: string; title: string }> = {
+export const CONCLUSION_SOURCE_META: Record<
+  ConclusionSource | "legacy",
+  { label: string; title: string }
+> = {
   auto: {
     label: "自动摘要",
     title: "由后台模型自动总结；新一轮对话后可能更新，点击「重新生成」可立即刷新",
@@ -65,7 +68,12 @@ export interface QuickApi {
   readonly changes: Subscribable<QuickJob | null>;
   readonly job: QuickJob | null;
   copyText(jobId: number, text: string): boolean;
-  saveAsAnnotation(markdown: string, expectedId?: number, role?: string, labels?: string): Promise<string | null>;
+  saveAsAnnotation(
+    markdown: string,
+    expectedId?: number,
+    role?: string,
+    labels?: string,
+  ): Promise<string | null>;
   runImage(prompt: string): Promise<void>;
   retranslate(jobId: number, language: string): void;
   saveImage(jobId: number): Promise<void>;
@@ -122,8 +130,14 @@ export interface GlossApi {
   readonly cli: CliApi;
 
   readingDefaults(): {
-    layout: Pick<Settings, "readingStyle" | "readingSize" | "readingLeading" | "readingSpacing" | "readingWidth">;
-    outline: Pick<Settings, "outlineSide" | "outlineX" | "outlineY" | "outlineWidth" | "outlineVisible">;
+    layout: Pick<
+      Settings,
+      "readingStyle" | "readingSize" | "readingLeading" | "readingSpacing" | "readingWidth"
+    >;
+    outline: Pick<
+      Settings,
+      "outlineSide" | "outlineX" | "outlineY" | "outlineWidth" | "outlineVisible"
+    >;
     annotations: Pick<Settings, "annotationTag" | "annotationColor" | "readingColors">;
     actions: { quickActions: QuickAction[] };
   };
@@ -142,5 +156,10 @@ export interface GlossApi {
   openPage(ref: PaperRef, pageNumber: number): Promise<void>;
   openAnnotation(libraryID: number, key: string): Promise<void>;
   captureRegion(): Promise<RenderedRegion | null>;
-  runQuickAction(reader: any, action: QuickAction | "ask" | "quote", sel: Selection, anchor: DOMRect | null): void;
+  runQuickAction(
+    reader: any,
+    action: QuickAction | "ask" | "quote",
+    sel: Selection,
+    anchor: DOMRect | null,
+  ): void;
 }

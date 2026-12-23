@@ -10,8 +10,14 @@ export const ZOTERO_COLORS = {
 };
 
 export const colorRoles = {
-  blue: "背景与定义", red: "缺口与局限", purple: "方法", yellow: "实验",
-  orange: "结果", green: "结论", magenta: "相关工作", gray: "补充信息",
+  blue: "背景与定义",
+  red: "缺口与局限",
+  purple: "方法",
+  yellow: "实验",
+  orange: "结果",
+  green: "结论",
+  magenta: "相关工作",
+  gray: "补充信息",
 };
 
 export function readingColors(raw: string): Record<string, string> {
@@ -19,9 +25,12 @@ export function readingColors(raw: string): Record<string, string> {
   try {
     const custom = JSON.parse(raw);
     for (const key of Object.keys(colors)) {
-      if (typeof custom?.[key] === "string" && /^#[0-9a-f]{6}$/i.test(custom[key])) colors[key] = custom[key];
+      if (typeof custom?.[key] === "string" && /^#[0-9a-f]{6}$/i.test(custom[key]))
+        colors[key] = custom[key];
     }
-  } catch { /* 未设置 */ }
+  } catch {
+    /* 未设置 */
+  }
   return colors;
 }
 

@@ -12,6 +12,8 @@ export interface ImageStats {
   height: number;
   uniqueColors: number;
   brightnessSpread: number;
+  blackPixelRatio?: number;
+  largestBlackBlockRatio?: number;
 }
 
 export interface SmokeScenarioResult {
@@ -41,9 +43,15 @@ export interface LinuxWindowInfo {
   title: string;
 }
 
-export function parseSmokeArgs(argv: string[], env?: Record<string, string | undefined>): SmokeOptions;
+export function parseSmokeArgs(
+  argv: string[],
+  env?: Record<string, string | undefined>,
+): SmokeOptions;
 export function pickXDisplay(existingNums?: number[], start?: number): string;
-export function selectLinuxWindow(windows: LinuxWindowInfo[], titleContains?: string): LinuxWindowInfo | null;
+export function selectLinuxWindow(
+  windows: LinuxWindowInfo[],
+  titleContains?: string,
+): LinuxWindowInfo | null;
 export function parseXdotoolGeometry(output: string): { width: number; height: number };
 export function generateSamplePdf(): Buffer;
 export function buildSampleOutline(now?: number): {

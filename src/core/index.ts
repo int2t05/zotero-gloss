@@ -1,11 +1,22 @@
 import "./polyfill-install";
 import { disposePolyfills, installPolyfills } from "./polyfill";
-import { readingDefaults, getSettings, saveSettings, type QuickAction, type Settings } from "./config";
+import {
+  readingDefaults,
+  getSettings,
+  saveSettings,
+  type QuickAction,
+  type Settings,
+} from "./config";
 import { ReadingAccess } from "./reading-access";
 import { ContextTracker } from "./context";
 import { globalEvents } from "./events";
 import { fetchRemoteModels, listModels, testConnection, testModel } from "./llm";
-import { agyPluginStatus, installAgyPlugin, refreshAgyModels, uninstallAgyPlugin } from "./agents/agy";
+import {
+  agyPluginStatus,
+  installAgyPlugin,
+  refreshAgyModels,
+  uninstallAgyPlugin,
+} from "./agents/agy";
 import { detectCli, disposeCliProcesses } from "./agents/runner";
 import { CLI_PRESET_MODELS, type CliProviderId } from "./agents/providers";
 import * as workspaces from "./agents/workspace";
@@ -19,7 +30,11 @@ import { ChatPanel } from "./ui/panel";
 import { OutlineService } from "./outline";
 import { OutlineGutter } from "./ui/outline/index";
 import { QuickCard } from "./ui/quickcard";
-import { injectToolbarIntoOpenReaders, registerReaderHooks, removeToolbarFromReaders } from "./ui/reader-hooks";
+import {
+  injectToolbarIntoOpenReaders,
+  registerReaderHooks,
+  removeToolbarFromReaders,
+} from "./ui/reader-hooks";
 import { registerDevEndpoint, unregisterDevEndpoint } from "./dev";
 import { registerMcpEndpoint, unregisterMcpEndpoint } from "./mcp/bridge";
 import { cancelRegionSelect, selectRegion, type SelectedRegion } from "./ui/region-select";
@@ -114,7 +129,8 @@ class GlossAddon implements GlossApi {
       },
     );
     this.gutter = new OutlineGutter(win, this.outline, this.context, {
-      runQuickAction: (reader, action, sel, anchor) => this.runQuickAction(reader, action, sel, anchor),
+      runQuickAction: (reader, action, sel, anchor) =>
+        this.runQuickAction(reader, action, sel, anchor),
       askInPanel: (text, pageLabel) => this.quoteInPanel(text, pageLabel),
     });
     this.addMenu(win);
@@ -254,8 +270,10 @@ class GlossAddon implements GlossApi {
 
   async openPage(ref: PaperRef, pageNumber: number): Promise<void> {
     const ctx = this.context.get();
-    const att = ctx?.attachmentID && ctx.ref.libraryID === ref.libraryID && ctx.ref.itemKey === ref.itemKey
-      ? Zotero.Items.get(ctx.attachmentID) : await getMainAttachment(getItem(ref));
+    const att =
+      ctx?.attachmentID && ctx.ref.libraryID === ref.libraryID && ctx.ref.itemKey === ref.itemKey
+        ? Zotero.Items.get(ctx.attachmentID)
+        : await getMainAttachment(getItem(ref));
     if (!att) return;
     const reader = await ensureReader(att.id);
     selectReaderTab(reader);
@@ -292,20 +310,39 @@ class GlossAddon implements GlossApi {
       } else {
         const passages = sel.passages || [];
         if (!passages.length) {
-          if (win.confirm("选区无法准确对应原文，未写入批注。请分开框选正文和图表。要保留本次选区用于复制、保存或提问吗？")) {
+          if (
+            win.confirm(
+              "选区无法准确对应原文，未写入批注。请分开框选正文和图表。要保留本次选区用于复制、保存或提问吗？",
+            )
+          ) {
             await this.openRegion(reader, sel);
           }
           return;
         }
-        const pages = [...new Set(passages.map(p => p.position.pageIndex + 1))];
-        if (passages.length > 1 && !win.confirm("将在 PDF 第 " + pages.join("、") + " 页分别高亮 " + passages.length + " 段原文。继续？")) return;
+        const pages = [...new Set(passages.map((p) => p.position.pageIndex + 1))];
+        if (
+          passages.length > 1 &&
+          !win.confirm(
+            "将在 PDF 第 " +
+              pages.join("、") +
+              " 页分别高亮 " +
+              passages.length +
+              " 段原文。继续？",
+          )
+        )
+          return;
         for (const passage of passages) {
-          await saveSelectionAsHighlight(att, passage, "", undefined, { type: "highlight", tags: [] });
+          await saveSelectionAsHighlight(att, passage, "", undefined, {
+            type: "highlight",
+            tags: [],
+          });
           count++;
         }
       }
       const notice = new Zotero.ProgressWindow({ closeOnClick: true });
-      notice.changeHeadline(sel.rect.length ? "已保存局部图片批注" : "已保存 " + count + " 条文字高亮");
+      notice.changeHeadline(
+        sel.rect.length ? "已保存局部图片批注" : "已保存 " + count + " 条文字高亮",
+      );
       notice.show();
       notice.startCloseTimer(1600);
     } catch (e) {
@@ -342,7 +379,11 @@ class GlossAddon implements GlossApi {
       sel.mode === "sdt"
         ? await captureSdtRegion(win, reader, sel)
         : await renderRegion(reader, sel.pageIndex, sel.rect);
-    this.card?.open(`框图提问 · ${BRAND_ZH}`, { left: sel.screen.left, top: sel.screen.top, bottom: sel.screen.bottom });
+    this.card?.open(`框图提问 · ${BRAND_ZH}`, {
+      left: sel.screen.left,
+      top: sel.screen.top,
+      bottom: sel.screen.bottom,
+    });
     this.quick.startImage(reader.itemID, img);
   }
 
@@ -379,12 +420,18 @@ class GlossAddon implements GlossApi {
   }
 
   /** Called from the reader selection popup. */
-  runQuickAction(reader: any, action: QuickAction | "ask" | "quote", sel: Selection, anchor: DOMRect | null): void {
+  runQuickAction(
+    reader: any,
+    action: QuickAction | "ask" | "quote",
+    sel: Selection,
+    anchor: DOMRect | null,
+  ): void {
     if (action === "quote") {
       this.quoteInPanel(sel.text, sel.pageLabel || "");
       return;
     }
-    const a = action === "ask" ? ({ id: "ask", label: "问 AI", mode: "ask", prompt: "" } as const) : action;
+    const a =
+      action === "ask" ? ({ id: "ask", label: "问 AI", mode: "ask", prompt: "" } as const) : action;
     // Translations get a card sized to the text instead of the remembered chat-card size
     this.card?.open(
       `${a.label} · ${BRAND_ZH}`,

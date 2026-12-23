@@ -42,7 +42,9 @@ function makeChars(text: string): PdfChar[] {
 }
 
 test("findQuote matches across line breaks and hyphenation", () => {
-  const chars = makeChars("We propose a novel atten-\ntion mechanism that scales\nlinearly with sequence length.");
+  const chars = makeChars(
+    "We propose a novel atten-\ntion mechanism that scales\nlinearly with sequence length.",
+  );
   const m = findQuote(chars, "a novel attention mechanism that scales linearly");
   assert.ok(m, "should match");
   const [s, e] = m;
@@ -58,8 +60,13 @@ test("findQuote normalizes quotes, dashes and ligatures", () => {
 });
 
 test("findQuote fuzzy match tolerates small differences in the middle", () => {
-  const chars = makeChars("Our model achieves 28.4 BLEU on the WMT 2014 English-to-German translation task");
-  const m = findQuote(chars, "Our model achieves 28.4 BLEU on WMT 2014 English-to-German translation task");
+  const chars = makeChars(
+    "Our model achieves 28.4 BLEU on the WMT 2014 English-to-German translation task",
+  );
+  const m = findQuote(
+    chars,
+    "Our model achieves 28.4 BLEU on WMT 2014 English-to-German translation task",
+  );
   assert.ok(m);
 });
 
@@ -88,7 +95,11 @@ test("detectHeadings finds numbered and common section titles", () => {
 });
 
 test("searchPages finds phrases and multi-term windows with page numbers", () => {
-  const pages = ["intro text about attention", "the scaled dot-product attention computes softmax of QK", "unrelated"];
+  const pages = [
+    "intro text about attention",
+    "the scaled dot-product attention computes softmax of QK",
+    "unrelated",
+  ];
   const hits = searchPages(pages, "dot-product attention");
   assert.equal(hits[0]?.page, 1);
   const multi = searchPages(pages, "softmax scaled");
@@ -107,13 +118,18 @@ test("sliceWithHint reports next offset", () => {
 test("findQuoteSpan supports repeated-head fallback and option bounds", () => {
   const hay = "ourmodelachievesxxxwrongtailhereandourmodelachieves284bleuontheactualtask";
   // First "ourmodelachieves" has no matching tail within 1.6x, second does.
-  const span = findQuoteSpan(hay, "our model achieves 28.4 bleu on the actual task", { minLength: 8 });
+  const span = findQuoteSpan(hay, "our model achieves 28.4 bleu on the actual task", {
+    minLength: 8,
+  });
   assert.ok(span);
   assert.equal(hay.slice(span[0], span[1] + 1), "ourmodelachieves284bleuontheactualtask");
   assert.equal(findQuoteSpan(hay, "ab", { minLength: 3 }), null);
   assert.equal(findQuoteSpan("", "valid query text"), null);
   assert.equal(findQuoteSpan("foo-barbazqux", "foo-bar baz qux", { stripHyphens: true }), null);
-  assert.deepEqual(findQuoteSpan("foobarbazqux", "foo-bar baz qux", { stripHyphens: true }), [0, 11]);
+  assert.deepEqual(
+    findQuoteSpan("foobarbazqux", "foo-bar baz qux", { stripHyphens: true }),
+    [0, 11],
+  );
 });
 
 test("findUniqueMatch and hasMultipleMatches distinguish 0, 1, and multiple hits", () => {

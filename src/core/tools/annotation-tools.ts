@@ -1,5 +1,10 @@
 import { Type } from "@earendil-works/pi-ai";
-import { createHighlight, createNoteAnnotation, deleteAnnotation, updateAnnotationComment } from "../annotate";
+import {
+  createHighlight,
+  createNoteAnnotation,
+  deleteAnnotation,
+  updateAnnotationComment,
+} from "../annotate";
 import { assertEditablePaperAnnotation } from "./annotation-guard";
 import { getMainAttachment } from "../paper";
 import { ensureReader, navigateToPage, selectReaderTab } from "../reader-utils";
@@ -13,14 +18,22 @@ function checkComment(comment: string | undefined): void {
   if (!comment) return;
   const problems = commentProblems(comment);
   if (problems.length) {
-    throw new Error(`Annotation comment rejected: ${problems.join("; ")}. Rewrite it more briefly and call the tool again. ${COMMENT_STYLE}`);
+    throw new Error(
+      `Annotation comment rejected: ${problems.join("; ")}. Rewrite it more briefly and call the tool again. ${COMMENT_STYLE}`,
+    );
   }
 }
 const colorParam = Type.Optional(
-  Type.String({ description: "yellow | red | green | blue | purple | magenta | orange | gray, or #rrggbb. Default: AI color." }),
+  Type.String({
+    description:
+      "yellow | red | green | blue | purple | magenta | orange | gray, or #rrggbb. Default: AI color.",
+  }),
 );
 const tagsParam = Type.Optional(
-  Type.Array(Type.String(), { description: "Optional tags to attach to the annotation (merged and deduplicated with AI/role tags)." }),
+  Type.Array(Type.String(), {
+    description:
+      "Optional tags to attach to the annotation (merged and deduplicated with AI/role tags).",
+  }),
 );
 
 export function annotationTools(ctx: ToolContext): Tool[] {
@@ -32,11 +45,15 @@ export function annotationTools(ctx: ToolContext): Tool[] {
     parameters: Type.Object({
       quote: Type.String({ description: "Exact text from the paper" }),
       page: Type.Optional(Type.Number({ description: "1-based page number where the quote is" })),
-      comment: Type.Optional(Type.String({ description: `Comment attached to the highlight. ${COMMENT_STYLE}` })),
+      comment: Type.Optional(
+        Type.String({ description: `Comment attached to the highlight. ${COMMENT_STYLE}` }),
+      ),
       color: colorParam,
       tags: tagsParam,
       style: Type.Optional(Type.Union([Type.Literal("highlight"), Type.Literal("underline")])),
-      item_key: Type.Optional(Type.String({ description: "Other paper's item key; omit for current paper" })),
+      item_key: Type.Optional(
+        Type.String({ description: "Other paper's item key; omit for current paper" }),
+      ),
     }),
     executionMode: "sequential",
     async execute(_id, p) {
@@ -50,11 +67,21 @@ export function annotationTools(ctx: ToolContext): Tool[] {
         ...(p.style !== undefined ? { type: p.style } : {}),
         ...(p.tags !== undefined ? { tags: p.tags } : {}),
       });
-      ctx.notify({ type: "annotation-created", key: r.key, attachmentID: r.attachmentID, page: r.pageLabel, libraryID: item.libraryID, itemKey: (item.parentItem || item).key });
-      return ok(`Created ${p.style || "highlight"} [${r.key}] on page ${r.pageLabel}: "${r.text.slice(0, 120)}"`, {
+      ctx.notify({
+        type: "annotation-created",
         key: r.key,
+        attachmentID: r.attachmentID,
         page: r.pageLabel,
+        libraryID: item.libraryID,
+        itemKey: (item.parentItem || item).key,
       });
+      return ok(
+        `Created ${p.style || "highlight"} [${r.key}] on page ${r.pageLabel}: "${r.text.slice(0, 120)}"`,
+        {
+          key: r.key,
+          page: r.pageLabel,
+        },
+      );
     },
   });
 
@@ -66,7 +93,9 @@ export function annotationTools(ctx: ToolContext): Tool[] {
     parameters: Type.Object({
       comment: Type.String({ description: COMMENT_STYLE }),
       page: Type.Optional(Type.Number({ description: "1-based page" })),
-      near_text: Type.Optional(Type.String({ description: "Verbatim text to place the note next to" })),
+      near_text: Type.Optional(
+        Type.String({ description: "Verbatim text to place the note next to" }),
+      ),
       color: colorParam,
       tags: tagsParam,
       item_key: Type.Optional(Type.String()),
@@ -82,15 +111,26 @@ export function annotationTools(ctx: ToolContext): Tool[] {
         ...(p.color !== undefined ? { color: p.color } : {}),
         ...(p.tags !== undefined ? { tags: p.tags } : {}),
       });
-      ctx.notify({ type: "annotation-created", key: r.key, attachmentID: r.attachmentID, page: r.pageLabel, libraryID: item.libraryID, itemKey: (item.parentItem || item).key });
-      return ok(`Created note annotation [${r.key}] on page ${r.pageLabel}.`, { key: r.key, page: r.pageLabel });
+      ctx.notify({
+        type: "annotation-created",
+        key: r.key,
+        attachmentID: r.attachmentID,
+        page: r.pageLabel,
+        libraryID: item.libraryID,
+        itemKey: (item.parentItem || item).key,
+      });
+      return ok(`Created note annotation [${r.key}] on page ${r.pageLabel}.`, {
+        key: r.key,
+        page: r.pageLabel,
+      });
     },
   });
 
   const updateComment = tool({
     name: "update_annotation_comment",
     label: "修改批注评论",
-    description: "Replace or append to the comment of an existing annotation (key from get_annotations).",
+    description:
+      "Replace or append to the comment of an existing annotation (key from get_annotations).",
     parameters: Type.Object({
       annotation_key: Type.String(),
       comment: Type.String({ description: COMMENT_STYLE }),
@@ -101,8 +141,18 @@ export function annotationTools(ctx: ToolContext): Tool[] {
       const target = resolvePaperItem(ctx);
       const ann = Zotero.Items.getByLibraryAndKey(ctx.paper.libraryID, p.annotation_key);
       assertEditablePaperAnnotation(ann, target, "修改");
-      await updateAnnotationComment(ctx.paper.libraryID, p.annotation_key, p.comment, p.mode || "append");
-      ctx.notify({ type: "annotation-updated", key: p.annotation_key, libraryID: ctx.paper.libraryID, itemKey: (target.parentItem || target).key });
+      await updateAnnotationComment(
+        ctx.paper.libraryID,
+        p.annotation_key,
+        p.comment,
+        p.mode || "append",
+      );
+      ctx.notify({
+        type: "annotation-updated",
+        key: p.annotation_key,
+        libraryID: ctx.paper.libraryID,
+        itemKey: (target.parentItem || target).key,
+      });
       return ok(`Updated comment of annotation ${p.annotation_key}.`);
     },
   });
@@ -121,8 +171,15 @@ export function annotationTools(ctx: ToolContext): Tool[] {
       const ann = Zotero.Items.getByLibraryAndKey(ctx.paper.libraryID, p.annotation_key);
       assertEditablePaperAnnotation(ann, target, "删除");
       await deleteAnnotation(ctx.paper.libraryID, p.annotation_key);
-      ctx.notify({ type: "annotation-deleted", key: p.annotation_key, libraryID: ctx.paper.libraryID, itemKey: (target.parentItem || target).key });
-      return ok(`Soft-deleted annotation ${p.annotation_key} (moved to Trash).`, { key: p.annotation_key });
+      ctx.notify({
+        type: "annotation-deleted",
+        key: p.annotation_key,
+        libraryID: ctx.paper.libraryID,
+        itemKey: (target.parentItem || target).key,
+      });
+      return ok(`Soft-deleted annotation ${p.annotation_key} (moved to Trash).`, {
+        key: p.annotation_key,
+      });
     },
   });
 

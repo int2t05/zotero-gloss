@@ -1,39 +1,6 @@
 import assert from "node:assert/strict";
-import path from "node:path";
 import { describe, it, mock } from "node:test";
-import * as esbuild from "esbuild";
-
-const root = path.resolve(import.meta.dirname, "..");
-
-/** 将目标 TS 模块以自定义 stub 打包并动态导入，避免依赖 Zotero 宿主环境。 */
-async function bundleAndImport(entry: string, stubs: Map<string, string>) {
-  const res = await esbuild.build({
-    entryPoints: [path.join(root, entry)],
-    bundle: true,
-    format: "esm",
-    platform: "node",
-    write: false,
-    plugins: [
-      {
-        name: "stub-deps",
-        setup(build) {
-          build.onResolve({ filter: /.*/ }, (args) => {
-            if (stubs.has(args.path)) return { path: args.path, namespace: "stub" };
-            return null;
-          });
-          build.onLoad({ filter: /.*/, namespace: "stub" }, (args) => ({
-            contents: stubs.get(args.path) ?? "",
-            loader: "js",
-          }));
-        },
-      },
-    ],
-  });
-  const first = res.outputFiles[0];
-  assert.ok(first !== undefined);
-  const code = first.text;
-  return import(`data:text/javascript;base64,${Buffer.from(code).toString("base64")}`);
-}
+import { bundleAndImport } from "./helpers/stub-bundle.ts";
 
 interface FakeSessionMeta {
   id: string;
@@ -56,13 +23,22 @@ function createSessionHarness() {
   const titleLocks = new Set<string>();
   const messagesBySession = new Map<string, any[]>();
   const savedConclusions: Array<{ id: string; text: string; source: string | null }> = [];
-  const appliedAuto: Array<{ id: string; patch: Partial<Pick<FakeSessionMeta, "title" | "conclusion">> }> = [];
+  const appliedAuto: Array<{
+    id: string;
+    patch: Partial<Pick<FakeSessionMeta, "title" | "conclusion">>;
+  }> = [];
   const agentListeners = new Set<(e: any) => void>();
   let seq = 0;
 
-  let settings = { model: "m", quickModel: "m", thinkingLevel: "low", autoConclusion: true, replyLanguage: "简体中文" };
-  let completeTextImpl: (input: any, opts?: { signal?: AbortSignal }) => Promise<string> = async () =>
-    JSON.stringify({ title: "自动标题", conclusion: "自动结论" });
+  let settings = {
+    model: "m",
+    quickModel: "m",
+    thinkingLevel: "low",
+    autoConclusion: true,
+    replyLanguage: "简体中文",
+  };
+  let completeTextImpl: (input: any, opts?: { signal?: AbortSignal }) => Promise<string> =
+    async () => JSON.stringify({ title: "自动标题", conclusion: "自动结论" });
 
   const state = {
     sessions,
@@ -132,7 +108,10 @@ function createSessionHarness() {
       export const filterVisibleMessages = (m) => m;
       `,
     ],
-    ["./config", `export const getSettings = () => globalThis.__glossSessionHarness.getSettings();`],
+    [
+      "./config",
+      `export const getSettings = () => globalThis.__glossSessionHarness.getSettings();`,
+    ],
     [
       "./llm",
       `
@@ -153,7 +132,10 @@ function createSessionHarness() {
     ],
     ["./prompts", `export const buildSystemPrompt = () => "";`],
     ["./tools", `export const buildTools = () => [];`],
-    ["./vision", `export const modelSupportsImages = () => true; export const visionModelId = () => "v";`],
+    [
+      "./vision",
+      `export const modelSupportsImages = () => true; export const visionModelId = () => "v";`,
+    ],
     [
       "./store",
       `
@@ -233,8 +215,14 @@ function createSessionHarness() {
 
 function makeTranscript(): any[] {
   return [
-    { role: "user", content: "请解释这篇论文的核心贡献和实验设计方法，以及它在长文档场景下的局限。" },
-    { role: "assistant", content: "论文提出了基于结构化脉络的阅读辅助机制，并在双页样例与真实文献上验证了锚定准确率。" },
+    {
+      role: "user",
+      content: "请解释这篇论文的核心贡献和实验设计方法，以及它在长文档场景下的局限。",
+    },
+    {
+      role: "assistant",
+      content: "论文提出了基于结构化脉络的阅读辅助机制，并在双页样例与真实文献上验证了锚定准确率。",
+    },
   ];
 }
 
@@ -248,7 +236,10 @@ describe("SessionManager / SessionRuntime 外部契约", () => {
       const p2 = { libraryID: 1, itemKey: "PAPER2" };
 
       // 并发请求同一篇论文的活跃会话只创建一个实例
-      const [firstA, firstB] = await Promise.all([mgr.activeSessionId(p1), mgr.activeSessionId(p1)]);
+      const [firstA, firstB] = await Promise.all([
+        mgr.activeSessionId(p1),
+        mgr.activeSessionId(p1),
+      ]);
       assert.equal(firstA, firstB);
       assert.equal((await mgr.list(p1)).length, 1);
 

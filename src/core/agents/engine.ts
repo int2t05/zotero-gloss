@@ -18,7 +18,13 @@ import type { PaperRef } from "../paper";
 import { buildCliSystemPrompt } from "../prompts";
 import type { Tool } from "../tools/common";
 import { CliEventTranslator } from "./event-translator";
-import { CLI_PROVIDERS, mapEffort, parseAgyCatalogJson, parseCliModelId, type CliTurnSpec } from "./providers";
+import {
+  CLI_PROVIDERS,
+  mapEffort,
+  parseAgyCatalogJson,
+  parseCliModelId,
+  type CliTurnSpec,
+} from "./providers";
 import { runCliTurn } from "./runner";
 import { ensurePaperWorkspace, getCliState, saveAttachment, setCliState } from "./workspace";
 import type { AgentEngine, AgentEngineState } from "./engine-types";
@@ -28,11 +34,16 @@ type Listener = (e: AgentEvent) => void;
 function userText(m: any): string {
   if (!m) return "";
   if (typeof m.content === "string") return m.content;
-  return (m.content || []).filter((c: any) => c.type === "text").map((c: any) => c.text).join("\n");
+  return (m.content || [])
+    .filter((c: any) => c.type === "text")
+    .map((c: any) => c.text)
+    .join("\n");
 }
 
 function userImages(m: any): ImageContent[] {
-  return typeof m?.content === "string" ? [] : (m?.content || []).filter((c: any) => c.type === "image");
+  return typeof m?.content === "string"
+    ? []
+    : (m?.content || []).filter((c: any) => c.type === "image");
 }
 
 /** Compact text transcript for handing earlier turns to a CLI session that hasn't seen them. */
@@ -46,7 +57,8 @@ export function transcriptForContext(messages: any[], maxChars = 16000): string 
       const parts: string[] = [];
       for (const c of m.content || []) {
         if (c.type === "text" && c.text.trim()) parts.push(c.text.trim());
-        else if (c.type === "toolCall") parts.push(`[called ${c.name}(${JSON.stringify(c.arguments || {}).slice(0, 160)})]`);
+        else if (c.type === "toolCall")
+          parts.push(`[called ${c.name}(${JSON.stringify(c.arguments || {}).slice(0, 160)})]`);
       }
       if (parts.length) lines.push(`Assistant: ${parts.join("\n")}`);
     }
@@ -66,9 +78,20 @@ export class CliAgentEngine implements AgentEngine {
   constructor(
     private readonly sessionId: string,
     private readonly paper: PaperRef,
-    init: { systemPrompt: string; model: any; thinkingLevel: string; tools: Tool[]; messages: any[] },
+    init: {
+      systemPrompt: string;
+      model: any;
+      thinkingLevel: string;
+      tools: Tool[];
+      messages: any[];
+    },
   ) {
-    this.state = { ...init, isStreaming: false, streamingMessage: null, pendingToolCalls: new Set() };
+    this.state = {
+      ...init,
+      isStreaming: false,
+      streamingMessage: null,
+      pendingToolCalls: new Set(),
+    };
   }
 
   subscribe(fn: Listener): () => void {
@@ -87,7 +110,11 @@ export class CliAgentEngine implements AgentEngine {
   }
 
   async prompt(text: string, images: ImageContent[] = []): Promise<void> {
-    const msg = { role: "user", content: images.length ? [{ type: "text", text }, ...images] : text, timestamp: Date.now() };
+    const msg = {
+      role: "user",
+      content: images.length ? [{ type: "text", text }, ...images] : text,
+      timestamp: Date.now(),
+    };
     if (this.state.isStreaming) {
       this.queue.push(msg);
       return;
@@ -159,7 +186,8 @@ export class CliAgentEngine implements AgentEngine {
       tools: st.tools,
       signal: ctrl.signal,
       onToolStart: (call) => dispatch(translator.toolStart(call)),
-      onToolEnd: (call, r, isError) => dispatch(translator.toolEnd(call, r.content || [], r.details ?? {}, isError)),
+      onToolEnd: (call, r, isError) =>
+        dispatch(translator.toolEnd(call, r.content || [], r.details ?? {}, isError)),
     };
 
     let error: string | undefined;
@@ -176,9 +204,15 @@ export class CliAgentEngine implements AgentEngine {
       const unseen = st.messages.slice(resume ? Math.min(resume.synced, userIndex) : 0, userIndex);
       const context = transcriptForContext(unseen);
       let prompt = userText(userMsg).trim() || "请看这张图。";
-      if (context) prompt = `<conversation_so_far>\n${context}\n</conversation_so_far>\n\n${prompt}`;
+      if (context)
+        prompt = `<conversation_so_far>\n${context}\n</conversation_so_far>\n\n${prompt}`;
       const images = userImages(userMsg);
-      const effort = mapEffort(provider, st.thinkingLevel, model, parseAgyCatalogJson(settings.cliAgyCatalog));
+      const effort = mapEffort(
+        provider,
+        st.thinkingLevel,
+        model,
+        parseAgyCatalogJson(settings.cliAgyCatalog),
+      );
       const newSessionId = provider === "claude-code" && !resume ? crypto.randomUUID() : undefined;
       const spec: CliTurnSpec = {
         prompt,
@@ -217,7 +251,9 @@ export class CliAgentEngine implements AgentEngine {
 
     dispatch(translator.finish(error !== undefined ? { aborted, error } : { aborted }));
     if (nativeId) {
-      await setCliState(this.sessionId, { provider, nativeId, synced: st.messages.length }).catch((e) => Zotero.logError(e));
+      await setCliState(this.sessionId, { provider, nativeId, synced: st.messages.length }).catch(
+        (e) => Zotero.logError(e),
+      );
     }
   }
 

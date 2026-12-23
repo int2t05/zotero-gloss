@@ -5,7 +5,7 @@
 /** 按当前配置的搜索引擎生成准确的 web_search 描述，避免非 DeepSeek 引擎下误导操作符用法。 */
 export function webSearchDescription(searchEngine?: string): string {
   if (searchEngine === "deepseek") {
-    return "Search the web (DeepSeek search). Supports operators: site:, -site:, \"exact phrase\", -term, lang:zh,en, after:2025-01-01, before:2026. Returns titles, URLs and summaries; use web_fetch to read a page.";
+    return 'Search the web (DeepSeek search). Supports operators: site:, -site:, "exact phrase", -term, lang:zh,en, after:2025-01-01, before:2026. Returns titles, URLs and summaries; use web_fetch to read a page.';
   }
   return "Search the web using the configured search engine. Returns titles, URLs and summaries; use web_fetch to read a page.";
 }

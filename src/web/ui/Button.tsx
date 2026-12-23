@@ -19,10 +19,12 @@ export function Button({
   size?: ButtonSize;
   children?: ComponentChildren;
 } & Omit<JSX.HTMLAttributes<HTMLButtonElement>, "size"> & {
-  type?: "button" | "submit" | "reset";
-  disabled?: boolean;
-}) {
-  const cls = ["gl-btn", `gl-btn-${variant}`, `gl-btn-${size}`, className].filter(Boolean).join(" ");
+    type?: "button" | "submit" | "reset";
+    disabled?: boolean;
+  }) {
+  const cls = ["gl-btn", `gl-btn-${variant}`, `gl-btn-${size}`, className]
+    .filter(Boolean)
+    .join(" ");
   return (
     <button type={type} class={cls} {...rest}>
       {children}
@@ -44,9 +46,9 @@ export function IconButton({
   active?: boolean;
   children?: ComponentChildren;
 } & Omit<JSX.HTMLAttributes<HTMLButtonElement>, "size"> & {
-  type?: "button" | "submit" | "reset";
-  disabled?: boolean;
-}) {
+    type?: "button" | "submit" | "reset";
+    disabled?: boolean;
+  }) {
   const cls = [
     "gl-icon-btn",
     `gl-icon-btn-${size}`,

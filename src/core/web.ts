@@ -16,13 +16,21 @@ export interface SearchResult {
 
 const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:140.0) Gecko/20100101 Firefox/140.0";
 
-export async function httpGet(url: string, init: RequestInit = {}, timeoutMs = 30000): Promise<Response> {
+export async function httpGet(
+  url: string,
+  init: RequestInit = {},
+  timeoutMs = 30000,
+): Promise<Response> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   const outer = init.signal;
   if (outer) outer.addEventListener("abort", () => ctrl.abort(), { once: true });
   try {
-    return await fetch(url, { ...init, signal: ctrl.signal, headers: { "User-Agent": UA, ...((init.headers as any) || {}) } });
+    return await fetch(url, {
+      ...init,
+      signal: ctrl.signal,
+      headers: { "User-Agent": UA, ...((init.headers as any) || {}) },
+    });
   } catch (e: any) {
     if (ctrl.signal.aborted && !outer?.aborted) throw new Error(`请求超时: ${url}`);
     throw e;
@@ -38,10 +46,41 @@ export function parseHTML(html: string): Document {
 // ---------------------------------------------------------------------------
 // HTML → text
 
-const SKIP = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "SVG", "IFRAME", "FORM", "BUTTON", "SELECT", "TEMPLATE", "CANVAS", "VIDEO", "AUDIO"]);
+const SKIP = new Set([
+  "SCRIPT",
+  "STYLE",
+  "NOSCRIPT",
+  "SVG",
+  "IFRAME",
+  "FORM",
+  "BUTTON",
+  "SELECT",
+  "TEMPLATE",
+  "CANVAS",
+  "VIDEO",
+  "AUDIO",
+]);
 const BLOCK = new Set([
-  "P", "DIV", "SECTION", "ARTICLE", "MAIN", "UL", "OL", "TABLE", "TR", "BLOCKQUOTE", "PRE", "FIGURE", "FIGCAPTION",
-  "DL", "DT", "DD", "LI", "BR", "HR", "CAPTION",
+  "P",
+  "DIV",
+  "SECTION",
+  "ARTICLE",
+  "MAIN",
+  "UL",
+  "OL",
+  "TABLE",
+  "TR",
+  "BLOCKQUOTE",
+  "PRE",
+  "FIGURE",
+  "FIGCAPTION",
+  "DL",
+  "DT",
+  "DD",
+  "LI",
+  "BR",
+  "HR",
+  "CAPTION",
 ]);
 
 /** Convert a DOM subtree to lightweight markdown-ish text (MathML → $alttext$). */
@@ -103,7 +142,10 @@ export function htmlToReadable(html: string, baseUrl?: string): { title: string;
   const doc = parseHTML(html);
   const title = (doc.querySelector("title")?.textContent || "").trim();
   const root: Element | null =
-    doc.querySelector("article") || doc.querySelector("main") || doc.querySelector('[role="main"]') || doc.body;
+    doc.querySelector("article") ||
+    doc.querySelector("main") ||
+    doc.querySelector('[role="main"]') ||
+    doc.body;
   if (!root) return { title, text: "" };
   root.querySelectorAll("nav, footer, aside, header").forEach((n) => {
     n.remove();
@@ -124,7 +166,12 @@ function deepseekToolsBase(): string {
   return base.replace(/\/v1$/, "") + "/v1/tools";
 }
 
-async function deepseekPost(path: string, body: any, signal?: AbortSignal, timeoutMs = 45000): Promise<any> {
+async function deepseekPost(
+  path: string,
+  body: any,
+  signal?: AbortSignal,
+  timeoutMs = 45000,
+): Promise<any> {
   const key = getSettings().apiKey.trim();
   if (!key) throw new Error("未配置 DeepSeek API Key");
   const res = await httpGet(
@@ -152,7 +199,12 @@ async function deepseekPost(path: string, body: any, signal?: AbortSignal, timeo
   return JSON.parse(text);
 }
 
-async function searchDeepSeek(query: string, max: number, signal?: AbortSignal, originalQuestion?: string): Promise<SearchResult[]> {
+async function searchDeepSeek(
+  query: string,
+  max: number,
+  signal?: AbortSignal,
+  originalQuestion?: string,
+): Promise<SearchResult[]> {
   const body: any = { query: query.slice(0, 128), count: Math.min(Math.max(max, 1), 50) };
   if (originalQuestion) body.ori_question = originalQuestion.slice(0, 128);
   const data = await deepseekPost("search", body, signal);
@@ -169,7 +221,11 @@ async function searchDeepSeek(query: string, max: number, signal?: AbortSignal, 
 // ---------------------------------------------------------------------------
 // Free / third-party engines
 
-async function searchDuckDuckGo(query: string, max: number, signal?: AbortSignal): Promise<SearchResult[]> {
+async function searchDuckDuckGo(
+  query: string,
+  max: number,
+  signal?: AbortSignal,
+): Promise<SearchResult[]> {
   const res = await httpGet("https://html.duckduckgo.com/html/", {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -197,8 +253,15 @@ async function searchDuckDuckGo(query: string, max: number, signal?: AbortSignal
   return out.length ? out : searchBing(query, max, signal);
 }
 
-async function searchBing(query: string, max: number, signal?: AbortSignal): Promise<SearchResult[]> {
-  const res = await httpGet(`https://www.bing.com/search?q=${encodeURIComponent(query)}`, signal ? { signal } : {});
+async function searchBing(
+  query: string,
+  max: number,
+  signal?: AbortSignal,
+): Promise<SearchResult[]> {
+  const res = await httpGet(
+    `https://www.bing.com/search?q=${encodeURIComponent(query)}`,
+    signal ? { signal } : {},
+  );
   if (!res.ok) throw new Error(`Bing HTTP ${res.status}`);
   const doc = parseHTML(await res.text());
   const out: SearchResult[] = [];
@@ -217,14 +280,21 @@ async function searchBing(query: string, max: number, signal?: AbortSignal): Pro
     out.push({
       title: (a.textContent || "").trim(),
       url,
-      snippet: (li.querySelector(".b_caption p, .b_lineclamp2, .b_algoSlug")?.textContent || "").replace(/\s+/g, " ").trim(),
+      snippet: (li.querySelector(".b_caption p, .b_lineclamp2, .b_algoSlug")?.textContent || "")
+        .replace(/\s+/g, " ")
+        .trim(),
     });
     if (out.length >= max) break;
   }
   return out;
 }
 
-async function searchTavily(query: string, max: number, key: string, signal?: AbortSignal): Promise<SearchResult[]> {
+async function searchTavily(
+  query: string,
+  max: number,
+  key: string,
+  signal?: AbortSignal,
+): Promise<SearchResult[]> {
   const res = await httpGet("https://api.tavily.com/search", {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
@@ -233,14 +303,26 @@ async function searchTavily(query: string, max: number, key: string, signal?: Ab
   });
   if (!res.ok) throw new Error(`Tavily HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
   const data = await res.json();
-  return (data.results || []).map((r: any) => ({ title: r.title, url: r.url, snippet: r.content || "" }));
+  return (data.results || []).map((r: any) => ({
+    title: r.title,
+    url: r.url,
+    snippet: r.content || "",
+  }));
 }
 
-async function searchBrave(query: string, max: number, key: string, signal?: AbortSignal): Promise<SearchResult[]> {
-  const res = await httpGet(`https://api.search.brave.com/res/v1/web/search?q=${encodeURIComponent(query)}&count=${max}`, {
-    headers: { Accept: "application/json", "X-Subscription-Token": key },
-    ...(signal ? { signal } : {}),
-  });
+async function searchBrave(
+  query: string,
+  max: number,
+  key: string,
+  signal?: AbortSignal,
+): Promise<SearchResult[]> {
+  const res = await httpGet(
+    `https://api.search.brave.com/res/v1/web/search?q=${encodeURIComponent(query)}&count=${max}`,
+    {
+      headers: { Accept: "application/json", "X-Subscription-Token": key },
+      ...(signal ? { signal } : {}),
+    },
+  );
   if (!res.ok) throw new Error(`Brave HTTP ${res.status}`);
   const data = await res.json();
   return (data.web?.results || []).map((r: any) => ({
@@ -250,11 +332,21 @@ async function searchBrave(query: string, max: number, key: string, signal?: Abo
   }));
 }
 
-async function searchSearxng(query: string, max: number, base: string, signal?: AbortSignal): Promise<SearchResult[]> {
-  const res = await httpGet(`${base.replace(/\/+$/, "")}/search?q=${encodeURIComponent(query)}&format=json`, signal ? { signal } : {});
+async function searchSearxng(
+  query: string,
+  max: number,
+  base: string,
+  signal?: AbortSignal,
+): Promise<SearchResult[]> {
+  const res = await httpGet(
+    `${base.replace(/\/+$/, "")}/search?q=${encodeURIComponent(query)}&format=json`,
+    signal ? { signal } : {},
+  );
   if (!res.ok) throw new Error(`SearXNG HTTP ${res.status}`);
   const data = await res.json();
-  return (data.results || []).slice(0, max).map((r: any) => ({ title: r.title, url: r.url, snippet: r.content || "" }));
+  return (data.results || [])
+    .slice(0, max)
+    .map((r: any) => ({ title: r.title, url: r.url, snippet: r.content || "" }));
 }
 
 export async function webSearch(
@@ -264,16 +356,30 @@ export async function webSearch(
   originalQuestion?: string,
 ): Promise<{ engine: string; results: SearchResult[]; note?: string }> {
   const s = getSettings();
-  if (s.searchEngine === "tavily" && s.tavilyKey) return { engine: "tavily", results: await searchTavily(query, max, s.tavilyKey, signal) };
-  if (s.searchEngine === "brave" && s.braveKey) return { engine: "brave", results: await searchBrave(query, max, s.braveKey, signal) };
-  if (s.searchEngine === "searxng" && s.searxngUrl) return { engine: "searxng", results: await searchSearxng(query, max, s.searxngUrl, signal) };
+  if (s.searchEngine === "tavily" && s.tavilyKey)
+    return { engine: "tavily", results: await searchTavily(query, max, s.tavilyKey, signal) };
+  if (s.searchEngine === "brave" && s.braveKey)
+    return { engine: "brave", results: await searchBrave(query, max, s.braveKey, signal) };
+  if (s.searchEngine === "searxng" && s.searxngUrl)
+    return { engine: "searxng", results: await searchSearxng(query, max, s.searxngUrl, signal) };
   if (s.searchEngine === "deepseek") {
     try {
-      return { engine: "deepseek", results: await searchDeepSeek(query, max, signal, originalQuestion) };
+      return {
+        engine: "deepseek",
+        results: await searchDeepSeek(query, max, signal, originalQuestion),
+      };
     } catch (e: any) {
       if (signal?.aborted) throw e;
-      const results = await searchDuckDuckGo(query.replace(/\b(lang|after|before):\S+/g, "").trim(), max, signal);
-      return { engine: "duckduckgo", results, note: `DeepSeek 搜索失败（${e.message}），已回退到 DuckDuckGo` };
+      const results = await searchDuckDuckGo(
+        query.replace(/\b(lang|after|before):\S+/g, "").trim(),
+        max,
+        signal,
+      );
+      return {
+        engine: "duckduckgo",
+        results,
+        note: `DeepSeek 搜索失败（${e.message}），已回退到 DuckDuckGo`,
+      };
     }
   }
   return { engine: "duckduckgo", results: await searchDuckDuckGo(query, max, signal) };
@@ -282,7 +388,10 @@ export async function webSearch(
 // ---------------------------------------------------------------------------
 // Fetch
 
-async function fetchLocal(url: string, signal?: AbortSignal): Promise<{ url: string; title: string; text: string }> {
+async function fetchLocal(
+  url: string,
+  signal?: AbortSignal,
+): Promise<{ url: string; title: string; text: string }> {
   const res = await httpGet(url, { ...(signal ? { signal } : {}), redirect: "follow" });
   const contentType = res.headers.get("content-type") || "";
   if (!res.ok) throw new Error(`HTTP ${res.status} ${res.statusText}`);
@@ -297,13 +406,22 @@ async function fetchLocal(url: string, signal?: AbortSignal): Promise<{ url: str
   return { url: res.url || url, title, text };
 }
 
-export async function fetchPage(url: string, signal?: AbortSignal): Promise<{ url: string; title: string; text: string; engine: string }> {
+export async function fetchPage(
+  url: string,
+  signal?: AbortSignal,
+): Promise<{ url: string; title: string; text: string; engine: string }> {
   if (!/^https?:\/\//i.test(url)) throw new Error("只支持 http(s) 链接");
   const s = getSettings();
   if (s.fetchEngine === "deepseek" && s.apiKey) {
     try {
       const data = await deepseekPost("fetch", { url }, signal, 60000);
-      if (data.content) return { url, title: data.title || "", text: unescapeMarkdown(data.content), engine: "deepseek" };
+      if (data.content)
+        return {
+          url,
+          title: data.title || "",
+          text: unescapeMarkdown(data.content),
+          engine: "deepseek",
+        };
     } catch (e: any) {
       if (signal?.aborted) throw e;
       // fall through to local fetch

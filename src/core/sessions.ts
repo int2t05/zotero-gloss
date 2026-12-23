@@ -4,7 +4,11 @@
  */
 import { Agent, type AgentEvent, type ThinkingLevel } from "@earendil-works/pi-agent-core";
 import { CliAgentEngine } from "./agents/engine";
-import { extractEngineSnapshot, filterVisibleMessages, type AgentEngine } from "./agents/engine-types";
+import {
+  extractEngineSnapshot,
+  filterVisibleMessages,
+  type AgentEngine,
+} from "./agents/engine-types";
 import {
   buildConclusionSystemPrompt,
   normalizeConclusionSource,
@@ -58,7 +62,10 @@ function clone<T>(x: T): T {
 function userText(m: any): string {
   if (!m) return "";
   if (typeof m.content === "string") return m.content;
-  return (m.content || []).filter((c: any) => c.type === "text").map((c: any) => c.text).join("\n");
+  return (m.content || [])
+    .filter((c: any) => c.type === "text")
+    .map((c: any) => c.text)
+    .join("\n");
 }
 
 export type SessionContextGetter = () => { ref: PaperRef; attachmentID: number | null } | null;
@@ -109,7 +116,12 @@ export class SessionRuntime {
       lastUserText: () => this.lastUser,
       currentModel: () => this.agent.state.model,
       notify: (ev) => {
-        globalEvents.emit({ sessionId: meta.id, libraryID: meta.libraryID, itemKey: meta.itemKey, ...ev });
+        globalEvents.emit({
+          sessionId: meta.id,
+          libraryID: meta.libraryID,
+          itemKey: meta.itemKey,
+          ...ev,
+        });
         if (ev.type === "session-updated") void this.reloadMeta();
       },
     });
@@ -122,9 +134,21 @@ export class SessionRuntime {
     const systemPrompt = buildSystemPrompt(this.ref);
     const cli = isCliModel(model.id);
     const engine: AgentEngine = cli
-      ? new CliAgentEngine(this.meta.id, this.ref, { systemPrompt, model, thinkingLevel, tools: this.tools, messages })
+      ? new CliAgentEngine(this.meta.id, this.ref, {
+          systemPrompt,
+          model,
+          thinkingLevel,
+          tools: this.tools,
+          messages,
+        })
       : (new Agent({
-          initialState: { systemPrompt, model, thinkingLevel: thinkingLevel as ThinkingLevel, tools: this.tools, messages },
+          initialState: {
+            systemPrompt,
+            model,
+            thinkingLevel: thinkingLevel as ThinkingLevel,
+            tools: this.tools,
+            messages,
+          },
           streamFn,
           sessionId: this.meta.id,
           toolExecution: "parallel",
@@ -155,7 +179,12 @@ export class SessionRuntime {
         this.streamDeltas++;
         break;
       case "tool_execution_start":
-        this.activeTools.set(e.toolCallId, { id: e.toolCallId, name: e.toolName, args: clone(e.args), startedAt: Date.now() });
+        this.activeTools.set(e.toolCallId, {
+          id: e.toolCallId,
+          name: e.toolName,
+          args: clone(e.args),
+          startedAt: Date.now(),
+        });
         break;
       case "tool_execution_end":
         this.activeTools.delete(e.toolCallId);
@@ -240,21 +269,36 @@ export class SessionRuntime {
   private attachment(id: number | null) {
     if (!id) return null;
     const att = Zotero.Items.get(id);
-    if (!att || att.deleted || att.libraryID !== this.ref.libraryID || (att.parentItem || att).key !== this.ref.itemKey) {
+    if (
+      !att ||
+      att.deleted ||
+      att.libraryID !== this.ref.libraryID ||
+      (att.parentItem || att).key !== this.ref.itemKey
+    ) {
       throw new Error("原附件不可用或与当前会话不匹配");
     }
     return att;
   }
 
   /** Send a user message (optionally with images). Returns its index in the visible transcript. */
-  async send(text: string, images: ImageContent[] = [], attachmentID?: number | null): Promise<number> {
+  async send(
+    text: string,
+    images: ImageContent[] = [],
+    attachmentID?: number | null,
+  ): Promise<number> {
     if (this.disposed) throw new Error("会话已关闭");
     const content = text.trim();
     if (!content && !images.length) return -1;
     // 每轮锁定附件，切换标签页不会改变正在执行的工具目标。
     const ctx = this.getContext();
-    const target = attachmentID === undefined ? (ctx && paperKey(ctx.ref) === paperKey(this.ref) ? ctx.attachmentID : null) : attachmentID;
-    if (this.isStreaming && this.attachmentID !== target) throw new Error("其他附件正在回答，请稍后发送或新建会话");
+    const target =
+      attachmentID === undefined
+        ? ctx && paperKey(ctx.ref) === paperKey(this.ref)
+          ? ctx.attachmentID
+          : null
+        : attachmentID;
+    if (this.isStreaming && this.attachmentID !== target)
+      throw new Error("其他附件正在回答，请稍后发送或新建会话");
     this.attachment(target);
     this.attachmentID = target;
     if (this.promptChanged && !this.isStreaming) {
@@ -270,10 +314,20 @@ export class SessionRuntime {
       const vision = visionModelId(getSettings().quickModel);
       if (!vision) throw new Error("当前没有支持图片的模型（需要 DeepSeek V4.1 Flash）");
       this.setModel(vision);
-      globalEvents.emit({ type: "model-switched", sessionId: this.meta.id, libraryID: this.meta.libraryID, itemKey: this.meta.itemKey, model: vision });
+      globalEvents.emit({
+        type: "model-switched",
+        sessionId: this.meta.id,
+        libraryID: this.meta.libraryID,
+        itemKey: this.meta.itemKey,
+        model: vision,
+      });
     }
     if (this.isStreaming) {
-      this.agent.followUp({ role: "user", content: images.length ? [{ type: "text", text: content }, ...images] : content, timestamp: Date.now() });
+      this.agent.followUp({
+        role: "user",
+        content: images.length ? [{ type: "text", text: content }, ...images] : content,
+        timestamp: Date.now(),
+      });
       return this.committed.length;
     }
     const index = this.visibleMessages().length;
@@ -286,10 +340,18 @@ export class SessionRuntime {
         .replace(/\s+/g, " ")
         .trim();
       this.meta.title = (cleaned || content.replace(/\s+/g, " ").trim()).slice(0, 30);
-      void store.updateSession(this.meta.id, { title: this.meta.title }).catch((err) => Zotero.logError(err));
-      globalEvents.emit({ type: "sessions-changed", libraryID: this.meta.libraryID, itemKey: this.meta.itemKey });
+      void store
+        .updateSession(this.meta.id, { title: this.meta.title })
+        .catch((err) => Zotero.logError(err));
+      globalEvents.emit({
+        type: "sessions-changed",
+        libraryID: this.meta.libraryID,
+        itemKey: this.meta.itemKey,
+      });
     }
-    const run = images.length ? this.agent.prompt(content || "请看这张图。", images) : this.agent.prompt(content);
+    const run = images.length
+      ? this.agent.prompt(content || "请看这张图。", images)
+      : this.agent.prompt(content);
     this.scheduleEmit();
     run.catch((err) => {
       Zotero.logError(err);
@@ -307,7 +369,10 @@ export class SessionRuntime {
     if (this.disposed || this.isStreaming) return;
     const msgs = this.agent.state.messages;
     const last = msgs[msgs.length - 1] as any;
-    if (last?.role === "assistant" && (last.stopReason === "error" || last.stopReason === "aborted")) {
+    if (
+      last?.role === "assistant" &&
+      (last.stopReason === "error" || last.stopReason === "aborted")
+    ) {
       this.agent.state.messages = msgs.slice(0, -1);
       this.persisted = Math.min(this.persisted, this.visibleMessages().length);
     }
@@ -326,13 +391,20 @@ export class SessionRuntime {
       this.agent.abort();
       this.agent = this.createEngine(model, level, messages);
       this.meta.model = modelId;
-      void store.updateSession(this.meta.id, { model: modelId }).catch((err) => Zotero.logError(err));
+      void store
+        .updateSession(this.meta.id, { model: modelId })
+        .catch((err) => Zotero.logError(err));
       this.scheduleEmit();
       return;
     }
     this.agent.state.model = model;
-    if (thinkingLevel) this.agent.state.thinkingLevel = clampThinking(model, thinkingLevel) as ThinkingLevel;
-    else this.agent.state.thinkingLevel = clampThinking(model, this.agent.state.thinkingLevel) as ThinkingLevel;
+    if (thinkingLevel)
+      this.agent.state.thinkingLevel = clampThinking(model, thinkingLevel) as ThinkingLevel;
+    else
+      this.agent.state.thinkingLevel = clampThinking(
+        model,
+        this.agent.state.thinkingLevel,
+      ) as ThinkingLevel;
     this.meta.model = modelId;
     void store.updateSession(this.meta.id, { model: modelId }).catch((err) => Zotero.logError(err));
     this.scheduleEmit();
@@ -370,7 +442,11 @@ export class SessionRuntime {
     this.meta.conclusion = text;
     this.conclusionSource = nextSource;
     this.scheduleEmit();
-    globalEvents.emit({ type: "sessions-changed", libraryID: this.meta.libraryID, itemKey: this.meta.itemKey });
+    globalEvents.emit({
+      type: "sessions-changed",
+      libraryID: this.meta.libraryID,
+      itemKey: this.meta.itemKey,
+    });
   }
 
   /** 清空会话结论并移除来源标记。 */
@@ -391,7 +467,9 @@ export class SessionRuntime {
     const existingSource = normalizeConclusionSource(await store.getConclusionSource(this.meta.id));
     this.conclusionSource = existingSource;
     if (shouldSkipAutoConclusion(existingSource, !!this.meta.conclusion?.trim(), force)) return;
-    const msgs = this.visibleMessages().filter((m: any) => m.role === "user" || m.role === "assistant");
+    const msgs = this.visibleMessages().filter(
+      (m: any) => m.role === "user" || m.role === "assistant",
+    );
     const transcript = msgs
       .map((m: any) => `${m.role === "user" ? "User" : "Assistant"}: ${userText(m)}`)
       .filter((s) => s.length > 12)
@@ -400,16 +478,19 @@ export class SessionRuntime {
     const ctrl = new AbortController();
     this.summary = ctrl;
     try {
-      const out = await completeText({
-        systemPrompt: buildConclusionSystemPrompt(settings.replyLanguage),
-        messages: [
-          {
-            role: "user",
-            content: `Paper: ${this.meta.paperTitle}\nExisting conclusion: ${this.meta.conclusion || "(none)"}\n\nConversation:\n${transcript.slice(-14000)}`,
-            timestamp: Date.now(),
-          },
-        ],
-      }, { signal: ctrl.signal });
+      const out = await completeText(
+        {
+          systemPrompt: buildConclusionSystemPrompt(settings.replyLanguage),
+          messages: [
+            {
+              role: "user",
+              content: `Paper: ${this.meta.paperTitle}\nExisting conclusion: ${this.meta.conclusion || "(none)"}\n\nConversation:\n${transcript.slice(-14000)}`,
+              timestamp: Date.now(),
+            },
+          ],
+        },
+        { signal: ctrl.signal },
+      );
       if (ctrl.signal.aborted) return;
       const parsed = parseConclusionResponse(out);
       const patch: Partial<Pick<store.SessionMeta, "title" | "conclusion">> = {};
@@ -419,7 +500,9 @@ export class SessionRuntime {
         store.getSession(this.meta.id),
       ]);
       const latestSource = normalizeConclusionSource(rawLatestSource);
-      const hasLatestConclusion = !!(latestMeta ? latestMeta.conclusion : this.meta.conclusion)?.trim();
+      const hasLatestConclusion = !!(
+        latestMeta ? latestMeta.conclusion : this.meta.conclusion
+      )?.trim();
       const skipConclusion = shouldSkipAutoConclusion(latestSource, hasLatestConclusion, force);
       if (ctrl.signal.aborted) return;
       if (!skipConclusion && parsed.conclusion) patch.conclusion = parsed.conclusion;
@@ -431,7 +514,11 @@ export class SessionRuntime {
         if (patch.conclusion) this.conclusionSource = "auto";
         Object.assign(this.meta, patch);
         this.scheduleEmit();
-        globalEvents.emit({ type: "sessions-changed", libraryID: this.meta.libraryID, itemKey: this.meta.itemKey });
+        globalEvents.emit({
+          type: "sessions-changed",
+          libraryID: this.meta.libraryID,
+          itemKey: this.meta.itemKey,
+        });
       } else if (skipConclusion) {
         this.conclusionSource = latestSource;
       }
@@ -487,14 +574,18 @@ export class SessionManager {
     const key = paperKey(ref);
     const existing = this.pending.get(key);
     if (existing) return existing;
-    const request = this.findActive(ref).then(async id => id ?? (await this.create(ref)).id);
+    const request = this.findActive(ref).then(async (id) => id ?? (await this.create(ref)).id);
     this.pending.set(key, request);
-    try { return await request; } finally { this.pending.delete(key); }
+    try {
+      return await request;
+    } finally {
+      this.pending.delete(key);
+    }
   }
 
   private async findActive(ref: PaperRef): Promise<string | null> {
     const saved = await store.getActiveSessionId(paperKey(ref));
-    const meta = saved && await store.getSession(saved);
+    const meta = saved && (await store.getSession(saved));
     if (meta && paperKey(meta) === paperKey(ref)) return meta.id;
     const list = await this.list(ref);
     return list[0]?.id ?? null;
@@ -524,8 +615,13 @@ export class SessionManager {
     await store.renameSession(id, title);
     const rt = this.runtimes.get(id);
     if (rt) await rt.reloadMeta();
-    const meta = rt?.meta ?? await store.getSession(id);
-    if (meta) globalEvents.emit({ type: "sessions-changed", libraryID: meta.libraryID, itemKey: meta.itemKey });
+    const meta = rt?.meta ?? (await store.getSession(id));
+    if (meta)
+      globalEvents.emit({
+        type: "sessions-changed",
+        libraryID: meta.libraryID,
+        itemKey: meta.itemKey,
+      });
   }
 
   async remove(id: string): Promise<void> {
@@ -534,7 +630,11 @@ export class SessionManager {
     this.runtimes.delete(id);
     if (!meta) return;
     await store.deleteSession(id, paperKey(meta));
-    globalEvents.emit({ type: "sessions-changed", libraryID: meta.libraryID, itemKey: meta.itemKey });
+    globalEvents.emit({
+      type: "sessions-changed",
+      libraryID: meta.libraryID,
+      itemKey: meta.itemKey,
+    });
   }
 
   /** 设置变更在下一轮生效，不打断进行中的请求。 */
@@ -543,7 +643,7 @@ export class SessionManager {
   }
 
   async dispose(): Promise<void> {
-    await Promise.all([...this.runtimes.values()].map(rt => rt.dispose()));
+    await Promise.all([...this.runtimes.values()].map((rt) => rt.dispose()));
     this.runtimes.clear();
   }
 }

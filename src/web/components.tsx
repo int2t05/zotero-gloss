@@ -1,13 +1,32 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { ComponentChildren } from "preact";
 import { Markdown } from "./markdown";
-import { TOOL_LABELS, TOOL_ICONS, argSummary, imagesOf, textOf, fmtSecs } from "./components/tool-meta";
-import { buildProcessItems, groupTurns, shouldShowWaiting, splitAssistantTurn, type ProcItem } from "./turn-groups";
+import {
+  TOOL_LABELS,
+  TOOL_ICONS,
+  argSummary,
+  imagesOf,
+  textOf,
+  fmtSecs,
+} from "./components/tool-meta";
+import {
+  buildProcessItems,
+  groupTurns,
+  shouldShowWaiting,
+  splitAssistantTurn,
+  type ProcItem,
+} from "./turn-groups";
 import { Button, Icon, Notice } from "./ui";
 export { TOOL_LABELS, imagesOf, textOf } from "./components/tool-meta";
 export { Composer } from "./components/Composer";
 
-export function Thumb({ img, title }: { img: { data?: string; mimeType?: string; dataUrl?: string }; title?: string }) {
+export function Thumb({
+  img,
+  title,
+}: {
+  img: { data?: string; mimeType?: string; dataUrl?: string };
+  title?: string;
+}) {
   const [big, setBig] = useState(false);
   const src = img.dataUrl || `data:${img.mimeType};base64,${img.data}`;
   const toggle = () => setBig((v) => !v);
@@ -18,7 +37,16 @@ export function Thumb({ img, title }: { img: { data?: string; mimeType?: string;
       aria-label={title || "点击放大 / 缩小"}
       aria-pressed={big}
       onClick={toggle}
-      style={{ padding: 0, border: 0, background: "none", display: "block", lineHeight: 0, maxWidth: "100%", textAlign: "left" }}
+      style={{
+        padding: 0,
+        border: 0,
+        background: "none",
+        display: "block",
+        alignSelf: "flex-start",
+        lineHeight: 0,
+        maxWidth: "100%",
+        textAlign: "left",
+      }}
     >
       <img class={big ? "thumb big" : "thumb"} src={src} alt={title || "图片预览"} />
     </button>
@@ -36,15 +64,42 @@ export function useTicker(active: boolean, ms = 200): number {
   return Date.now();
 }
 
-function ToolCallView({ call, result, pending, active, preparing }: { call: any; result?: any; pending: boolean; active?: any; preparing?: boolean }) {
+function ToolCallView({
+  call,
+  result,
+  pending,
+  active,
+  preparing,
+}: {
+  call: any;
+  result?: any;
+  pending: boolean;
+  active?: any;
+  preparing?: boolean;
+}) {
   const [open, setOpen] = useState(false);
-  const status = preparing ? "preparing" : pending || !result ? "running" : result.isError ? "error" : "done";
+  const status = preparing
+    ? "preparing"
+    : pending || !result
+      ? "running"
+      : result.isError
+        ? "error"
+        : "done";
   const resultText = result ? textOf(result) : "";
   const now = useTicker(!!active);
-  const timeLabel = active ? fmtSecs(now - active.startedAt) : result?.durationMs != null ? fmtSecs(result.durationMs) : "";
+  const timeLabel = active
+    ? fmtSecs(now - active.startedAt)
+    : result?.durationMs != null
+      ? fmtSecs(result.durationMs)
+      : "";
   return (
     <div class={`tool tool-${status}`}>
-      <button type="button" class="tool-head" onClick={() => setOpen(!open)} title="展开 / 收起详情">
+      <button
+        type="button"
+        class="tool-head"
+        onClick={() => setOpen(!open)}
+        title="展开 / 收起详情"
+      >
         <span class="tool-icon">{TOOL_ICONS[call.name] || <Icon name="wrench" size={13} />}</span>
         <span class="tool-name">{TOOL_LABELS[call.name] || call.name}</span>
         <span class="tool-arg">{argSummary(call.name, call.arguments)}</span>
@@ -86,7 +141,12 @@ function ToolCallView({ call, result, pending, active, preparing }: { call: any;
 
 function Thinking({ text, live }: { text: string; live: boolean }) {
   const [open, setOpen] = useState(false);
-  if (!text.trim()) return live ? <div class="thinking-live"><span class="spinner" /> 思考中…</div> : null;
+  if (!text.trim())
+    return live ? (
+      <div class="thinking-live">
+        <span class="spinner" /> 思考中…
+      </div>
+    ) : null;
   return (
     <div class="thinking">
       <button type="button" class="thinking-head" onClick={() => setOpen(!open)}>
@@ -138,8 +198,16 @@ export function AssistantMessage({
   return (
     <div class="amsg">
       {parts.map((c: any, i: number) => {
-        if (c.type === "thinking") return <Thinking key={i} text={c.thinking || ""} live={live && !hasText && i === parts.length - 1} />;
-        if (c.type === "text") return c.text ? <Markdown key={i} text={c.text} live={live} /> : null;
+        if (c.type === "thinking")
+          return (
+            <Thinking
+              key={i}
+              text={c.thinking || ""}
+              live={live && !hasText && i === parts.length - 1}
+            />
+          );
+        if (c.type === "text")
+          return c.text ? <Markdown key={i} text={c.text} live={live} /> : null;
         if (c.type === "toolCall")
           return (
             <ToolCallView
@@ -168,7 +236,9 @@ function ErrorBox({ message, onRetry }: { message: any; onRetry?: (() => void) |
   const isError = message.stopReason === "error";
   return (
     <Notice tone={isError ? "error" : "info"}>
-      <span class="gl-notice-body">{isError ? `出错了：${message.errorMessage || "未知错误"}` : "已停止"}</span>
+      <span class="gl-notice-body">
+        {isError ? `出错了：${message.errorMessage || "未知错误"}` : "已停止"}
+      </span>
       {onRetry && (
         <Button variant="ghost" size="sm" onClick={onRetry}>
           重试
@@ -209,12 +279,16 @@ function ProcessGroup({
   const latest = items[items.length - 1];
   const now = useTicker(live, 1000);
   const firstTs = msgs[0]?.timestamp;
-  const lastResult = [...tools].reverse().map((t) => results.get(t.part.id)).find(Boolean);
+  const lastResult = [...tools]
+    .reverse()
+    .map((t) => results.get(t.part.id))
+    .find(Boolean);
   const endTs = live ? now : lastResult ? lastResult.timestamp : msgs[msgs.length - 1]?.timestamp;
   const elapsed = firstTs && endTs ? fmtSecs(endTs - firstTs) : "";
 
   const renderItem = (it: ProcItem) => {
-    if (it.kind === "thinking") return <Thinking key={it.key} text={it.part.thinking || ""} live={it.live && it.lastPart} />;
+    if (it.kind === "thinking")
+      return <Thinking key={it.key} text={it.part.thinking || ""} live={it.live && it.lastPart} />;
     if (it.kind === "text")
       return (
         <div class="proc-text" key={it.key}>
@@ -236,7 +310,12 @@ function ProcessGroup({
 
   return (
     <div class={`proc ${open ? "open" : ""}`}>
-      <button type="button" class="proc-head" onClick={() => setOpen(!open)} title={open ? "收起过程" : "展开全部过程"}>
+      <button
+        type="button"
+        class="proc-head"
+        onClick={() => setOpen(!open)}
+        title={open ? "收起过程" : "展开全部过程"}
+      >
         <span class="chev">
           <Icon name={open ? "chevronDown" : "chevronRight"} size={12} />
         </span>
@@ -253,10 +332,16 @@ function ProcessGroup({
           {thinkingCount ? ` · 思考 ${thinkingCount} 次` : ""}
           {elapsed ? ` · ${elapsed}` : ""}
         </span>
-        <span class="proc-toggle">{open ? "收起" : items.length > 1 ? `展开全部 ${items.length} 步` : ""}</span>
+        <span class="proc-toggle">
+          {open ? "收起" : items.length > 1 ? `展开全部 ${items.length} 步` : ""}
+        </span>
       </button>
       <div class="proc-body">
-        {open ? items.map(renderItem) : latest ? <div class="proc-latest">{renderItem(latest)}</div> : null}
+        {open ? (
+          items.map(renderItem)
+        ) : latest ? (
+          <div class="proc-latest">{renderItem(latest)}</div>
+        ) : null}
       </div>
       {tailError && <ErrorBox message={tailError} onRetry={onRetry} />}
     </div>

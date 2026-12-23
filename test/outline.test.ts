@@ -2,11 +2,7 @@ import { readingRole, repeatedMargins } from "../src/core/reading-role.ts";
 import { readingColors } from "../src/shared/reading-colors.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
-  extractJson,
-  normalizeOutline,
-  outlineToMarkdown,
-} from "../src/core/outline-schema.ts";
+import { extractJson, normalizeOutline, outlineToMarkdown } from "../src/core/outline-schema.ts";
 import {
   buildOutlineInput,
   buildOutlinePrompt,
@@ -56,7 +52,9 @@ test("extractJson handles fences and trailing commas", () => {
 test("buildOutlineInput adds page markers and drops references", () => {
   const refPage = pages[2];
   assert.ok(refPage !== undefined);
-  const input = buildOutlineInput(pages, [{ title: "References", page: 2, offset: refPage.indexOf("References") }]);
+  const input = buildOutlineInput(pages, [
+    { title: "References", page: 2, offset: refPage.indexOf("References") },
+  ]);
   assert.match(input, /<<<PAGE 1>>>/);
   assert.match(input, /<<<PAGE 3>>>\n4 Experiments/);
   assert.doesNotMatch(input, /A\. Author/);
@@ -75,8 +73,19 @@ test("normalizeOutline orders sections, clips text, assigns ids, filters relatio
       kind: "survey",
       one_line: "A survey",
       sections: [
-        { key: "taxonomy", summary: "branches", children: [{ id: "b1", title: "Branch one", summary: "s" }, { id: "b1", title: "Dup id", summary: "s" }] },
-        { key: "scope", summary: "x".repeat(500), anchors: [{ page: 1, quote: "We study robot policies" }, { page: 99 }, null] },
+        {
+          key: "taxonomy",
+          summary: "branches",
+          children: [
+            { id: "b1", title: "Branch one", summary: "s" },
+            { id: "b1", title: "Dup id", summary: "s" },
+          ],
+        },
+        {
+          key: "scope",
+          summary: "x".repeat(500),
+          anchors: [{ page: 1, quote: "We study robot policies" }, { page: 99 }, null],
+        },
         { key: "unknown", summary: "dropped" },
       ],
       relations: [
@@ -88,7 +97,10 @@ test("normalizeOutline orders sections, clips text, assigns ids, filters relatio
     3,
   );
   assert.equal(o.kind, "survey");
-  assert.deepEqual(o.sections.map((s) => s.key), ["scope", "taxonomy"]);
+  assert.deepEqual(
+    o.sections.map((s) => s.key),
+    ["scope", "taxonomy"],
+  );
   const firstSec = o.sections[0];
   const secondSec = o.sections[1];
   assert.ok(firstSec !== undefined && secondSec !== undefined);
@@ -103,7 +115,23 @@ test("normalizeOutline orders sections, clips text, assigns ids, filters relatio
 });
 
 test("research outlines never keep relations", () => {
-  const o = normalizeOutline({ kind: "research", sections: [{ key: "gap", summary: "g", children: [{ id: "a", title: "A" }, { id: "b", title: "B" }] }], relations: [{ from: "a", to: "b", type: "improves" }] }, 1);
+  const o = normalizeOutline(
+    {
+      kind: "research",
+      sections: [
+        {
+          key: "gap",
+          summary: "g",
+          children: [
+            { id: "a", title: "A" },
+            { id: "b", title: "B" },
+          ],
+        },
+      ],
+      relations: [{ from: "a", to: "b", type: "improves" }],
+    },
+    1,
+  );
   assert.equal(o.relations.length, 0);
   assert.throws(() => normalizeOutline({ kind: "research", sections: [] }, 1));
 });
@@ -119,7 +147,10 @@ test("figure captions are found by label", () => {
   assert.deepEqual(parseFigureLabel("Fig. 2b"), { kind: "figure", num: "2" });
   assert.deepEqual(parseFigureLabel("Table II"), { kind: "table", num: "II" });
   assert.equal(parseFigureLabel("Section 3"), null);
-  assert.deepEqual(findCaptionPage(pages, "Figure 2", 0), { page: 1, caption: "Figure 2: Overview of the training pipeline with PPO." });
+  assert.deepEqual(findCaptionPage(pages, "Figure 2", 0), {
+    page: 1,
+    caption: "Figure 2: Overview of the training pipeline with PPO.",
+  });
   assert.equal(findCaptionPage(pages, "Table 1", 0)?.page, 2);
   assert.equal(findCaptionPage(pages, "Figure 9", 0), null);
 });
@@ -191,7 +222,10 @@ test("paragraphRange expands to paragraph breaks", () => {
     { text: "second paragraph starts", y: 688 },
     { text: "and continues here.", y: 676, para: true },
   ]);
-  const start = chars.map((c) => c.c).join("").indexOf("continues");
+  const start = chars
+    .map((c) => c.c)
+    .join("")
+    .indexOf("continues");
   const [s, e] = paragraphRange(chars, start, start + 3);
   assert.equal(chars[s]?.c, "s");
   assert.equal(chars[e]?.c, ".");
@@ -199,7 +233,12 @@ test("paragraphRange expands to paragraph breaks", () => {
 });
 
 test("isProseLine separates body text from figure labels", () => {
-  const lines = splitLines(page([{ text: prose, y: 700 }, { text: "0.5 1.0 1.5", y: 680 }]));
+  const lines = splitLines(
+    page([
+      { text: prose, y: 700 },
+      { text: "0.5 1.0 1.5", y: 680 },
+    ]),
+  );
   assert.ok(lines[0] !== undefined && lines[1] !== undefined);
   assert.equal(isProseLine(lines[0], 340), true);
   assert.equal(isProseLine(lines[1], 340), false);
@@ -211,20 +250,34 @@ test("figureRegion spans from caption up to the previous body paragraph", () => 
     { text: prose, y: 708, para: true },
     { text: "accuracy", y: 650, x: 120 },
     { text: "0.2 0.4 0.6", y: 560, x: 100 },
-    { text: "Figure 3: Results on the benchmark suite across all tasks and seeds.", y: 540, para: true },
+    {
+      text: "Figure 3: Results on the benchmark suite across all tasks and seeds.",
+      y: 540,
+      para: true,
+    },
     { text: prose, y: 520 },
   ]);
   const capStart = chars.findIndex((c, i) => c.c === "F" && chars[i + 1]?.c === "i");
   const r = figureRegion(chars, capStart, capStart + 5, "figure");
   assert.ok(r, "region");
-  assert.ok(r[3] !== undefined && r[3] <= 698 + 0.01 && r[3] >= 690, `top ${r[3]} should be just below the prose line bottom (698)`);
-  assert.ok(r[1] !== undefined && r[1] <= 530 && r[1] >= 525, `bottom ${r[1]} should be at the caption bottom`);
+  assert.ok(
+    r[3] !== undefined && r[3] <= 698 + 0.01 && r[3] >= 690,
+    `top ${r[3]} should be just below the prose line bottom (698)`,
+  );
+  assert.ok(
+    r[1] !== undefined && r[1] <= 530 && r[1] >= 525,
+    `bottom ${r[1]} should be at the caption bottom`,
+  );
 });
 
 test("figureRegion for tables walks downward", () => {
   const chars = page([
     { text: prose, y: 720, para: true },
-    { text: "Table 1: Success rates of all methods on unseen tasks and scenes.", y: 690, para: true },
+    {
+      text: "Table 1: Success rates of all methods on unseen tasks and scenes.",
+      y: 690,
+      para: true,
+    },
     { text: "Method SR", y: 670 },
     { text: "Ours 72.1", y: 655 },
     { text: "PPO 58.3", y: 640 },
@@ -233,14 +286,33 @@ test("figureRegion for tables walks downward", () => {
   const capStart = chars.findIndex((c, i) => c.c === "T" && chars[i + 1]?.c === "a");
   const r = figureRegion(chars, capStart, capStart + 5, "table");
   assert.ok(r, "region");
-  assert.ok(r[1] !== undefined && r[1] >= 600 && r[1] <= 604, `bottom ${r[1]} above next prose line top (600)`);
+  assert.ok(
+    r[1] !== undefined && r[1] >= 600 && r[1] <= 604,
+    `bottom ${r[1]} above next prose line top (600)`,
+  );
   assert.ok(r[3] !== undefined && r[3] >= 690, `top ${r[3]} includes caption`);
 });
 
 test("abstract breakdown is the first section for both kinds", () => {
   for (const kind of ["research", "survey"]) {
     const o = normalizeOutline(
-      { kind, sections: [{ key: "conclusion", summary: "c" }, { key: "abstract", summary: "a", children: [{ title: "背景", summary: "b", anchors: [{ page: 1, quote: "We study robot policies" }] }] }] },
+      {
+        kind,
+        sections: [
+          { key: "conclusion", summary: "c" },
+          {
+            key: "abstract",
+            summary: "a",
+            children: [
+              {
+                title: "背景",
+                summary: "b",
+                anchors: [{ page: 1, quote: "We study robot policies" }],
+              },
+            ],
+          },
+        ],
+      },
       3,
     );
     const first = o.sections[0];
@@ -253,7 +325,17 @@ test("abstract breakdown is the first section for both kinds", () => {
 
 test("parsePartialJson parses streamed prefixes", async () => {
   const { parsePartialJson } = await import("../src/core/outline-schema.ts");
-  const full = JSON.stringify({ kind: "research", one_line: "x", sections: [{ key: "abstract", summary: "摘要", children: [{ id: "a1", title: "背景", summary: "VLA \"quoted\" text" }] }] });
+  const full = JSON.stringify({
+    kind: "research",
+    one_line: "x",
+    sections: [
+      {
+        key: "abstract",
+        summary: "摘要",
+        children: [{ id: "a1", title: "背景", summary: 'VLA "quoted" text' }],
+      },
+    ],
+  });
   let lastSections = 0;
   for (let i = 1; i <= full.length; i++) {
     const v = parsePartialJson(full.slice(0, i));
@@ -263,19 +345,44 @@ test("parsePartialJson parses streamed prefixes", async () => {
     }
   }
   assert.deepEqual(parsePartialJson(full), JSON.parse(full));
-  assert.deepEqual(parsePartialJson('{"kind": "survey", "sections": [{"key": "scope", "summ'), { kind: "survey", sections: [{ key: "scope" }] });
+  assert.deepEqual(parsePartialJson('{"kind": "survey", "sections": [{"key": "scope", "summ'), {
+    kind: "survey",
+    sections: [{ key: "scope" }],
+  });
   assert.deepEqual(parsePartialJson('```json\n{"a": "partial str'), { a: "partial str" });
   assert.equal(parsePartialJson("no json"), null);
-  const o = normalizeOutline(parsePartialJson('{"kind":"research","sections":[{"key":"gap","summary":"g"},{"key":"method","summ'), 3, "", true);
-  assert.deepEqual(o.sections.map((s) => s.key), ["gap", "method"], "a section shows as soon as its key arrives");
-  assert.equal(normalizeOutline({ kind: "research", sections: [] }, 1, "", true).sections.length, 0);
+  const o = normalizeOutline(
+    parsePartialJson(
+      '{"kind":"research","sections":[{"key":"gap","summary":"g"},{"key":"method","summ',
+    ),
+    3,
+    "",
+    true,
+  );
+  assert.deepEqual(
+    o.sections.map((s) => s.key),
+    ["gap", "method"],
+    "a section shows as soon as its key arrives",
+  );
+  assert.equal(
+    normalizeOutline({ kind: "research", sections: [] }, 1, "", true).sections.length,
+    0,
+  );
 });
 
 test("parsePartialJson can hide unfinished strings", async () => {
   const { parsePartialJson } = await import("../src/core/outline-schema.ts");
-  assert.deepEqual(parsePartialJson('{"a": "done", "b": "half wri', { completeStringsOnly: true }), { a: "done" });
-  assert.deepEqual(parsePartialJson('{"sections": [{"key": "gap", "summary": "no', { completeStringsOnly: true }), { sections: [{ key: "gap" }] });
-  assert.deepEqual(parsePartialJson('{"sections": [{"ke', { completeStringsOnly: true }), { sections: [{}] });
+  assert.deepEqual(
+    parsePartialJson('{"a": "done", "b": "half wri', { completeStringsOnly: true }),
+    { a: "done" },
+  );
+  assert.deepEqual(
+    parsePartialJson('{"sections": [{"key": "gap", "summary": "no', { completeStringsOnly: true }),
+    { sections: [{ key: "gap" }] },
+  );
+  assert.deepEqual(parsePartialJson('{"sections": [{"ke', { completeStringsOnly: true }), {
+    sections: [{}],
+  });
 });
 
 test("mergeClientRects drops degenerate boxes and merges same-line spans", () => {
@@ -318,12 +425,22 @@ test("findSdtBlockForRect scopes by page catalog and respects media preference",
 });
 
 test("findNormalizedQuoteRange returns exact UTF-16 offsets across smart quotes and whitespace", () => {
-  const text = "Prefix — We propose “Gloss-AI”, a   fast dual-mode\noutline indexer for papers. Suffix";
-  const span = findNormalizedQuoteRange(text, 'We propose "Gloss-AI", a fast dual-mode outline indexer for papers.');
+  const text =
+    "Prefix — We propose “Gloss-AI”, a   fast dual-mode\noutline indexer for papers. Suffix";
+  const span = findNormalizedQuoteRange(
+    text,
+    'We propose "Gloss-AI", a fast dual-mode outline indexer for papers.',
+  );
   assert.ok(span);
-  assert.equal(text.slice(span[0], span[1]), "We propose “Gloss-AI”, a   fast dual-mode\noutline indexer for papers.");
+  assert.equal(
+    text.slice(span[0], span[1]),
+    "We propose “Gloss-AI”, a   fast dual-mode\noutline indexer for papers.",
+  );
 
-  const fuzzy = findNormalizedQuoteRange(text, 'We propose "Gloss-AI" with a slightly different middle part indexer for papers.');
+  const fuzzy = findNormalizedQuoteRange(
+    text,
+    'We propose "Gloss-AI" with a slightly different middle part indexer for papers.',
+  );
   assert.ok(fuzzy);
   assert.match(text.slice(fuzzy[0], fuzzy[1]), /^We propose.*papers\.$/s);
 
@@ -351,7 +468,10 @@ test("getSdtBlockSourceInfo resolves nested refPath and unions same-page rects",
       },
     ],
   };
-  assert.deepEqual(getSdtBlockSourceInfo(structure, "1.0"), { pageIndex: 2, rect: [90, 180, 500, 450] });
+  assert.deepEqual(getSdtBlockSourceInfo(structure, "1.0"), {
+    pageIndex: 2,
+    rect: [90, 180, 500, 450],
+  });
   assert.equal(getSdtBlockSourceInfo(structure, "9.9"), null);
   assert.equal(getSdtBlockSourceInfo(structure, "bad"), null);
 });
@@ -377,8 +497,13 @@ test("findNearestSdtBlockForPoint prefers heading just below a hyperref XYZ anch
 });
 
 test("阅读模式按编号和关键词识别缩写，避开正文和孤立首字母", () => {
-  const headings = ["I. Overview", "I", "V. Analysis", "VI. The Analysis of Graphs and Networks", "References"]
-    .map((text, index) => ({ text, index, heading: index > 0 }));
+  const headings = [
+    "I. Overview",
+    "I",
+    "V. Analysis",
+    "VI. The Analysis of Graphs and Networks",
+    "References",
+  ].map((text, index) => ({ text, index, heading: index > 0 }));
   assert.equal(matchReadingHeading("I OVERVIEW", headings, [0, 1]), 0);
   assert.equal(matchReadingHeading("VI Analysis of Networks", headings, [2, 4]), 3);
   assert.equal(matchReadingHeading("V Analysis of Datasets", headings, [2, 4]), 2);
@@ -388,13 +513,25 @@ test("阅读模式按编号和关键词识别缩写，避开正文和孤立首�
 });
 
 test("同页重复标题优先使用结构引用，没有引用时避免猜测", () => {
-  const headings = [3, 7].map(index => ({ index, text: "Discussion", heading: true }));
+  const headings = [3, 7].map((index) => ({ index, text: "Discussion", heading: true }));
   assert.equal(matchReadingHeading("Discussion", headings, [1, 9], 7), 7);
   assert.equal(matchReadingHeading("Discussion", headings, [1, 9]), null);
   assert.equal(matchReadingHeading("Discussion", headings, [4, 9]), 7);
   assert.deepEqual(readingPageSpan([[0], [7]]), [0, 6]);
-  assert.deepEqual(readingPageSpan([[3, 2], [7, 1]]), [3, 7]);
-  assert.equal(readingPageSpan([[3, 2], [3, 2]]), null);
+  assert.deepEqual(
+    readingPageSpan([
+      [3, 2],
+      [7, 1],
+    ]),
+    [3, 7],
+  );
+  assert.equal(
+    readingPageSpan([
+      [3, 2],
+      [3, 2],
+    ]),
+    null,
+  );
 });
 
 test("出版信息与章节分类保留低置信度正文", () => {
@@ -425,17 +562,40 @@ test("语义色只读有效键并可恢复默认", () => {
 });
 
 test("完整脉络独立于模型摘要，包含子节点、原文、图表和关系", () => {
-  const child = { id: "b", title: "细节", summary: "", children: [], anchors: [{ page: 2, quote: "source quote", figure: "Fig. 2", caption: "Overview" }] };
-  const root = { id: "a", key: "method", title: "方法", summary: "", children: [child], anchors: [] };
-  const o = { version: 1 as const, kind: "research" as const, oneLine: "研究", sections: [root],
-    relations: [{ from: "a", to: "b", type: "improves" as const }], model: "", created: 0 };
+  const child = {
+    id: "b",
+    title: "细节",
+    summary: "",
+    children: [],
+    anchors: [{ page: 2, quote: "source quote", figure: "Fig. 2", caption: "Overview" }],
+  };
+  const root = {
+    id: "a",
+    key: "method",
+    title: "方法",
+    summary: "",
+    children: [child],
+    anchors: [],
+  };
+  const o = {
+    version: 1 as const,
+    kind: "research" as const,
+    oneLine: "研究",
+    sections: [root],
+    relations: [{ from: "a", to: "b", type: "improves" as const }],
+    model: "",
+    created: 0,
+  };
   assert.doesNotMatch(outlineToMarkdown(o), /source quote/);
   assert.match(outlineToMarkdown(o, true), /p\.2 Fig\. 2 · Overview · source quote[\s\S]*方法 →/);
   assert.doesNotMatch(outlineToMarkdown(o, true, child), /方法/);
 });
 
 test("行内公式合并同栏重叠正文，避免重复裁到半行文字", () => {
-  const make = (type: string, rect: number[], page = 0) => ({ type, anchor: { pageRects: [[page, ...rect]] } });
+  const make = (type: string, rect: number[], page = 0) => ({
+    type,
+    anchor: { pageRects: [[page, ...rect]] },
+  });
   const content = [
     make("math", [35, 110, 95, 160]),
     make("paragraph", [10, 100, 100, 140]),
@@ -454,15 +614,19 @@ test("行内公式合并同栏重叠正文，避免重复裁到半行文字", ()
 
 test("独立公式、跨页段落和坐标不完整的公式保留原始显示", () => {
   const math = { type: "math", anchor: { pageRects: [[0, 20, 1, 30, 15]] } };
-  assert.deepEqual(formulaGroups([math, { ...math, nextPart: [2] }, { type:"math" }, math]), []);
+  assert.deepEqual(formulaGroups([math, { ...math, nextPart: [2] }, { type: "math" }, math]), []);
 });
 
 test("独立解读随原文校正页码并保留在完整导出中", () => {
   const quote = "Each agent exchanges local information with its neighbors.";
   const comment = "局部交流让每个节点无需保存全局状态。";
-  const outline = normalizeOutline({ kind: "research", sections: [
-    { key: "method", summary: "局部协作", anchors: [{ page: 2, quote, comment }] },
-  ] }, 2);
+  const outline = normalizeOutline(
+    {
+      kind: "research",
+      sections: [{ key: "method", summary: "局部协作", anchors: [{ page: 2, quote, comment }] }],
+    },
+    2,
+  );
   validateAnchors(outline, [quote, "Other results"]);
   assert.deepEqual(outline.sections[0]?.anchors[0], { page: 1, quote, comment });
   assert.ok(outlineToMarkdown(outline, true).includes(comment));
@@ -474,33 +638,48 @@ test("阅读模式图片批注在旋转和缩放后可从 PDF 坐标还原", () 
   const box = { left: 160, top: 135, right: 310, bottom: 335 };
   for (const angle of [0, 90, 180, 270]) {
     const rect = mapCropSelection(source, image, box, angle);
-    assert.deepEqual(cropAnnotationBox(source, rect, angle), { left: .25, top: .25, right: .5, bottom: .75 });
+    assert.deepEqual(cropAnnotationBox(source, rect, angle), {
+      left: 0.25,
+      top: 0.25,
+      right: 0.5,
+      bottom: 0.75,
+    });
   }
   assert.equal(cropAnnotationBox(source, [0, 18, 312, 218]), null);
 });
 
 test("章节同名只用层级和相邻引用破平，保留有效原生引用", () => {
-  const headings = [{ text: "Discussion", index: 3, heading: true, depth: 2 },
-    { text: "Discussion", index: 8, heading: true, depth: 1 }];
+  const headings = [
+    { text: "Discussion", index: 3, heading: true, depth: 2 },
+    { text: "Discussion", index: 8, heading: true, depth: 1 },
+  ];
   assert.equal(matchReadingHeading("Discussion", headings, null, undefined, { depth: 1 }), 8);
-  assert.equal(matchReadingHeading("Discussion", headings, null, undefined, { after: 1, before: 5 }), 3);
+  assert.equal(
+    matchReadingHeading("Discussion", headings, null, undefined, { after: 1, before: 5 }),
+    3,
+  );
   assert.equal(matchReadingHeading("Discussion", headings, null, 3, { depth: 1 }), 3);
 });
 
 test("按页边和重复页数识别页眉，不误折正文和少量重复标题", () => {
-  const blocks = [0,1,2,3].map(index => ({ index, text: "Journal " + (index + 1) }));
+  const blocks = [0, 1, 2, 3].map((index) => ({ index, text: "Journal " + (index + 1) }));
   const structure = {
-    content: blocks.map(({index}) => ({ anchor: { pageRects: [[index, 0, index === 3 ? 320 : 765, 380, 780]] } })),
-    catalog: { pages: blocks.map(() => ({ viewRect: [0,0,600,800] })) },
+    content: blocks.map(({ index }) => ({
+      anchor: { pageRects: [[index, 0, index === 3 ? 320 : 765, 380, 780]] },
+    })),
+    catalog: { pages: blocks.map(() => ({ viewRect: [0, 0, 600, 800] })) },
   };
-  assert.deepEqual([...repeatedMargins(blocks, structure)], [0,1,2]);
-  assert.equal(repeatedMargins(blocks.slice(0,2), structure).size, 0);
+  assert.deepEqual([...repeatedMargins(blocks, structure)], [0, 1, 2]);
+  assert.equal(repeatedMargins(blocks.slice(0, 2), structure).size, 0);
   assert.equal(readingRole("收稿日期：2024 年 5 月", 3), "metadata");
   assert.equal(readingRole("收稿日期会影响分析结果", 3), "");
 });
 
 test("长文限制包含页码、短页和省略标记，保留最后一页的结论", () => {
-  const pages = Array.from({ length: 100 }, (_, i) => "Start " + i + " " + "a".repeat(i % 2 ? 8000 : 180) + " end " + i);
+  const pages = Array.from(
+    { length: 100 },
+    (_, i) => "Start " + i + " " + "a".repeat(i % 2 ? 8000 : 180) + " end " + i,
+  );
   for (const budget of [200, 2200, 20000]) {
     const input = buildOutlineInput(pages, [], budget);
     assert.ok(input.length <= budget);
@@ -512,7 +691,10 @@ test("长文限制包含页码、短页和省略标记，保留最后一页的�
 
 test("超长论文按保底字符数抽页，保留首页、参考文献前两页并维持单页完整性", () => {
   assert.equal(OUTLINE_INPUT_BUDGET, 70_000);
-  const body = Array.from({ length: 120 }, (_, i) => `Page ${i + 1} content. ` + "word ".repeat(600));
+  const body = Array.from(
+    { length: 120 },
+    (_, i) => `Page ${i + 1} content. ` + "word ".repeat(600),
+  );
   const withRefs = [...body, "References\n[1] Doe et al. 2024.\n[2] Smith et al. 2025."];
   const budget = 12_000;
   const input = buildOutlineInput(withRefs, [], budget);
@@ -548,6 +730,14 @@ test("headings 未命中时按行首兜底检测参考文献，且不误伤正�
 });
 
 test("脉络提示词显式禁止在 title/quote 中使用 LaTeX", () => {
-  const prompt = buildOutlinePrompt({ title: "Test", language: "简体中文", text: "<<<PAGE 1>>>\nBody" });
-  assert.ok(prompt.includes("No LaTeX ($...$ or \\cmd) in title or quote; use plain text/Unicode in summary."));
+  const prompt = buildOutlinePrompt({
+    title: "Test",
+    language: "简体中文",
+    text: "<<<PAGE 1>>>\nBody",
+  });
+  assert.ok(
+    prompt.includes(
+      "No LaTeX ($...$ or \\cmd) in title or quote; use plain text/Unicode in summary.",
+    ),
+  );
 });

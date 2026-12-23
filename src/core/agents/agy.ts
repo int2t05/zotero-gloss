@@ -9,7 +9,13 @@ import { globalEvents } from "../events";
 import { agyToken, mcpUrl } from "../mcp/bridge";
 import { parseAgyModelsOutput, type DiscoveredCliModel } from "./providers";
 import { runCapture } from "./proc";
-import { disposeCliProcesses, executableFor, invalidateAgyPluginReady, queryAgyPluginStatus, type AgyPluginStatus } from "./runner";
+import {
+  disposeCliProcesses,
+  executableFor,
+  invalidateAgyPluginReady,
+  queryAgyPluginStatus,
+  type AgyPluginStatus,
+} from "./runner";
 import { AGY_PLUGIN_NAME, writeAgyPlugin } from "./workspace";
 
 export type { AgyPluginStatus };
@@ -26,7 +32,10 @@ export async function installAgyPlugin(version: string): Promise<string> {
     await runCapture(agy, ["plugin", "uninstall", AGY_PLUGIN_NAME], 30000);
     r = await runCapture(agy, ["plugin", "install", dir], 60000);
   }
-  if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim().slice(0, 400) || `agy plugin install 失败（代码 ${r.code}）`);
+  if (r.code !== 0)
+    throw new Error(
+      (r.stderr || r.stdout).trim().slice(0, 400) || `agy plugin install 失败（代码 ${r.code}）`,
+    );
   await runCapture(agy, ["plugin", "enable", AGY_PLUGIN_NAME], 30000).catch(() => undefined);
   invalidateAgyPluginReady();
   disposeCliProcesses();
@@ -36,7 +45,10 @@ export async function installAgyPlugin(version: string): Promise<string> {
 export async function uninstallAgyPlugin(): Promise<void> {
   const agy = await executableFor("agy");
   const r = await runCapture(agy, ["plugin", "uninstall", AGY_PLUGIN_NAME], 30000);
-  if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim().slice(0, 400) || `agy plugin uninstall 失败（代码 ${r.code}）`);
+  if (r.code !== 0)
+    throw new Error(
+      (r.stderr || r.stdout).trim().slice(0, 400) || `agy plugin uninstall 失败（代码 ${r.code}）`,
+    );
   invalidateAgyPluginReady();
   disposeCliProcesses();
 }
@@ -46,10 +58,13 @@ export async function refreshAgyModels(): Promise<DiscoveredCliModel[]> {
   const agy = await executableFor("agy");
   const r = await runCapture(agy, ["models"], 20000);
   if (r.code !== 0) {
-    throw new Error((r.stderr || r.stdout).trim().slice(0, 300) || `agy models 失败（代码 ${r.code}）`);
+    throw new Error(
+      (r.stderr || r.stdout).trim().slice(0, 300) || `agy models 失败（代码 ${r.code}）`,
+    );
   }
   const catalog = parseAgyModelsOutput(r.stdout);
-  if (!catalog.length) throw new Error("agy models 未返回任何可用模型（请确认已在终端完成 agy 登录）");
+  if (!catalog.length)
+    throw new Error("agy models 未返回任何可用模型（请确认已在终端完成 agy 登录）");
   saveSettings({ cliAgyCatalog: JSON.stringify(catalog) });
   globalEvents.emit({ type: "settings-changed" });
   return catalog;

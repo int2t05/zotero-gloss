@@ -39,9 +39,10 @@ function samplePageIndices(total: number, count: number): number[] {
   const bodyStart = 1;
   const bodyEnd = total - 3;
   for (let i = 0; i < bodyCount; i++) {
-    const idx = bodyCount === 1
-      ? Math.round((bodyStart + bodyEnd) / 2)
-      : bodyStart + Math.round((i * (bodyEnd - bodyStart)) / (bodyCount - 1));
+    const idx =
+      bodyCount === 1
+        ? Math.round((bodyStart + bodyEnd) / 2)
+        : bodyStart + Math.round((i * (bodyEnd - bodyStart)) / (bodyCount - 1));
     selected.add(idx);
   }
   return Array.from(selected).sort((a, b) => a - b);
@@ -52,22 +53,36 @@ function samplePageIndices(total: number, count: number): number[] {
  * appendices are dropped too when the text exceeds the budget, then pages are
  * sampled keeping the abstract and conclusion pages intact.
  */
-export function buildOutlineInput(pages: string[], headings: Heading[], budget = OUTLINE_INPUT_BUDGET): string {
+export function buildOutlineInput(
+  pages: string[],
+  headings: Heading[],
+  budget = OUTLINE_INPUT_BUDGET,
+): string {
   const refs = findRefsHeading(pages, headings);
-  const appendix = refs ? headings.find((h) => APPENDIX.test(h.title.trim()) && (h.page > refs.page || (h.page === refs.page && h.offset > refs.offset))) : undefined;
+  const appendix = refs
+    ? headings.find(
+        (h) =>
+          APPENDIX.test(h.title.trim()) &&
+          (h.page > refs.page || (h.page === refs.page && h.offset > refs.offset)),
+      )
+    : undefined;
   const cut = (keepAppendix: boolean): string[] =>
     pages.map((text, i) => {
       if (!refs || i < refs.page) return text;
       // On the refs page keep the part before the heading
       let keep = i === refs.page ? text.slice(0, refs.offset) : "";
       if (keepAppendix && appendix && i >= appendix.page) {
-        keep += i === appendix.page ? text.slice(i === refs.page ? Math.max(appendix.offset, refs.offset) : appendix.offset) : text;
+        keep +=
+          i === appendix.page
+            ? text.slice(i === refs.page ? Math.max(appendix.offset, refs.offset) : appendix.offset)
+            : text;
       }
       return keep;
     });
-  const collect = (appendix: boolean) => cut(appendix)
-    .map((p, i) => ({ label: "<<<PAGE " + (i + 1) + ">>>\n", text: p.trim() }))
-    .filter(p => p.text);
+  const collect = (appendix: boolean) =>
+    cut(appendix)
+      .map((p, i) => ({ label: "<<<PAGE " + (i + 1) + ">>>\n", text: p.trim() }))
+      .filter((p) => p.text);
   let parts = collect(true);
   const cost = () => parts.reduce((n, p) => n + p.label.length + p.text.length + 2, -2);
   if (appendix && cost() > budget) parts = collect(false);
@@ -88,16 +103,25 @@ export function buildOutlineInput(pages: string[], headings: Heading[], budget =
       const limit = Math.floor(available / (bySize.length - i));
       if (p.text.length > limit) {
         const tail = Math.floor((limit - 3) / 3);
-        p.text = tail > 0 ? p.text.slice(0, limit - tail - 3) + " … " + p.text.slice(-tail) : p.text.slice(0, limit);
+        p.text =
+          tail > 0
+            ? p.text.slice(0, limit - tail - 3) + " … " + p.text.slice(-tail)
+            : p.text.slice(0, limit);
       }
       available -= p.text.length;
     });
   }
-  return parts.map(p => p.label + p.text).join("\n\n");
+  return parts.map((p) => p.label + p.text).join("\n\n");
 }
 
-export function buildOutlinePrompt(opts: { title: string; abstract?: string; language: string; text: string }): string {
-  const sec = (defs: SectionDef[]) => defs.map((d) => `  - "${d.key}" (${d.title}): ${d.hint}`).join("\n");
+export function buildOutlinePrompt(opts: {
+  title: string;
+  abstract?: string;
+  language: string;
+  text: string;
+}): string {
+  const sec = (defs: SectionDef[]) =>
+    defs.map((d) => `  - "${d.key}" (${d.title}): ${d.hint}`).join("\n");
   return `You are analyzing an academic paper to build a compact, clickable reading outline ("文章脉络") shown in a narrow sidebar next to the PDF.
 
 Paper title: ${opts.title}

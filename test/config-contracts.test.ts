@@ -1,42 +1,9 @@
 import assert from "node:assert/strict";
-import path from "node:path";
 import { describe, it, mock } from "node:test";
-import * as esbuild from "esbuild";
+import { bundleAndImport } from "./helpers/stub-bundle.ts";
 
-const root = path.resolve(import.meta.dirname, "..");
-
-let importSeq = 0;
-
-async function bundleAndImport(entry: string, stubs: Map<string, string>) {
-  const res = await esbuild.build({
-    entryPoints: [path.join(root, entry)],
-    bundle: true,
-    format: "esm",
-    platform: "node",
-    write: false,
-    jsx: "automatic",
-    jsxImportSource: "preact",
-    plugins: [
-      {
-        name: "stub-deps",
-        setup(build) {
-          build.onResolve({ filter: /.*/ }, (args) => {
-            if (stubs.has(args.path)) return { path: args.path, namespace: "stub" };
-            return null;
-          });
-          build.onLoad({ filter: /.*/, namespace: "stub" }, (args) => ({
-            contents: stubs.get(args.path) ?? "",
-            loader: "js",
-          }));
-        },
-      },
-    ],
-  });
-  const first = res.outputFiles[0];
-  if (first === undefined) throw new Error("esbuild produced no output file");
-  const code = `${first.text}\n// nonce:${++importSeq}`;
-  return import(`data:text/javascript;base64,${Buffer.from(code).toString("base64")}`);
-}
+const bundleConfigModule = (entry: string, stubs: Map<string, string>) =>
+  bundleAndImport(entry, stubs, { jsx: true, fresh: true });
 
 /** 构造最小内存 Zotero.Prefs 替身。 */
 function withFakePrefs(initial: Record<string, any> = {}) {
@@ -66,7 +33,7 @@ describe("config.ts 默认值与无效值回退契约", () => {
       "extensions.gloss.quickActions": "{bad json",
     });
     try {
-      const cfg = await bundleAndImport("src/core/config.ts", new Map());
+      const cfg = await bundleConfigModule("src/core/config.ts", new Map());
       let s = cfg.getSettings();
       assert.equal(s.apiKey, "");
       assert.equal(s.baseUrl, "https://api.deepseek.com");
@@ -111,7 +78,7 @@ describe("config.ts 默认值与无效值回退契约", () => {
   it("saveSettings 忽略未知键并序列化 quickActions；readingDefaults 不含凭证与模型分配", async () => {
     const fake = withFakePrefs();
     try {
-      const cfg = await bundleAndImport("src/core/config.ts", new Map());
+      const cfg = await bundleConfigModule("src/core/config.ts", new Map());
       cfg.saveSettings({
         readingSize: 20,
         quickActions: [{ id: "q1", label: "总结", mode: "agent", prompt: "{text}" }],
@@ -127,7 +94,14 @@ describe("config.ts 默认值与无效值回退契约", () => {
 
       const defaults = cfg.readingDefaults();
       const allKeys = Object.values(defaults).flatMap((g) => Object.keys(g as object));
-      for (const forbidden of ["apiKey", "tavilyKey", "braveKey", "model", "quickModel", "outlineModel"]) {
+      for (const forbidden of [
+        "apiKey",
+        "tavilyKey",
+        "braveKey",
+        "model",
+        "quickModel",
+        "outlineModel",
+      ]) {
         assert.equal(allKeys.includes(forbidden), false);
       }
     } finally {
@@ -144,7 +118,11 @@ function createSettingsAppHarness(initial: Record<string, any>) {
 
   const states: any[] = [];
   const refs: Array<{ current: any }> = [];
-  const effects: Array<{ deps: any[] | undefined; cleanup?: (() => void) | undefined; fn: (() => (() => void) | undefined) | null }> = [];
+  const effects: Array<{
+    deps: any[] | undefined;
+    cleanup?: (() => void) | undefined;
+    fn: (() => (() => void) | undefined) | null;
+  }> = [];
   let stateCursor = 0;
   let refCursor = 0;
   let effectCursor = 0;
@@ -242,7 +220,14 @@ function createSettingsAppHarness(initial: Record<string, any>) {
         saved.push(next);
       },
       readingDefaults: () => ({ layout: { readingSize: 17 } }),
-      listModels: () => [{ id: "deepseek-flash", name: "Flash", provider: "deepseek", thinkingLevels: ["low", "high"] }],
+      listModels: () => [
+        {
+          id: "deepseek-flash",
+          name: "Flash",
+          provider: "deepseek",
+          thinkingLevels: ["low", "high"],
+        },
+      ],
       cli: {
         detect: async () => ({ ok: false }),
         agyStatus: async () => ({ installed: false }),
@@ -257,7 +242,12 @@ function createSettingsAppHarness(initial: Record<string, any>) {
   const prevDocument = (globalThis as any).document;
 
   (globalThis as any).window = {
-    matchMedia: () => ({ matches: false, media: "(prefers-color-scheme: dark)", addEventListener() {}, removeEventListener() {} }),
+    matchMedia: () => ({
+      matches: false,
+      media: "(prefers-color-scheme: dark)",
+      addEventListener() {},
+      removeEventListener() {},
+    }),
     addEventListener: (type: string, fn: (...args: any[]) => void) => {
       let set = windowListeners.get(type);
       if (!set) {
@@ -278,25 +268,43 @@ function createSettingsAppHarness(initial: Record<string, any>) {
   };
 
   const stubs = new Map<string, string>([
-    ["preact", `export const render = (v) => globalThis.__glossSettingsHarness.render(v); export const h = (type, props, ...children) => ({ type, props: { ...props, children } });`],
-    ["preact/jsx-runtime", `export const jsx = (type, props) => ({ type, props }); export const jsxs = jsx; export const Fragment = Symbol("Fragment");`],
-    ["preact/hooks", `
+    [
+      "preact",
+      `export const render = (v) => globalThis.__glossSettingsHarness.render(v); export const h = (type, props, ...children) => ({ type, props: { ...props, children } });`,
+    ],
+    [
+      "preact/jsx-runtime",
+      `export const jsx = (type, props) => ({ type, props }); export const jsxs = jsx; export const Fragment = Symbol("Fragment");`,
+    ],
+    [
+      "preact/hooks",
+      `
       const h = () => globalThis.__glossSettingsHarness;
       export const useState = (i) => h().useState(i);
       export const useRef = (i) => h().useRef(i);
       export const useMemo = (f, d) => h().useMemo(f, d);
       export const useEffect = (f, d) => h().useEffect(f, d);
-    `],
-    ["./api", `export const clone = (x) => JSON.parse(JSON.stringify(x)); export const getApi = () => globalThis.__glossSettingsHarness.api;`],
+    `,
+    ],
+    [
+      "./api",
+      `export const clone = (x) => JSON.parse(JSON.stringify(x)); export const getApi = () => globalThis.__glossSettingsHarness.api;`,
+    ],
     ["./ui", `export const Dropdown = () => null;`],
-    ["./settings/controls", `
+    [
+      "./settings/controls",
+      `
       export const Field = () => null;
       export const Toggle = () => null;
       export const modelOptions = () => [];
       export const parseJsonList = () => [];
       export const splitIds = () => [];
-    `],
-    ["./settings/ReadingSection", `export const ReadingSection = (props) => { globalThis.__glossSettingsHarness.setReadingProps(props); return null; };`],
+    `,
+    ],
+    [
+      "./settings/ReadingSection",
+      `export const ReadingSection = (props) => { globalThis.__glossSettingsHarness.setReadingProps(props); return null; };`,
+    ],
     ["./settings/WorkspaceSection", `export const WorkspaceSection = () => null;`],
   ]);
 
@@ -320,7 +328,7 @@ describe("Settings 自动保存契约", () => {
       apiKey: "",
     });
     try {
-      await bundleAndImport("src/web/settings.tsx", ctx.stubs);
+      await bundleConfigModule("src/web/settings.tsx", ctx.stubs);
       assert.equal(ctx.harness.saved.length, 0);
 
       // 连续修改两次，每次间隔不足 300ms
@@ -353,7 +361,7 @@ describe("Settings 自动保存契约", () => {
       apiKey: "",
     });
     try {
-      await bundleAndImport("src/web/settings.tsx", ctx.stubs);
+      await bundleConfigModule("src/web/settings.tsx", ctx.stubs);
       const { set } = ctx.harness.getReadingProps();
 
       // 1) 未满 300ms 触发 pagehide，立即冲刷一次

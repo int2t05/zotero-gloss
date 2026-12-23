@@ -93,19 +93,18 @@ export function useSettings() {
 
 /** Handle clicks on links inside rendered markdown. */
 export function useLinkHandler(paperRef: () => any) {
-  return useCallback(
-    (e: MouseEvent) => {
-      const a = (e.target as HTMLElement).closest?.("a");
-      if (!a) return;
-      e.preventDefault();
-      const href = a.getAttribute("href") || "";
-      const ref = paperRef();
-      let m = href.match(/^page:\s*(\d+)/i);
-      if (m && ref) return void api.openPage(ref, Number(m[1]));
-      m = href.match(/^annotation:([A-Z0-9]{8})/i);
-      if (m?.[1] && ref) return void api.openAnnotation(ref.libraryID, m[1]);
-      api.launchURL(href);
-    },
-    [paperRef],
-  );
+  const fnRef = useRef(paperRef);
+  fnRef.current = paperRef;
+  return useCallback((e: MouseEvent) => {
+    const a = (e.target as HTMLElement).closest?.("a");
+    if (!a) return;
+    e.preventDefault();
+    const href = a.getAttribute("href") || "";
+    const ref = fnRef.current();
+    let m = href.match(/^page:\s*(\d+)/i);
+    if (m && ref) return void api.openPage(ref, Number(m[1]));
+    m = href.match(/^annotation:([A-Z0-9]{8})/i);
+    if (m?.[1] && ref) return void api.openAnnotation(ref.libraryID, m[1]);
+    api.launchURL(href);
+  }, []);
 }

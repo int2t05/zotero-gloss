@@ -75,12 +75,22 @@ export class ReaderViewAdapter {
   /** 同步阅读模式选区高亮标记与排版重塑。 */
   syncReadingSupport(reader: any, settings: Settings): void {
     this.regions.sync(reader, this._activeSdt);
-    this.readingLayout.sync(waive(this._activeSdt?._iframeDocument), settings, reader, this._activeSdt?._structure);
+    this.readingLayout.sync(
+      waive(this._activeSdt?._iframeDocument),
+      settings,
+      reader,
+      this._activeSdt?._structure,
+    );
   }
 
   /** 同步阅读模式排版（仅 layout 阶段调用）。 */
   syncReadingLayout(reader: any, settings: Settings): void {
-    this.readingLayout.sync(waive(this._activeSdt?._iframeDocument), settings, reader, this._activeSdt?._structure);
+    this.readingLayout.sync(
+      waive(this._activeSdt?._iframeDocument),
+      settings,
+      reader,
+      this._activeSdt?._structure,
+    );
   }
 
   /**
@@ -90,7 +100,9 @@ export class ReaderViewAdapter {
   syncViewMode(reader: any): boolean {
     const sdt = reader ? getSdtView(reader) : null;
     this.sdtNavPatch.sync(reader, sdt);
-    const mark = reader?._iframeWindow?.document?.querySelector?.(".gl-region-mark") as HTMLElement | null;
+    const mark = reader?._iframeWindow?.document?.querySelector?.(
+      ".gl-region-mark",
+    ) as HTMLElement | null;
     const display = sdt ? "inline-flex" : "none";
     if (mark && mark.style.display !== display) mark.style.display = display;
     const nextMode: ViewMode = sdt ? "sdt" : "pdf";
@@ -126,7 +138,17 @@ export class ReaderViewAdapter {
         const sy = I.height / Math.max(1, Number(sw?.innerHeight) || I.height);
         const view: Box = { left: ox, top: oy, right: ox + I.width, bottom: oy + I.height };
         this._vo = { ox, oy, sx, sy };
-        return { viewMode: "sdt", view, hostLeft: R.left + H.left, hostWidth: H.width, ox, oy, app: null, pv: pv || null, sdt };
+        return {
+          viewMode: "sdt",
+          view,
+          hostLeft: R.left + H.left,
+          hostWidth: H.width,
+          ox,
+          oy,
+          app: null,
+          pv: pv || null,
+          sdt,
+        };
       }
       const inner: Element | undefined = pv?._iframe;
       const host: Element | null | undefined = inner?.parentElement;
@@ -146,7 +168,17 @@ export class ReaderViewAdapter {
         bottom: oy + Math.min(C.bottom, I.height),
       };
       this._vo = { ox, oy, sx: 1, sy: 1 };
-      return { viewMode: "pdf", view, hostLeft: R.left + H.left, hostWidth: H.width, ox, oy, app, pv, sdt: null };
+      return {
+        viewMode: "pdf",
+        view,
+        hostLeft: R.left + H.left,
+        hostWidth: H.width,
+        ox,
+        oy,
+        app,
+        pv,
+        sdt: null,
+      };
     } catch {
       return null;
     }
@@ -176,7 +208,9 @@ export class ReaderViewAdapter {
   activeViewerWindow(reader: any): Window | null {
     try {
       const sdt = getSdtView(reader);
-      const raw = sdt ? waive(sdt._iframeWindow) : waive(waive(waive(reader?._internalReader)?._primaryView)?._iframeWindow);
+      const raw = sdt
+        ? waive(sdt._iframeWindow)
+        : waive(waive(waive(reader?._internalReader)?._primaryView)?._iframeWindow);
       return raw ? Components.utils.unwaiveXrays(raw) : null;
     } catch {
       return null;
@@ -198,7 +232,11 @@ export class ReaderViewAdapter {
       this.sdtTargetCache.set(sdt, cache);
     }
     const hit = cache.get(key);
-    if (hit && ((hit.blockEl as HTMLElement | null)?.isConnected || hit.focusRange?.startContainer?.isConnected)) {
+    if (
+      hit &&
+      ((hit.blockEl as HTMLElement | null)?.isConnected ||
+        hit.focusRange?.startContainer?.isConnected)
+    ) {
       return hit;
     }
     try {
@@ -239,11 +277,17 @@ export class ReaderViewAdapter {
       }
 
       if (region.box && sdt._structure) {
-        const refPath = findSdtBlockForRect(sdt._structure, region.pageIndex, region.box, !!region.isFigure);
+        const refPath = findSdtBlockForRect(
+          sdt._structure,
+          region.pageIndex,
+          region.box,
+          !!region.isFigure,
+        );
         if (refPath) {
           const el = sdtDoc.querySelector(`[data-ref-path="${refPath}"]`);
           if (el && (el as HTMLElement).isConnected) {
-            const focusRange = !region.isFigure && quote ? findDomRangeInElement(sdtDoc, el, quote) : null;
+            const focusRange =
+              !region.isFigure && quote ? findDomRangeInElement(sdtDoc, el, quote) : null;
             if (region.isFigure || focusRange || !quote) {
               const res: SdtTarget = { blockEl: el, focusRange };
               cache.set(key, res);
@@ -257,7 +301,12 @@ export class ReaderViewAdapter {
       if (!region.ambiguous && !region.isFigure && quote) {
         const candidates = getPageCandidateBlocks(sdt, sdtDoc, region.pageIndex);
         for (const [index, block] of candidates.entries()) {
-          const focusRange = findDomRangeInElement(sdtDoc, block, quote, candidates.slice(index + 1, index + 4));
+          const focusRange = findDomRangeInElement(
+            sdtDoc,
+            block,
+            quote,
+            candidates.slice(index + 1, index + 4),
+          );
           if (focusRange) {
             const res: SdtTarget = { blockEl: block, focusRange };
             cache.set(key, res);
@@ -272,7 +321,10 @@ export class ReaderViewAdapter {
         return res;
       }
 
-      const pageEl: Element | null = typeof sdt._getPageStartElement === "function" ? sdt._getPageStartElement(region.pageIndex) : null;
+      const pageEl: Element | null =
+        typeof sdt._getPageStartElement === "function"
+          ? sdt._getPageStartElement(region.pageIndex)
+          : null;
       if (pageEl && (pageEl as HTMLElement).isConnected) {
         const res: SdtTarget = { blockEl: pageEl, focusRange: null, pageFallback: true };
         cache.set(key, res);
@@ -311,7 +363,12 @@ export class ReaderViewAdapter {
           const figure = resolveFormulaFigure(target.blockEl);
           const r = (figure || target.blockEl).getBoundingClientRect();
           if (r.width > 1 && r.height > 1) {
-            box = { left: g.ox + r.left * sx, top: g.oy + r.top * sy, right: g.ox + r.right * sx, bottom: g.oy + r.bottom * sy };
+            box = {
+              left: g.ox + r.left * sx,
+              top: g.oy + r.top * sy,
+              right: g.ox + r.right * sx,
+              bottom: g.oy + r.bottom * sy,
+            };
           }
         } catch {
           box = null;
@@ -344,10 +401,19 @@ export class ReaderViewAdapter {
   regionBox(g: Geometry, region: AnchorRegion, rect: number[] | null): Box | null {
     if (g.viewMode !== "pdf" || !g.app) return null;
     try {
-      const page = waive(waive(g.app.pdfViewer)._pages?.[region.pageIndex] ?? waive(g.app.pdfViewer).getPageView(region.pageIndex));
+      const page = waive(
+        waive(g.app.pdfViewer)._pages?.[region.pageIndex] ??
+          waive(g.app.pdfViewer).getPageView(region.pageIndex),
+      );
       const div = waive(page.div);
       const D = div.getBoundingClientRect();
-      if (!rect) return { left: g.ox + D.left, top: g.oy + D.top, right: g.ox + D.right, bottom: g.oy + D.bottom };
+      if (!rect)
+        return {
+          left: g.ox + D.left,
+          top: g.oy + D.top,
+          right: g.ox + D.right,
+          bottom: g.oy + D.bottom,
+        };
       const vp = waive(page.viewport);
       const p1 = Array.from(waive(vp.convertToViewportPoint(rect[0], rect[1])) as number[]);
       const p2 = Array.from(waive(vp.convertToViewportPoint(rect[2], rect[3])) as number[]);
@@ -377,22 +443,43 @@ export class ReaderViewAdapter {
         revealReadingBlock(target?.blockEl || null);
         showFormulaText(target?.blockEl || null);
         const rects = region.focus.length ? region.focus : region.box ? [region.box] : [];
-        if (!region.isFigure && rects.length && typeof g.sdt.navigateToSelector === "function" && target?.nativeRange) {
+        if (
+          !region.isFigure &&
+          rects.length &&
+          typeof g.sdt.navigateToSelector === "function" &&
+          target?.nativeRange
+        ) {
           g.sdt.navigateToSelector(
             Components.utils.cloneInto({ pageIndex: region.pageIndex, rects }, irWin),
-            Components.utils.cloneInto({ block: "center", behavior: "smooth", ifNeeded: false }, irWin),
+            Components.utils.cloneInto(
+              { block: "center", behavior: "smooth", ifNeeded: false },
+              irWin,
+            ),
           );
         } else if (target?.focusRange) {
           const sc: Node = target.focusRange.startContainer;
           const focusEl = (sc?.nodeType === 1 ? sc : sc?.parentElement) as HTMLElement | null;
           if (focusEl && typeof focusEl.scrollIntoView === "function") {
-            focusEl.scrollIntoView(Components.utils.cloneInto({ block: "center", behavior: "smooth" }, sdtWin));
-          } else if (target.blockEl && typeof (target.blockEl as HTMLElement).scrollIntoView === "function") {
-            (target.blockEl as HTMLElement).scrollIntoView(Components.utils.cloneInto({ block: "center", behavior: "smooth" }, sdtWin));
+            focusEl.scrollIntoView(
+              Components.utils.cloneInto({ block: "center", behavior: "smooth" }, sdtWin),
+            );
+          } else if (
+            target.blockEl &&
+            typeof (target.blockEl as HTMLElement).scrollIntoView === "function"
+          ) {
+            (target.blockEl as HTMLElement).scrollIntoView(
+              Components.utils.cloneInto({ block: "center", behavior: "smooth" }, sdtWin),
+            );
           }
-        } else if (target?.blockEl && typeof (target.blockEl as HTMLElement).scrollIntoView === "function") {
+        } else if (
+          target?.blockEl &&
+          typeof (target.blockEl as HTMLElement).scrollIntoView === "function"
+        ) {
           (target.blockEl as HTMLElement).scrollIntoView(
-            Components.utils.cloneInto({ block: target.pageFallback ? "start" : "center", behavior: "smooth" }, sdtWin),
+            Components.utils.cloneInto(
+              { block: target.pageFallback ? "start" : "center", behavior: "smooth" },
+              sdtWin,
+            ),
           );
         } else if (typeof g.sdt.navigate === "function") {
           g.sdt.navigate(
@@ -404,11 +491,16 @@ export class ReaderViewAdapter {
         const viewWin = waive(g.pv._iframeWindow);
         if (region.box && typeof g.pv.navigateToPosition === "function") {
           g.pv.navigateToPosition(
-            Components.utils.cloneInto({ pageIndex: region.pageIndex, rects: [region.box] }, viewWin),
+            Components.utils.cloneInto(
+              { pageIndex: region.pageIndex, rects: [region.box] },
+              viewWin,
+            ),
             Components.utils.cloneInto({ block: "center" }, viewWin),
           );
         } else {
-          waive(g.app.pdfViewer).scrollPageIntoView(Components.utils.cloneInto({ pageNumber: region.pageIndex + 1 }, viewWin));
+          waive(g.app.pdfViewer).scrollPageIntoView(
+            Components.utils.cloneInto({ pageNumber: region.pageIndex + 1 }, viewWin),
+          );
         }
       }
       return true;
@@ -444,7 +536,8 @@ export class ReaderViewAdapter {
       if (sdt && sdtIframe) {
         const hostW = Number(host.clientWidth) || 0;
         const dpr = Number(host.ownerDocument?.defaultView?.devicePixelRatio) || 1;
-        const wantW = hostW > 0 ? `${Math.max(1, Math.floor((hostW - reservePx) * dpr) / dpr)}px` : "";
+        const wantW =
+          hostW > 0 ? `${Math.max(1, Math.floor((hostW - reservePx) * dpr) / dpr)}px` : "";
         const sdtRoot = waive(sdt._iframeDocument)?.documentElement as HTMLElement | undefined;
         let sdtChanged = false;
         if (sdtIframe.style.marginInlineStart !== start) {
@@ -482,7 +575,8 @@ export class ReaderViewAdapter {
       }
       if (reservePx > 0) {
         const wantW = `calc(100% - ${want})`;
-        if (activeIframe.style.marginInlineStart !== start) activeIframe.style.marginInlineStart = start;
+        if (activeIframe.style.marginInlineStart !== start)
+          activeIframe.style.marginInlineStart = start;
         if (activeIframe.style.width !== wantW) activeIframe.style.width = wantW;
         if (activeIframe.style.flexShrink !== "0") activeIframe.style.flexShrink = "0";
         const bg = viewerBackground(pv, false);
@@ -539,7 +633,11 @@ export class ReaderViewAdapter {
       for (let i = 0; i < viewer.pagesCount; i++) {
         const div = waive(waive(viewer.getPageView(i)).div);
         if (cy >= div.offsetTop && cy < div.offsetTop + div.offsetHeight) {
-          const pt = Array.from(waive(waive(waive(viewer.getPageView(i)).viewport).convertToPdfPoint(0, cy - div.offsetTop)) as number[]);
+          const pt = Array.from(
+            waive(
+              waive(waive(viewer.getPageView(i)).viewport).convertToPdfPoint(0, cy - div.offsetTop),
+            ) as number[],
+          );
           const y = pt[1];
           if (y !== undefined) anchor = { idx: i, y };
           break;
@@ -548,7 +646,9 @@ export class ReaderViewAdapter {
       viewer.currentScale = next;
       if (anchor) {
         const pv2 = waive(viewer.getPageView(anchor.idx));
-        const vy = Array.from(waive(waive(pv2.viewport).convertToViewportPoint(0, anchor.y)) as number[])[1];
+        const vy = Array.from(
+          waive(waive(pv2.viewport).convertToViewportPoint(0, anchor.y)) as number[],
+        )[1];
         c.scrollTop = waive(pv2.div).offsetTop + vy - c.clientHeight / 2;
       }
       c.scrollLeft = Math.max(0, (c.scrollWidth - c.clientWidth) / 2);
@@ -565,7 +665,10 @@ export class ReaderViewAdapter {
         const idx = sdt._getVisiblePageIndex();
         return typeof idx === "number" && idx >= 0 ? idx + 1 : -1;
       }
-      const viewer = waive(waive(waive(waive(reader._internalReader)._primaryView)._iframeWindow).PDFViewerApplication.pdfViewer);
+      const viewer = waive(
+        waive(waive(waive(reader._internalReader)._primaryView)._iframeWindow).PDFViewerApplication
+          .pdfViewer,
+      );
       return Number(viewer.currentPageNumber) || -1;
     } catch {
       return -1;
@@ -575,8 +678,13 @@ export class ReaderViewAdapter {
   /** 同步读取指定页码的显示标签，失败时回退到 1-indexed 页码字符串。 */
   pageLabel(reader: any, pageIndex: number): string {
     try {
-      const viewer = waive(waive(waive(waive(reader?._internalReader)?._primaryView)?._iframeWindow)?.PDFViewerApplication?.pdfViewer);
-      const label = waive(viewer?._pages?.[pageIndex] ?? viewer?.getPageView?.(pageIndex))?.pageLabel;
+      const viewer = waive(
+        waive(waive(waive(reader?._internalReader)?._primaryView)?._iframeWindow)
+          ?.PDFViewerApplication?.pdfViewer,
+      );
+      const label = waive(
+        viewer?._pages?.[pageIndex] ?? viewer?.getPageView?.(pageIndex),
+      )?.pageLabel;
       if (label) return String(label);
     } catch {
       // fall back to 1-based page number
@@ -596,7 +704,9 @@ export class ReaderViewAdapter {
         return;
       }
       const pv = waive(waive(reader?._internalReader)?._primaryView);
-      const container = waive(waive(waive(pv?._iframeWindow)?.PDFViewerApplication)?.pdfViewer?.container);
+      const container = waive(
+        waive(waive(pv?._iframeWindow)?.PDFViewerApplication)?.pdfViewer?.container,
+      );
       const line = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? container.clientHeight : 1;
       container.scrollBy(e.deltaX * line, e.deltaY * line);
     } catch {

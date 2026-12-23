@@ -1,7 +1,8 @@
 #!/usr/bin/env sh
-# 推送前执行轻量静态校验（规范检查 + Biome lint + 主/测试类型检查）
+# 推送前执行轻量静态校验（规范检查 + Biome lint/format + 主/测试类型检查）
 set -e
 npm run check
 npm run lint
+npm run format:check
 npm run typecheck
 npm run typecheck:test
