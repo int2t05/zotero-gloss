@@ -206,13 +206,13 @@ export class SdtOutlineNavPatch {
         return original.call(view, fallback, options);
       }
       // 当原生引用指向隐藏的合并公式时，定位到实际可见的 PDF 图。
-      el = resolveFormulaFigure(el) || el;
-      revealReadingBlock(el);
-      const top = () => Math.max(0, win.scrollY + el!.getBoundingClientRect().top - 28);
+      const targetEl = resolveFormulaFigure(el) || el;
+      revealReadingBlock(targetEl);
+      const top = () => Math.max(0, win.scrollY + targetEl.getBoundingClientRect().top - 28);
       // 借用原生 scrollCoords 保留历史记录，布局变化时只修正滚动位置。
       original.call(view, Components.utils.cloneInto({ scrollCoords: [win.scrollX, top()] }, host), options);
       timers = [120, 360, 720].map(delay => setTimeout(() => {
-        if (el?.isConnected && Math.abs(el.getBoundingClientRect().top - 28) > 8) win.scrollTo(win.scrollX, top());
+        if (targetEl.isConnected && Math.abs(targetEl.getBoundingClientRect().top - 28) > 8) win.scrollTo(win.scrollX, top());
       }, delay));
     };
 

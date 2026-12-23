@@ -46,8 +46,11 @@ export async function prepareImport(reader: any, outline: PaperOutline) {
         continue;
       }
       const { chars, viewBox } = pageData;
-      if (!pages.has(pageIndex)) pages.set(pageIndex, buildCharIndex(chars));
-      const index = pages.get(pageIndex)!;
+      let index = pages.get(pageIndex);
+      if (!index) {
+        index = buildCharIndex(chars);
+        pages.set(pageIndex, index);
+      }
       const pos = findUniqueMatch(index.text, quote);
       if (pos < 0) {
         skipped++;
@@ -78,9 +81,13 @@ export async function prepareImport(reader: any, outline: PaperOutline) {
         merged++;
         continue;
       }
-      if (!labels.has(pageIndex)) labels.set(pageIndex, await getPageLabel(reader, pageIndex));
+      let pageLabel = labels.get(pageIndex);
+      if (pageLabel === undefined) {
+        pageLabel = await getPageLabel(reader, pageIndex);
+        labels.set(pageIndex, pageLabel);
+      }
       items.set(key, {
-        pageIndex, rects, viewBox, start, pageLabel: labels.get(pageIndex)!, text: charsText(chars, start, end),
+        pageIndex, rects, viewBox, start, pageLabel, text: charsText(chars, start, end),
         comment, existingKey: old?.key, color: colors[role], tags: ["脉络", tag],
       });
     }

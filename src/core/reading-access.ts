@@ -34,7 +34,7 @@ export class ReadingAccess {
   async edit(key: string, previous: string, comment: string) {
     const { attachment } = await this.target();
     const ann = attachment.getAnnotations().find((a: any) => a.key === key);
-    if (!ann || !ann.isEditable() || ann.annotationIsExternal) throw new Error("该批注不可编辑");
+    if (!ann?.isEditable() || ann.annotationIsExternal) throw new Error("该批注不可编辑");
     if ((ann.annotationComment || "") !== previous) throw new Error("批注已变化，请刷新后重试");
     ann.annotationComment = comment;
     await ann.saveTx();

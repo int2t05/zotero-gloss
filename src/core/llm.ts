@@ -78,7 +78,9 @@ export function isCliModel(id?: string | null): boolean {
 
 /** A pi Model stand-in for a CLI agent (the CLI picks the real model). */
 function cliModel(id: string): Model<Api> {
-  const { provider, model } = parseCliModelId(id)!;
+  const parsed = parseCliModelId(id);
+  if (!parsed) throw new Error(`无效的 CLI 模型 ID: ${id}`);
+  const { provider, model } = parsed;
   const def = CLI_PROVIDERS[provider];
   const agyCatalog = provider === "agy" ? parseAgyCatalogJson(getSettings().cliAgyCatalog) : [];
   const efforts = cliModelEfforts(provider, model, agyCatalog);

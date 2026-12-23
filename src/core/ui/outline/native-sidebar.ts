@@ -96,7 +96,7 @@ function getReaderDoc(reader: any): Document | null {
 }
 
 function waiveObj(x: any): any {
-  return x && x.wrappedJSObject ? x.wrappedJSObject : x;
+  return x?.wrappedJSObject ? x.wrappedJSObject : x;
 }
 
 function ensureSidebarStyle(doc: Document): void {
