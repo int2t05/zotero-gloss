@@ -13,7 +13,7 @@ Zotero 论文精读辅助插件（TypeScript + Preact + esbuild，Zotero 7–10�
 ## 工作流与技能加载（按阶段先 `read_file` 读取）
 
 **按会话意图双闭环分流**：
-- **想法 / Issue 会话**（记录想法、提/改/整理 Issue）：查重代码与 Open Issues → 边界未决必读 `grilling` 分轮提问 → 落盘/拆票/整理前**必先 `read_file` 读取 `to-spec` / `to-tickets`（整理存量必读 `triage`）** → 自动新建/更新/合并 Issue 并回贴「Issue 闭环状态」（新建 / 更新 / 关联 / 待提 ADR），不改业务代码。
+- **想法 / Issue 会话**（记录想法、提/改/整理 Issue）：查重代码、现有 Spec 与 Open Issues（优先归入现有 Spec，同模块多张散票主动合并为 Spec）→ 边界未决必读 `grilling` 分轮提问 → 落盘/拆票/整理前**必先 `read_file` 读取 `to-spec` / `to-tickets`（整理存量必读 `triage`）** → 自动新建/更新/合并 Issue 并回贴「Issue 闭环状态」（新建 / 更新 / 关联 / 待提 ADR），不改业务代码。
 - **开发 / PR 会话**（实现 Issue、修 Bug、重构、提 PR）：按风险档执行下表 A–E（事件触发 F）。
 
 | 阶段 | 负责角色 | 必加载技能（按序） | 完成标准 |
