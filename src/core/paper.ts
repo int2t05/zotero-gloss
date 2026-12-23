@@ -121,6 +121,7 @@ export function paperMetadata(item: any): Record<string, string> {
 // Full text
 
 const textCache = new Map<number, { at: number; text: PaperText }>();
+const textInflight = new Map<number, Promise<PaperText>>();
 const CACHE_MAX = 12;
 
 export async function getPaperText(item: any): Promise<PaperText> {
@@ -131,31 +132,43 @@ export async function getPaperText(item: any): Promise<PaperText> {
     cached.at = Date.now();
     return cached.text;
   }
-  let result: PaperText;
-  if (att.isPDFAttachment?.()) {
-    const r = await Zotero.PDFWorker.getFullText(att.id, null, true);
-    const pages = String(r.text || "")
-      .split("\f")
-      .map((p: string) => p.replace(/\n{3,}/g, "\n\n").trim());
-    result = { pages, headings: detectHeadings(pages), totalPages: r.totalPages || pages.length, source: "pdf" };
-  } else {
-    let text = "";
-    try {
-      text = (await att.attachmentText) || "";
-    } catch (e) {
-      Zotero.logError(e);
+  const pending = textInflight.get(att.id);
+  if (pending) return pending;
+
+  const task = (async (): Promise<PaperText> => {
+    let result: PaperText;
+    if (att.isPDFAttachment?.()) {
+      const r = await Zotero.PDFWorker.getFullText(att.id, null, true);
+      const pages = String(r.text || "")
+        .split("\f")
+        .map((p: string) => p.replace(/\n{3,}/g, "\n\n").trim());
+      result = { pages, headings: detectHeadings(pages), totalPages: r.totalPages || pages.length, source: "pdf" };
+    } else {
+      let text = "";
+      try {
+        text = (await att.attachmentText) || "";
+      } catch (e) {
+        Zotero.logError(e);
+      }
+      // No real pages: chunk into ~3000 char pseudo-pages
+      const pages: string[] = [];
+      for (let i = 0; i < text.length; i += 3000) pages.push(text.slice(i, i + 3000));
+      result = { pages, headings: detectHeadings(pages), totalPages: pages.length, source: text ? "fulltext" : "none" };
     }
-    // No real pages: chunk into ~3000 char pseudo-pages
-    const pages: string[] = [];
-    for (let i = 0; i < text.length; i += 3000) pages.push(text.slice(i, i + 3000));
-    result = { pages, headings: detectHeadings(pages), totalPages: pages.length, source: text ? "fulltext" : "none" };
+    textCache.set(att.id, { at: Date.now(), text: result });
+    if (textCache.size > CACHE_MAX) {
+      const oldest = [...textCache.entries()].sort((a, b) => a[1].at - b[1].at)[0];
+      textCache.delete(oldest[0]);
+    }
+    return result;
+  })();
+
+  textInflight.set(att.id, task);
+  try {
+    return await task;
+  } finally {
+    textInflight.delete(att.id);
   }
-  textCache.set(att.id, { at: Date.now(), text: result });
-  if (textCache.size > CACHE_MAX) {
-    const oldest = [...textCache.entries()].sort((a, b) => a[1].at - b[1].at)[0];
-    textCache.delete(oldest[0]);
-  }
-  return result;
 }
 
 // ---------------------------------------------------------------------------

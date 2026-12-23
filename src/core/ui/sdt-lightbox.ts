@@ -1,15 +1,14 @@
-import { formulaSources } from "./sdt-formulas";
+import { resolveSdtSource } from "./sdt-formulas";
 /**
  * Zotero 阅读模式（SDTView）图片/图表全屏高清灯箱（Lightbox）。
  *
  * 解决阅读模式下图表窄小看不清、无法全屏放大的问题：
  * - 双击任意图片/图表，或点击悬停在图表右上角的「⤢ 全屏」按钮，打开全屏灯箱；
- * - 优先通过 `getSdtBlockSourceInfo` 反查原版 PDF 矢量区域并用 `renderRegion` 渲染超清大图，
+ * - 优先通过 `resolveSdtSource` 反查原版 PDF 矢量区域并用 `renderRegion` 渲染超清大图，
  *   放大查看细节依然锐利；
  * - 支持滚轮缩放、鼠标拖拽平移、双击复位，以及「↗ 原版PDF看此图」一键切回原版 PDF 定位。
  */
-import { getSdtBlockSourceInfo } from "../outline-geometry";
-import { getSdtView, isReadingModeEnabled, toggleReadingMode, waive } from "../reader-utils";
+import { getPrimaryView, getSdtView, getViewerWindow, isReadingModeEnabled, toggleReadingMode, waive } from "../reader-utils";
 import { renderRegion } from "../vision";
 import { h } from "./dom";
 
@@ -313,24 +312,21 @@ export class SdtLightbox {
 
     const fallbackSrc = target.img?.currentSrc || target.img?.src || "";
     this.imgEl.src = fallbackSrc;
-    const combined = formulaSources.get(target.figureEl);
-    this.pdfBtn.hidden = this.pdfSep.hidden = !target.refPath && !combined;
+    const source = resolveSdtSource(target.figureEl, target.sdt?._structure, target.refPath);
+    this.pdfBtn.hidden = this.pdfSep.hidden = !target.refPath && !source;
     this.overlay.hidden = false;
     this.overlay.tabIndex = -1;
     this.overlay.focus();
 
-    // 优先反查原版 PDF 矢量区域并渲染超清大图（最长边 2400px）
-    if (target.refPath && target.sdt?._structure) {
-      const info = getSdtBlockSourceInfo(target.sdt._structure, target.refPath);
-      if (info) {
-        try {
-          const rendered = await renderRegion(target.reader, info.pageIndex, info.rect, 2400);
-          if (token !== this.openToken || this.overlay.hidden) return;
-          this.imgEl.src = rendered.dataUrl;
-          return;
-        } catch {
-          // 回退到阅读模式内嵌图片
-        }
+    // 优先反查原版 PDF 矢量区域（合并公式块或原生 ref-path）并渲染超清大图（最长边 2400px）
+    if (source) {
+      try {
+        const rendered = await renderRegion(target.reader, source.pageIndex, source.rect, 2400);
+        if (token !== this.openToken || this.overlay.hidden) return;
+        this.imgEl.src = rendered.dataUrl;
+        return;
+      } catch {
+        // 回退到阅读模式内嵌图片
       }
     }
   }
@@ -349,7 +345,7 @@ export class SdtLightbox {
 
   /** 一键切回原版 PDF 并精准定位到该图表所在页面与区域 */
   private async openInPdf(target: HoveredFigure): Promise<void> {
-    const info = formulaSources.get(target.figureEl) || (target.refPath && target.sdt?._structure ? getSdtBlockSourceInfo(target.sdt._structure, target.refPath) : null);
+    const info = resolveSdtSource(target.figureEl, target.sdt?._structure, target.refPath);
     if (isReadingModeEnabled(target.reader)) {
       toggleReadingMode(target.reader);
       for (let i = 0; i < 25; i++) {
@@ -359,8 +355,8 @@ export class SdtLightbox {
     }
     if (!info) return;
     try {
-      const pv = waive(waive(target.reader?._internalReader)?._primaryView);
-      const viewWin = waive(pv?._iframeWindow);
+      const pv = getPrimaryView(target.reader);
+      const viewWin = getViewerWindow(target.reader);
       if (pv && typeof pv.navigateToPosition === "function" && viewWin) {
         pv.navigateToPosition(
           Components.utils.cloneInto({ pageIndex: info.pageIndex, rects: [info.rect] }, viewWin),

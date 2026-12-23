@@ -1,8 +1,42 @@
-import { waive } from "../reader-utils";
-import { formulaGroups } from "../outline-geometry";
+import { getPrimaryView } from "../reader-utils";
+import { formulaGroups, getSdtBlockSourceInfo } from "../outline-geometry";
 import { renderRegion } from "../vision";
 
-export const formulaSources = new WeakMap<Element, { pageIndex: number; rect: number[] }>();
+export interface SdtBlockSource {
+  pageIndex: number;
+  rect: number[];
+}
+
+const formulaSources = new WeakMap<Element, SdtBlockSource>();
+
+/** 注册合并公式块的原 PDF 源码区域（供灯箱高清重渲染、框选与批注回显统一查询）。 */
+export function registerFormulaSource(figure: Element, source: SdtBlockSource): void {
+  formulaSources.set(figure, source);
+}
+
+/** 统一解析 SDT 元素对应的原 PDF 区域：优先合并公式注册表，其次回退到原生 `[data-ref-path]`。 */
+export function resolveSdtSource(
+  el: Element | null | undefined,
+  structure?: any,
+  refPath?: string,
+): SdtBlockSource | null {
+  if (el) {
+    const registered = formulaSources.get(el);
+    if (registered) return registered;
+  }
+  const path = refPath ?? el?.getAttribute?.("data-ref-path") ?? "";
+  if (path && structure) {
+    return getSdtBlockSourceInfo(structure, path);
+  }
+  return null;
+}
+
+/** 若元素属于已被原图替换的合并公式块，返回对应的 `figure.gloss-formula` 容器。 */
+export function resolveFormulaFigure(el: Element | null | undefined): HTMLElement | null {
+  const part = el?.closest("[data-gloss-replaced]")?.getAttribute("data-gloss-part");
+  if (!part || !el) return null;
+  return (el.ownerDocument.getElementById("gloss-formula-" + part)?.parentElement as HTMLElement | null) ?? null;
+}
 
 /** 原图加载完成才替换显示。保留原生块，划词或跳转时可还原。 */
 export function showFormulaText(el: Element | null): void {
@@ -17,7 +51,7 @@ export async function renderFormulas(reader: any, structure: any, root: HTMLElem
   if (!reader || !Array.isArray(structure?.content)) return;
   const doc = root.ownerDocument;
   const groups = formulaGroups(structure.content);
-  const renderer = waive(reader._internalReader)?._primaryView?._pdfRenderer;
+  const renderer = getPrimaryView(reader)?._pdfRenderer;
   const rendered = new Map<number, string>();
   for (const group of groups) {
     if (signal.aborted || !root.isConnected) return;
@@ -55,7 +89,7 @@ export async function renderFormulas(reader: any, structure: any, root: HTMLElem
       if (signal.aborted || !root.isConnected) return;
       const figure = doc.createElement("figure");
       figure.className = "gloss-formula";
-      formulaSources.set(figure, { pageIndex: source.pageIndex, rect: source.rect });
+      registerFormulaSource(figure, { pageIndex: source.pageIndex, rect: source.rect });
       const button = doc.createElement("button");
       button.id = "gloss-formula-" + group.first;
       const toggle = (text: boolean) => {
