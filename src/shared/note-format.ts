@@ -61,6 +61,7 @@ function readArg(s: string, i: number): [string, number] {
 
 /** Simple enough to show without parentheses in a fraction. */
 function atomic(s: string): boolean {
+  // biome-ignore lint/suspicious/noMisleadingCharacterClass: 组合变音符号用于匹配数学重音原子
   return /^[\p{L}\p{N}.′√\u0300-\u036f]+$/u.test(s) || /^<su[bp]>[^<]*<\/su[bp]>$/.test(s);
 }
 
@@ -154,6 +155,7 @@ function inline(md: string): string {
     .replace(/\*\*([^*]+?)\*\*|__([^_]+?)__/g, (_m, a, b) => `<b>${a ?? b}</b>`)
     .replace(/(?<![\w*])\*(?!\s)([^*\n]+?)(?<!\s)\*(?!\w)|(?<![\w_])_(?!\s)([^_\n]+?)(?<!\s)_(?!\w)/g, (_m, a, b) => `<i>${a ?? b}</i>`)
     .replace(/~~([^~]+)~~/g, "$1");
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: NUL 哨兵用于还原数学公式占位符
   return s.replace(/\u0000(\d+)\u0000/g, (_m, n) => math[Number(n)]);
 }
 

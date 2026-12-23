@@ -390,7 +390,8 @@ export class SessionRuntime {
       .filter((s) => s.length > 12)
       .join("\n\n");
     if (transcript.length < 40) return;
-    const ctrl = this.summary = new AbortController();
+    const ctrl = new AbortController();
+    this.summary = ctrl;
     try {
       const out = await completeText({
         systemPrompt: buildConclusionSystemPrompt(settings.replyLanguage),

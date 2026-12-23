@@ -337,7 +337,10 @@ export class OutlineTreeView {
     const title = row.querySelector(".glo-title") as HTMLElement;
     let period = title.querySelector(".glo-period") as HTMLElement | null;
     if (n.period) {
-      if (!period) title.append((period = h(doc, "span", { class: "glo-period" })));
+      if (!period) {
+        period = h(doc, "span", { class: "glo-period" });
+        title.append(period);
+      }
       if (period.textContent !== n.period) period.textContent = n.period;
     } else period?.remove();
     const sum = row.querySelector(".glo-sum") as HTMLElement;

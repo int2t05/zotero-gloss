@@ -26,7 +26,10 @@ export function repeatedMargins(blocks: { index: number; text: string }[], struc
     if (!side) continue;
     const key = side + ":" + text.trim().replace(/^\d+\b|\b\d+$/g, "#").replace(/\s+/g, " ");
     let group = groups.get(key);
-    if (!group) groups.set(key, group = { pages: new Set(), indices: [] });
+    if (!group) {
+      group = { pages: new Set(), indices: [] };
+      groups.set(key, group);
+    }
     group.pages.add(page);
     group.indices.push(index);
   }

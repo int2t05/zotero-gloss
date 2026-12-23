@@ -165,7 +165,11 @@ export class QuickService {
       if (createdId) await this.sessions.remove(createdId).catch(() => {});
     };
     try {
-      const sessionId = job.sessionId || (createdId = (await this.sessions.create(job.paper, { activate: false })).id);
+      let sessionId = job.sessionId;
+      if (!sessionId) {
+        createdId = (await this.sessions.create(job.paper, { activate: false })).id;
+        sessionId = createdId;
+      }
       if (!sessionId) return;
       if (this.job?.id !== job.id) {
         await discardCreated();

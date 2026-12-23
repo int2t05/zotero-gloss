@@ -193,7 +193,10 @@ export class ReaderViewAdapter {
   resolveSdtTarget(reader: any, sdt: any, region: AnchorRegion): SdtTarget | null {
     const key = regionKey(region);
     let cache = this.sdtTargetCache.get(sdt);
-    if (!cache) this.sdtTargetCache.set(sdt, (cache = new Map()));
+    if (!cache) {
+      cache = new Map();
+      this.sdtTargetCache.set(sdt, cache);
+    }
     const hit = cache.get(key);
     if (hit && ((hit.blockEl as HTMLElement | null)?.isConnected || hit.focusRange?.startContainer?.isConnected)) {
       return hit;

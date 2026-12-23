@@ -22,7 +22,10 @@ export class ReadingLayout {
   sync(doc: Document | undefined, settings: Settings, reader: any, structure: any): void {
     const root = doc?.getElementById("sdt-content");
     const { readingStyle: mode, readingSize, readingWidth, readingLeading, readingSpacing } = settings;
-    if (!doc || !root || !root.childElementCount || mode === "original") return this.destroy();
+    if (!doc || !root || !root.childElementCount || mode === "original") {
+      this.destroy();
+      return;
+    }
     const signature = [mode, readingSize, readingWidth, readingLeading, readingSpacing, root.lastElementChild?.getAttribute("data-ref-path")].join("-");
     if (root === this.root && signature === this.signature) return;
     this.destroy();

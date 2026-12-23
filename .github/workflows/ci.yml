@@ -23,6 +23,9 @@ jobs:
       - name: Standards check
         run: npm run check
 
+      - name: Lint
+        run: npm run lint
+
       - name: Typecheck
         run: npm run typecheck
 
@@ -30,7 +33,7 @@ jobs:
         run: npm run typecheck:test
 
       - name: Unit tests
-        run: npm test
+        run: npm run test:coverage
 
       - name: Build XPI
         run: npm run build
