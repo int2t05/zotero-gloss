@@ -5,7 +5,8 @@
  */
 import type { Settings } from "../../config";
 import type { AnchorRegion } from "../../outline";
-import { findNormalizedQuoteRange, findSdtBlockForRect, mergeClientRects } from "../../outline-geometry";
+import { findNormalizedQuoteRange, mergeClientRects } from "../../outline-geometry";
+import { findSdtBlockForRect } from "../../outline-sdt-geometry";
 import { getSdtView, isReadingModeEnabled, waive } from "../../reader-utils";
 import { resolveFormulaFigure, showFormulaText } from "../sdt-formulas";
 import { SdtOutlineNavPatch } from "../sdt-nav-patch";

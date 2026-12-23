@@ -1,0 +1,193 @@
+/* 阅读模式图片全屏高清灯箱（由 SdtLightbox 按需注入）。 */
+.glo-lb-hover {
+  position: fixed;
+  z-index: 2147482530;
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.08);
+  backdrop-filter: blur(10px);
+  color: #374151;
+}
+.glo-lb-hover[hidden] {
+  display: none !important;
+}
+.glo-lb-hbtn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: inherit;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+.glo-lb-hbtn:hover {
+  background: rgba(15, 23, 42, 0.07);
+  color: #111827;
+}
+.glo-lb-hsep {
+  width: 1px;
+  height: 12px;
+  background: rgba(15, 23, 42, 0.1);
+}
+@media (prefers-color-scheme: dark) {
+  .glo-lb-hover {
+    background: rgba(36, 38, 43, 0.88);
+    border-color: rgba(255, 255, 255, 0.12);
+    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
+    color: #d1d5db;
+  }
+  .glo-lb-hbtn:hover {
+    background: rgba(255, 255, 255, 0.12);
+    color: #fff;
+  }
+  .glo-lb-hsep {
+    background: rgba(255, 255, 255, 0.12);
+  }
+}
+
+.glo-lb-overlay {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  /* 全窗口灯箱覆盖停靠和浮动的 AI 面板及区域框选遮罩。 */
+  z-index: 2147483150;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(12, 13, 16, 0.8);
+  backdrop-filter: blur(10px);
+  font: message-box;
+  color: #eceef2;
+  user-select: none;
+}
+.glo-lb-overlay[hidden] {
+  display: none !important;
+}
+.glo-lb-close {
+  position: absolute;
+  top: 18px;
+  right: 20px;
+  z-index: 2;
+  appearance: none;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(28, 30, 36, 0.72);
+  backdrop-filter: blur(12px);
+  color: rgba(255, 255, 255, 0.86);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease, transform 0.14s ease;
+}
+.glo-lb-close:hover {
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+}
+.glo-lb-dock {
+  position: absolute;
+  left: 50%;
+  bottom: 22px;
+  transform: translateX(-50%);
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 6px;
+  border-radius: 999px;
+  background: rgba(28, 30, 36, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.36);
+  backdrop-filter: blur(14px);
+}
+.glo-lb-ibtn,
+.glo-lb-tbtn,
+.glo-lb-zoom {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.88);
+  font: inherit;
+  font-size: 12px;
+  height: 26px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+.glo-lb-ibtn {
+  width: 26px;
+  padding: 0;
+}
+.glo-lb-zoom {
+  min-width: 44px;
+  padding: 0 6px;
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.78);
+}
+.glo-lb-tbtn {
+  gap: 5px;
+  padding: 0 10px 0 8px;
+  font-weight: 500;
+}
+.glo-lb-ibtn:hover,
+.glo-lb-tbtn:hover,
+.glo-lb-zoom:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+}
+.glo-lb-sep {
+  width: 1px;
+  height: 14px;
+  margin: 0 4px;
+  background: rgba(255, 255, 255, 0.16);
+}
+.glo-lb-sep[hidden],
+.glo-lb-tbtn[hidden] {
+  display: none !important;
+}
+.glo-lb-stage {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: 28px;
+  box-sizing: border-box;
+  cursor: grab;
+}
+.glo-lb-stage.glo-lb-dragging,
+.glo-lb-stage.glo-lb-dragging .glo-lb-img {
+  cursor: grabbing;
+}
+.glo-lb-img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  background: #fff;
+  border-radius: 8px;
+  box-shadow: 0 18px 56px rgba(0, 0, 0, 0.48);
+  cursor: grab;
+  transform-origin: center center;
+  -moz-user-select: none;
+  user-select: none;
+}

@@ -79,5 +79,5 @@ export interface Geometry {
   sdt: any;
 }
 
-/** sidebar: 挂载于 Zotero 原生左侧边栏；docked/floating/pill: 兼容回退模式；none: 隐藏。 */
-export type Mode = "sidebar" | "docked" | "floating" | "pill" | "none";
+/** sidebar: 挂载于 Zotero 原生左侧边栏；docked/floating: 兼容回退模式；none: 隐藏。 */
+export type Mode = "sidebar" | "docked" | "floating" | "none";

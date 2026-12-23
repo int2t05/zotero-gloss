@@ -1,7 +1,8 @@
 /**
  * 文章脉络侧栏的 DOM 辅助函数：弹窗挖洞遮罩、查看器背景探测与 SDT 文本范围定位。
  */
-import { findNormalizedQuoteRange, readingPageSpan } from "../../outline-geometry";
+import { findNormalizedQuoteRange } from "../../outline-geometry";
+import { readingPageSpan } from "../../outline-sdt-geometry";
 import { waive } from "../../reader-utils";
 import { buildEvenOddHolePath } from "./geometry-helpers";
 import type { Box } from "./types";
