@@ -9,7 +9,7 @@ import {
   parseAgyModelsOutput,
   parseCliModelId,
 } from "../src/core/agents/providers.ts";
-import { winExecExtensions, winSearchCandidates } from "../src/core/agents/proc.ts";
+import { parseNpmrcPrefix, winExecExtensions, winExtraDirs, winSearchCandidates } from "../src/core/agents/proc.ts";
 
 test("model ids", () => {
   assert.deepEqual(parseCliModelId("claude-code"), { provider: "claude-code", model: "" });
@@ -180,6 +180,37 @@ test("windows executable search prefers .exe/.com over .cmd/.bat and never retur
     "C:\\Users\\me\\.local\\bin\\codex.bat",
   ]);
   assert.deepEqual(winSearchCandidates("agy.exe", "C:\\agy\\bin"), ["C:\\agy\\bin\\agy.exe"]);
+});
+
+test("parseNpmrcPrefix extracts prefix and ignores comments and quotes", () => {
+  assert.equal(parseNpmrcPrefix("# comment\n; another\nregistry=https://registry.npmmirror.com\nprefix=D:\\Developtools\\nodejs\\node_global\n"), "D:\\Developtools\\nodejs\\node_global");
+  assert.equal(parseNpmrcPrefix('prefix = "D:\\Custom npm\\global"\r\n'), "D:\\Custom npm\\global");
+  assert.equal(parseNpmrcPrefix("cache=D:\\cache\n"), "");
+});
+
+test("winExtraDirs includes custom npm prefix and deduplicates case-insensitively", () => {
+  const dirs = winExtraDirs(
+    {
+      NPM_CONFIG_PREFIX: "D:\\Developtools\\nodejs\\node_global\\",
+      APPDATA: "C:\\Users\\me\\AppData\\Roaming",
+      LOCALAPPDATA: "C:\\Users\\me\\AppData\\Local",
+      NVM_SYMLINK: "C:\\nvm4w\\nodejs",
+      ProgramFiles: "C:\\Program Files",
+    },
+    "C:\\Users\\me",
+    "d:\\developtools\\nodejs\\node_global",
+  );
+  assert.equal(dirs[0], "D:\\Developtools\\nodejs\\node_global");
+  assert.equal(dirs.filter((d) => d.toLowerCase() === "d:\\developtools\\nodejs\\node_global").length, 1);
+  assert.ok(dirs.includes("C:\\Users\\me\\AppData\\Roaming\\npm"));
+  assert.ok(dirs.includes("C:\\Users\\me\\AppData\\Local\\agy\\bin"));
+  assert.ok(dirs.includes("C:\\Users\\me\\.local\\bin"));
+  assert.ok(dirs.includes("C:\\nvm4w\\nodejs"));
+  assert.ok(dirs.includes("C:\\Program Files\\nodejs"));
+
+  const cands = winSearchCandidates("codex", dirs.join(";"), ".EXE;.CMD");
+  assert.equal(cands[0], "D:\\Developtools\\nodejs\\node_global\\codex.exe");
+  assert.equal(cands[2], "D:\\Developtools\\nodejs\\node_global\\codex.cmd");
 });
 
 test("agy: persistent stream-json args and NDJSON turn payload", () => {

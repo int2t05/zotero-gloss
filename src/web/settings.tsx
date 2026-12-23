@@ -1,6 +1,6 @@
 import { readingColors } from "../shared/reading-colors";
 import { render } from "preact";
-import { useEffect, useMemo, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { clone, getApi } from "./api";
 import { Dropdown } from "./dropdown";
 import {
@@ -82,8 +82,88 @@ function App() {
   const defaultSource = sourceOf(s.model);
   const def = SOURCES.find((x) => x.id === tab)!;
 
+  const latestRef = useRef<any>(s);
+  latestRef.current = s;
+  const lastSavedRef = useRef<string>(JSON.stringify(s));
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clearStatusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showStatus = (st: Status, autoClearMs = 0) => {
+    if (clearStatusTimerRef.current) {
+      clearTimeout(clearStatusTimerRef.current);
+      clearStatusTimerRef.current = null;
+    }
+    setStatus(st);
+    if (autoClearMs > 0) {
+      clearStatusTimerRef.current = setTimeout(() => {
+        clearStatusTimerRef.current = null;
+        setStatus(null);
+      }, autoClearMs);
+    }
+  };
+
+  /** 立即持久化当前设置快照；无变更时跳过写入，失败时保留错误提示。 */
+  const persistNow = (next?: any, forceFeedback = false): boolean => {
+    if (saveTimerRef.current) {
+      clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    const target = next ?? latestRef.current;
+    const serialized = JSON.stringify(target);
+    if (!forceFeedback && serialized === lastSavedRef.current) return true;
+    try {
+      api.saveSettings(clone(target));
+      lastSavedRef.current = serialized;
+      showStatus({ ok: true, text: "已保存" }, 2500);
+      return true;
+    } catch (e: any) {
+      showStatus({ ok: false, text: `保存失败：${e?.message || e}` });
+      return false;
+    }
+  };
+
   const say = (key: string, st: Status) => setPanelMsg((p) => ({ ...p, [key]: st }));
-  const persist = () => api.saveSettings(clone(s));
+  const persist = () => {
+    persistNow(latestRef.current);
+  };
+
+  // 设置变更后自动防抖保存（初始化时 lastSavedRef 与 s 相同，不会误触发保存）
+  useEffect(() => {
+    const serialized = JSON.stringify(s);
+    if (serialized === lastSavedRef.current) return;
+    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+    showStatus({ ok: true, text: "正在保存…" });
+    saveTimerRef.current = setTimeout(() => {
+      saveTimerRef.current = null;
+      persistNow(latestRef.current);
+    }, 300);
+    return () => {
+      if (saveTimerRef.current) {
+        clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+    };
+  }, [s]);
+
+  // 页面关闭/切换时立即冲刷未落盘变更，避免刚切换开关就关窗口导致丢失
+  useEffect(() => {
+    const flush = () => {
+      if (JSON.stringify(latestRef.current) !== lastSavedRef.current) {
+        persistNow(latestRef.current);
+      }
+    };
+    window.addEventListener("pagehide", flush);
+    window.addEventListener("beforeunload", flush);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      window.removeEventListener("beforeunload", flush);
+      if (clearStatusTimerRef.current) {
+        clearTimeout(clearStatusTimerRef.current);
+        clearStatusTimerRef.current = null;
+      }
+      flush();
+    };
+  }, []);
 
   const run = async (key: string, fn: () => Promise<void>) => {
     setBusy(key);
@@ -139,9 +219,7 @@ function App() {
   }, [tab]);
 
   const save = () => {
-    persist();
-    setStatus({ ok: true, text: "已保存" });
-    setTimeout(() => setStatus(null), 2500);
+    persistNow(latestRef.current, true);
   };
 
   /** Make a source the default for chat and quick tasks. */
@@ -152,7 +230,7 @@ function App() {
     if (!list.length) return;
     const quick = src.id === "claude-code" ? list.find((m) => /haiku/i.test(m.id)) || list[0] : list[0];
     setS((prev: any) => ({ ...prev, ...patch, model: list[0].id, quickModel: quick.id }));
-    say(src.id, { ok: true, text: `已设为默认：对话用「${list[0].name}」，翻译 / 结论用「${quick.name}」。点底部「保存」生效。` });
+    say(src.id, { ok: true, text: `已设为默认：对话用「${list[0].name}」，翻译 / 结论用「${quick.name}」（自动保存）` });
   };
 
   const testSource = (src: SourceDef) =>
@@ -359,7 +437,7 @@ function App() {
                             title={`ID: ${m.id} · 思考档位: ${effortNote}（点击设为默认对话与脉络模型）`}
                             onClick={() => {
                               setS((prev: any) => ({ ...prev, cliAgyEnabled: true, model: fullId, outlineModel: fullId }));
-                              say("agy", { ok: true, text: `已选择「${m.label}」作为默认对话与脉络模型，点底部「保存」生效（也可随时在聊天框或脉络栏切换）` });
+                              say("agy", { ok: true, text: `已选择「${m.label}」作为默认对话与脉络模型（自动保存，也可随时在聊天框或脉络栏切换）` });
                             }}
                           >
                             <span>{m.label}</span>

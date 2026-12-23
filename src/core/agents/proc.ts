@@ -39,21 +39,91 @@ function home(): string {
   }
 }
 
-function extraDirs(): string[] {
-  if (isWindows()) {
-    const env = sp().getEnvironment();
-    const appData = env.APPDATA || "";
-    const localAppData = env.LOCALAPPDATA || "";
-    const volta = env.VOLTA_HOME || (localAppData && `${localAppData}\\Volta`);
-    const h = home();
-    return [
-      localAppData && `${localAppData}\\agy\\bin`,
-      appData && `${appData}\\npm`,
-      h && `${h}\\.local\\bin`,
-      h && `${h}\\.bun\\bin`,
-      volta && `${volta}\\bin`,
-    ].filter(Boolean);
+/** 从 `.npmrc` 文本中解析 `prefix=` 配置（忽略注释与引号）。 */
+export function parseNpmrcPrefix(content: string): string {
+  for (const raw of String(content || "").split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line || line.startsWith("#") || line.startsWith(";")) continue;
+    const m = line.match(/^prefix\s*=\s*(.+?)\s*$/i);
+    if (!m) continue;
+    return m[1].replace(/^(['"])(.*)\1$/, "$2").trim();
   }
+  return "";
+}
+
+/** Windows 额外可执行文件搜索目录（覆盖自定义 npm prefix 与常见安装位置，按优先级去重）。 */
+export function winExtraDirs(env: Record<string, string | undefined>, homeDir: string, npmPrefix = ""): string[] {
+  const appData = (env.APPDATA || "").trim();
+  const localAppData = (env.LOCALAPPDATA || "").trim();
+  const volta = (env.VOLTA_HOME || "").trim() || (localAppData && `${localAppData}\\Volta`);
+  const programFiles = (env.ProgramFiles || env.PROGRAMFILES || "").trim();
+  const raw = [
+    (env.NPM_CONFIG_PREFIX || env.npm_config_prefix || "").trim(),
+    npmPrefix.trim(),
+    localAppData && `${localAppData}\\agy\\bin`,
+    appData && `${appData}\\npm`,
+    homeDir && `${homeDir}\\.local\\bin`,
+    homeDir && `${homeDir}\\.bun\\bin`,
+    volta && `${volta}\\bin`,
+    (env.NVM_SYMLINK || "").trim(),
+    programFiles && `${programFiles}\\nodejs`,
+  ];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const dir of raw) {
+    const norm = dir.replace(/[\\/]+$/, "");
+    if (!norm) continue;
+    const key = norm.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(norm);
+  }
+  return out;
+}
+
+/** 读取 Windows 自定义 npm 全局目录：优先环境变量与 `~/.npmrc`，缺失时回退执行 `npm prefix -g`。 */
+async function winNpmPrefix(env: Record<string, string | undefined>, homeDir: string, prelimPath: string): Promise<string> {
+  const fromEnv = (env.NPM_CONFIG_PREFIX || env.npm_config_prefix || "").trim();
+  if (fromEnv) return fromEnv;
+  if (homeDir) {
+    try {
+      const content = await IOUtils.readUTF8(`${homeDir}\\.npmrc`);
+      const fromFile = parseNpmrcPrefix(content);
+      if (fromFile) return fromFile;
+    } catch {
+      // 用户目录可能没有 .npmrc，继续回退到 npm prefix -g
+    }
+  }
+  try {
+    let npmCmd = "";
+    for (const candidate of winSearchCandidates("npm", prelimPath, env.PATHEXT)) {
+      if (await isRegularExecutable(candidate)) {
+        npmCmd = candidate;
+        break;
+      }
+    }
+    if (!npmCmd) return "";
+    const proc = await sp().call({
+      command: npmCmd,
+      arguments: ["prefix", "-g"],
+      environment: { PATH: prelimPath },
+      environmentAppend: true,
+      stderr: "ignore",
+    });
+    await proc.stdin.close().catch(() => undefined);
+    const timer = setTimeout(() => proc.kill(), 5000);
+    const out = await readAll(proc.stdout, 4096);
+    clearTimeout(timer);
+    const { exitCode } = await proc.wait();
+    if (exitCode !== 0) return "";
+    return out.split(/\r?\n/).map((l) => l.trim()).find(Boolean) || "";
+  } catch (e) {
+    Zotero.debug(`[Gloss] Windows npm prefix lookup failed: ${e}`);
+    return "";
+  }
+}
+
+function extraDirs(): string[] {
   const h = home();
   return ["/opt/homebrew/bin", "/usr/local/bin", `${h}/.local/bin`, `${h}/.npm-global/bin`, `${h}/.bun/bin`, `${h}/.volta/bin`, `${h}/bin`, "/usr/bin", "/bin"];
 }
@@ -130,10 +200,20 @@ async function loginShellPath(): Promise<string> {
 
 export async function searchPath(): Promise<string> {
   if (!pathPromise) {
-    pathPromise = loginShellPath().then((login) => {
-      const parts = [...login.split(sep()), ...String(sp().getEnvironment().PATH || "").split(sep()), ...extraDirs()];
+    pathPromise = (async () => {
+      const env = sp().getEnvironment();
+      const envPath = String(env.PATH || "");
+      if (isWindows()) {
+        const h = home();
+        const prelim = [...new Set([...envPath.split(";"), ...winExtraDirs(env, h)].filter(Boolean))].join(";");
+        const npmPrefix = await winNpmPrefix(env, h, prelim);
+        const parts = [...envPath.split(";"), ...winExtraDirs(env, h, npmPrefix)];
+        return [...new Set(parts.filter(Boolean))].join(";");
+      }
+      const login = await loginShellPath();
+      const parts = [...login.split(sep()), ...envPath.split(sep()), ...extraDirs()];
       return [...new Set(parts.filter(Boolean))].join(sep());
-    });
+    })();
   }
   return pathPromise;
 }
