@@ -1,6 +1,6 @@
 import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
 import type { TSchema } from "@earendil-works/pi-ai";
-import type { PaperRef } from "../paper";
+import { getItem, resolveItemKey, type PaperRef } from "../paper";
 
 export interface ToolContext {
   /** The paper this session belongs to. */
@@ -31,6 +31,25 @@ export function ok(text: string, details: any = {}): AgentToolResult<any> {
 export function clip(s: string, n: number): string {
   s = String(s ?? "");
   return s.length > n ? s.slice(0, n) + "…" : s;
+}
+
+/** 解析工具目标论文或当前活动附件，统一处理只读共享附件边界校验。 */
+export function resolvePaperItem(ctx: ToolContext, itemKey?: string): any {
+  if (ctx.sharedAttachmentID) {
+    if (itemKey && itemKey !== ctx.paper.itemKey) throw new Error("只允许读取当前论文");
+    const attachment = Zotero.Items.get(ctx.sharedAttachmentID);
+    if (!attachment || attachment.deleted || attachment.libraryID !== ctx.paper.libraryID ||
+        (attachment.parentItem || attachment).key !== ctx.paper.itemKey) throw new Error("附件已变化");
+    return attachment;
+  }
+  const item = itemKey ? resolveItemKey(itemKey, ctx.paper.libraryID) : getItem(ctx.paper);
+  if (!item) throw new Error(itemKey ? `找不到条目 ${itemKey}，请先用 library_search 获取正确的 item_key` : "当前文献不存在");
+  if (!itemKey || itemKey === ctx.paper.itemKey) {
+    const attachment = ctx.currentAttachment?.();
+    if (attachment && !attachment.deleted && attachment.libraryID === item.libraryID &&
+        (attachment.parentItem || attachment).key === item.key) return attachment;
+  }
+  return item;
 }
 
 /** Parse "3", "3-5", "3,5,7" (1-based) into 0-based page indices. */

@@ -8,6 +8,8 @@
  * every CLI.
  */
 
+import { MCP_SERVER_NAME } from "../mcp/protocol.ts";
+
 export type CliEvent =
   | { type: "session"; id: string }
   | { type: "text"; delta: string }
@@ -22,7 +24,7 @@ export interface CliParser {
   line(line: string): CliEvent[];
 }
 
-const OWN_SERVER = "zotero";
+// 自有 MCP 服务调用统一由桥接层执行并上报，避免解析器重复输出。
 
 function parseJson(line: string): any {
   const t = line.trim();
@@ -77,7 +79,7 @@ export function claudeParser(): CliParser {
           for (const b of blocks) {
             if (!hadDeltas && b.type === "text" && b.text) out.push({ type: "text", delta: b.text });
             if (!hadDeltas && b.type === "thinking" && b.thinking) out.push({ type: "thinking", delta: b.thinking });
-            if (b.type === "tool_use" && typeof b.name === "string" && !b.name.startsWith(`mcp__${OWN_SERVER}__`)) {
+            if (b.type === "tool_use" && typeof b.name === "string" && !b.name.startsWith(`mcp__${MCP_SERVER_NAME}__`)) {
               nativeTools.set(b.id, b.name);
               out.push({ type: "tool_start", id: b.id, name: b.name, args: b.input || {} });
             }
@@ -140,7 +142,7 @@ export function codexParser(): CliParser {
                 output: String(item.aggregated_output ?? ""),
                 isError: typeof item.exit_code === "number" ? item.exit_code !== 0 : item.status === "failed",
               });
-          } else if (item.type === "mcp_tool_call" && item.server !== OWN_SERVER) {
+          } else if (item.type === "mcp_tool_call" && item.server !== MCP_SERVER_NAME) {
             const name = `${item.server}.${item.tool}`;
             if (!done) out.push({ type: "tool_start", id: item.id, name, args: item.arguments || {} });
             else out.push({ type: "tool_end", id: item.id, name, output: item.error ? String(item.error?.message || item.error) : textOf(item.result?.content), isError: !!item.error });

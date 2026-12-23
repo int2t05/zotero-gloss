@@ -6,41 +6,21 @@ import { Type } from "@earendil-works/pi-ai";
 import { getSettings } from "../config";
 import {
   getAnnotations,
-  getItem,
   getMainAttachment,
   getPaperText,
   paperMetadata,
-  resolveItemKey,
 } from "../paper";
 import { findReader, getCurrentPageIndex } from "../reader-utils";
 import { listSessionsForPaper } from "../store";
 import { loadCachedOutline } from "../outline";
 import { outlineToMarkdown } from "../outline-schema";
 import { searchPages, sliceWithHint } from "../text";
-import { clip, ok, parsePages, tool, type Tool, type ToolContext } from "./common";
+import { clip, ok, parsePages, resolvePaperItem, tool, type Tool, type ToolContext } from "./common";
 import { PAPER_OVERVIEW_DESCRIPTION } from "./tool-descriptions";
 
 const itemKeyParam = Type.Optional(
   Type.String({ description: "Zotero item key of another library paper. Omit for the current paper." }),
 );
-
-export function resolvePaperItem(ctx: ToolContext, itemKey?: string): any {
-  if (ctx.sharedAttachmentID) {
-    if (itemKey && itemKey !== ctx.paper.itemKey) throw new Error("只允许读取当前论文");
-    const attachment = Zotero.Items.get(ctx.sharedAttachmentID);
-    if (!attachment || attachment.deleted || attachment.libraryID !== ctx.paper.libraryID ||
-        (attachment.parentItem || attachment).key !== ctx.paper.itemKey) throw new Error("附件已变化");
-    return attachment;
-  }
-  const item = itemKey ? resolveItemKey(itemKey, ctx.paper.libraryID) : getItem(ctx.paper);
-  if (!item) throw new Error(itemKey ? `找不到条目 ${itemKey}，请先用 library_search 获取正确的 item_key` : "当前文献不存在");
-  if (!itemKey || itemKey === ctx.paper.itemKey) {
-    const attachment = ctx.currentAttachment?.();
-    if (attachment && !attachment.deleted && attachment.libraryID === item.libraryID &&
-        (attachment.parentItem || attachment).key === item.key) return attachment;
-  }
-  return item;
-}
 
 export function paperTools(ctx: ToolContext): Tool[] {
   const overview = tool({

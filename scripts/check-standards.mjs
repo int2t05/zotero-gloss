@@ -22,7 +22,7 @@ const PROCESS_DOC_PATTERN = /(^|[-_.])(plan|spec|ticket|todo|wip|notes)([-_.]|\.
 
 // 显式 any 棘轮上限（减少后请同步下调）
 const ANY_RATCHET = new Map([
-  [path.join("src", "shared", "protocol.ts"), 9],
+  [path.join("src", "shared", "protocol.ts"), 1],
   [path.join("src", "core", "agents", "engine-types.ts"), 4],
 ]);
 

@@ -3,8 +3,7 @@ import { getMainAttachment, resolveAnnotation } from "../paper";
 import { ensureReader } from "../reader-utils";
 import { describeImage, fractionToRect, getPageView, modelSupportsImages, renderRegion, toImageContent } from "../vision";
 import { parseAnnotationViewport } from "./annotation-guard";
-import { ok, tool, type Tool, type ToolContext } from "./common";
-import { resolvePaperItem } from "./paper-tools";
+import { ok, resolvePaperItem, tool, type Tool, type ToolContext } from "./common";
 
 export function visionTools(ctx: ToolContext): Tool[] {
   const view = tool({

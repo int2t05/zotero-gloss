@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { clone, getApi } from "./api";
 import { Markdown } from "./markdown";
-import { CONCLUSION_SOURCE_META, type ConclusionSource } from "../core/conclusion";
-import type { AnnotationInfo } from "../core/paper";
+import { CONCLUSION_SOURCE_META, type AnnotationInfo, type ConclusionSource } from "../shared/protocol";
 
 const api = getApi();
 type Page = { text: string; number: number; total: number };

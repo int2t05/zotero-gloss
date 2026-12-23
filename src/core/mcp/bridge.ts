@@ -12,10 +12,18 @@ import type { AgentToolResult } from "@earendil-works/pi-agent-core";
 import { validateToolArguments } from "@earendil-works/pi-ai/utils/validation";
 import { getPref, setPref } from "../config";
 import type { Tool } from "../tools/common";
-import { handleMcpPost, normalizeInputSchema, type McpCallResult, type McpServerImpl, type McpToolDef } from "./protocol";
+import {
+  handleMcpPost,
+  MCP_SERVER_NAME,
+  normalizeInputSchema,
+  type McpCallResult,
+  type McpServerImpl,
+  type McpToolDef,
+} from "./protocol";
+
+export { MCP_SERVER_NAME };
 
 const PATH = "/gloss/mcp/:token";
-export const MCP_SERVER_NAME = "zotero";
 
 export interface ToolCallInfo {
   id: string;
@@ -95,13 +103,14 @@ export function serverFor(run: RunState | null): McpServerImpl {
   return {
     name: MCP_SERVER_NAME,
     version: String(__PLUGIN_VERSION__),
-    instructions: run?.instructions || "Tools of Gloss, the Zotero co-reading assistant: the current paper, its annotations, the Zotero library, vision, web and academic search.",
+    instructions: run?.instructions || "Tools of Gloss, the Zotero AI co-reader: the current paper, its annotations, the Zotero library, vision, web and academic search.",
     listTools: () => (run ? run.tools.map(toMcpTool) : []),
+    hasTool: (name) => !!run?.tools.some((t) => t.name === name),
     async callTool(name, args, meta) {
       if (!run) throw new Error("No active Gloss session for this agent.");
       const tool = run.tools.find((t) => t.name === name);
       if (!tool) throw new Error(`Unknown tool: ${name}`);
-      const id = String((meta as any).toolUseId || `mcp_${Date.now().toString(36)}_${++run.seq}`);
+      const id = String(meta.toolUseId || `mcp_${Date.now().toString(36)}_${++run.seq}`);
       const call: ToolCallInfo = { id, name, args };
       const exec = async (): Promise<McpCallResult> => {
         run.onToolStart?.(call);
@@ -139,19 +148,13 @@ export function registerMcpEndpoint(): void {
     init: async function (req: any) {
       const token = String(req.pathParams?.token || "");
       const run = resolveRun(token);
-      const agyToken = getPref<string>("agyBridgeToken");
-      const isAgy = !!token && !!agyToken && token === agyToken;
+      const savedAgyToken = getPref<string>("agyBridgeToken");
+      const isAgy = !!token && !!savedAgyToken && token === savedAgyToken;
       if (!run && !isAgy) return [404, "text/plain", "Unknown or expired MCP session\n"];
       // Stateless server: no server-initiated SSE stream, nothing to terminate.
       if (req.method === "GET") return [405, { "Content-Type": "text/plain", Allow: "POST" }, "SSE stream not supported\n"];
       if (req.method === "DELETE") return [200, "text/plain", ""];
-      const body = req.data;
-      const toolUseId = body?.params?._meta?.["claudecode/toolUseId"] || body?.params?._meta?.callId;
-      const impl = serverFor(run);
-      const wrapped: McpServerImpl = toolUseId
-        ? { ...impl, callTool: (n, a, m) => impl.callTool(n, a, { ...m, toolUseId } as any) }
-        : impl;
-      const res = await handleMcpPost(body, wrapped);
+      const res = await handleMcpPost(req.data, serverFor(run));
       if (res.body === null) return [202, "text/plain", ""];
       return [res.status, "application/json", JSON.stringify(res.body)];
     },

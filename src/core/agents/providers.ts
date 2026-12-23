@@ -6,6 +6,7 @@
  * passes --model. Providers: claude-code (Claude Code), codex (OpenAI Codex
  * CLI), agy (Google Antigravity CLI).
  */
+import { MCP_SERVER_NAME } from "../mcp/protocol.ts";
 import { agyParser, claudeParser, codexParser, type CliParser } from "./parsers.ts";
 
 export type CliProviderId = "claude-code" | "codex" | "agy";
@@ -174,10 +175,6 @@ export function parseCliModelId(id: string | undefined | null): { provider: CliP
   return { provider, model: i < 0 ? "" : id.slice(i + 1).trim() };
 }
 
-export function isCliModelId(id: string | undefined | null): boolean {
-  return !!parseCliModelId(id);
-}
-
 /** Map a pi thinking level to the provider/model's effort value (undefined = omit --effort). */
 export function mapEffort(
   provider: CliProviderId,
@@ -300,9 +297,9 @@ export function buildInvocation(provider: CliProviderId, spec: CliTurnSpec): Cli
       if (spec.mcpUrl) {
         args.push(
           "--mcp-config",
-          JSON.stringify({ mcpServers: { zotero: { type: "http", url: spec.mcpUrl } } }),
+          JSON.stringify({ mcpServers: { [MCP_SERVER_NAME]: { type: "http", url: spec.mcpUrl } } }),
           "--allowedTools",
-          "mcp__zotero",
+          `mcp__${MCP_SERVER_NAME}`,
           "--permission-mode",
           "dontAsk",
         );
@@ -326,7 +323,12 @@ export function buildInvocation(provider: CliProviderId, spec: CliTurnSpec): Cli
       for (const p of spec.imagePaths || []) args.push("-i", p);
       args.push("--json", "--skip-git-repo-check", "-c", 'sandbox_mode="read-only"');
       if (spec.mcpUrl) {
-        args.push("-c", `mcp_servers.zotero.url=${JSON.stringify(spec.mcpUrl)}`, "-c", 'mcp_servers.zotero.default_tools_approval_mode="approve"');
+        args.push(
+          "-c",
+          `mcp_servers.${MCP_SERVER_NAME}.url=${JSON.stringify(spec.mcpUrl)}`,
+          "-c",
+          `mcp_servers.${MCP_SERVER_NAME}.default_tools_approval_mode="approve"`,
+        );
       }
       if (spec.isolate) args.push("--ignore-user-config");
       if (spec.model) args.push("-m", spec.model);

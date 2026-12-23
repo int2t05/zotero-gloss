@@ -72,3 +72,40 @@ test("normalizeInputSchema strips non-JSON keys and forces an object root", () =
   assert.deepEqual(normalizeInputSchema({ type: "string" }), { type: "object", properties: {} });
   assert.deepEqual(normalizeInputSchema({ type: "object" }), { type: "object", properties: {} });
 });
+
+test("tools/call uses hasTool fast path and forwards _meta toolUseId without calling listTools", async () => {
+  let listCount = 0;
+  let capturedMeta: any = null;
+  const impl: McpServerImpl = {
+    name: "zotero",
+    version: "test",
+    listTools() {
+      listCount++;
+      return [{ name: "paper_read", description: "Read", inputSchema: { type: "object", properties: {} } }];
+    },
+    hasTool: (name) => name === "paper_read",
+    async callTool(_name, _args, meta) {
+      capturedMeta = meta;
+      return { content: [{ type: "text", text: "ok" }] };
+    },
+  };
+  const okRes = await handleMcpPost(
+    {
+      jsonrpc: "2.0",
+      id: 9,
+      method: "tools/call",
+      params: { name: "paper_read", arguments: {}, _meta: { "claudecode/toolUseId": "tu_123" } },
+    },
+    impl,
+  );
+  assert.equal(okRes.status, 200);
+  assert.equal(listCount, 0);
+  assert.deepEqual(capturedMeta, { requestId: 9, toolUseId: "tu_123" });
+
+  const missRes = await handleMcpPost(
+    { jsonrpc: "2.0", id: 10, method: "tools/call", params: { name: "missing_tool" } },
+    impl,
+  );
+  assert.equal(missRes.body.error.code, -32602);
+  assert.equal(listCount, 0);
+});

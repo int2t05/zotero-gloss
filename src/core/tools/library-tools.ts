@@ -7,8 +7,7 @@ import { createMarkdown, zoteroNoteMath } from "../../shared/markdown";
 import { NOTE_LIMIT, normalizeNoteMarkdown, noteProblems } from "../../shared/note-format";
 import { creatorsString, getItem, paperTitle, topLevelItem } from "../paper";
 import * as store from "../store";
-import { clip, ok, tool, type Tool, type ToolContext } from "./common";
-import { resolvePaperItem } from "./paper-tools";
+import { clip, ok, resolvePaperItem, tool, type Tool, type ToolContext } from "./common";
 
 const noteMd = createMarkdown(zoteroNoteMath);
 
