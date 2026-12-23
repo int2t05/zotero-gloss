@@ -87,9 +87,15 @@ export function Menu({
           title={title || ariaLabel}
           onClick={() => setOpen((v) => !v)}
           onKeyDown={(e) => {
-            if (open && e.key === "Escape") {
+            if (!open) return;
+            if (e.key === "Escape") {
               e.preventDefault();
               close(true);
+            } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+              const items = getItems();
+              if (!items.length) return;
+              e.preventDefault();
+              (e.key === "ArrowDown" ? items[0] : items[items.length - 1])?.focus();
             }
           }}
         >
