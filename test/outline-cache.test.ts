@@ -200,7 +200,7 @@ test("无 PDF 附件时回退使用 ref 键读写与清除", async () => {
   assert.equal(store.has("outline:v1:2/NO_PDF"), false);
 });
 
-test("paper_overview 调用 loadCachedOutline 时使用解包后的 parent 键", async () => {
+test("paper_overview 在多 PDF 场景下将当前附件 item 键传给 loadCachedOutline", async () => {
   const captured: any[] = [];
   const parent: any = {
     id: 1,
@@ -210,15 +210,15 @@ test("paper_overview 调用 loadCachedOutline 时使用解包后的 parent 键",
     isAttachment: () => false,
     isAnnotation: () => false,
     isNote: () => false,
-    getAttachments: () => [2],
+    getAttachments: () => [2, 3],
     getCreators: () => [],
     getField: (f: string) => (f === "title" ? "Test Paper" : ""),
     getTags: () => [],
   };
-  const att: any = {
+  const attA: any = {
     id: 2,
     libraryID: 1,
-    key: "ATT_KEY",
+    key: "ATT_A",
     parentItem: parent,
     deleted: false,
     isAttachment: () => true,
@@ -226,9 +226,21 @@ test("paper_overview 调用 loadCachedOutline 时使用解包后的 parent 键",
     isFileAttachment: () => true,
     getAnnotations: () => [],
   };
+  const attB: any = {
+    id: 3,
+    libraryID: 1,
+    key: "ATT_B",
+    parentItem: parent,
+    deleted: false,
+    isAttachment: () => true,
+    isPDFAttachment: () => true,
+    isFileAttachment: () => true,
+    getAnnotations: () => [],
+  };
+  const items = new Map<number, any>([[1, parent], [2, attA], [3, attB]]);
   const Zotero = {
     Items: {
-      get: (ids: number[]) => (Array.isArray(ids) ? [att] : att),
+      get: (ids: number[]) => (Array.isArray(ids) ? ids.map((id) => items.get(id)).filter(Boolean) : items.get(ids)),
       getByLibraryAndKey: (lib: number, key: string) => (lib === 1 && key === "PARENT_KEY" ? parent : null),
     },
     ItemTypes: { getName: () => "journalArticle" },
@@ -263,9 +275,9 @@ test("paper_overview 调用 loadCachedOutline 时使用解包后的 parent 键",
   const { paperTools } = new Function("module", "Zotero", outputFiles[0].text + "\nreturn module.exports")({}, Zotero);
   const tools = paperTools({
     paper: { libraryID: 1, itemKey: "PARENT_KEY" },
-    currentAttachment: () => att,
+    currentAttachment: () => attB,
   });
   const overview = tools.find((t: any) => t.name === "paper_overview");
   await overview.execute("call-1", {});
-  assert.deepEqual(captured, [{ libraryID: 1, itemKey: "PARENT_KEY" }]);
+  assert.deepEqual(captured, [{ libraryID: 1, itemKey: "ATT_B" }]);
 });
