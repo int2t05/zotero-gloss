@@ -212,4 +212,66 @@ describe("smoke-gui helpers", () => {
     assert.ok(html.includes("&lt;img src=x onerror=alert(1)&gt;"));
     assert.ok(html.includes("无截图"));
   });
+
+  it("rejects excessive pure-black pixels and large solid black blocks without flagging dark theme", () => {
+    // 大面积纯黑矩形（例如 Xvfb 嵌套 iframe 未合成绘出的黑块）会拉高 brightnessSpread，但必须被拦截
+    assert.equal(
+      evaluateImageStats({
+        width: 1280,
+        height: 900,
+        uniqueColors: 13,
+        brightnessSpread: 255,
+        blackPixelRatio: 0.16,
+        largestBlackBlockRatio: 0.14,
+      }).ok,
+      false,
+    );
+    // 超过纯黑像素占比上限同样拦截
+    assert.equal(
+      evaluateImageStats({
+        width: 1280,
+        height: 900,
+        uniqueColors: 30,
+        brightnessSpread: 255,
+        blackPixelRatio: 0.3,
+        largestBlackBlockRatio: 0.08,
+      }).ok,
+      false,
+    );
+    // 阈值边界：低于阈值允许通过，达到块占比阈值拦截
+    assert.equal(
+      evaluateImageStats({
+        width: 1280,
+        height: 900,
+        uniqueColors: 40,
+        brightnessSpread: 220,
+        blackPixelRatio: 0.25,
+        largestBlackBlockRatio: 0.119,
+      }).ok,
+      true,
+    );
+    assert.equal(
+      evaluateImageStats({
+        width: 1280,
+        height: 900,
+        uniqueColors: 40,
+        brightnessSpread: 220,
+        blackPixelRatio: 0.12,
+        largestBlackBlockRatio: 0.12,
+      }).ok,
+      false,
+    );
+    // 暗色主题（#1c1c1c–#2b2b2b 背景而非纯黑）与少量黑色文字/图标不应误报
+    assert.equal(
+      evaluateImageStats({
+        width: 1280,
+        height: 900,
+        uniqueColors: 90,
+        brightnessSpread: 180,
+        blackPixelRatio: 0.02,
+        largestBlackBlockRatio: 0.01,
+      }).ok,
+      true,
+    );
+  });
 });

@@ -289,7 +289,12 @@ export function buildSeededPrefs({ port, dataDir }) {
   );
 }
 
-/** 根据截图采样统计判定是否为空白/损坏截图。 */
+/** 采样中纯黑/近黑像素（R,G,B <= 4）的最大允许占比：避开 Zotero 暗色主题背景（#1c1c1c–#2b2b2b）。 */
+const MAX_BLACK_PIXEL_RATIO = 0.25;
+/** 采样网格中最大 4 连通纯黑/近黑块的最大允许占比：捕获内嵌 iframe 未合成绘出的黑块矩形。 */
+const MAX_BLACK_BLOCK_RATIO = 0.12;
+
+/** 根据截图采样统计判定是否为空白/损坏或包含异常黑块的截图。 */
 export function evaluateImageStats(stats) {
   if (!stats || typeof stats.width !== "number" || typeof stats.height !== "number") {
     return { ok: false, reason: "缺少有效截图尺寸信息" };
@@ -302,6 +307,17 @@ export function evaluateImageStats(stats) {
   }
   if (typeof stats.brightnessSpread !== "number" || stats.brightnessSpread < 8) {
     return { ok: false, reason: `截图亮度变化过低（spread=${stats.brightnessSpread}）` };
+  }
+  if (
+    typeof stats.largestBlackBlockRatio === "number" &&
+    stats.largestBlackBlockRatio >= MAX_BLACK_BLOCK_RATIO
+  ) {
+    const pct = (stats.largestBlackBlockRatio * 100).toFixed(1);
+    return { ok: false, reason: `截图疑似存在大面积纯黑矩形（最大连通黑块=${pct}%）` };
+  }
+  if (typeof stats.blackPixelRatio === "number" && stats.blackPixelRatio > MAX_BLACK_PIXEL_RATIO) {
+    const pct = (stats.blackPixelRatio * 100).toFixed(1);
+    return { ok: false, reason: `截图纯黑像素占比过高（${pct}%）` };
   }
   return { ok: true, reason: "" };
 }

@@ -381,12 +381,26 @@ async function main() {
                 if (targetItem && nav.selectedItem !== targetItem) {
                   try { nav.selectItem ? nav.selectItem(targetItem) : targetItem.click(); } catch {}
                 }
-                const iframes = Array.from(doc.querySelectorAll("iframe, browser")).map((f) => ({
-                  src: f.getAttribute("src") || "",
-                  href: f.contentWindow?.location?.href || "",
-                  appKids: f.contentDocument?.getElementById("app")?.children?.length || 0,
-                }));
-                const readyFrame = iframes.find((f) => (f.src.includes("gloss/content/settings.html") || f.href.includes("gloss/content/settings.html")) && f.appKids > 0);
+                const iframes = Array.from(doc.querySelectorAll("iframe, browser")).map((f) => {
+                  const rect = f.getBoundingClientRect?.();
+                  return {
+                    src: f.getAttribute("src") || "",
+                    href: f.contentWindow?.location?.href || "",
+                    readyState: f.contentDocument?.readyState || "",
+                    width: rect ? rect.width : 0,
+                    height: rect ? rect.height : 0,
+                    appKids: f.contentDocument?.getElementById("app")?.children?.length || 0,
+                  };
+                });
+                const readyFrame = iframes.find(
+                  (f) =>
+                    (f.src.includes("gloss/content/settings.html") ||
+                      f.href.includes("gloss/content/settings.html")) &&
+                    f.readyState === "complete" &&
+                    f.width > 100 &&
+                    f.height > 100 &&
+                    f.appKids > 0,
+                );
                 if (readyFrame) {
                   matched = { kind: t.kind, title: doc.title || mainWin.document.title, children: readyFrame.appKids };
                   break;
@@ -403,15 +417,70 @@ async function main() {
           throw new Error(`${err.message}\n  diag=${JSON.stringify(lastDiag)}`);
         });
 
+        const flushPrefsPaint = async () => {
+          await zoteroEval(
+            port,
+            `
+            const raf = (w) => new Promise((r) => (w?.requestAnimationFrame ? w.requestAnimationFrame(() => r()) : r()));
+            const mainWin = Zotero.getMainWindow();
+            const hosts = [mainWin];
+            const enumWins = Services.wm.getEnumerator(null);
+            while (enumWins.hasMoreElements()) {
+              const w = enumWins.getNext();
+              if (w?.document && ((w.location?.href || "").includes("pref") || (w.location?.href || "").includes("settings"))) {
+                hosts.push(w);
+              }
+            }
+            if (mainWin?.document) {
+              for (const b of mainWin.document.querySelectorAll("browser")) {
+                const href = b.contentWindow?.location?.href || "";
+                if (href.includes("pref") || href.includes("settings")) hosts.push(b.contentWindow);
+              }
+            }
+            for (const h of hosts) {
+              for (const f of h.document?.querySelectorAll?.("iframe, browser") || []) {
+                const fhref = (f.getAttribute("src") || "") + " " + (f.contentWindow?.location?.href || "");
+                if (fhref.includes("gloss/content/settings.html")) {
+                  await raf(f.contentWindow);
+                  await raf(f.contentWindow);
+                }
+              }
+              await raf(h);
+              await raf(h);
+            }
+            await raf(mainWin);
+            await raf(mainWin);
+          `,
+          );
+        };
+
+        // Xvfb 软渲染下双层嵌套 iframe 首次绘制可能晚于 DOM readyState=complete；
+        // 先冲刷多帧 rAF 再截图，若仍命中黑块校验则短暂等待后重试。
+        await flushPrefsPaint();
         await sleep(500);
         const file = "02-menu-prefs.png";
-        const stats = captureWindow({
-          captureScript,
-          display: xvfb?.display,
-          pid: child.pid,
-          outPath: path.join(outDir, file),
-          titleContains: prefInfo.kind === "window" ? "设置" : "Zotero",
-        });
+        let stats = null;
+        let lastCapErr = null;
+        for (let attempt = 1; attempt <= 3; attempt++) {
+          try {
+            stats = captureWindow({
+              captureScript,
+              display: xvfb?.display,
+              pid: child.pid,
+              outPath: path.join(outDir, file),
+              titleContains: prefInfo.kind === "window" ? "设置" : "Zotero",
+            });
+            lastCapErr = null;
+            break;
+          } catch (err) {
+            lastCapErr = err;
+            if (attempt < 3) {
+              await flushPrefsPaint().catch(() => {});
+              await sleep(600);
+            }
+          }
+        }
+        if (lastCapErr) throw lastCapErr;
         return {
           detail: `菜单项：${menu.join(" / ")} · ${prefInfo.kind}`,
           screenshot: file,
