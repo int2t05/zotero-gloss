@@ -798,6 +798,381 @@ async function main() {
         imageStats: stats,
       };
     });
+
+    // 8. 划词/后台新建独立会话不覆盖当前活跃会话指针，并可在会话列表中看到
+    await runScenario("08-quick-session", "后台新建会话不覆盖活跃指针", async () => {
+      if (!createdItem) throw new Error("前置样例 PDF 未创建");
+      const markerTitle = "划词追问样例";
+      const created = await zoteroEval(
+        port,
+        `
+        const ref = { libraryID: ${JSON.stringify(createdItem.libraryID)}, itemKey: ${JSON.stringify(createdItem.itemKey)} };
+        const activeBefore = await addon.sessions.activeSessionId(ref, true);
+        const bgMeta = await addon.sessions.create(ref, { activate: false });
+        await addon.sessions.rename(bgMeta.id, ${JSON.stringify(markerTitle)});
+        const activeAfter = await addon.sessions.activeSessionId(ref, false);
+        const list = await addon.sessions.list(ref);
+        addon.panel?.show();
+        return {
+          activeBefore,
+          activeAfter,
+          bgId: bgMeta.id,
+          inList: list.some((s) => s.id === bgMeta.id),
+          listCount: list.length,
+        };
+      `,
+      );
+
+      const file = "08-quick-session.png";
+      let stats;
+      try {
+        if (!created?.activeBefore || created.bgId === created.activeBefore) {
+          throw new Error(`后台新建会话 ID 异常：${JSON.stringify(created)}`);
+        }
+        if (created.activeAfter !== created.activeBefore) {
+          throw new Error(`activate: false 覆盖了活跃会话指针：${JSON.stringify(created)}`);
+        }
+        if (!created.inList || created.listCount < 2) {
+          throw new Error(`后台会话未出现在会话列表中：${JSON.stringify(created)}`);
+        }
+
+        const uiInfo = await waitFor(
+          () =>
+            zoteroEval(
+              port,
+              `
+              const win = Zotero.getMainWindow();
+              const doc = win.document.querySelector("#gloss-root iframe.gl-frame")?.contentDocument;
+              if (!doc) return null;
+              const btn = doc.querySelector('button[aria-label="当前会话"]');
+              if (!btn) return null;
+              if (btn.getAttribute("aria-expanded") !== "true") {
+                btn.click();
+                return null;
+              }
+              const opts = [...doc.querySelectorAll('[role="listbox"] [role="option"]')];
+              if (opts.length < 2) return null;
+              const target = opts.find((el) => (el.textContent || "").includes(${JSON.stringify(markerTitle)}));
+              if (!target) return null;
+              const selectedCount = opts.filter((el) => el.getAttribute("aria-selected") === "true").length;
+              return {
+                optionCount: opts.length,
+                targetSelected: target.getAttribute("aria-selected") === "true",
+                selectedCount,
+              };
+            `,
+            ),
+          { timeoutMs: 12_000, intervalMs: 300, label: "quick session visible in session dropdown" },
+        );
+
+        if (uiInfo.targetSelected || uiInfo.selectedCount !== 1) {
+          throw new Error(`会话列表选中状态异常：${JSON.stringify(uiInfo)}`);
+        }
+
+        await sleep(400);
+        stats = captureWindow({ captureScript, display: xvfb?.display, pid: child.pid, outPath: path.join(outDir, file), titleContains: "Zotero" });
+        return {
+          detail: `active 保持不变 · 列表共 ${uiInfo.optionCount} 项 · 新会话未抢占选中态`,
+          screenshot: file,
+          imageStats: stats,
+        };
+      } finally {
+        await zoteroEval(
+          port,
+          `
+          const win = Zotero.getMainWindow();
+          const doc = win.document.querySelector("#gloss-root iframe.gl-frame")?.contentDocument;
+          const btn = doc?.querySelector('button[aria-label="当前会话"][aria-expanded="true"]');
+          btn?.click();
+          if (${JSON.stringify(created?.bgId || "")}) {
+            await addon.sessions.remove(${JSON.stringify(created?.bgId || "")});
+          }
+        `,
+        ).catch(() => {});
+      }
+    });
+
+    // 9. 暗色主题切换（系统 prefers-color-scheme + data-dark）并验收阅读器、脉络面板与聊天侧栏
+    await runScenario("09-theme-dark", "暗色主题切换与对比度", async () => {
+      if (!createdItem) throw new Error("前置样例 PDF 未创建");
+      const prevTheme = await zoteroEval(
+        port,
+        `
+        const win = Zotero.getMainWindow();
+        const reader = Zotero.Reader.getByTabID?.(win.Zotero_Tabs.selectedID) || Zotero.Reader._readers?.[0];
+        const readerDoc = reader?._iframeWindow?.document;
+        const chatDoc = win.document.querySelector("#gloss-root iframe.gl-frame")?.contentDocument;
+        const prefKey = "ui.systemUsesDarkTheme";
+        const hasPref = Services.prefs.prefHasUserValue(prefKey);
+        const prefVal = hasPref ? Services.prefs.getIntPref(prefKey) : null;
+        return {
+          hasPref,
+          prefVal,
+          winDark: win.document.documentElement.hasAttribute("data-dark"),
+          readerDark: Boolean(readerDoc?.documentElement?.hasAttribute("data-dark")),
+          readerScheme: readerDoc?.documentElement?.getAttribute("data-color-scheme") ?? null,
+          chatDark: Boolean(chatDoc?.documentElement?.hasAttribute("data-dark")),
+        };
+      `,
+      );
+
+      const file = "09-theme-dark.png";
+      try {
+        await zoteroEval(
+          port,
+          `
+          addon.panel?.show();
+          const win = Zotero.getMainWindow();
+          const reader = Zotero.Reader.getByTabID?.(win.Zotero_Tabs.selectedID) || Zotero.Reader._readers?.[0];
+          const readerDoc = reader?._iframeWindow?.document;
+          const chatDoc = win.document.querySelector("#gloss-root iframe.gl-frame")?.contentDocument;
+          // 确保脉络侧栏处于展开态，单张截图同时覆盖阅读器、脉络面板与聊天侧栏
+          if (readerDoc) {
+            const container = readerDoc.querySelector("#sidebarContainer");
+            const outlineBtn = readerDoc.querySelector("#viewGlossOutline") || readerDoc.querySelector('.gloss-toolbar button[title="文章脉络"]');
+            if (!container || container.getAttribute("data-gloss-active") !== "true") {
+              outlineBtn?.click();
+            }
+            readerDoc.documentElement.setAttribute("data-dark", "");
+            readerDoc.documentElement.setAttribute("data-color-scheme", "dark");
+          }
+          Services.prefs.setIntPref("ui.systemUsesDarkTheme", 1);
+          win.document.documentElement.setAttribute("data-dark", "");
+          chatDoc?.documentElement?.setAttribute("data-dark", "");
+        `,
+        );
+
+        const themeInfo = await waitFor(
+          () =>
+            zoteroEval(
+              port,
+              `
+              const parseRgb = (str) => {
+                const m = String(str || "").match(/rgba?\\((\\d+(?:\\.\\d+)?),\\s*(\\d+(?:\\.\\d+)?),\\s*(\\d+(?:\\.\\d+)?)/);
+                return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+              };
+              const luminance = ([r, g, b]) => {
+                const chan = (v) => {
+                  const s = v / 255;
+                  return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+                };
+                return 0.2126 * chan(r) + 0.7152 * chan(g) + 0.0722 * chan(b);
+              };
+              const contrast = (c1, c2) => {
+                const l1 = luminance(c1);
+                const l2 = luminance(c2);
+                return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+              };
+              const win = Zotero.getMainWindow();
+              const chatDoc = win.document.querySelector("#gloss-root iframe.gl-frame")?.contentDocument;
+              if (!chatDoc) return null;
+              const chatStyle = chatDoc.defaultView.getComputedStyle(chatDoc.body);
+              const bgRgb = parseRgb(chatStyle.backgroundColor);
+              const fgRgb = parseRgb(chatStyle.color);
+              if (!bgRgb || !fgRgb) return null;
+              const bgLum = luminance(bgRgb);
+              if (bgLum >= 0.25) return null;
+              const ratio = Math.round(contrast(bgRgb, fgRgb) * 100) / 100;
+              const reader = Zotero.Reader.getByTabID?.(win.Zotero_Tabs.selectedID) || Zotero.Reader._readers?.[0];
+              const readerDoc = reader?._iframeWindow?.document;
+              const gutter = readerDoc?.querySelector("#glossOutlineView .glo-gutter");
+              const gutterStyle = gutter ? readerDoc.defaultView.getComputedStyle(gutter) : null;
+              return {
+                chatBg: chatStyle.backgroundColor,
+                chatFg: chatStyle.color,
+                bgLum: Math.round(bgLum * 1000) / 1000,
+                contrast: ratio,
+                darkMedia: chatDoc.defaultView.matchMedia("(prefers-color-scheme: dark)").matches,
+                gutterBg: gutterStyle?.backgroundColor || "",
+                gutterFg: gutterStyle?.color || "",
+              };
+            `,
+            ),
+          { timeoutMs: 10_000, intervalMs: 300, label: "dark theme styles applied" },
+        );
+
+        if (themeInfo.contrast < 4.5) {
+          throw new Error(`暗色主题聊天侧栏对比度不足（${themeInfo.contrast} < 4.5）：${JSON.stringify(themeInfo)}`);
+        }
+
+        await sleep(500);
+        const stats = captureWindow({ captureScript, display: xvfb?.display, pid: child.pid, outPath: path.join(outDir, file), titleContains: "Zotero" });
+        return {
+          detail: `chat bg=${themeInfo.chatBg} fg=${themeInfo.chatFg} · 对比度=${themeInfo.contrast}:1 · media=${themeInfo.darkMedia} · gutter=${themeInfo.gutterBg || "inherit"}`,
+          screenshot: file,
+          imageStats: stats,
+        };
+      } finally {
+        await zoteroEval(
+          port,
+          `
+          const prefKey = "ui.systemUsesDarkTheme";
+          if (${JSON.stringify(prevTheme?.hasPref)}) {
+            Services.prefs.setIntPref(prefKey, ${JSON.stringify(prevTheme?.prefVal ?? 0)});
+          } else {
+            Services.prefs.clearUserPref(prefKey);
+          }
+          const win = Zotero.getMainWindow();
+          if (!${JSON.stringify(prevTheme?.winDark)}) win.document.documentElement.removeAttribute("data-dark");
+          const chatDoc = win.document.querySelector("#gloss-root iframe.gl-frame")?.contentDocument;
+          if (chatDoc && !${JSON.stringify(prevTheme?.chatDark)}) chatDoc.documentElement.removeAttribute("data-dark");
+          const reader = Zotero.Reader.getByTabID?.(win.Zotero_Tabs.selectedID) || Zotero.Reader._readers?.[0];
+          const readerDoc = reader?._iframeWindow?.document;
+          if (readerDoc) {
+            if (!${JSON.stringify(prevTheme?.readerDark)}) readerDoc.documentElement.removeAttribute("data-dark");
+            const prevScheme = ${JSON.stringify(prevTheme?.readerScheme)};
+            if (prevScheme === null) readerDoc.documentElement.removeAttribute("data-color-scheme");
+            else readerDoc.documentElement.setAttribute("data-color-scheme", prevScheme);
+          }
+        `,
+        ).catch(() => {});
+      }
+    });
+
+    // 10. 图表放大查看器（diagram.html）：CSS transform 缩放/平移与 Escape 关闭清理
+    await runScenario("10-diagram-viewer", "图表放大查看器缩放与平移", async () => {
+      const sampleCode = [
+        "flowchart LR",
+        '  A["PDF 阅读器"] --> B["Gloss 脉络"]',
+        '  B --> C["对话侧栏"]',
+      ].join("\n");
+      const sampleSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="560" height="220" viewBox="0 0 560 220">
+        <rect width="560" height="220" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="2"/>
+        <rect x="28" y="70" width="140" height="72" rx="10" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+        <text x="98" y="112" text-anchor="middle" font-family="sans-serif" font-size="16" fill="#1e3a8a">PDF Reader</text>
+        <line x1="168" y1="106" x2="208" y2="106" stroke="#334155" stroke-width="2.5"/>
+        <polygon points="208,100 220,106 208,112" fill="#334155"/>
+        <rect x="220" y="70" width="136" height="72" rx="10" fill="#dcfce7" stroke="#16a34a" stroke-width="2"/>
+        <text x="288" y="112" text-anchor="middle" font-family="sans-serif" font-size="16" fill="#14532d">Gloss Outline</text>
+        <line x1="356" y1="106" x2="396" y2="106" stroke="#334155" stroke-width="2.5"/>
+        <polygon points="396,100 408,106 396,112" fill="#334155"/>
+        <rect x="408" y="70" width="124" height="72" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+        <text x="470" y="112" text-anchor="middle" font-family="sans-serif" font-size="16" fill="#78350f">Chat Panel</text>
+      </svg>`;
+      const svgUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(sampleSvg)}`;
+
+      const file = "10-diagram-viewer.png";
+      try {
+        await zoteroEval(
+          port,
+          `
+          const win = Zotero.getMainWindow();
+          win.openDialog(
+            "chrome://gloss/content/diagram.html",
+            "",
+            "chrome,resizable,centerscreen,dialog=no,width=900,height=620",
+            { src: ${JSON.stringify(svgUrl)}, code: ${JSON.stringify(sampleCode)} },
+          );
+        `,
+        );
+
+        const initInfo = await waitFor(
+          () =>
+            zoteroEval(
+              port,
+              `
+              const w = Services.wm.getMostRecentWindow("gloss:diagram");
+              if (!w) return null;
+              const img = w.document.getElementById("img");
+              if (!img || !img.naturalWidth || !img.style.transform) return null;
+              return {
+                transform: img.style.transform,
+                zoom: w.document.getElementById("zoom")?.textContent || "",
+              };
+            `,
+            ),
+          { timeoutMs: 12_000, intervalMs: 250, label: "gloss:diagram viewer loaded" },
+        );
+
+        const gesture = await zoteroEval(
+          port,
+          `
+          const parseTransform = (t) => {
+            const m = String(t || "").match(/translate\\(([-\\d.]+)px,\\s*([-\\d.]+)px\\)\\s*scale\\(([-\\d.]+)\\)/);
+            if (!m) return null;
+            return { tx: Number(m[1]), ty: Number(m[2]), scale: Number(m[3]) };
+          };
+          const w = Services.wm.getMostRecentWindow("gloss:diagram");
+          if (!w) throw new Error("gloss:diagram 窗口丢失");
+          const img = w.document.getElementById("img");
+          const stage = w.document.getElementById("stage");
+          const plus = w.document.getElementById("plus");
+          const before = parseTransform(img.style.transform);
+          if (!before) throw new Error("初始 transform 无法解析：" + img.style.transform);
+
+          plus.click();
+          plus.click();
+          const afterZoom = parseTransform(img.style.transform);
+          const zoomText = w.document.getElementById("zoom")?.textContent || "";
+
+          const rect = stage.getBoundingClientRect();
+          const sx = rect.left + rect.width / 2;
+          const sy = rect.top + rect.height / 2;
+          const dx = 120;
+          const dy = 70;
+          const emitPtr = (type, x, y) => {
+            const ev = new w.PointerEvent(type, {
+              bubbles: true,
+              cancelable: true,
+              pointerId: 1,
+              pointerType: "mouse",
+              isPrimary: true,
+              button: 0,
+              buttons: type === "pointerup" ? 0 : 1,
+              clientX: x,
+              clientY: y,
+            });
+            stage.dispatchEvent(ev);
+          };
+          emitPtr("pointerdown", sx, sy);
+          emitPtr("pointermove", sx + dx, sy + dy);
+          emitPtr("pointerup", sx + dx, sy + dy);
+          const afterPan = parseTransform(img.style.transform);
+          const panTransform = img.style.transform;
+          return { before, afterZoom, afterPan, zoomText, panTransform, dx, dy };
+        `,
+        );
+
+        if (!gesture.afterZoom || gesture.afterZoom.scale <= gesture.before.scale) {
+          throw new Error(`缩放未生效：${JSON.stringify(gesture)}`);
+        }
+        const txDelta = gesture.afterPan.tx - gesture.afterZoom.tx;
+        const tyDelta = gesture.afterPan.ty - gesture.afterZoom.ty;
+        if (Math.abs(txDelta - gesture.dx) > 2 || Math.abs(tyDelta - gesture.dy) > 2) {
+          throw new Error(`平移位移异常：delta=(${txDelta}, ${tyDelta})，期望=(${gesture.dx}, ${gesture.dy})`);
+        }
+
+        await sleep(500);
+        const stats = captureWindow({
+          captureScript,
+          display: xvfb?.display,
+          pid: child.pid,
+          outPath: path.join(outDir, file),
+          titleContains: "Gloss · 图表",
+        });
+
+        await zoteroEval(
+          port,
+          `
+          const w = Services.wm.getMostRecentWindow("gloss:diagram");
+          w?.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+        `,
+        );
+        const closed = await waitFor(
+          () => zoteroEval(port, 'return !Services.wm.getMostRecentWindow("gloss:diagram");'),
+          { timeoutMs: 5_000, intervalMs: 150, label: "gloss:diagram closed by Escape" },
+        );
+        if (!closed) throw new Error("Escape 未能关闭图表查看器");
+
+        return {
+          detail: `init=${initInfo.zoom} → zoom=${gesture.zoomText} · pan=(${Math.round(txDelta)}, ${Math.round(tyDelta)})px · Escape 关闭通过`,
+          screenshot: file,
+          imageStats: stats,
+        };
+      } finally {
+        await zoteroEval(port, 'Services.wm.getMostRecentWindow("gloss:diagram")?.close();').catch(() => {});
+      }
+    });
   } finally {
     if (opts.keep) {
       console.log(`[smoke] --keep enabled; leaving Zotero PID=${child?.pid ?? "n/a"} and profile ${tmpRoot}`);
