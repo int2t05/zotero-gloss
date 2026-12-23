@@ -666,16 +666,37 @@ async function main() {
             port,
             `
             const win = Zotero.getMainWindow();
-            const gutter = win.document.querySelector(".glo-gutter");
+            const mainGutter = win.document.querySelector(".glo-gutter");
+            const reader = Zotero.Reader.getByTabID?.(win.Zotero_Tabs.selectedID) || Zotero.Reader._readers?.[0];
+            const readerDoc = reader?._iframeWindow?.document;
+            const sidebarTab = readerDoc?.querySelector("#viewGlossOutline");
+            const sidebarHost = readerDoc?.querySelector("#glossOutlineView");
+            const sidebarGutter = sidebarHost?.querySelector(".glo-gutter");
+            const gutter = sidebarGutter || mainGutter;
             const pill = win.document.querySelector(".glo-pill");
             const text = gutter?.textContent || "";
-            const ready = Boolean(gutter && !gutter.hidden && (text.includes("摘要拆解") || text.includes("本文方法")));
+            const inSidebar = Boolean(sidebarGutter);
+            const sidebarActive = readerDoc?.querySelector("#sidebarContainer")?.getAttribute("data-gloss-active") === "true";
+            const ready = Boolean(gutter && !gutter.hidden && (!inSidebar || sidebarActive) && (text.includes("摘要拆解") || text.includes("本文方法")));
+            const g = addon.gutter;
             return {
               ready,
               textLen: text.length,
+              mode: inSidebar ? "sidebar" : "overlay",
               diag: {
                 hasGutter: Boolean(gutter),
-                hidden: gutter?.hidden,
+                inSidebar,
+                hasSidebarTab: Boolean(sidebarTab),
+                sidebarActive,
+                gutterMode: g?.mode,
+                sidebarMounted: g?.sidebarMounted,
+                gutterParentId: g?.gutter?.parentElement?.id || null,
+                gutterParentClass: g?.gutter?.parentElement?.className || null,
+                gutterHidden: g?.gutter?.hidden,
+                gutterTextLen: g?.gutter?.textContent?.length || 0,
+                gutterOwnerEqReader: g?.gutter?.ownerDocument === readerDoc,
+                panelExists: Boolean(sidebarHost),
+                panelKids: sidebarHost?.children?.length ?? -1,
                 pillHidden: pill?.hidden,
                 textSample: text.slice(0, 120),
                 outlineVisible: addon.getSettings().outlineVisible,
