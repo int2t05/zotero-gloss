@@ -12,7 +12,8 @@ export function resolveColor(color?: string): string {
   if (!color) return getSettings().annotationColor || "#a28ae5";
   const c = color.trim().toLowerCase();
   const palette = readingColors(getSettings().readingColors);
-  if (Object.hasOwn(palette, c)) return palette[c];
+  const resolved = Object.hasOwn(palette, c) ? palette[c] : undefined;
+  if (resolved !== undefined) return resolved;
   if (/^#[0-9a-f]{6}$/.test(c)) return c;
   return getSettings().annotationColor || "#a28ae5";
 }
@@ -73,7 +74,7 @@ export function charsText(chars: PdfChar[], start: number, end: number): string 
   let s = "";
   for (let i = start; i <= end; i++) {
     const ch = chars[i];
-    if (ch.ignorable) continue;
+    if (!ch || ch.ignorable) continue;
     s += ch.u ?? ch.c ?? "";
     if (i < end && (ch.spaceAfter || ch.lineBreakAfter)) s += " ";
   }
@@ -93,8 +94,8 @@ export async function createHighlight(
   opts: { quote: string; page?: number; comment?: string; color?: string; type?: "highlight" | "underline"; tags?: string[] },
 ): Promise<CreatedAnnotation> {
   const loc = await locate(item, opts.quote, opts.page);
-  const top = loc.rects.reduce((m, r) => Math.max(m, r[3]), -Infinity);
-  const pageHeight = loc.viewBox[3] - loc.viewBox[1];
+  const top = loc.rects.reduce((m, r) => Math.max(m, r[3] ?? -Infinity), -Infinity);
+  const pageHeight = (loc.viewBox[3] ?? 0) - (loc.viewBox[1] ?? 0);
   const text = charsText(loc.chars, loc.start, loc.end);
   const pageLabel = await getPageLabel(loc.reader, loc.pageIndex);
   const json = {
@@ -134,21 +135,30 @@ export async function createNoteAnnotation(
     let minX = Infinity;
     let maxX = -Infinity;
     for (const ch of loc.chars) {
-      minX = Math.min(minX, ch.rect[0], ch.rect[2]);
-      maxX = Math.max(maxX, ch.rect[0], ch.rect[2]);
+      const rx1 = ch.rect[0];
+      const rx2 = ch.rect[2];
+      if (rx1 === undefined || rx2 === undefined) continue;
+      minX = Math.min(minX, rx1, rx2);
+      maxX = Math.max(maxX, rx1, rx2);
     }
-    const mid = (viewBox[0] + viewBox[2]) / 2;
+    const vb0 = viewBox[0] ?? 0;
+    const vb2 = viewBox[2] ?? 0;
+    const mid = (vb0 + vb2) / 2;
+    const r0 = r?.[0] ?? vb0;
+    const r3 = r?.[3] ?? viewBox[3] ?? 0;
     const x =
-      r[0] < mid
-        ? Math.max(viewBox[0] + 2, minX - size - 4)
-        : Math.min(viewBox[2] - size - 2, maxX + 4);
-    rect = [x, r[3] - size, x + size, r[3]];
+      r0 < mid
+        ? Math.max(vb0 + 2, minX - size - 4)
+        : Math.min(vb2 - size - 2, maxX + 4);
+    rect = [x, r3 - size, x + size, r3];
   } else {
     reader = await ensureReader(attachment.id);
     const count = await getPageCount(reader);
     pageIndex = Math.min(Math.max((opts.page ?? 1) - 1, 0), count - 1);
     viewBox = (await getPageData(reader, pageIndex)).viewBox;
-    rect = [viewBox[0] + 12, viewBox[3] - 34, viewBox[0] + 34, viewBox[3] - 12];
+    const vb0 = viewBox[0] ?? 0;
+    const vb3 = viewBox[3] ?? 0;
+    rect = [vb0 + 12, vb3 - 34, vb0 + 34, vb3 - 12];
   }
   rect = rect.map((v) => Math.round(v * 1000) / 1000);
   const pageLabel = await getPageLabel(reader, pageIndex);
@@ -158,7 +168,7 @@ export async function createNoteAnnotation(
     comment: markdownToComment(opts.comment),
     color: resolveColor(opts.color),
     pageLabel,
-    sortIndex: sortIndex(pageIndex, offset, viewBox[3] - viewBox[1] - rect[3]),
+    sortIndex: sortIndex(pageIndex, offset, (viewBox[3] ?? 0) - (viewBox[1] ?? 0) - (rect[3] ?? 0)),
     position: { pageIndex, rects: [rect] },
     tags: aiTags(opts.color, opts.tags),
   };
@@ -174,7 +184,7 @@ export async function saveRegionHighlight(
   tags?: string[],
   comment = "",
 ): Promise<string> {
-  const top = r.rects.reduce((m, x) => Math.max(m, x[3]), -Infinity);
+  const top = r.rects.reduce((m, x) => Math.max(m, x[3] ?? -Infinity), -Infinity);
   const json = {
     key: Zotero.DataObjectUtilities.generateKey(),
     type: "highlight",
@@ -182,7 +192,7 @@ export async function saveRegionHighlight(
     comment: markdownToComment(comment),
     color: resolveColor(color),
     pageLabel: r.pageLabel,
-    sortIndex: sortIndex(r.pageIndex, r.start, r.viewBox[3] - r.viewBox[1] - top),
+    sortIndex: sortIndex(r.pageIndex, r.start, (r.viewBox[3] ?? 0) - (r.viewBox[1] ?? 0) - top),
     position: { pageIndex: r.pageIndex, rects: r.rects },
     tags: tags ? [...new Set(tags.map((t) => t.trim()).filter(Boolean))].map(name => ({ name })) : aiTags(color),
   };
@@ -227,7 +237,7 @@ export async function saveImageAnnotation(
     throw new Error("阅读模式自由截图无法直接保存为 PDF 图片批注，可直接用于 AI 提问或复制回答");
   }
   const settings = getSettings();
-  const top = Math.max(0, Math.floor(img.pageView[3] - img.rect[3]));
+  const top = Math.max(0, Math.floor((img.pageView[3] ?? 0) - (img.rect[3] ?? 0)));
   const formatted = markdownToComment(comment);
   const json = {
     key: Zotero.DataObjectUtilities.generateKey(),
