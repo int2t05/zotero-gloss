@@ -1,6 +1,6 @@
-import { cropAnnotationBox, getSdtBlockSourceInfo } from "../outline-geometry";
+import { cropAnnotationBox } from "../outline-geometry";
 import { waive } from "../reader-utils";
-import { formulaSources } from "./sdt-formulas";
+import { resolveSdtSource } from "./sdt-formulas";
 
 /** Zotero 重排视图只提供文本范围。局部图片用原 PDF 坐标回显，不重复存储批注。 */
 export class ReadingRegions {
@@ -31,7 +31,7 @@ export class ReadingRegions {
     }
     const active = new Set<string>();
     for (const figure of doc.querySelectorAll<HTMLElement>("figure.gloss-formula, figure.sdt-source-crop[data-ref-path]")) {
-      const source = formulaSources.get(figure) || getSdtBlockSourceInfo(view._structure, figure.dataset.refPath || "");
+      const source = resolveSdtSource(figure, view._structure, figure.dataset.refPath);
       if (!source) continue;
       const page = view._structure.catalog?.pages?.[source.pageIndex];
       const images = figure.querySelectorAll<HTMLImageElement>("img:not([hidden])");

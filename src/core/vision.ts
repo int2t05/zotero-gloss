@@ -5,7 +5,7 @@
 import type { ImageContent } from "@earendil-works/pi-ai";
 import { getSettings } from "./config";
 import { completeText, getModel, isCliModel, listModels } from "./llm";
-import { getPdfApp, getPageLabel, getSdtView, waive } from "./reader-utils";
+import { getPdfApp, getPageLabel, getSdtView, getViewerWindow, waive } from "./reader-utils";
 import type { SelectedRegion } from "./ui/region-select";
 
 export interface RenderedRegion {
@@ -23,10 +23,6 @@ export interface RenderedRegion {
   /** Captured directly from Zotero Reading Mode DOM rather than pdf.js */
   isSdtCapture?: boolean;
   selection?: import("./quick").Selection;
-}
-
-function viewerWindow(reader: any): any {
-  return waive(waive(waive(reader._internalReader)._primaryView)._iframeWindow);
 }
 
 function norm(r: number[]): number[] {
@@ -57,7 +53,8 @@ export async function getPageView(reader: any, pageIndex: number): Promise<numbe
 export async function renderRegion(reader: any, pageIndex: number, rect?: number[] | null, maxSide = 1600): Promise<RenderedRegion> {
   const Cu = Components.utils;
   const app = await getPdfApp(reader);
-  const win = viewerWindow(reader);
+  const win = getViewerWindow(reader);
+  if (!win) throw new Error("无法访问 PDF 视图窗口");
   const doc = waive(app.pdfDocument);
   if (pageIndex < 0 || pageIndex >= doc.numPages) throw new Error(`页码超出范围（共 ${doc.numPages} 页）`);
   const page = waive(await doc.getPage(pageIndex + 1));

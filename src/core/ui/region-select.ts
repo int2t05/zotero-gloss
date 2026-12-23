@@ -1,11 +1,11 @@
 import type { Selection } from "../quick";
-import { formulaSources } from "./sdt-formulas";
+import { resolveSdtSource } from "./sdt-formulas";
 /**
  * "框图" mode: a crosshair overlay over the reader; the user drags a box and we
  * convert it either to a PDF page index + user-space rect or a Reading Mode SDT viewport box.
  */
-import { getSdtBlockSourceInfo, mapCropSelection } from "../outline-geometry";
-import { getCurrentPageIndex, getPdfApp, getSdtView, waive } from "../reader-utils";
+import { mapCropSelection } from "../outline-geometry";
+import { getCurrentPageIndex, getPdfApp, getPrimaryView, getSdtView, waive } from "../reader-utils";
 import { h } from "./dom";
 
 export interface SelectedRegion {
@@ -227,26 +227,33 @@ function mapToSdt(
         if (blk) picked = blk;
       }
     }
-    const refPath = picked?.getAttribute?.("data-ref-path");
-    const combined = picked && formulaSources.get(picked);
-    if (combined && picked) {
-      pageIndex = combined.pageIndex;
-      const image = picked.querySelector("img:not([hidden])");
-      if (image) rect = mapCropSelection(combined.rect, image.getBoundingClientRect(),
-        { left: vx1, top: vy1, right: vx2, bottom: vy2 }, sdt._structure.catalog.pages[pageIndex]?.rotation);
-    } else if (refPath && sdt._structure) {
-      const info = getSdtBlockSourceInfo(sdt._structure, refPath);
-      if (info) {
-        pageIndex = info.pageIndex;
-        const pages = picked?.querySelectorAll(".sdt-source-crop-page");
-        const image = pages?.length === 1 && pages[0].querySelector("img");
+    const refPath = picked?.getAttribute?.("data-ref-path") || "";
+    const combined = resolveSdtSource(picked);
+    const source = combined || resolveSdtSource(picked, sdt._structure, refPath);
+    if (source && picked) {
+      pageIndex = source.pageIndex;
+      if (combined) {
+        const image = picked.querySelector("img:not([hidden])");
+        if (image) {
+          rect = mapCropSelection(
+            source.rect,
+            image.getBoundingClientRect(),
+            { left: vx1, top: vy1, right: vx2, bottom: vy2 },
+            sdt._structure.catalog.pages[pageIndex]?.rotation,
+          );
+        }
+      } else {
+        const pages = picked.querySelectorAll(".sdt-source-crop-page");
+        const image = pages.length === 1 && pages[0].querySelector("img");
         const page = sdt._structure.catalog?.pages?.[pageIndex];
         if (image && page?.viewRect) {
           const [x1, y1, x2, y2] = page.viewRect;
-          const [l, b, r, t] = info.rect;
+          const [l, b, r, t] = source.rect;
           rect = mapCropSelection(
             [Math.max(x1, l), Math.max(y1, b), Math.min(x2, r), Math.min(y2, t)],
-            image.getBoundingClientRect(), { left: vx1, top: vy1, right: vx2, bottom: vy2 }, page.rotation,
+            image.getBoundingClientRect(),
+            { left: vx1, top: vy1, right: vx2, bottom: vy2 },
+            page.rotation,
           );
         }
       }
@@ -286,7 +293,7 @@ function mapToPdf(
   rr: DOMRect,
   b: { x1: number; y1: number; x2: number; y2: number },
 ): SelectedRegion | null {
-  const view = waive(waive(reader._internalReader)._primaryView);
+  const view = getPrimaryView(reader);
   const inner: Element = view._iframe;
   const ir = inner.getBoundingClientRect(); // in reader-document coordinates
   const ox = rr.left + ir.left;

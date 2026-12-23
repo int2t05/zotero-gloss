@@ -28,12 +28,28 @@ export async function ensureReader(attachmentID: number): Promise<any> {
   return reader;
 }
 
+/** 获取阅读器主视图（解包 Xray）。 */
+export function getPrimaryView(reader: any): any | null {
+  try {
+    return waive(waive(reader?._internalReader)?._primaryView) || null;
+  } catch {
+    return null;
+  }
+}
+
+/** 获取阅读器主视图 iframe window（解包 Xray），用于跨上下文 cloneInto 与 canvas 操作。 */
+export function getViewerWindow(reader: any): any | null {
+  try {
+    return waive(getPrimaryView(reader)?._iframeWindow) || null;
+  } catch {
+    return null;
+  }
+}
+
 export async function getPdfApp(reader: any): Promise<any> {
   for (let i = 0; i < 150; i++) {
     try {
-      const ir = waive(reader._internalReader);
-      const view = waive(ir?._primaryView);
-      const win = waive(view?._iframeWindow);
+      const win = getViewerWindow(reader);
       const app = waive(win?.PDFViewerApplication);
       if (app?.pdfDocument) return app;
     } catch {
@@ -50,6 +66,7 @@ export interface PageData {
 }
 
 const pageDataCache = new WeakMap<any, Map<number, PageData>>();
+const pageDataInflight = new WeakMap<any, Map<number, Promise<PageData>>>();
 
 export async function getPageData(reader: any, pageIndex: number): Promise<PageData> {
   let cache = pageDataCache.get(reader);
@@ -59,20 +76,38 @@ export async function getPageData(reader: any, pageIndex: number): Promise<PageD
   }
   const hit = cache.get(pageIndex);
   if (hit) return hit;
-  const app = await getPdfApp(reader);
-  const doc = waive(app.pdfDocument);
-  // pdf.js forwards the argument to its worker (structured clone), so it must
-  // live in the viewer's compartment rather than ours.
-  const viewerWin = waive(waive(waive(reader._internalReader)._primaryView)._iframeWindow);
-  const arg = Components.utils.cloneInto({ pageIndex }, viewerWin);
-  const raw = waive(await doc.getPageData(arg));
-  const data = JSON.parse(JSON.stringify({ chars: raw.chars || [], viewBox: raw.viewBox || null }));
-  if (!data.viewBox) {
-    const page = waive(await doc.getPage(pageIndex + 1));
-    data.viewBox = Array.from(page.view as number[]);
+
+  let inflight = pageDataInflight.get(reader);
+  if (!inflight) {
+    inflight = new Map();
+    pageDataInflight.set(reader, inflight);
   }
-  cache.set(pageIndex, data);
-  return data;
+  const pending = inflight.get(pageIndex);
+  if (pending) return pending;
+
+  const task = (async () => {
+    const app = await getPdfApp(reader);
+    const doc = waive(app.pdfDocument);
+    // pdf.js forwards the argument to its worker (structured clone), so it must
+    // live in the viewer's compartment rather than ours.
+    const viewerWin = getViewerWindow(reader);
+    const arg = Components.utils.cloneInto({ pageIndex }, viewerWin);
+    const raw = waive(await doc.getPageData(arg));
+    const data: PageData = JSON.parse(JSON.stringify({ chars: raw.chars || [], viewBox: raw.viewBox || null }));
+    if (!data.viewBox) {
+      const page = waive(await doc.getPage(pageIndex + 1));
+      data.viewBox = Array.from(page.view as number[]);
+    }
+    cache.set(pageIndex, data);
+    return data;
+  })();
+
+  inflight.set(pageIndex, task);
+  try {
+    return await task;
+  } finally {
+    inflight.delete(pageIndex);
+  }
 }
 
 export async function getPageCount(reader: any): Promise<number> {
@@ -134,7 +169,7 @@ export function getCurrentPageIndex(reader: any): number | null {
     }
   }
   try {
-    const app = waive(waive(waive(waive(reader._internalReader)._primaryView)._iframeWindow).PDFViewerApplication);
+    const app = waive(getViewerWindow(reader)?.PDFViewerApplication);
     return app.pdfViewer.currentPageNumber - 1;
   } catch {
     return null;

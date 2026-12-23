@@ -2,7 +2,7 @@
  * 文章脉络导航栏协调器（OutlineGutter）。
  * 共享类型、纯几何函数与 DOM 辅助函数已拆至同目录子模块。
  */
-import { showFormulaText } from "../sdt-formulas";
+import { resolveFormulaFigure, showFormulaText } from "../sdt-formulas";
 import { prepareImport, saveImport } from "../../outline-import";
 import { colorRoles, readingColors, ROLE_COLORS, SECTION_COLORS } from "../../../shared/reading-colors";
 import { guideConnectorPath, makeSvgEl, SVG_NS } from "../outline-svg";
@@ -1802,8 +1802,7 @@ export class OutlineGutter {
       let box: Box | null = null;
       if (target.blockEl) {
         try {
-          const part = target.blockEl.closest("[data-gloss-replaced]")?.getAttribute("data-gloss-part");
-          const figure = part && target.blockEl.ownerDocument.getElementById("gloss-formula-" + part)?.parentElement;
+          const figure = resolveFormulaFigure(target.blockEl);
           const r = (figure || target.blockEl).getBoundingClientRect();
           if (r.width > 1 && r.height > 1) {
             box = { left: g.ox + r.left * sx, top: g.oy + r.top * sy, right: g.ox + r.right * sx, bottom: g.oy + r.bottom * sy };

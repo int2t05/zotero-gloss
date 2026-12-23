@@ -7,6 +7,7 @@ import {
   findSdtBlockForRect,
   getSdtBlockSourceInfo,
 } from "../outline-geometry";
+import { resolveFormulaFigure } from "./sdt-formulas";
 import { revealReadingBlock } from "./sdt-reading";
 import { getPdfApp, waive } from "../reader-utils";
 
@@ -203,8 +204,7 @@ export class SdtOutlineNavPatch {
         return original.call(view, fallback, options);
       }
       // 当原生引用指向隐藏的合并公式时，定位到实际可见的 PDF 图。
-      const part = el.closest("[data-gloss-replaced]")?.getAttribute("data-gloss-part");
-      if (part) el = doc.getElementById("gloss-formula-" + part)?.parentElement || el;
+      el = resolveFormulaFigure(el) || el;
       revealReadingBlock(el);
       const top = () => Math.max(0, win.scrollY + el!.getBoundingClientRect().top - 28);
       // 借用原生 scrollCoords 保留历史记录，布局变化时只修正滚动位置。
