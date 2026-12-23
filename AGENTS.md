@@ -25,7 +25,7 @@ Zotero 论文精读辅助插件（TypeScript + Preact + esbuild，Zotero 7–10�
 - **主 GUI 冒烟平台**：Linux `int2t@192.168.2.172`（`~/Projects/zotero-gloss`），拉取命令固定 `git fetch origin <branch> && git checkout -B <branch> FETCH_HEAD`，执行 `xvfb-run -a npm run smoke:gui`。完成后逐张用 `read_file` 查看全部 `*.png` 截图（视觉结论写入 PR）。
 - **Worktree 依赖坑位**：隔离 worktree 无 `node_modules`，执行 `npm run verify` / `git push` 前临时 `mklink /J node_modules <主仓>/node_modules`，结束立即 `rmdir node_modules`。
 - **自动合入门禁（全过即自动合入，否则贴 `needs-human` 并附 `.xpi` 与要点）**：
-  1. `npm run verify`（`check` / `lint` / `typecheck` / `typecheck:test` / `test` / `build`）与 CI 全绿；
+  1. `npm run verify`（`check` / `lint` **零报警：0 errors / 0 warnings，仓库底线** / `typecheck` / `typecheck:test` / `test` / `build`）与 CI 全绿；
   2. UI/交互/阅读器改动通过 Linux `Xvfb` 冒烟并逐图验收无异常；
   3. 独立双轴 `code-review` 无阻塞项；
   4. 无插件 ID / 配置前缀 / 数据迁移 / 对外接口破坏性变更，且涉及长期决策时已同步 ADR/文档提案。
