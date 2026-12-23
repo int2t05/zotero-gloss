@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
+import type { ConclusionSource } from "../core/conclusion";
 import { clone, getApi, subscribe } from "./api";
 
 const api = getApi();
@@ -7,6 +8,7 @@ const api = getApi();
 
 export interface Snap {
   meta: any;
+  conclusionSource: ConclusionSource | null;
   messages: any[];
   streaming: any | null;
   isStreaming: boolean;
@@ -40,6 +42,7 @@ export function useSession(sessionId: string | null): { snap: Snap | null; runti
       }
       setSnap({
         meta: clone(s.meta),
+        conclusionSource: s.conclusionSource ?? null,
         messages: lastMessages,
         streaming: clone(s.streaming),
         isStreaming: s.isStreaming,

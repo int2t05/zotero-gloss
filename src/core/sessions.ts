@@ -5,6 +5,14 @@
 import { Agent, type AgentEvent, type ThinkingLevel } from "@earendil-works/pi-agent-core";
 import { CliAgentEngine } from "./agents/engine";
 import { extractEngineSnapshot, filterVisibleMessages, type AgentEngine } from "./agents/engine-types";
+import {
+  buildConclusionSystemPrompt,
+  conclusionSourceKey,
+  normalizeConclusionSource,
+  parseConclusionResponse,
+  shouldSkipAutoConclusion,
+  type ConclusionSource,
+} from "./conclusion";
 import { getSettings } from "./config";
 import { Emitter, globalEvents } from "./events";
 import { clampThinking, completeText, getModel, isCliModel, streamFn } from "./llm";
@@ -17,6 +25,7 @@ import type { ImageContent } from "@earendil-works/pi-ai";
 
 export interface SessionSnapshot {
   meta: store.SessionMeta;
+  conclusionSource: ConclusionSource | null;
   messages: any[];
   streaming: any | null;
   isStreaming: boolean;
@@ -61,6 +70,7 @@ export class SessionRuntime {
   private readonly tools: ReturnType<typeof buildTools>;
   private unsubscribe: () => void = () => {};
   meta: store.SessionMeta;
+  private conclusionSource: ConclusionSource | null = null;
   private persisted: number;
   private committed: any[] = [];
   private version = 0;
@@ -77,8 +87,9 @@ export class SessionRuntime {
   private runToolCount = 0;
   private streamDeltas = 0;
 
-  constructor(meta: store.SessionMeta, messages: any[]) {
+  constructor(meta: store.SessionMeta, messages: any[], conclusionSource: ConclusionSource | null = null) {
     this.meta = meta;
+    this.conclusionSource = conclusionSource;
     this.persisted = messages.length;
     const ref: PaperRef = { libraryID: meta.libraryID, itemKey: meta.itemKey };
     this.ref = ref;
@@ -193,6 +204,7 @@ export class SessionRuntime {
     const snap = extractEngineSnapshot(st);
     return {
       meta: { ...this.meta },
+      conclusionSource: this.conclusionSource,
       messages: this.committed,
       streaming: snap.hasStreamingMessage ? clone(st.streamingMessage) : null,
       isStreaming: snap.isStreaming,
@@ -326,9 +338,32 @@ export class SessionRuntime {
   }
 
   async reloadMeta(): Promise<void> {
-    const m = await store.getSession(this.meta.id);
+    const [m, src] = await Promise.all([
+      store.getSession(this.meta.id),
+      store.kvGet(conclusionSourceKey(this.meta.id)),
+    ]);
     if (m) this.meta = m;
+    this.conclusionSource = normalizeConclusionSource(src);
     this.scheduleEmit();
+  }
+
+  /** 手动重新生成会话结论（允许覆盖 agent 记录的结论）。 */
+  async regenerateConclusion(): Promise<void> {
+    clearTimeout(this.conclusionTimer);
+    this.summary?.abort();
+    await this.generateConclusion(true);
+  }
+
+  /** 清空会话结论并移除来源标记。 */
+  async clearConclusion(): Promise<void> {
+    clearTimeout(this.conclusionTimer);
+    this.summary?.abort();
+    await store.updateSession(this.meta.id, { conclusion: "" });
+    await store.kvDelete(conclusionSourceKey(this.meta.id));
+    this.meta.conclusion = "";
+    this.conclusionSource = null;
+    this.scheduleEmit();
+    globalEvents.emit({ type: "sessions-changed", libraryID: this.meta.libraryID, itemKey: this.meta.itemKey });
   }
 
   private scheduleConclusion(): void {
@@ -337,8 +372,13 @@ export class SessionRuntime {
     this.conclusionTimer = setTimeout(() => void this.generateConclusion(), 2500);
   }
 
-  private async generateConclusion(): Promise<void> {
-    if (this.disposed || this.isStreaming || !getSettings().autoConclusion) return;
+  private async generateConclusion(force = false): Promise<void> {
+    if (this.disposed || this.isStreaming) return;
+    const settings = getSettings();
+    if (!force && !settings.autoConclusion) return;
+    const existingSource = normalizeConclusionSource(await store.kvGet(conclusionSourceKey(this.meta.id)));
+    this.conclusionSource = existingSource;
+    if (shouldSkipAutoConclusion(existingSource, !!this.meta.conclusion?.trim(), force)) return;
     const msgs = this.visibleMessages().filter((m: any) => m.role === "user" || m.role === "assistant");
     const transcript = msgs
       .map((m: any) => `${m.role === "user" ? "User" : "Assistant"}: ${userText(m)}`)
@@ -348,8 +388,7 @@ export class SessionRuntime {
     const ctrl = this.summary = new AbortController();
     try {
       const out = await completeText({
-        systemPrompt:
-          'You summarize a conversation between a user and an AI reading assistant about an academic paper. Return ONLY JSON: {"title": "<short session title, ≤ 20 chars, in the conversation\'s language>", "conclusion": "<2-6 concise bullet points (\\n- ...) capturing the questions asked and the answers/insights reached; include concrete facts, numbers and page refs>"}. If an existing conclusion is given, update/merge it.',
+        systemPrompt: buildConclusionSystemPrompt(settings.replyLanguage),
         messages: [
           {
             role: "user",
@@ -359,21 +398,38 @@ export class SessionRuntime {
         ],
       }, { signal: ctrl.signal });
       if (ctrl.signal.aborted) return;
-      const json = JSON.parse(out.replace(/^```(?:json)?\s*|\s*```$/g, "").trim());
-      const patch: any = {};
-      if (typeof json.conclusion === "string" && json.conclusion.trim()) patch.conclusion = json.conclusion.trim();
+      const parsed = parseConclusionResponse(out);
+      const patch: Partial<Pick<store.SessionMeta, "title" | "conclusion">> = {};
+      // 防止异步生成期间 save_conclusion 刚写入，复核持久化后的来源与结论正文
+      const [rawLatestSource, latestMeta] = await Promise.all([
+        store.kvGet(conclusionSourceKey(this.meta.id)),
+        store.getSession(this.meta.id),
+      ]);
+      const latestSource = normalizeConclusionSource(rawLatestSource);
+      const hasLatestConclusion = !!(latestMeta ? latestMeta.conclusion : this.meta.conclusion)?.trim();
+      const skipConclusion = shouldSkipAutoConclusion(latestSource, hasLatestConclusion, force);
+      if (ctrl.signal.aborted) return;
+      if (!skipConclusion && parsed.conclusion) patch.conclusion = parsed.conclusion;
       const locked = await store.kvGet(`titleLocked:${this.meta.id}`);
       if (ctrl.signal.aborted) return;
-      if (!locked && typeof json.title === "string" && json.title.trim()) patch.title = json.title.trim().slice(0, 40);
-      if (patch.title) await store.kvSet(`titleLocked:${this.meta.id}`, "auto"); // title once, then keep it stable
+      if (!locked && parsed.title) patch.title = parsed.title;
       if (Object.keys(patch).length) {
         await store.updateSession(this.meta.id, patch);
+        // 仅在会话写入成功后更新 kv 标记与内存状态，避免标记与正文不一致
+        if (patch.title) await store.kvSet(`titleLocked:${this.meta.id}`, "auto");
+        if (patch.conclusion) {
+          await store.kvSet(conclusionSourceKey(this.meta.id), "auto");
+          this.conclusionSource = "auto";
+        }
         Object.assign(this.meta, patch);
         this.scheduleEmit();
         globalEvents.emit({ type: "sessions-changed", libraryID: this.meta.libraryID, itemKey: this.meta.itemKey });
+      } else if (skipConclusion) {
+        this.conclusionSource = latestSource;
       }
     } catch (e) {
       Zotero.debug(`[Gloss] conclusion generation failed: ${e}`);
+      if (force) throw e;
     } finally {
       if (this.summary === ctrl) this.summary = undefined;
     }
@@ -443,10 +499,13 @@ export class SessionManager {
     if (rt) return rt;
     const meta = await store.getSession(id);
     if (!meta) throw new Error(`Session ${id} not found`);
-    const messages = await store.loadMessages(id);
+    const [messages, rawSource] = await Promise.all([
+      store.loadMessages(id),
+      store.kvGet(conclusionSourceKey(id)),
+    ]);
     rt = this.runtimes.get(id); // re-check after awaits
     if (rt) return rt;
-    rt = new SessionRuntime(meta, messages);
+    rt = new SessionRuntime(meta, messages, normalizeConclusionSource(rawSource));
     this.runtimes.set(id, rt);
     return rt;
   }

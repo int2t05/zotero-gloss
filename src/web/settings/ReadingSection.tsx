@@ -55,7 +55,7 @@ export function ReadingSection({
             onInput={(e) => set("maxReadChars", Number((e.target as HTMLInputElement).value))}
           />
         </Field>
-        <Field label="自动生成会话结论" hint="每轮对话结束后用「翻译 / 结论模型」总结结论，供其他文章的会话查阅">
+        <Field label="自动生成会话结论" hint="每轮对话结束后用「翻译 / 结论模型」总结结论，显示在「正文与批注 → 结论」且供其他文章的会话查阅；不会静默覆盖工具 / Agent 记录的结论">
           <Toggle checked={!!s.autoConclusion} onChange={(v) => set("autoConclusion", v)} />
         </Field>
         <Field label="自定义系统提示词" hint="追加到 Agent 的系统提示词末尾（CLI 模型同样生效）">

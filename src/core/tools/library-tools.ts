@@ -5,6 +5,7 @@
 import { Type } from "@earendil-works/pi-ai";
 import { createMarkdown, zoteroNoteMath } from "../../shared/markdown";
 import { NOTE_LIMIT, normalizeNoteMarkdown, noteProblems } from "../../shared/note-format";
+import { conclusionSourceKey } from "../conclusion";
 import { creatorsString, getItem, paperTitle, topLevelItem } from "../paper";
 import * as store from "../store";
 import { clip, ok, tool, type Tool, type ToolContext } from "./common";
@@ -149,7 +150,10 @@ export function libraryTools(ctx: ToolContext): Tool[] {
       "Record the key conclusions of THIS session (concise bullet points). Conclusions are visible to future sessions about other papers. Use when the user reaches an insight or asks to remember something.",
     parameters: Type.Object({ conclusion: Type.String() }),
     async execute(_id, p) {
-      await store.updateSession(ctx.sessionId, { conclusion: p.conclusion.trim() });
+      const text = p.conclusion.trim();
+      await store.updateSession(ctx.sessionId, { conclusion: text });
+      if (text) await store.kvSet(conclusionSourceKey(ctx.sessionId), "agent");
+      else await store.kvDelete(conclusionSourceKey(ctx.sessionId));
       ctx.notify({ type: "session-updated" });
       return ok("Conclusion saved.");
     },
