@@ -131,4 +131,134 @@ test("LineSplitter keeps partial lines until complete", () => {
   assert.deepEqual(s.push(":2}\r\n"), ['{"b":2}']);
   assert.deepEqual(s.push("tail"), []);
   assert.deepEqual(s.flush(), ["tail"]);
+  assert.deepEqual(s.flush(), []);
+});
+
+test("parsers ignore malformed JSON and non-JSON lines", () => {
+  const c = claudeParser();
+  const x = codexParser();
+  const a = agyParser();
+  for (const line of ["", "not json", "{bad json", "[1,2"]) {
+    assert.deepEqual(c.line(line), []);
+    assert.deepEqual(x.line(line), []);
+    assert.deepEqual(a.line(line), []);
+  }
+});
+
+test("claude: thinking deltas, non-streamed thinking, string/empty tool_result, result fallbacks", () => {
+  const p = claudeParser();
+  const ev = [
+    {
+      type: "stream_event",
+      event: { type: "content_block_delta", delta: { type: "thinking_delta", thinking: "hmm" } },
+    },
+    {
+      type: "assistant",
+      message: {
+        id: "m2",
+        content: [
+          { type: "thinking", thinking: "deep" },
+          { type: "tool_use", id: "t2", name: "Bash" },
+          { type: "tool_use", id: "t3", name: "Read", input: { p: 1 } },
+        ],
+      },
+    },
+    {
+      type: "user",
+      message: {
+        content: [
+          { type: "tool_result", tool_use_id: "t2", content: "plain output", is_error: true },
+          { type: "tool_result", tool_use_id: "t3", content: 123 },
+          { type: "tool_result", tool_use_id: "unknown", content: "ignored" },
+        ],
+      },
+    },
+    { type: "result", subtype: "max_turns", is_error: true },
+    { type: "result", is_error: true },
+  ].flatMap((d) => p.line(JSON.stringify(d)));
+
+  assert.deepEqual(ev, [
+    { type: "thinking", delta: "hmm" },
+    { type: "thinking", delta: "deep" },
+    { type: "tool_start", id: "t2", name: "Bash", args: {} },
+    { type: "tool_start", id: "t3", name: "Read", args: { p: 1 } },
+    { type: "tool_end", id: "t2", name: "Bash", output: "plain output", isError: true },
+    { type: "tool_end", id: "t3", name: "Read", output: "", isError: false },
+    { type: "done", ok: false, error: "max_turns" },
+    { type: "done", ok: false, error: "Claude Code 运行失败" },
+  ]);
+});
+
+test("codex: reasoning, external mcp_tool_call, web_search, and command status fallback", () => {
+  const p = codexParser();
+  const ev = [
+    { type: "item.completed", item: { type: "reasoning", text: "step 1" } },
+    {
+      type: "item.started",
+      item: { id: "m1", type: "mcp_tool_call", server: "ext", tool: "ping", arguments: { a: 1 } },
+    },
+    {
+      type: "item.completed",
+      item: {
+        id: "m1",
+        type: "mcp_tool_call",
+        server: "ext",
+        tool: "ping",
+        result: { content: [{ type: "text", text: "pong" }] },
+      },
+    },
+    {
+      type: "item.completed",
+      item: {
+        id: "m2",
+        type: "mcp_tool_call",
+        server: "ext",
+        tool: "fail",
+        error: { message: "boom" },
+      },
+    },
+    {
+      type: "item.started",
+      item: { id: "w1", type: "web_search", query: "zotero" },
+    },
+    {
+      type: "item.completed",
+      item: { id: "w1", type: "web_search", query: "zotero" },
+    },
+    {
+      type: "item.completed",
+      item: { id: "c1", type: "command_execution", status: "failed" },
+    },
+    { type: "turn.failed" },
+  ].flatMap((d) => p.line(JSON.stringify(d)));
+
+  assert.deepEqual(ev, [
+    { type: "thinking", delta: "step 1\n" },
+    { type: "tool_start", id: "m1", name: "ext.ping", args: { a: 1 } },
+    { type: "tool_end", id: "m1", name: "ext.ping", output: "pong", isError: false },
+    { type: "tool_end", id: "m2", name: "ext.fail", output: "boom", isError: true },
+    { type: "tool_start", id: "w1", name: "web_search", args: { query: "zotero" } },
+    { type: "tool_end", id: "w1", name: "web_search", output: "", isError: false },
+    { type: "tool_end", id: "c1", name: "shell", output: "", isError: true },
+    { type: "done", ok: false, error: "Codex 运行失败" },
+  ]);
+});
+
+test("agy: error notices and result message fallbacks", () => {
+  const p = agyParser();
+  const ev = [
+    { event: "error", error: { message: "nested err" } },
+    { event: "error", message: "top err" },
+    { event: "error" },
+    { event: "result", result: { status: "FAILED", response: "bad resp" } },
+    { event: "result", result: {} },
+  ].flatMap((d) => p.line(JSON.stringify(d)));
+
+  assert.deepEqual(ev, [
+    { type: "notice", message: "nested err" },
+    { type: "notice", message: "top err" },
+    { type: "notice", message: "agy error" },
+    { type: "done", ok: false, error: "bad resp" },
+    { type: "done", ok: false, error: "agy 运行失败" },
+  ]);
 });

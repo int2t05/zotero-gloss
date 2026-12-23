@@ -1,44 +1,16 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import path from "node:path";
-import * as esbuild from "esbuild";
-
-const root = path.resolve(import.meta.dirname, "..");
+import { bundleAndImport } from "./helpers/stub-bundle.ts";
 
 /** 通过 esbuild 内存打包真实模块，仅 stub 外部依赖以验证 Reader/SDT seam 契约。 */
 async function loadBundledModule<T = any>(
   entryRel: string,
   stubs: Record<string, string> = {},
 ): Promise<T> {
-  const stubMap = new Map(Object.entries(stubs));
-  const res = await esbuild.build({
-    entryPoints: [path.join(root, entryRel)],
-    bundle: true,
-    format: "esm",
-    platform: "node",
-    write: false,
-    plugins: [
-      {
-        name: "stub-deps",
-        setup(build) {
-          build.onResolve({ filter: /^\.\.?\/.+/ }, (args) => {
-            if (stubMap.has(args.path)) return { path: args.path, namespace: "stub" };
-            return null;
-          });
-          build.onLoad({ filter: /.*/, namespace: "stub" }, (args) => ({
-            contents: stubMap.get(args.path) ?? "",
-            loader: "ts",
-          }));
-        },
-      },
-    ],
-  });
-  const first = res.outputFiles[0];
-  assert.ok(first !== undefined);
-  const code = first.text;
-  return import(
-    `data:text/javascript;base64,${Buffer.from(code).toString("base64")}`
-  ) as Promise<T>;
+  return bundleAndImport(entryRel, new Map(Object.entries(stubs)), {
+    loader: "ts",
+    filter: /^\.\.?\/.+/,
+  }) as Promise<T>;
 }
 
 describe("reader-utils seam", () => {
