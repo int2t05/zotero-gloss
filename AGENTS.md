@@ -12,6 +12,10 @@ Zotero 论文精读辅助插件（TypeScript + Preact + esbuild，Zotero 7–10�
 
 ## 工作流与技能加载（按阶段先 `read_file` 读取）
 
+**按会话意图双闭环分流**：
+- **想法 / Issue 会话**（记录想法、提/改/整理 Issue）：查重代码与 Open Issues → 边界未决必读 `grilling` 分轮提问 → 落盘/拆票/整理前**必先 `read_file` 读取 `to-spec` / `to-tickets`（整理存量必读 `triage`）** → 自动新建/更新/合并 Issue 并回贴「Issue 闭环状态」（新建 / 更新 / 关联 / 待提 ADR），不改业务代码。
+- **开发 / PR 会话**（实现 Issue、修 Bug、重构、提 PR）：按风险档执行下表 A–E（事件触发 F）。
+
 | 阶段 | 负责角色 | 必加载技能（按序） | 完成标准 |
 |---|---|---|---|
 | **A. 需求 / 提 Spec** | 主 agent | 边界未决时 `grilling` / `grill-with-docs` → `domain-modeling` → UI、状态或宿主行为不确定时可用 `prototype` → `to-spec` | 冻结前对齐术语，查重并合并/新建 GitHub Spec，确认标签与测试 seam；长期决策标「待提 ADR」。 |
@@ -23,7 +27,7 @@ Zotero 论文精读辅助插件（TypeScript + Preact + esbuild，Zotero 7–10�
 
 **Smart Zone**：Spec 冻结后执行 `/compact`。每张 Ticket 使用全新 agent 上下文和独立 worktree，通过 Issue、commit 和文件路径交接。
 
-> 技能目录：`~/.gemini/config/plugins/mattpocock-skills/skills/<skill>/SKILL.md`（注：`to-spec`、`to-tickets` 等设了 `disable-model-invocation: true`，不会自动注入 `<skills>`，**必须手动 `read_file` 读取后再执行**；派 `Codex CLI` 时把对应步骤与 `CODING_STANDARDS.md` 路径写入 prompt）。
+> 技能目录：`~/.gemini/config/plugins/mattpocock-skills/skills/<skill>/SKILL.md`（注：`to-spec`、`to-tickets`、`triage`、`implement-spec`、`retro` 等设了 `disable-model-invocation: true`，不会自动注入 `<skills>`，**必须手动 `read_file` 读取后再执行**；派 `Codex CLI` 时把对应步骤与 `CODING_STANDARDS.md` 路径写入 prompt）。
 
 ## 角色、分支与长期事实
 

@@ -6,6 +6,7 @@
 
 - **Separate session runtimes per backend**: rejected because switching engines mid-session, message history persistence, and streaming state snapshots would diverge across two code paths.
 - **Re-implement CLI tool protocols directly or share raw Zotero globals**: rejected because external CLI processes cannot access Zotero's sandbox and already standardize on MCP.
+- **Force CLIs into stateless single-turn LLM calls (one process per tool step)**: rejected because cold starts and context resending inflate latency/cost, and Antigravity (`agy`) lacks a true ephemeral no-persistence flag so every step would spawn stray local conversations. Each Gloss session instead binds 1:1 to a native CLI session via `cli:<sessionId>` (`resumeId`).
 
 ## Consequences
 
