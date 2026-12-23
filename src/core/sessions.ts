@@ -7,7 +7,6 @@ import { CliAgentEngine } from "./agents/engine";
 import { extractEngineSnapshot, filterVisibleMessages, type AgentEngine } from "./agents/engine-types";
 import {
   buildConclusionSystemPrompt,
-  conclusionSourceKey,
   normalizeConclusionSource,
   parseConclusionResponse,
   shouldSkipAutoConclusion,
@@ -62,6 +61,8 @@ function userText(m: any): string {
   return (m.content || []).filter((c: any) => c.type === "text").map((c: any) => c.text).join("\n");
 }
 
+export type SessionContextGetter = () => { ref: PaperRef; attachmentID: number | null } | null;
+
 export class SessionRuntime {
   readonly changes = new Emitter<SessionSnapshot>();
   agent: AgentEngine;
@@ -87,7 +88,12 @@ export class SessionRuntime {
   private runToolCount = 0;
   private streamDeltas = 0;
 
-  constructor(meta: store.SessionMeta, messages: any[], conclusionSource: ConclusionSource | null = null) {
+  constructor(
+    meta: store.SessionMeta,
+    messages: any[],
+    conclusionSource: ConclusionSource | null = null,
+    private readonly getContext: SessionContextGetter = () => Zotero.Gloss?.context.get() ?? null,
+  ) {
     this.meta = meta;
     this.conclusionSource = conclusionSource;
     this.persisted = messages.length;
@@ -246,7 +252,7 @@ export class SessionRuntime {
     const content = text.trim();
     if (!content && !images.length) return -1;
     // 每轮锁定附件，切换标签页不会改变正在执行的工具目标。
-    const ctx = Zotero.Gloss?.context.get();
+    const ctx = this.getContext();
     const target = attachmentID === undefined ? (ctx && paperKey(ctx.ref) === paperKey(this.ref) ? ctx.attachmentID : null) : attachmentID;
     if (this.isStreaming && this.attachmentID !== target) throw new Error("其他附件正在回答，请稍后发送或新建会话");
     this.attachment(target);
@@ -340,7 +346,7 @@ export class SessionRuntime {
   async reloadMeta(): Promise<void> {
     const [m, src] = await Promise.all([
       store.getSession(this.meta.id),
-      store.kvGet(conclusionSourceKey(this.meta.id)),
+      store.getConclusionSource(this.meta.id),
     ]);
     if (m) this.meta = m;
     this.conclusionSource = normalizeConclusionSource(src);
@@ -358,8 +364,7 @@ export class SessionRuntime {
   async clearConclusion(): Promise<void> {
     clearTimeout(this.conclusionTimer);
     this.summary?.abort();
-    await store.updateSession(this.meta.id, { conclusion: "" });
-    await store.kvDelete(conclusionSourceKey(this.meta.id));
+    await store.saveSessionConclusion(this.meta.id, "", null);
     this.meta.conclusion = "";
     this.conclusionSource = null;
     this.scheduleEmit();
@@ -376,7 +381,7 @@ export class SessionRuntime {
     if (this.disposed || this.isStreaming) return;
     const settings = getSettings();
     if (!force && !settings.autoConclusion) return;
-    const existingSource = normalizeConclusionSource(await store.kvGet(conclusionSourceKey(this.meta.id)));
+    const existingSource = normalizeConclusionSource(await store.getConclusionSource(this.meta.id));
     this.conclusionSource = existingSource;
     if (shouldSkipAutoConclusion(existingSource, !!this.meta.conclusion?.trim(), force)) return;
     const msgs = this.visibleMessages().filter((m: any) => m.role === "user" || m.role === "assistant");
@@ -402,7 +407,7 @@ export class SessionRuntime {
       const patch: Partial<Pick<store.SessionMeta, "title" | "conclusion">> = {};
       // 防止异步生成期间 save_conclusion 刚写入，复核持久化后的来源与结论正文
       const [rawLatestSource, latestMeta] = await Promise.all([
-        store.kvGet(conclusionSourceKey(this.meta.id)),
+        store.getConclusionSource(this.meta.id),
         store.getSession(this.meta.id),
       ]);
       const latestSource = normalizeConclusionSource(rawLatestSource);
@@ -410,17 +415,12 @@ export class SessionRuntime {
       const skipConclusion = shouldSkipAutoConclusion(latestSource, hasLatestConclusion, force);
       if (ctrl.signal.aborted) return;
       if (!skipConclusion && parsed.conclusion) patch.conclusion = parsed.conclusion;
-      const locked = await store.kvGet(`titleLocked:${this.meta.id}`);
+      const locked = await store.isTitleLocked(this.meta.id);
       if (ctrl.signal.aborted) return;
       if (!locked && parsed.title) patch.title = parsed.title;
       if (Object.keys(patch).length) {
-        await store.updateSession(this.meta.id, patch);
-        // 仅在会话写入成功后更新 kv 标记与内存状态，避免标记与正文不一致
-        if (patch.title) await store.kvSet(`titleLocked:${this.meta.id}`, "auto");
-        if (patch.conclusion) {
-          await store.kvSet(conclusionSourceKey(this.meta.id), "auto");
-          this.conclusionSource = "auto";
-        }
+        await store.applyAutoConclusion(this.meta.id, patch);
+        if (patch.conclusion) this.conclusionSource = "auto";
         Object.assign(this.meta, patch);
         this.scheduleEmit();
         globalEvents.emit({ type: "sessions-changed", libraryID: this.meta.libraryID, itemKey: this.meta.itemKey });
@@ -450,6 +450,8 @@ export class SessionRuntime {
 export class SessionManager {
   private runtimes = new Map<string, SessionRuntime>();
   private pending = new Map<string, Promise<string | null>>();
+
+  constructor(private readonly getContext?: SessionContextGetter) {}
 
   async list(ref: PaperRef): Promise<store.SessionMeta[]> {
     return store.listSessionsForPaper(ref.libraryID, ref.itemKey);
@@ -483,7 +485,7 @@ export class SessionManager {
   }
 
   private async findActive(ref: PaperRef): Promise<string | null> {
-    const saved = await store.kvGet(`active:${paperKey(ref)}`);
+    const saved = await store.getActiveSessionId(paperKey(ref));
     const meta = saved && await store.getSession(saved);
     if (meta && paperKey(meta) === paperKey(ref)) return meta.id;
     const list = await this.list(ref);
@@ -491,7 +493,7 @@ export class SessionManager {
   }
 
   async setActive(ref: PaperRef, id: string): Promise<void> {
-    await store.kvSet(`active:${paperKey(ref)}`, id);
+    await store.setActiveSessionId(paperKey(ref), id);
   }
 
   async open(id: string): Promise<SessionRuntime> {
@@ -501,18 +503,17 @@ export class SessionManager {
     if (!meta) throw new Error(`Session ${id} not found`);
     const [messages, rawSource] = await Promise.all([
       store.loadMessages(id),
-      store.kvGet(conclusionSourceKey(id)),
+      store.getConclusionSource(id),
     ]);
     rt = this.runtimes.get(id); // re-check after awaits
     if (rt) return rt;
-    rt = new SessionRuntime(meta, messages, normalizeConclusionSource(rawSource));
+    rt = new SessionRuntime(meta, messages, normalizeConclusionSource(rawSource), this.getContext);
     this.runtimes.set(id, rt);
     return rt;
   }
 
   async rename(id: string, title: string): Promise<void> {
-    await store.updateSession(id, { title });
-    await store.kvSet(`titleLocked:${id}`, "1");
+    await store.renameSession(id, title);
     const rt = this.runtimes.get(id);
     if (rt) await rt.reloadMeta();
     const meta = rt?.meta ?? await store.getSession(id);

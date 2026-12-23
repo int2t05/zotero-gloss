@@ -1,6 +1,5 @@
 import { SIDEBAR_ICON_SVG } from "./outline/native-sidebar";
 import { readingColors, colorRoles } from "../../shared/reading-colors";
-import { markdownToComment } from "../../shared/note-format";
 import { saveSelectionAsHighlight } from "../annotate";
 /**
  * Reader integration: AI action row inside the text-selection popup, and a
@@ -215,7 +214,7 @@ export function registerReaderHooks(host: ReaderHookHost): void {
           saving = true;
           try {
             const names = [...new Set([...tags.value.split(/[,，]/), selectedRole].map(t => t.trim()).filter(Boolean))];
-            await saveSelectionAsHighlight(Zotero.Items.get(reader.itemID), sel, markdownToComment(note.value), color, { type, tags: names });
+            await saveSelectionAsHighlight(Zotero.Items.get(reader.itemID), sel, note.value, color, { type, tags: names });
             status.textContent = "✓ 已保存";
             saveRow.remove();
           } catch (e) {
