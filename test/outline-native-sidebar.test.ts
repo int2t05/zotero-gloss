@@ -330,8 +330,14 @@ describe("NativeSidebarHost", () => {
     assert.equal(a.initial!.start.listenerCount("click"), 1);
     assert.equal(b.initial!.start.listenerCount("click"), 1);
 
+    // 模拟关闭标签页 a：syncAll 应卸载其监听并裁剪文档引用
+    (globalThis as any).Zotero.Reader._readers = [b.reader];
+    host.syncAll();
+    assert.equal(a.initial!.start.listenerCount("click"), 0);
+    assert.equal(b.initial!.start.listenerCount("click"), 1);
+
     host.destroy();
-    for (const r of [a, b]) {
+    for (const r of [b]) {
       assert.equal(r.initial!.start.listenerCount("click"), 0);
       assert.equal(r.doc.getElementById(SIDEBAR_TAB_ID), null);
       assert.equal(r.doc.getElementById(SIDEBAR_PANEL_ID), null);

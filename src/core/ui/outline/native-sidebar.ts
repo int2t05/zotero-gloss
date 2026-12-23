@@ -160,7 +160,7 @@ export function setNativeSidebarOpen(reader: any, open: boolean): boolean {
 export class NativeSidebarHost {
   private activeReaders = new WeakSet<object>();
   private listeners = new Map<object, BoundListener>();
-  private trackedDocs = new Set<Document>();
+  private trackedDocs = new Map<object, Document>();
 
   private callbacks: NativeSidebarCallbacks;
 
@@ -179,6 +179,12 @@ export class NativeSidebarHost {
     const alive = new Set<object>(readers);
     for (const [reader] of [...this.listeners]) {
       if (!alive.has(reader)) this.detachReaderListener(reader);
+    }
+    for (const [reader] of [...this.trackedDocs]) {
+      if (!alive.has(reader)) {
+        this.detachReaderListener(reader);
+        this.trackedDocs.delete(reader);
+      }
     }
     for (const reader of readers) {
       if (reader && (reader.type === "pdf" || reader._type === "pdf" || !reader.type)) {
@@ -210,7 +216,7 @@ export class NativeSidebarHost {
     }
 
     ensureSidebarStyle(doc);
-    this.trackedDocs.add(doc);
+    this.trackedDocs.set(reader, doc);
 
     let tabBtn = tablist.querySelector(`#${SIDEBAR_TAB_ID}`) as HTMLButtonElement | null;
     if (!tabBtn) {
@@ -315,7 +321,7 @@ export class NativeSidebarHost {
     for (const [reader] of [...this.listeners]) {
       this.detachReaderListener(reader);
     }
-    const docs = new Set<Document>(this.trackedDocs);
+    const docs = new Set<Document>(this.trackedDocs.values());
     const readers: any[] = typeof Zotero !== "undefined" ? Zotero.Reader?._readers || [] : [];
     for (const reader of readers) {
       const doc = getReaderDoc(reader);

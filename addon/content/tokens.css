@@ -94,6 +94,7 @@
 :root.gl-tokens[data-dark],
 :root[data-dark] .gl-root,
 :root[data-dark] .glo-root,
+:root[data-dark] .glo-sidebar-host,
 :root[data-dark] .glo-lb-hover,
 :root[data-dark] .glo-lb-overlay {
   --gl-bg: var(--material-background, #1e1f22);

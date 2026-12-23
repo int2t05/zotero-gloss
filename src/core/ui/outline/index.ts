@@ -2013,20 +2013,30 @@ export class OutlineGutter {
       doc = null;
     }
     if (this.readerObs?.doc === doc) return;
-    try {
-      this.readerObs?.mo.disconnect();
-    } catch {
-      // gone
-    }
-    this.readerObs = null;
+    this.detachReaderObserver();
     if (!doc?.body) {
       this.updatePopups();
       return;
     }
     const mo = new doc.defaultView.MutationObserver(() => this.schedulePopupCheck());
     mo.observe(doc.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "style"] });
+    doc.addEventListener("pointerdown", this.onDocDown, true);
+    doc.addEventListener("keydown", this.onMenuKey, true);
     this.readerObs = { doc, mo };
     this.updatePopups();
+  }
+
+  private detachReaderObserver(): void {
+    const obs = this.readerObs;
+    this.readerObs = null;
+    if (!obs) return;
+    try {
+      obs.mo.disconnect();
+      obs.doc.removeEventListener("pointerdown", this.onDocDown, true);
+      obs.doc.removeEventListener("keydown", this.onMenuKey, true);
+    } catch {
+      // gone
+    }
   }
 
   private schedulePopupCheck(): void {
@@ -2349,12 +2359,7 @@ export class OutlineGutter {
     if (this.resizeRaf) this.win.cancelAnimationFrame(this.resizeRaf);
     this.popupRaf = 0;
     this.resizeRaf = 0;
-    try {
-      this.readerObs?.mo.disconnect();
-    } catch {
-      // gone
-    }
-    this.readerObs = null;
+    this.detachReaderObserver();
     this.closeMenu();
     this.gutter.removeEventListener("pointerdown", this.onDocDown, true);
     this.doc.removeEventListener("pointerdown", this.onDocDown, true);
