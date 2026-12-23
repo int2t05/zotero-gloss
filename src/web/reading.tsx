@@ -25,6 +25,7 @@ export function Reading({
   onClose?: () => void;
 }) {
   const [view, setView] = useState("正文");
+  const [expanded, setExpanded] = useState(false);
   const [page, setPage] = useState<Page | null>(null);
   const [items, setItems] = useState<AnnotationInfo[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
@@ -110,7 +111,7 @@ export function Reading({
   const visible = items.filter(a => [a.text, a.comment, a.color, ...a.tags].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
 
   return (
-    <div class="reading-wrap">
+    <div class={expanded ? "reading-wrap is-expanded" : "reading-wrap"}>
       <div class="reading-tabs" role="tablist" aria-label="论文内容">
         {tabs.map(name => (
           <button
@@ -123,6 +124,16 @@ export function Reading({
             {name}
           </button>
         ))}
+        <button
+          class="reading-expand"
+          type="button"
+          title={expanded ? "还原高度" : "展开阅读"}
+          aria-label={expanded ? "还原高度" : "展开阅读"}
+          aria-pressed={expanded}
+          onClick={() => setExpanded((v) => !v)}
+        >
+          {expanded ? "还原" : "展开"}
+        </button>
         {onClose && (
           <button class="reading-close" title="收起" aria-label="收起" onClick={onClose}>×</button>
         )}
@@ -149,7 +160,9 @@ export function Reading({
                   )}
                 </span>
               </div>
-              <div class="reading-summary"><Markdown text={conclusion} /></div>
+              <div class="reading-scroll">
+                <div class="reading-summary"><Markdown text={conclusion} /></div>
+              </div>
             </>
           )}
           {view === "正文" && page && (
@@ -162,7 +175,9 @@ export function Reading({
                 </div>
                 <button class="reading-btn accent" disabled={!page.text} onClick={() => quote(page.text, String(page.number))}>引用本页</button>
               </div>
-              <div class="reading-text">{page.text || "此页没有可提取的文字"}</div>
+              <div class="reading-scroll">
+                <div class="reading-text">{page.text || "此页没有可提取的文字"}</div>
+              </div>
             </>
           )}
           {view === "批注" && (
@@ -187,37 +202,39 @@ export function Reading({
                 )}
                 <button class="reading-btn" onClick={() => load(view)}>刷新</button>
               </div>
-              {!message && !visible.length && (
-                <div class="reading-info">{query ? "没有匹配的批注" : "当前附件暂无批注"}</div>
-              )}
-              <div class="reading-cards">
-                {visible.map(a => (
-                  <article class="reading-card" key={a.key} style={{ borderLeftColor: a.color }}>
-                    <div class="reading-card-head">
-                      <input
-                        type="checkbox"
-                        aria-label={"选择第 " + a.page + " 页批注"}
-                        checked={selected.includes(a.key)}
-                        onChange={() => setSelected(prev => prev.includes(a.key) ? prev.filter(k => k !== a.key) : [...prev, a.key])}
-                      />
-                      <button class="reading-meta-btn" onClick={() => api.openAnnotation(libraryID, a.key)}>第 {a.page} 页</button>
-                      {a.tags.length > 0 && <span class="reading-tags">{a.tags.join(" · ")}</span>}
-                      <span class="reading-card-actions">
-                        <button class="reading-meta-btn" onClick={() => edit(a)}>编辑</button>
-                        {(a.text || a.comment) && (
-                          <button
-                            class="reading-meta-btn"
-                            onClick={() => quote([a.text, a.comment].filter(Boolean).join("\n"), String(a.pageIndex == null ? a.page : a.pageIndex + 1))}
-                          >
-                            引用
-                          </button>
-                        )}
-                      </span>
-                    </div>
-                    {a.text && <div class="reading-quote">{a.text}</div>}
-                    {a.comment && <div class="reading-comment">{a.comment}</div>}
-                  </article>
-                ))}
+              <div class="reading-scroll">
+                {!message && !visible.length && (
+                  <div class="reading-info">{query ? "没有匹配的批注" : "当前附件暂无批注"}</div>
+                )}
+                <div class="reading-cards">
+                  {visible.map(a => (
+                    <article class="reading-card" key={a.key} style={{ borderLeftColor: a.color }}>
+                      <div class="reading-card-head">
+                        <input
+                          type="checkbox"
+                          aria-label={"选择第 " + a.page + " 页批注"}
+                          checked={selected.includes(a.key)}
+                          onChange={() => setSelected(prev => prev.includes(a.key) ? prev.filter(k => k !== a.key) : [...prev, a.key])}
+                        />
+                        <button class="reading-meta-btn" onClick={() => api.openAnnotation(libraryID, a.key)}>第 {a.page} 页</button>
+                        {a.tags.length > 0 && <span class="reading-tags">{a.tags.join(" · ")}</span>}
+                        <span class="reading-card-actions">
+                          <button class="reading-meta-btn" onClick={() => edit(a)}>编辑</button>
+                          {(a.text || a.comment) && (
+                            <button
+                              class="reading-meta-btn"
+                              onClick={() => quote([a.text, a.comment].filter(Boolean).join("\n"), String(a.pageIndex == null ? a.page : a.pageIndex + 1))}
+                            >
+                              引用
+                            </button>
+                          )}
+                        </span>
+                      </div>
+                      {a.text && <div class="reading-quote">{a.text}</div>}
+                      {a.comment && <div class="reading-comment">{a.comment}</div>}
+                    </article>
+                  ))}
+                </div>
               </div>
             </>
           )}

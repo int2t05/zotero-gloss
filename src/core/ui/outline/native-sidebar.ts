@@ -15,10 +15,10 @@ export const SIDEBAR_STYLE_ID = "gloss-native-sidebar-css";
 export const SIDEBAR_HOST_CLASS = "glo-sidebar-host";
 export const SIDEBAR_ACTIVE_ATTR = "data-gloss-active";
 
-/** 与原生工具栏一致的 16×16 单色描边图标（`currentColor`）。 */
+/** 与原生工具栏一致的 16×16 细线单色描边图标（`currentColor`）。 */
 export const SIDEBAR_ICON_SVG =
-  '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round">' +
-  '<path d="M3 3h10"/><path d="M3 8h3"/><path d="M6 8v4h2"/><path d="M8 8h5"/><path d="M8 12h5"/>' +
+  '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round">' +
+  '<path d="M3 3.5h10"/><path d="M3 8h3"/><path d="M6 8v4h2"/><path d="M8 8h5"/><path d="M8 12h5"/>' +
   "</svg>";
 
 const SIDEBAR_CSS = `
@@ -26,6 +26,8 @@ const SIDEBAR_CSS = `
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  /* 无论 Zotero React 何时异步挂载大纲/书签按钮，脉络图标始终固定在原生图标组最右侧 */
+  order: 999;
 }
 #${SIDEBAR_PANEL_ID} {
   display: flex;
@@ -39,7 +41,8 @@ const SIDEBAR_CSS = `
 #${SIDEBAR_PANEL_ID}.hidden {
   display: none;
 }
-#sidebarContainer[${SIDEBAR_ACTIVE_ATTR}="true"] #sidebarContent > .viewWrapper:not(#${SIDEBAR_PANEL_ID}) {
+#sidebarContainer[${SIDEBAR_ACTIVE_ATTR}="true"] > :is(#j-outline-toolbar, #j-bookmark-toolbar),
+#sidebarContainer[${SIDEBAR_ACTIVE_ATTR}="true"] > #sidebarContent > :is(.viewWrapper, #jasminum-outline, #jasminum-bookmarks):not(#${SIDEBAR_PANEL_ID}) {
   display: none !important;
 }
 #sidebarContainer[${SIDEBAR_ACTIVE_ATTR}="true"] #${SIDEBAR_PANEL_ID} {
@@ -55,6 +58,9 @@ const SIDEBAR_CSS = `
 #sidebarContainer[${SIDEBAR_ACTIVE_ATTR}="true"] #${SIDEBAR_TAB_ID} {
   background-color: var(--fill-quarternary, var(--fill-quinary, rgba(127, 127, 127, 0.16)));
   color: var(--fill-primary, inherit);
+}
+#${SIDEBAR_TAB_ID}:not(.active) {
+  color: var(--fill-secondary, inherit);
 }
 `.trim();
 
@@ -135,22 +141,17 @@ export function isNativeSidebarSupported(reader: any): boolean {
 
 /** 打开或关闭 Zotero 阅读器原生左侧边栏。 */
 export function setNativeSidebarOpen(reader: any, open: boolean): boolean {
+  if (getNativeSidebarOpenState(reader) === open) return true;
   try {
-    const ir = waiveObj(reader?._internalReader);
-    if (typeof ir?.toggleSidebar === "function") {
-      ir.toggleSidebar(open);
+    // 原生点击还通知 Zotero 同步布局和跨标签状态，并触发茉莉花的挂载监听。
+    const button = getReaderDoc(reader)?.getElementById("sidebarToggle");
+    if (button) {
+      button.click();
       return true;
     }
-  } catch {
-    // fall through to button click
-  }
-  try {
-    const doc = getReaderDoc(reader);
-    const btn = doc?.getElementById("viewSidebar") as HTMLElement | null;
-    if (!btn) return false;
-    const isOpen = getNativeSidebarOpenState(reader);
-    if (isOpen === open) return true;
-    btn.click();
+    const ir = waiveObj(reader?._internalReader);
+    if (typeof ir?.toggleSidebar !== "function") return false;
+    ir.toggleSidebar(open);
     return true;
   } catch {
     return false;
@@ -158,7 +159,8 @@ export function setNativeSidebarOpen(reader: any, open: boolean): boolean {
 }
 
 export class NativeSidebarHost {
-  private activeReaders = new WeakSet<object>();
+  // borrowed 表示临时使用已展开的侧栏，退出时应还原原视图。
+  private selection = new WeakMap<object, "native" | "gloss" | "borrowed">();
   private listeners = new Map<object, BoundListener>();
   private trackedDocs = new Map<object, Document>();
 
@@ -170,7 +172,8 @@ export class NativeSidebarHost {
 
   /** 判断指定阅读器当前是否激活了「脉络」原生侧栏标签。 */
   isActive(reader: any): boolean {
-    return !!reader && this.activeReaders.has(reader);
+    const mode = this.selection.get(reader);
+    return mode === "gloss" || mode === "borrowed";
   }
 
   /** 为所有已打开的 PDF 阅读器预注入标签按钮，保证切换标签页时图标立即可见。 */
@@ -201,6 +204,15 @@ export class NativeSidebarHost {
       return { supported: openState !== null, open: !!openState, active: this.isActive(reader), panel: null };
     }
 
+    // 首次遇到折叠的阅读器时预选脉络，后续保留用户显式选择的标签。
+    if (openState !== null && !this.selection.has(reader)) {
+      this.selection.set(reader, openState ? "native" : "gloss");
+    }
+    if (openState !== null && doc.head && this.trackedDocs.get(reader) !== doc) {
+      ensureSidebarStyle(doc);
+      this.trackedDocs.set(reader, doc);
+    }
+
     const container = doc.getElementById("sidebarContainer");
     const tablist = container?.querySelector(".sidebar-toolbar .start") || null;
     const content = container?.querySelector("#sidebarContent") || null;
@@ -214,9 +226,6 @@ export class NativeSidebarHost {
         panel: null,
       };
     }
-
-    ensureSidebarStyle(doc);
-    this.trackedDocs.set(reader, doc);
 
     let tabBtn = tablist.querySelector(`#${SIDEBAR_TAB_ID}`) as HTMLButtonElement | null;
     if (!tabBtn) {
@@ -249,7 +258,7 @@ export class NativeSidebarHost {
 
     return {
       supported: true,
-      open: true,
+      open: openState ?? true,
       active: this.isActive(reader),
       panel: this.isActive(reader) ? panel : null,
     };
@@ -258,24 +267,52 @@ export class NativeSidebarHost {
   /** 设置指定阅读器的「脉络」标签激活态并立即同步 DOM。 */
   setActive(reader: any, active: boolean, notify = false): NativeSidebarSyncResult {
     if (!reader) return { supported: false, open: false, active: false, panel: null };
-    if (active) this.activeReaders.add(reader);
-    else this.activeReaders.delete(reader);
+    if (!active) this.selection.set(reader, "native");
+    else if (!this.isActive(reader)) {
+      this.selection.set(reader, getNativeSidebarOpenState(reader) ? "borrowed" : "gloss");
+    }
     const res = this.sync(reader);
     if (notify) this.callbacks.onActiveChange(reader, active);
     return res;
   }
 
+  /** 只在借用已打开的侧栏时切回原视图，折叠本身不改变选中的标签。 */
+  setExpanded(reader: any, expanded: boolean): void {
+    if (expanded) {
+      if (getNativeSidebarOpenState(reader)) {
+        this.setActive(reader, true);
+      } else {
+        const previous = this.selection.get(reader) ?? "native";
+        this.selection.set(reader, "gloss");
+        if (!setNativeSidebarOpen(reader, true)) this.selection.set(reader, previous);
+      }
+    } else if (this.selection.get(reader) === "borrowed") {
+      this.setActive(reader, false);
+    } else if (this.isActive(reader)) {
+      setNativeSidebarOpen(reader, false);
+    }
+  }
+
   private applyActiveDOM(container: Element, tabBtn: Element, panel: HTMLElement, active: boolean): void {
+    // 严格幂等更新：避免每次 sync() 无条件写属性/class 触发阅读器 MutationObserver 死循环
     if (active) {
-      container.setAttribute(SIDEBAR_ACTIVE_ATTR, "true");
-      tabBtn.classList.add("active");
-      tabBtn.setAttribute("aria-selected", "true");
-      panel.classList.remove("hidden");
+      if (container.getAttribute(SIDEBAR_ACTIVE_ATTR) !== "true") {
+        container.setAttribute(SIDEBAR_ACTIVE_ATTR, "true");
+      }
+      if (!tabBtn.classList.contains("active")) tabBtn.classList.add("active");
+      if (tabBtn.getAttribute("aria-selected") !== "true") {
+        tabBtn.setAttribute("aria-selected", "true");
+      }
+      if (panel.classList.contains("hidden")) panel.classList.remove("hidden");
     } else {
-      container.removeAttribute(SIDEBAR_ACTIVE_ATTR);
-      tabBtn.classList.remove("active");
-      tabBtn.setAttribute("aria-selected", "false");
-      panel.classList.add("hidden");
+      if (container.hasAttribute(SIDEBAR_ACTIVE_ATTR)) {
+        container.removeAttribute(SIDEBAR_ACTIVE_ATTR);
+      }
+      if (tabBtn.classList.contains("active")) tabBtn.classList.remove("active");
+      if (tabBtn.getAttribute("aria-selected") !== "false") {
+        tabBtn.setAttribute("aria-selected", "false");
+      }
+      if (!panel.classList.contains("hidden")) panel.classList.add("hidden");
     }
   }
 
