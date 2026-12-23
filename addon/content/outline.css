@@ -99,14 +99,14 @@
   width: 15px;
   height: 15px;
   border-radius: 4px;
-  background: var(--glo-accent);
-  color: #fff;
+  background: var(--gl-icon-bg);
+  color: var(--gl-icon);
   font-weight: 700;
   font-size: 9.5px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  opacity: 0.85;
+  opacity: 0.9;
 }
 .glo-heading {
   font-weight: 600;
@@ -163,9 +163,9 @@
   border-radius: 9px;
 }
 .glo-btn.glo-btn-text[data-on="true"] {
-  color: var(--glo-accent);
-  background: var(--glo-accent-soft);
-  border-color: color-mix(in srgb, var(--glo-accent) 45%, transparent);
+  color: var(--gl-icon);
+  background: var(--gl-icon-bg-active);
+  border-color: color-mix(in srgb, var(--gl-icon) 24%, var(--glo-line));
 }
 .glo-btn.glo-btn-rm[data-on="true"]::before {
   content: "";
@@ -178,8 +178,8 @@
   vertical-align: 1px;
 }
 .glo-btn:hover {
-  background: var(--glo-hover);
-  color: var(--glo-fg);
+  background: var(--gl-icon-bg-hover);
+  color: var(--gl-icon);
 }
 .glo-one {
   flex: 0 0 auto;
@@ -713,8 +713,8 @@
   height: 15px;
   margin: 0 3px 0 2px;
   border-radius: 4px;
-  background: var(--glo-accent);
-  color: #fff;
+  background: var(--gl-icon-bg);
+  color: var(--gl-icon);
   font-weight: 700;
   font-size: 9.5px;
   display: inline-flex;
@@ -780,14 +780,15 @@
 }
 .glo-pill:hover {
   opacity: 1;
-  color: var(--glo-accent);
+  color: var(--gl-icon);
+  background: var(--gl-bg2);
 }
 .glo-pill-logo {
   width: 15px;
   height: 15px;
   border-radius: 4px;
-  background: var(--glo-accent);
-  color: #fff;
+  background: var(--gl-icon-bg);
+  color: var(--gl-icon);
   font-weight: 700;
   font-size: 9.5px;
   display: flex;

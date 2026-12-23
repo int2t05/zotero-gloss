@@ -24,6 +24,13 @@
   --gl-user-bg: color-mix(in srgb, var(--gl-accent) 9%, var(--gl-bg));
   --gl-code-bg: var(--fill-quinary, rgba(127, 127, 127, 0.12));
 
+  /* 工具栏与图标中性色（对齐 Zotero 原生单色图标 + 浅灰圆角底色） */
+  --gl-icon: var(--fill-primary, #1f2328);
+  --gl-icon-muted: var(--fill-secondary, #57606a);
+  --gl-icon-bg: var(--fill-quinary, rgba(0, 0, 0, 0.08));
+  --gl-icon-bg-hover: var(--fill-quaternary, rgba(0, 0, 0, 0.12));
+  --gl-icon-bg-active: var(--fill-quaternary, rgba(0, 0, 0, 0.14));
+
   /* 语义色 */
   --gl-success: #2e7d32;
   --gl-error: #c62828;
@@ -62,6 +69,12 @@
     --gl-user-bg: color-mix(in srgb, var(--gl-accent) 13%, var(--gl-bg));
     --gl-code-bg: var(--fill-quinary, rgba(255, 255, 255, 0.08));
 
+    --gl-icon: var(--fill-primary, #e6e6e6);
+    --gl-icon-muted: var(--fill-secondary, #9aa0a6);
+    --gl-icon-bg: var(--fill-quinary, rgba(255, 255, 255, 0.1));
+    --gl-icon-bg-hover: var(--fill-quaternary, rgba(255, 255, 255, 0.16));
+    --gl-icon-bg-active: var(--fill-quaternary, rgba(255, 255, 255, 0.18));
+
     --gl-success: #66bb6a;
     --gl-error: #ff8a80;
     --gl-error-bg: rgba(255, 138, 128, 0.1);
@@ -95,6 +108,12 @@
   --gl-hover: color-mix(in srgb, var(--gl-accent) 12%, transparent);
   --gl-user-bg: color-mix(in srgb, var(--gl-accent) 13%, var(--gl-bg));
   --gl-code-bg: var(--fill-quinary, rgba(255, 255, 255, 0.08));
+
+  --gl-icon: var(--fill-primary, #e6e6e6);
+  --gl-icon-muted: var(--fill-secondary, #9aa0a6);
+  --gl-icon-bg: var(--fill-quinary, rgba(255, 255, 255, 0.1));
+  --gl-icon-bg-hover: var(--fill-quaternary, rgba(255, 255, 255, 0.16));
+  --gl-icon-bg-active: var(--fill-quaternary, rgba(255, 255, 255, 0.18));
 
   --gl-success: #66bb6a;
   --gl-error: #ff8a80;
