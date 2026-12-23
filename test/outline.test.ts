@@ -4,10 +4,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   buildOutlineInput,
+  buildOutlinePrompt,
   extractJson,
   findCaptionPage,
   findQuotePage,
+  MIN_PAGE_CHARS,
   normalizeOutline,
+  OUTLINE_INPUT_BUDGET,
   outlineToMarkdown,
   PageIndex,
   parseFigureLabel,
@@ -482,4 +485,46 @@ test("长文限制包含页码、短页和省略标记，保留最后一页的�
     assert.match(input, /<<<PAGE 100>>>/);
     assert.match(input, /end 99$/);
   }
+});
+
+test("超长论文按保底字符数抽页，保留首页、参考文献前两页并维持单页完整性", () => {
+  assert.equal(OUTLINE_INPUT_BUDGET, 70_000);
+  const body = Array.from({ length: 120 }, (_, i) => `Page ${i + 1} content. ` + "word ".repeat(600));
+  const withRefs = [...body, "References\n[1] Doe et al. 2024.\n[2] Smith et al. 2025."];
+  const budget = 12_000;
+  const input = buildOutlineInput(withRefs, [], budget);
+  assert.ok(input.length <= budget);
+  // 应保留首页与参考文献前 2 页（第 119、120 页），并排除参考文献页（第 121 页）
+  assert.match(input, /<<<PAGE 1>>>/);
+  assert.match(input, /<<<PAGE 119>>>/);
+  assert.match(input, /<<<PAGE 120>>>/);
+  assert.doesNotMatch(input, /<<<PAGE 121>>>/);
+  assert.doesNotMatch(input, /Doe et al\. 2024/);
+  const matchedPages = input.match(/<<<PAGE \d+>>>/g) ?? [];
+  assert.equal(matchedPages.length, Math.floor(budget / MIN_PAGE_CHARS));
+  // 抽出的每页内容应保留接近保底字符数的长度，避免被切碎
+  const sections = input.split(/\n\n(?=<<<PAGE )/);
+  for (const sec of sections) {
+    const content = sec.replace(/^<<<PAGE \d+>>>\n/, "");
+    assert.ok(content.length >= MIN_PAGE_CHARS - 80, `page too short: ${content.length}`);
+  }
+});
+
+test("headings 未命中时按行首兜底检测参考文献，且不误伤正文句子", () => {
+  const sample = [
+    "Abstract\nWe introduce a benchmark.",
+    "2 Method\nReferences to prior work are discussed in the appendix.",
+    "3 Conclusion\nOur method improves accuracy.\n7. References\n[1] A. Researcher. 2023.",
+    "[2] B. Researcher. 2024.",
+  ];
+  const input = buildOutlineInput(sample, []);
+  assert.match(input, /References to prior work are discussed/);
+  assert.match(input, /Our method improves accuracy\./);
+  assert.doesNotMatch(input, /A\. Researcher\. 2023/);
+  assert.doesNotMatch(input, /<<<PAGE 4>>>/);
+});
+
+test("脉络提示词显式禁止在 title/quote 中使用 LaTeX", () => {
+  const prompt = buildOutlinePrompt({ title: "Test", language: "简体中文", text: "<<<PAGE 1>>>\nBody" });
+  assert.ok(prompt.includes("No LaTeX ($...$ or \\cmd) in title or quote; use plain text/Unicode in summary."));
 });
