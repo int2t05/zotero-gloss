@@ -8,7 +8,7 @@
 - `src/core/` — 核心逻辑（`agents/`、`mcp/`、`tools/`、`ui/`）；大模块入口：`src/core/ui/outline/index.ts`
 - `src/web/` — Preact 界面入口；大模块入口：`src/web/settings.tsx`
 - `src/shared/` — 核心与界面共享契约（`protocol.ts`）
-- `scripts/` — 构建脚本（`build.mjs`）与机械规范检查（`check-standards.mjs`）
+- `scripts/` — 构建脚本（`build.mjs`）、机械规范检查（`check-standards.mjs`）与本机 GUI 冒烟测试（`smoke-gui.mjs`、`smoke-gui-helpers.mjs`）
 - `test/` — `node --test` 单元测试
 - `docs/` — 长期架构文档与 `docs/adr/` 架构决策记录
 

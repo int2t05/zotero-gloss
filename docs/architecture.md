@@ -63,5 +63,6 @@ npm run typecheck    # TypeScript 严格检查
 npm test             # 纯逻辑单元测试（node --test）
 npm run build        # 构建正式包
 npm run build:dev    # 开发构建（含 sourcemap 与 /gloss/eval）
+npm run smoke:gui    # 本机 Windows + Zotero 隔离 Profile GUI 冒烟测试（产物见 build/smoke/，不进 CI）
 npm run build:public # 公开分发包（不包含 .env API Key）
 ```
