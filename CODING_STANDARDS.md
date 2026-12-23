@@ -1,6 +1,6 @@
 # CODING_STANDARDS.md
 
-供 `code-review` 的 Standards 轴读取。机械规则（旧命名空间/品牌色禁词、`docs/` 过程性文档拦截、契约文件 `any` 棘轮、`src/web/` 禁 `window.alert()`、`chat.tsx`/`quick.tsx` 禁原生 `<select>`/`<details>`）已下沉至 [scripts/check-standards.mjs](./scripts/check-standards.mjs)（`npm run check`），本文件仅保留需审查判断的规则。
+供 `code-review` 的 Standards 轴读取。机械规则（旧命名空间/品牌色禁词、`docs/` 过程性文档拦截、`src/` 显式 `any` 棘轮、`src/web/` 禁 `window.alert()`、`chat.tsx`/`quick.tsx` 禁原生 `<select>`/`<details>`）已下沉至 [scripts/check-standards.mjs](./scripts/check-standards.mjs)（`npm run check`）。
 
 ## 1. 架构与宿主约束
 
@@ -11,9 +11,11 @@
 
 ## 2. 类型棘轮（存量保留，仅禁新增）
 
-- `tsconfig.json` 当前为 `noImplicitAny: false`（后续按模块收紧）。新增函数参数、返回值与公共接口须显式标注类型，避免无理由的 `any` / `as any`；契约文件显式 `any` 上限由 `npm run check` 强制。
+- 全仓通过 `strict: true` 启用 `noImplicitAny: true`。公共契约和模块边界须显式标注类型，简单局部辅助函数可依赖 TypeScript 推断。
+- `npm run check` 用 TypeScript AST 逐文件统计 `src/` 下所有 `.ts` / `.tsx` 的显式 `any`，未列入基线的文件上限为 0，存量减少时同步下调上限。
 
-## 3. 注释底线
+## 3. 注释与简洁性
 
 - 注释只解释非显而易见的意图、Zotero 宿主 quirk 或约束，避免复述代码行为。
 - 涉及历史权衡或难以回滚的决策，写入 `docs/adr/`。
+- **Anti-slop**：避免猜测未来需求的抽象、无意义的包装和冗余防御分支。将变通方案的注释视为重构信号，避免用注释长期掩盖问题。
