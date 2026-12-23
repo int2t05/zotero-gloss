@@ -35,17 +35,17 @@
         "noExplicitAny": "off"
       },
       "style": {
-        "noNonNullAssertion": "warn",
+        "noNonNullAssertion": "error",
         "useTemplate": "off"
       },
       "a11y": {
-        "useButtonType": "warn",
-        "noStaticElementInteractions": "warn",
-        "useKeyWithClickEvents": "warn",
-        "noAutofocus": "warn",
-        "useAltText": "warn",
-        "useAriaPropsSupportedByRole": "warn",
-        "useFocusableInteractive": "warn"
+        "useButtonType": "error",
+        "noStaticElementInteractions": "error",
+        "useKeyWithClickEvents": "error",
+        "noAutofocus": "error",
+        "useAltText": "error",
+        "useAriaPropsSupportedByRole": "error",
+        "useFocusableInteractive": "error"
       }
     }
   },
