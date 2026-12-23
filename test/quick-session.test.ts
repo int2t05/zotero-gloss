@@ -1,0 +1,233 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import path from "node:path";
+import * as esbuild from "esbuild";
+
+const root = path.resolve(import.meta.dirname, "..");
+
+/** 通过 esbuild 内存打包真实模块，仅 stub 宿主/外部依赖以便在 Node 中验证核心生命周期。 */
+async function loadQuickService() {
+  const stubs = new Map<string, string>([
+    ["./config", `export const getSettings = () => ({ targetLanguage: "简体中文", quickModel: "m", annotationTag: "AI" });`],
+    ["./ui/save-file", `export const saveReadingFile = async () => {};`],
+    ["./llm", `export const streamText = async () => "translated";`],
+    ["./paper", `export const refFromItem = (att) => att ? { libraryID: att.libraryID, itemKey: att.parentKey } : null;`],
+    ["./annotate", `export const resolveColor = () => "#ffd400"; export const saveSelectionAsHighlight = async () => "HL1"; export const sortIndex = () => "00001";`],
+    ["./vision", `export const toImageContent = (img) => ({ type: "image", data: img.data, mimeType: img.mimeType });`],
+  ]);
+
+  const res = await esbuild.build({
+    entryPoints: [path.join(root, "src/core/quick.ts")],
+    bundle: true,
+    format: "esm",
+    platform: "node",
+    write: false,
+    plugins: [
+      {
+        name: "stub-quick-deps",
+        setup(build) {
+          build.onResolve({ filter: /^\.\// }, (args) => {
+            if (stubs.has(args.path)) return { path: args.path, namespace: "stub" };
+            return null;
+          });
+          build.onLoad({ filter: /.*/, namespace: "stub" }, (args) => ({
+            contents: stubs.get(args.path)!,
+            loader: "js",
+          }));
+        },
+      },
+    ],
+  });
+
+  const code = res.outputFiles[0].text;
+  return import(`data:text/javascript;base64,${Buffer.from(code).toString("base64")}`);
+}
+
+async function loadSessionManager() {
+  const stubs = new Map<string, string>([
+    ["@earendil-works/pi-agent-core", `export class Agent { constructor() { this.state = { messages: [], isStreaming: false }; } subscribe() { return () => {}; } abort() {} }`],
+    ["./agents/engine", `export class CliAgentEngine { constructor() { this.state = { messages: [], isStreaming: false }; } subscribe() { return () => {}; } abort() {} }`],
+    ["./agents/engine-types", `export const extractEngineSnapshot = () => ({}); export const filterVisibleMessages = (m) => m;`],
+    ["./config", `export const getSettings = () => ({ model: "test-model", thinkingLevel: "low", autoConclusion: false });`],
+    ["./llm", `export const clampThinking = (_, l) => l; export const completeText = async () => "{}"; export const getModel = (id) => ({ id }); export const isCliModel = () => false; export const streamFn = async () => {};`],
+    ["./paper", `export const getItem = () => ({ key: "P1" }); export const paperKey = (r) => r.libraryID + ":" + r.itemKey; export const paperTitle = () => "Paper 1";`],
+    ["./prompts", `export const buildSystemPrompt = () => "";`],
+    ["./tools", `export const buildTools = () => [];`],
+    ["./vision", `export const modelSupportsImages = () => true; export const visionModelId = () => "v";`],
+    [
+      "./store",
+      `
+      const kv = new Map();
+      let seq = 0;
+      export const newSessionID = () => "s_new_" + (++seq);
+      export const createSession = async (meta) => ({ ...meta, created: 1, updated: 1, messageCount: 0 });
+      export const kvSet = async (k, v) => { kv.set(k, v); };
+      export const kvGet = async (k) => kv.get(k) ?? null;
+      export const getSession = async (id) => ({ id, libraryID: 1, itemKey: "PAPER1" });
+      export const listSessionsForPaper = async () => [];
+      export const loadMessages = async () => [];
+      export const saveMessages = async () => {};
+      export const updateSession = async () => {};
+      export const deleteSession = async () => {};
+      `,
+    ],
+  ]);
+
+  const res = await esbuild.build({
+    entryPoints: [path.join(root, "src/core/sessions.ts")],
+    bundle: true,
+    format: "esm",
+    platform: "node",
+    write: false,
+    plugins: [
+      {
+        name: "stub-session-deps",
+        setup(build) {
+          build.onResolve({ filter: /.*/ }, (args) => {
+            if (stubs.has(args.path)) return { path: args.path, namespace: "stub" };
+            return null;
+          });
+          build.onLoad({ filter: /.*/, namespace: "stub" }, (args) => ({
+            contents: stubs.get(args.path)!,
+            loader: "js",
+          }));
+        },
+      },
+    ],
+  });
+
+  const code = res.outputFiles[0].text;
+  return import(`data:text/javascript;base64,${Buffer.from(code).toString("base64")}`);
+}
+
+test("划词 agent 动作新建独立后台会话，追问复用，二次触发再次新建", async () => {
+  const prevZotero = (globalThis as any).Zotero;
+  (globalThis as any).Zotero = {
+    Items: { get: (id: number) => (id === 10 ? { libraryID: 1, parentKey: "PAPER1" } : null) },
+  };
+  try {
+    const { QuickService } = await loadQuickService();
+    let seq = 0;
+    const created: Array<{ ref: any; opts: any; id: string }> = [];
+    const opened: string[] = [];
+    const sent: Array<{ id: string; prompt: string }> = [];
+    const removed: string[] = [];
+    let activeSessionCalls = 0;
+
+    const sessions = {
+      async activeSessionId() {
+        activeSessionCalls++;
+        return "panel_active";
+      },
+      async create(ref: any, opts?: { activate?: boolean }) {
+        const id = `quick_${++seq}`;
+        created.push({ ref, opts, id });
+        return { id };
+      },
+      async open(id: string) {
+        opened.push(id);
+        return {
+          async send(prompt: string) {
+            sent.push({ id, prompt });
+            return 0;
+          },
+        };
+      },
+      async remove(id: string) {
+        removed.push(id);
+      },
+    };
+
+    const quick = new QuickService(sessions as any);
+    const action = { id: "explain", label: "解释", mode: "agent" as const, prompt: "解释：{text}" };
+    const sel = { text: "attention is all you need", pageLabel: "1" };
+
+    // 1. 首次触发：新建独立会话且不激活为面板当前会话
+    const job1 = await quick.start(action, 10, sel);
+    assert.ok(job1);
+    assert.equal(activeSessionCalls, 0);
+    assert.equal(created.length, 1);
+    assert.deepEqual(created[0].opts, { activate: false });
+    assert.equal(quick.job?.sessionId, "quick_1");
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].id, "quick_1");
+
+    // 2. 同一浮卡追问：复用原独立会话，不新建
+    await quick.submitAsk("再举个例子");
+    assert.equal(created.length, 1);
+    assert.equal(sent.length, 2);
+    assert.equal(sent[1].id, "quick_1");
+    assert.equal(sent[1].prompt, "再举个例子");
+
+    // 3. 再次触发划词动作：创建新的独立会话，不污染前一个
+    await quick.start(action, 10, { text: "layer norm", pageLabel: "2" });
+    assert.equal(created.length, 2);
+    assert.deepEqual(created[1].opts, { activate: false });
+    assert.equal(quick.job?.sessionId, "quick_2");
+    assert.equal(sent.length, 3);
+    assert.equal(sent[2].id, "quick_2");
+    assert.deepEqual(removed, []);
+  } finally {
+    (globalThis as any).Zotero = prevZotero;
+  }
+});
+
+test("划词建会话期间关闭浮卡时清理空会话，不继续打开或发送", async () => {
+  const prevZotero = (globalThis as any).Zotero;
+  (globalThis as any).Zotero = {
+    Items: { get: (id: number) => (id === 10 ? { libraryID: 1, parentKey: "PAPER1" } : null) },
+  };
+  try {
+    const { QuickService } = await loadQuickService();
+    let resolveCreate!: (meta: { id: string }) => void;
+    let openCalls = 0;
+    const removed: string[] = [];
+
+    const sessions = {
+      create() {
+        return new Promise<{ id: string }>((resolve) => {
+          resolveCreate = resolve;
+        });
+      },
+      async open() {
+        openCalls++;
+        return { send: async () => 0 };
+      },
+      async remove(id: string) {
+        removed.push(id);
+      },
+    };
+
+    const quick = new QuickService(sessions as any);
+    const pending = quick.start(
+      { id: "explain", label: "解释", mode: "agent", prompt: "{text}" },
+      10,
+      { text: "canceled passage", pageLabel: "3" },
+    );
+    quick.cancel();
+    resolveCreate({ id: "quick_orphan" });
+    await pending;
+
+    assert.deepEqual(removed, ["quick_orphan"]);
+    assert.equal(openCalls, 0);
+    assert.equal(quick.job, null);
+  } finally {
+    (globalThis as any).Zotero = prevZotero;
+  }
+});
+
+test("SessionManager.create 在 activate: false 时不覆盖活跃会话指针", async () => {
+  const { SessionManager } = await loadSessionManager();
+  const mgr = new SessionManager();
+  const ref = { libraryID: 1, itemKey: "PAPER1" };
+
+  // 先用默认方式创建并激活会话
+  const first = await mgr.create(ref);
+  assert.equal(first.id, "s_new_1");
+  assert.equal(await mgr.activeSessionId(ref, false), "s_new_1");
+
+  // 后台新建独立会话（不覆盖活跃指针）
+  const second = await mgr.create(ref, { activate: false });
+  assert.equal(second.id, "s_new_2");
+  assert.equal(await mgr.activeSessionId(ref, false), "s_new_1");
+});

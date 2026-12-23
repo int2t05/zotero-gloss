@@ -106,7 +106,10 @@ class GlossAddon implements GlossApi {
       () => {
         const job = this.quick.job;
         this.panel?.show();
-        if (job?.sessionId) globalEvents.emit({ type: "open-session", ...job.paper, sessionId: job.sessionId });
+        if (job?.sessionId) {
+          void this.sessions.setActive(job.paper, job.sessionId).catch((e) => Zotero.logError(e));
+          globalEvents.emit({ type: "open-session", ...job.paper, sessionId: job.sessionId });
+        }
         this.card?.close();
       },
     );

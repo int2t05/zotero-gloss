@@ -26,6 +26,15 @@ export function ReadingSection({
   setAction,
   reset,
 }: ReadingSectionProps) {
+  const moveAction = (index: number, delta: -1 | 1) => {
+    const nextIndex = index + delta;
+    if (nextIndex < 0 || nextIndex >= actions.length) return;
+    const next = [...actions];
+    const [item] = next.splice(index, 1);
+    next.splice(nextIndex, 0, item);
+    set("quickActions", next);
+  };
+
   return (
     <>
       <section hidden={!query && group !== "阅读"}>
@@ -173,7 +182,29 @@ export function ReadingSection({
               placeholder={a.mode === "translate" ? "例如：保留专业缩写，首次出现时补充中文全称" : "提示词，包含 {text}"}
               onInput={(e) => setAction(i, { prompt: (e.target as HTMLTextAreaElement).value })}
             />
-            <button onClick={() => set("quickActions", actions.filter((_, j) => j !== i))}>删除</button>
+            <div class="action-ops">
+              <button
+                type="button"
+                class="move-btn"
+                title="上移"
+                aria-label={`上移 ${a.label}`}
+                disabled={i === 0}
+                onClick={() => moveAction(i, -1)}
+              >
+                ↑
+              </button>
+              <button
+                type="button"
+                class="move-btn"
+                title="下移"
+                aria-label={`下移 ${a.label}`}
+                disabled={i === actions.length - 1}
+                onClick={() => moveAction(i, 1)}
+              >
+                ↓
+              </button>
+              <button type="button" onClick={() => set("quickActions", actions.filter((_, j) => j !== i))}>删除</button>
+            </div>
           </div>
         ))}
         <div class="row">
