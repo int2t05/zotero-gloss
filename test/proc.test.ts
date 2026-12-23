@@ -125,7 +125,7 @@ function makeStringPipe(text: string) {
   };
 }
 
-/** 临时安装 Zotero / ChromeUtils / Services / Components / IOUtils 宿主全局并加载全新 proc.ts 实例。 */
+/** 临时安装 Zotero / ChromeUtils / Services / Components / IOUtils 宿主全局并切换 subprocess 代理、清空 PATH 缓存。 */
 async function withFreshProc<T>(
   setup: {
     isWin?: boolean;
