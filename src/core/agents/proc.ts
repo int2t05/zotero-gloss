@@ -112,9 +112,14 @@ async function winNpmPrefix(env: Record<string, string | undefined>, homeDir: st
     });
     await proc.stdin.close().catch(() => undefined);
     const timer = setTimeout(() => proc.kill(), 5000);
-    const out = await readAll(proc.stdout, 4096);
-    clearTimeout(timer);
-    const { exitCode } = await proc.wait();
+    let out = "";
+    let exitCode = -1;
+    try {
+      out = await readAll(proc.stdout, 4096);
+      ({ exitCode } = await proc.wait());
+    } finally {
+      clearTimeout(timer);
+    }
     if (exitCode !== 0) return "";
     return out.split(/\r?\n/).map((l) => l.trim()).find(Boolean) || "";
   } catch (e) {

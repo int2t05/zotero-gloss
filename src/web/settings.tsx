@@ -102,8 +102,8 @@ function App() {
     }
   };
 
-  /** 立即持久化当前设置快照；无变更时跳过写入，失败时保留错误提示。 */
-  const persistNow = (next?: any, forceFeedback = false): boolean => {
+  /** 立即持久化当前设置快照；无变更时跳过写入，失败时保留错误提示；silent 用于卸载路径避免触发状态更新与定时器。 */
+  const persistNow = (next?: any, forceFeedback = false, silent = false): boolean => {
     if (saveTimerRef.current) {
       clearTimeout(saveTimerRef.current);
       saveTimerRef.current = null;
@@ -114,10 +114,10 @@ function App() {
     try {
       api.saveSettings(clone(target));
       lastSavedRef.current = serialized;
-      showStatus({ ok: true, text: "已保存" }, 2500);
+      if (!silent) showStatus({ ok: true, text: "已保存" }, 2500);
       return true;
     } catch (e: any) {
-      showStatus({ ok: false, text: `保存失败：${e?.message || e}` });
+      if (!silent) showStatus({ ok: false, text: `保存失败：${e?.message || e}` });
       return false;
     }
   };
@@ -147,21 +147,22 @@ function App() {
 
   // 页面关闭/切换时立即冲刷未落盘变更，避免刚切换开关就关窗口导致丢失
   useEffect(() => {
-    const flush = () => {
+    const flush = (silent = false) => {
       if (JSON.stringify(latestRef.current) !== lastSavedRef.current) {
-        persistNow(latestRef.current);
+        persistNow(latestRef.current, false, silent);
       }
     };
-    window.addEventListener("pagehide", flush);
-    window.addEventListener("beforeunload", flush);
+    const onHide = () => flush(false);
+    window.addEventListener("pagehide", onHide);
+    window.addEventListener("beforeunload", onHide);
     return () => {
-      window.removeEventListener("pagehide", flush);
-      window.removeEventListener("beforeunload", flush);
+      window.removeEventListener("pagehide", onHide);
+      window.removeEventListener("beforeunload", onHide);
+      flush(true);
       if (clearStatusTimerRef.current) {
         clearTimeout(clearStatusTimerRef.current);
         clearStatusTimerRef.current = null;
       }
-      flush();
     };
   }, []);
 
