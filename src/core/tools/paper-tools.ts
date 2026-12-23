@@ -75,6 +75,7 @@ export function paperTools(ctx: ToolContext): Tool[] {
         lines.push("", "No section headings detected; use paper_search or read by pages.");
       }
       const includeOutline = p.include_outline !== false;
+      // 脉络随附件缓存，传 item 以命中多 PDF 场景下的当前附件。
       const outline =
         includeOutline && !ctx.sharedAttachmentID
           ? await loadCachedOutline({ libraryID: item.libraryID, itemKey: item.key })

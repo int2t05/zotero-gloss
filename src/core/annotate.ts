@@ -5,7 +5,7 @@ import { colorRoles, readingColors } from "../shared/reading-colors";
 import { getSettings } from "./config";
 import { getMainAttachment, resolveAnnotation } from "./paper";
 import { ensureReader, getPageCount, getPageData, getPageLabel, getCurrentPageIndex } from "./reader-utils";
-import { buildCharIndex, findQuote, getRangeRects, type PdfChar } from "./text";
+import { buildCharIndex, findQuote, getRangeRects, pageOrder, type PdfChar } from "./text";
 import { COMMENT_LIMIT, markdownToComment } from "../shared/note-format";
 
 export function resolveColor(color?: string): string {
@@ -37,20 +37,6 @@ async function pdfAttachmentOf(item: any): Promise<any> {
   const att = await getMainAttachment(item);
   if (!att || !att.isPDFAttachment?.()) throw new Error("该文献没有 PDF 附件，无法创建批注");
   return att;
-}
-
-function pageOrder(count: number, hint: number | null): number[] {
-  const order: number[] = [];
-  if (hint !== null && hint >= 0 && hint < count) {
-    order.push(hint);
-    for (let d = 1; d < count; d++) {
-      if (hint - d >= 0) order.push(hint - d);
-      if (hint + d < count) order.push(hint + d);
-    }
-  } else {
-    for (let i = 0; i < count; i++) order.push(i);
-  }
-  return order;
 }
 
 interface Located {

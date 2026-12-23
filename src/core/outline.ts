@@ -23,7 +23,7 @@ import { getItem, getMainAttachment, getPaperText, paperKey, paperMetadata, refF
 import { getPageData } from "./reader-utils";
 import { charsText } from "./annotate";
 import { kvDelete, kvGet, kvSet } from "./store";
-import { buildCharIndex, findQuote, getRangeRects, normalizeForMatch } from "./text";
+import { buildCharIndex, findQuote, getRangeRects, hasMultipleMatches, normalizeForMatch } from "./text";
 
 export type OutlineState =
   | { status: "idle" }
@@ -38,6 +38,25 @@ export interface OutlineChange {
 }
 
 const KV_PREFIX = "outline:v1:";
+
+function legacyOutlineCacheKey(att: any): string | null {
+  const parent = att?.parentItem;
+  if (!parent || !att?.isPDFAttachment?.()) return null;
+  const pdfs = Zotero.Items.get(parent.getAttachments()).filter((a: any) => !a.deleted && a.isPDFAttachment?.());
+  if (pdfs.length !== 1 || pdfs[0].id !== att.id) return null;
+  const parentRef = refFromItem(parent);
+  return parentRef ? KV_PREFIX + paperKey(parentRef) : null;
+}
+
+/** 解析脉络缓存的唯一权威键（PDF 优先绑定附件键，避免多附件串读；否则回退到 ref）。 */
+async function resolveOutlineCacheKey(ref: PaperRef): Promise<{ att: any; cacheKey: string }> {
+  const item = getItem(ref);
+  const att = await getMainAttachment(item);
+  const target: PaperRef = att?.isPDFAttachment?.()
+    ? { libraryID: att.libraryID, itemKey: att.key }
+    : ref;
+  return { att, cacheKey: KV_PREFIX + paperKey(target) };
+}
 
 export class OutlineService {
   readonly changes = new Emitter<OutlineChange>();
@@ -91,7 +110,10 @@ export class OutlineService {
     const key = paperKey(ref);
     this.queue = this.queue.filter((q) => paperKey(q) !== key);
     if (this.current?.key === key) this.current.ctrl.abort();
-    await kvDelete(KV_PREFIX + key);
+    const { att, cacheKey } = await resolveOutlineCacheKey(ref);
+    await kvDelete(cacheKey);
+    const legacyKey = legacyOutlineCacheKey(att);
+    if (legacyKey && legacyKey !== cacheKey) await kvDelete(legacyKey);
     this.set(ref, { status: "idle" });
   }
 
@@ -106,7 +128,8 @@ export class OutlineService {
         try {
           const outline = await this.run(ref, job.ctrl.signal);
           if (job.ctrl.signal.aborted) continue;
-          await kvSet(KV_PREFIX + paperKey(ref), JSON.stringify(outline));
+          const { cacheKey } = await resolveOutlineCacheKey(ref);
+          await kvSet(cacheKey, JSON.stringify(outline));
           this.set(ref, { status: "ready", outline });
         } catch (e: any) {
           if (this.disposed) return;
@@ -218,17 +241,14 @@ export class OutlineService {
 /** Cached outline without touching the service state (for agent tools). */
 export async function loadCachedOutline(ref: PaperRef): Promise<PaperOutline | null> {
   try {
-    const item = getItem(ref);
-    const att = await getMainAttachment(item);
-    const key = att?.isPDFAttachment?.() ? { libraryID: att.libraryID, itemKey: att.key } : ref;
-    let raw = await kvGet(KV_PREFIX + paperKey(key));
+    const { att, cacheKey } = await resolveOutlineCacheKey(ref);
+    let raw = await kvGet(cacheKey);
     // 旧缓存没有附件标识。仅在唯一 PDF 时迁移，避免附件排序变化导致旧脉络串到另一篇。
-    const parent = att?.parentItem;
-    if (!raw && parent && att.isPDFAttachment?.()) {
-      const pdfs = Zotero.Items.get(parent.getAttachments()).filter((a: any) => !a.deleted && a.isPDFAttachment?.());
-      if (pdfs.length === 1 && pdfs[0].id === att.id) {
-        raw = await kvGet(KV_PREFIX + paperKey(refFromItem(parent)!));
-        if (raw) await kvSet(KV_PREFIX + paperKey(key), raw);
+    if (!raw) {
+      const legacyKey = legacyOutlineCacheKey(att);
+      if (legacyKey && legacyKey !== cacheKey) {
+        raw = await kvGet(legacyKey);
+        if (raw) await kvSet(cacheKey, raw);
       }
     }
     const o = raw ? (JSON.parse(raw) as PaperOutline) : null;
@@ -288,7 +308,7 @@ export async function resolveAnchor(reader: any, anchor: OutlineAnchor): Promise
         if (box) region = { pageIndex, box, focus: [], isFigure: true, query: anchor.caption };
       } else if (anchor.quote) {
         const query = normalizeForMatch(anchor.quote);
-        if (query && index.text.indexOf(query) !== index.text.lastIndexOf(query)) {
+        if (hasMultipleMatches(index.text, query)) {
           return { ...region, ambiguous: true };
         }
         const m = findQuote(chars, anchor.quote, index);
