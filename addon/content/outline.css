@@ -1,5 +1,6 @@
-/* 文章脉络: outline laid over the reader's left margin + translucent jump guide. */
-.glo-root {
+/* 文章脉络: outline inside Zotero native left sidebar (with fallback overlay) + translucent jump guide. */
+.glo-root,
+.glo-sidebar-host {
   --glo-fg: var(--gl-fg);
   --glo-muted: var(--gl-muted);
   --glo-faint: var(--gl-faint);
@@ -9,13 +10,54 @@
   --glo-accent: var(--gl-accent);
   --glo-hover: var(--gl-hover);
   --glo-accent-soft: var(--gl-accent-bg);
+  font: message-box;
+  font-size: 12px;
+  color: var(--glo-fg);
+}
+.glo-root {
   position: fixed;
   inset: 0;
   pointer-events: none;
   z-index: 2147482500;
-  font: message-box;
-  font-size: 12px;
-  color: var(--glo-fg);
+}
+.glo-sidebar-host {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: transparent;
+}
+.glo-sidebar-host .glo-gutter {
+  position: static;
+  flex: 1 1 auto;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  min-height: 0;
+  border-radius: 0;
+  border: none;
+  box-shadow: none;
+  background: transparent;
+  backdrop-filter: none;
+  opacity: 1;
+}
+.glo-sidebar-host .glo-head {
+  cursor: default;
+  padding: 6px 6px 4px 8px;
+}
+.glo-sidebar-host .glo-btn {
+  opacity: 0.72;
+}
+.glo-sidebar-host .glo-gutter:hover .glo-btn,
+.glo-sidebar-host .glo-btn:hover {
+  opacity: 1;
+}
+.glo-sidebar-host .glo-modelbar {
+  padding: 0 8px 5px 8px;
+}
+.glo-sidebar-host .glo-one {
+  margin: 0 8px 6px;
 }
 .glo-gutter[hidden],
 .glo-resizer[hidden],

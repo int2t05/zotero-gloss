@@ -79,5 +79,5 @@ export interface Geometry {
   sdt: any;
 }
 
-/** docked: 独立分栏，PDF 右移；floating: 窄窗下浮于页边；pill: 收起为边缘标签；none: 隐藏。 */
-export type Mode = "docked" | "floating" | "pill" | "none";
+/** sidebar: 挂载于 Zotero 原生左侧边栏；docked/floating/pill: 兼容回退模式；none: 隐藏。 */
+export type Mode = "sidebar" | "docked" | "floating" | "pill" | "none";

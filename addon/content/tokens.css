@@ -8,6 +8,7 @@
 :root.gl-tokens,
 .gl-root,
 .glo-root,
+.glo-sidebar-host,
 .glo-lb-hover,
 .glo-lb-overlay {
   /* 基础色板（优先继承 Zotero 原生语义变量） */
@@ -53,6 +54,7 @@
   :root.gl-tokens,
   .gl-root,
   .glo-root,
+  .glo-sidebar-host,
   .glo-lb-hover,
   .glo-lb-overlay {
     --gl-bg: var(--material-background, #1e1f22);
