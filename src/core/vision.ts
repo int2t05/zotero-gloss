@@ -25,21 +25,29 @@ export interface RenderedRegion {
   selection?: import("./quick").Selection;
 }
 
-function norm(r: number[]): number[] {
-  return [Math.min(r[0], r[2]), Math.min(r[1], r[3]), Math.max(r[0], r[2]), Math.max(r[1], r[3])];
+function norm(r: number[]): [number, number, number, number] {
+  const x1 = r[0] ?? 0;
+  const y1 = r[1] ?? 0;
+  const x2 = r[2] ?? 0;
+  const y2 = r[3] ?? 0;
+  return [Math.min(x1, x2), Math.min(y1, y2), Math.max(x1, x2), Math.max(y1, y2)];
 }
 
 /** Convert a top-left-origin fractional region {x,y,w,h} (0–1) to a PDF rect. */
 export function fractionToRect(view: number[], f: { x: number; y: number; w: number; h: number }): number[] {
-  const W = view[2] - view[0];
-  const H = view[3] - view[1];
+  const vx1 = view[0] ?? 0;
+  const vy1 = view[1] ?? 0;
+  const vx2 = view[2] ?? 0;
+  const vy2 = view[3] ?? 0;
+  const W = vx2 - vx1;
+  const H = vy2 - vy1;
   const clamp01 = (v: number) => Math.max(0, Math.min(1, Number(v) || 0));
   const x = clamp01(f.x);
   const y = clamp01(f.y);
   const w = Math.max(0.02, Math.min(1 - x, clamp01(f.w) || 1));
   const h = Math.max(0.02, Math.min(1 - y, clamp01(f.h) || 1));
-  const x1 = view[0] + x * W;
-  const y2 = view[3] - y * H;
+  const x1 = vx1 + x * W;
+  const y2 = vy2 - y * H;
   return [x1, y2 - h * H, x1 + w * W, y2];
 }
 
@@ -59,8 +67,14 @@ export async function renderRegion(reader: any, pageIndex: number, rect?: number
   if (pageIndex < 0 || pageIndex >= doc.numPages) throw new Error(`页码超出范围（共 ${doc.numPages} 页）`);
   const page = waive(await doc.getPage(pageIndex + 1));
   const view = Array.from(page.view as number[]);
-  let r = rect ? norm(rect) : view;
-  r = [Math.max(r[0], view[0]), Math.max(r[1], view[1]), Math.min(r[2], view[2]), Math.min(r[3], view[3])];
+  const rawRect = rect ? norm(rect) : norm(view);
+  const viewRect = norm(view);
+  const r: [number, number, number, number] = [
+    Math.max(rawRect[0], viewRect[0]),
+    Math.max(rawRect[1], viewRect[1]),
+    Math.min(rawRect[2], viewRect[2]),
+    Math.min(rawRect[3], viewRect[3]),
+  ];
   const wPt = r[2] - r[0];
   const hPt = r[3] - r[1];
   if (wPt < 2 || hPt < 2) throw new Error("区域太小");
@@ -179,7 +193,7 @@ export async function captureSdtRegion(win: any, reader: any, sel: SelectedRegio
     rect: sel.rect,
     pageView,
     isSdtCapture: true,
-    selection: sel.selection,
+    ...(sel.selection !== undefined ? { selection: sel.selection } : {}),
   };
 }
 
@@ -233,6 +247,6 @@ export async function describeImage(img: { data: string; mimeType: string }, que
         },
       ],
     },
-    { model: id, signal },
+    { model: id, ...(signal ? { signal } : {}) },
   );
 }

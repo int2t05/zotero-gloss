@@ -21,7 +21,7 @@ export function normalizeArxivId(input: string): string {
     s.match(/arxiv\.org\/(?:abs|pdf|html)\/([^?#\s]+?)(?:\.pdf)?(?:[?#].*)?$/i) ||
     s.match(/^(?:arxiv:)?\s*(\d{4}\.\d{4,5}(?:v\d+)?)$/i) ||
     s.match(/^(?:arxiv:)?\s*([a-z-]+(?:\.[A-Z]{2})?\/\d{7}(?:v\d+)?)$/i);
-  return m ? m[1] : s;
+  return m?.[1] || s;
 }
 
 function text(el: Element | null | undefined): string {
@@ -60,7 +60,7 @@ export async function arxivSearch(
     sortBy: opts.sortBy || "relevance",
     sortOrder: "descending",
   });
-  const res = await httpGet(`https://export.arxiv.org/api/query?${params}`, { signal: opts.signal });
+  const res = await httpGet(`https://export.arxiv.org/api/query?${params}`, opts.signal ? { signal: opts.signal } : {});
   if (!res.ok) throw new Error(`arXiv API HTTP ${res.status}`);
   const xml = await res.text();
   const total = Number(xml.match(/<opensearch:totalResults[^>]*>(\d+)</)?.[1] || 0);
@@ -68,7 +68,7 @@ export async function arxivSearch(
 }
 
 export async function arxivGet(id: string, signal?: AbortSignal): Promise<ArxivEntry | null> {
-  const res = await httpGet(`https://export.arxiv.org/api/query?id_list=${encodeURIComponent(normalizeArxivId(id))}`, { signal });
+  const res = await httpGet(`https://export.arxiv.org/api/query?id_list=${encodeURIComponent(normalizeArxivId(id))}`, signal ? { signal } : {});
   if (!res.ok) throw new Error(`arXiv API HTTP ${res.status}`);
   const entries = parseAtom(await res.text());
   return entries.find((e) => e.title && e.title !== "Error") || null;
@@ -86,7 +86,7 @@ export async function arxivSections(id: string, signal?: AbortSignal): Promise<A
   const key = normalizeArxivId(id);
   const cached = htmlCache.get(key);
   if (cached !== undefined) return cached;
-  const res = await httpGet(`https://arxiv.org/html/${key}`, { signal });
+  const res = await httpGet(`https://arxiv.org/html/${key}`, signal ? { signal } : {});
   if (!res.ok) {
     htmlCache.set(key, null);
     return null;
@@ -135,7 +135,7 @@ export async function scholarSearch(
   if (opts.yearTo) params.set("as_yhi", String(opts.yearTo));
   let blocked = "";
   try {
-    const res = await httpGet(`https://scholar.google.com/scholar?${params}`, { signal: opts.signal });
+    const res = await httpGet(`https://scholar.google.com/scholar?${params}`, opts.signal ? { signal: opts.signal } : {});
     const html = await res.text();
     if (res.ok && !/gs_captcha|unusual traffic|id="recaptcha"/i.test(html)) {
       const doc = parseHTML(html);
@@ -144,13 +144,15 @@ export async function scholarSearch(
         const a = r.querySelector(".gs_rt a");
         const titleEl = r.querySelector(".gs_rt");
         const cited = Array.from(r.querySelectorAll(".gs_fl a")).find((x) => /Cited by/.test(x.textContent || ""));
+        const citedBy = cited ? Number((cited.textContent || "").replace(/\D/g, "")) || undefined : undefined;
+        const pdf = r.querySelector(".gs_or_ggsm a")?.getAttribute("href") || undefined;
         results.push({
           title: text(a || titleEl).replace(/^\[(PDF|HTML|BOOK|CITATION|B)\]\s*/g, ""),
           url: a?.getAttribute("href") || "",
           authorsVenue: text(r.querySelector(".gs_a")),
           snippet: text(r.querySelector(".gs_rs")),
-          citedBy: cited ? Number((cited.textContent || "").replace(/\D/g, "")) || undefined : undefined,
-          pdf: r.querySelector(".gs_or_ggsm a")?.getAttribute("href") || undefined,
+          ...(citedBy !== undefined ? { citedBy } : {}),
+          ...(pdf !== undefined ? { pdf } : {}),
         });
         if (results.length >= (opts.max || 10)) break;
       }
@@ -170,7 +172,7 @@ export async function scholarSearch(
     fields: "title,authors,year,venue,abstract,citationCount,externalIds,url,openAccessPdf",
   });
   if (opts.yearFrom || opts.yearTo) ss.set("year", `${opts.yearFrom || ""}-${opts.yearTo || ""}`);
-  const res = await httpGet(`https://api.semanticscholar.org/graph/v1/paper/search?${ss}`, { signal: opts.signal });
+  const res = await httpGet(`https://api.semanticscholar.org/graph/v1/paper/search?${ss}`, opts.signal ? { signal: opts.signal } : {});
   if (!res.ok) throw new Error(`${blocked}；Semantic Scholar 回退也失败（HTTP ${res.status}）`);
   const data = await res.json();
   return {

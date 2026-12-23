@@ -57,8 +57,18 @@ export async function prepareImport(reader: any, outline: PaperOutline) {
         continue;
       }
       const start = index.map[pos], end = index.map[pos + quote.length - 1];
+      if (start === undefined || end === undefined) {
+        skipped++;
+        continue;
+      }
       const rects = getRangeRects(chars, start, end);
-      if (!rects.length || rects.some(r => !r.every(Number.isFinite) || r[0] >= r[2] || r[1] >= r[3])) {
+      if (
+        !rects.length ||
+        rects.some((r) => {
+          const [x0, y0, x1, y1] = r;
+          return !r.every(Number.isFinite) || x0 === undefined || y0 === undefined || x1 === undefined || y1 === undefined || x0 >= x1 || y0 >= y1;
+        })
+      ) {
         skipped++;
         continue;
       }
@@ -87,8 +97,16 @@ export async function prepareImport(reader: any, outline: PaperOutline) {
         labels.set(pageIndex, pageLabel);
       }
       items.set(key, {
-        pageIndex, rects, viewBox, start, pageLabel, text: charsText(chars, start, end),
-        comment, existingKey: old?.key, color: colors[role], tags: ["脉络", tag],
+        pageIndex,
+        rects,
+        viewBox,
+        start,
+        pageLabel,
+        text: charsText(chars, start, end),
+        comment,
+        ...(old?.key ? { existingKey: old.key } : {}),
+        color: colors[role] ?? colors["gray"] ?? "#a28ae5",
+        tags: ["脉络", tag],
       });
     }
   }

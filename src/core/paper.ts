@@ -112,7 +112,7 @@ export function paperMetadata(item: any): Record<string, string> {
     abstract: get("abstractNote"),
   };
   const tags = (item.getTags?.() || []).map((t: any) => t.tag);
-  if (tags.length) meta.tags = tags.join(", ");
+  if (tags.length) meta["tags"] = tags.join(", ");
   for (const k of Object.keys(meta)) if (!meta[k]) delete meta[k];
   return meta;
 }
@@ -158,7 +158,7 @@ export async function getPaperText(item: any): Promise<PaperText> {
     textCache.set(att.id, { at: Date.now(), text: result });
     if (textCache.size > CACHE_MAX) {
       const oldest = [...textCache.entries()].sort((a, b) => a[1].at - b[1].at)[0];
-      textCache.delete(oldest[0]);
+      if (oldest) textCache.delete(oldest[0]);
     }
     return result;
   })();

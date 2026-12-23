@@ -70,7 +70,7 @@ export function parseNpmrcPrefix(content: string): string {
     const line = raw.trim();
     if (!line || line.startsWith("#") || line.startsWith(";")) continue;
     const m = line.match(/^prefix\s*=\s*(.+?)\s*$/i);
-    if (!m) continue;
+    if (!m?.[1]) continue;
     return m[1].replace(/^(['"])(.*)\1$/, "$2").trim();
   }
   return "";
@@ -78,19 +78,19 @@ export function parseNpmrcPrefix(content: string): string {
 
 /** Windows 额外可执行文件搜索目录（覆盖自定义 npm prefix 与常见安装位置，按优先级去重）。 */
 export function winExtraDirs(env: Record<string, string | undefined>, homeDir: string, npmPrefix = ""): string[] {
-  const appData = (env.APPDATA || "").trim();
-  const localAppData = (env.LOCALAPPDATA || "").trim();
-  const volta = (env.VOLTA_HOME || "").trim() || (localAppData && `${localAppData}\\Volta`);
-  const programFiles = (env.ProgramFiles || env.PROGRAMFILES || "").trim();
+  const appData = (env["APPDATA"] || "").trim();
+  const localAppData = (env["LOCALAPPDATA"] || "").trim();
+  const volta = (env["VOLTA_HOME"] || "").trim() || (localAppData && `${localAppData}\\Volta`);
+  const programFiles = (env["ProgramFiles"] || env["PROGRAMFILES"] || "").trim();
   const raw = [
-    (env.NPM_CONFIG_PREFIX || env.npm_config_prefix || "").trim(),
+    (env["NPM_CONFIG_PREFIX"] || env["npm_config_prefix"] || "").trim(),
     npmPrefix.trim(),
     localAppData && `${localAppData}\\agy\\bin`,
     appData && `${appData}\\npm`,
     homeDir && `${homeDir}\\.local\\bin`,
     homeDir && `${homeDir}\\.bun\\bin`,
     volta && `${volta}\\bin`,
-    (env.NVM_SYMLINK || "").trim(),
+    (env["NVM_SYMLINK"] || "").trim(),
     programFiles && `${programFiles}\\nodejs`,
   ];
   const seen = new Set<string>();
@@ -108,7 +108,7 @@ export function winExtraDirs(env: Record<string, string | undefined>, homeDir: s
 
 /** 读取 Windows 自定义 npm 全局目录：优先环境变量与 `~/.npmrc`，缺失时回退执行 `npm prefix -g`。 */
 async function winNpmPrefix(env: Record<string, string | undefined>, homeDir: string, prelimPath: string): Promise<string> {
-  const fromEnv = (env.NPM_CONFIG_PREFIX || env.npm_config_prefix || "").trim();
+  const fromEnv = (env["NPM_CONFIG_PREFIX"] || env["npm_config_prefix"] || "").trim();
   if (fromEnv) return fromEnv;
   if (homeDir) {
     try {
@@ -121,7 +121,7 @@ async function winNpmPrefix(env: Record<string, string | undefined>, homeDir: st
   }
   try {
     let npmCmd = "";
-    for (const candidate of winSearchCandidates("npm", prelimPath, env.PATHEXT)) {
+    for (const candidate of winSearchCandidates("npm", prelimPath, env["PATHEXT"])) {
       if (await isRegularExecutable(candidate)) {
         npmCmd = candidate;
         break;

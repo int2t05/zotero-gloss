@@ -147,10 +147,11 @@ export function clampThinking(model: Model<Api>, level: string): string {
   const idx = EFFORT_ORDER.indexOf(level as (typeof EFFORT_ORDER)[number]);
   for (let d = 1; d < EFFORT_ORDER.length; d++) {
     for (const j of [idx + d, idx - d]) {
-      if (j >= 0 && j < EFFORT_ORDER.length && levels.includes(EFFORT_ORDER[j])) return EFFORT_ORDER[j];
+      const e = EFFORT_ORDER[j];
+      if (e && levels.includes(e)) return e;
     }
   }
-  return levels[levels.length - 1];
+  return levels[levels.length - 1] ?? "off";
 }
 
 function requireApiKey(): string {
@@ -169,12 +170,18 @@ export async function completeText(
 ): Promise<string> {
   const model = getModel(opts.model || getSettings().quickModel);
   const reasoning = opts.reasoning && opts.reasoning !== "off" ? clampThinking(model, opts.reasoning) : undefined;
-  if (isCliModel(model.id)) return cliComplete(model.id, { ...contextToPrompt(context), reasoning, signal: opts.signal });
+  if (isCliModel(model.id)) {
+    return cliComplete(model.id, {
+      ...contextToPrompt(context),
+      ...(reasoning !== undefined ? { reasoning } : {}),
+      ...(opts.signal ? { signal: opts.signal } : {}),
+    });
+  }
   const msg: AssistantMessage = await models.completeSimple(model, context, {
     apiKey: requireApiKey(),
-    reasoning: reasoning as any,
-    signal: opts.signal,
-    maxTokens: opts.maxTokens,
+    ...(reasoning !== undefined ? { reasoning: reasoning as any } : {}),
+    ...(opts.signal ? { signal: opts.signal } : {}),
+    ...(opts.maxTokens !== undefined ? { maxTokens: opts.maxTokens } : {}),
   });
   if (msg.stopReason === "error" || msg.stopReason === "aborted") {
     throw new Error(msg.errorMessage || `请求失败 (${msg.stopReason})`);
@@ -194,8 +201,14 @@ export function pickThinking(model: Model<Api>, level: string): string | undefin
   const levels = thinkingLevelsOf(model);
   if (levels.includes(level)) return level;
   const idx = EFFORT_ORDER.indexOf(level as (typeof EFFORT_ORDER)[number]);
-  for (let j = idx - 1; j >= 0; j--) if (levels.includes(EFFORT_ORDER[j])) return EFFORT_ORDER[j];
-  for (let j = idx + 1; j < EFFORT_ORDER.length; j++) if (levels.includes(EFFORT_ORDER[j])) return EFFORT_ORDER[j];
+  for (let j = idx - 1; j >= 0; j--) {
+    const e = EFFORT_ORDER[j];
+    if (e && levels.includes(e)) return e;
+  }
+  for (let j = idx + 1; j < EFFORT_ORDER.length; j++) {
+    const e = EFFORT_ORDER[j];
+    if (e && levels.includes(e)) return e;
+  }
   return undefined;
 }
 
@@ -207,12 +220,22 @@ export async function streamText(
 ): Promise<string> {
   const model = getModel(opts.model || getSettings().quickModel);
   const reasoning = opts.reasoning && opts.reasoning !== "off" ? clampThinking(model, opts.reasoning) : undefined;
-  if (isCliModel(model.id)) return cliComplete(model.id, { ...contextToPrompt(context), reasoning, signal: opts.signal }, onEvent);
+  if (isCliModel(model.id)) {
+    return cliComplete(
+      model.id,
+      {
+        ...contextToPrompt(context),
+        ...(reasoning !== undefined ? { reasoning } : {}),
+        ...(opts.signal ? { signal: opts.signal } : {}),
+      },
+      onEvent,
+    );
+  }
   const stream = models.streamSimple(model, context, {
     apiKey: requireApiKey(),
-    reasoning: reasoning as any,
-    signal: opts.signal,
-    maxTokens: opts.maxTokens,
+    ...(reasoning !== undefined ? { reasoning: reasoning as any } : {}),
+    ...(opts.signal ? { signal: opts.signal } : {}),
+    ...(opts.maxTokens !== undefined ? { maxTokens: opts.maxTokens } : {}),
   });
   let text = "";
   let thinking = "";
@@ -247,7 +270,11 @@ function contextToPrompt(context: Context): { systemPrompt?: string; prompt: str
     if (!text) continue;
     parts.push(multi ? `${m.role === "assistant" ? "Assistant" : "User"}: ${text}` : text);
   }
-  return { systemPrompt: context.systemPrompt, prompt: parts.join("\n\n"), images };
+  return {
+    ...(context.systemPrompt !== undefined ? { systemPrompt: context.systemPrompt } : {}),
+    prompt: parts.join("\n\n"),
+    images,
+  };
 }
 
 /** Round-trip a tiny prompt through any model (API or CLI). */

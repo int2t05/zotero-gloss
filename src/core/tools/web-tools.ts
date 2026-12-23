@@ -60,7 +60,11 @@ export function webTools(ctx: ToolContext): Tool[] {
       sort_by: Type.Optional(Type.Union([Type.Literal("relevance"), Type.Literal("submittedDate"), Type.Literal("lastUpdatedDate")])),
     }),
     async execute(_id, p, signal) {
-      const r = await arxivSearch(p.query, { max: p.max_results, sortBy: p.sort_by, signal });
+      const r = await arxivSearch(p.query, {
+        ...(p.max_results !== undefined ? { max: p.max_results } : {}),
+        ...(p.sort_by !== undefined ? { sortBy: p.sort_by } : {}),
+        ...(signal ? { signal } : {}),
+      });
       if (!r.entries.length) return ok(`No arXiv results for "${p.query}".`, { count: 0 });
       const lines = r.entries.map(
         (e, i) =>
@@ -131,7 +135,12 @@ export function webTools(ctx: ToolContext): Tool[] {
       year_to: Type.Optional(Type.Number()),
     }),
     async execute(_id, p, signal) {
-      const r = await scholarSearch(p.query, { max: p.max_results, yearFrom: p.year_from, yearTo: p.year_to, signal });
+      const r = await scholarSearch(p.query, {
+        ...(p.max_results !== undefined ? { max: p.max_results } : {}),
+        ...(p.year_from !== undefined ? { yearFrom: p.year_from } : {}),
+        ...(p.year_to !== undefined ? { yearTo: p.year_to } : {}),
+        ...(signal ? { signal } : {}),
+      });
       if (!r.results.length) return ok(`No results (${r.source}).`, { count: 0 });
       const lines = r.results.map(
         (x, i) =>

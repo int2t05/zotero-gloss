@@ -178,16 +178,18 @@ export class CliAgentEngine implements AgentEngine {
       let prompt = userText(userMsg).trim() || "请看这张图。";
       if (context) prompt = `<conversation_so_far>\n${context}\n</conversation_so_far>\n\n${prompt}`;
       const images = userImages(userMsg);
+      const effort = mapEffort(provider, st.thinkingLevel, model, parseAgyCatalogJson(settings.cliAgyCatalog));
+      const newSessionId = provider === "claude-code" && !resume ? crypto.randomUUID() : undefined;
       const spec: CliTurnSpec = {
         prompt,
         systemPrompt: cliSystemPrompt,
         instructionsInWorkspace: provider === "codex",
         model,
-        effort: mapEffort(provider, st.thinkingLevel, model, parseAgyCatalogJson(settings.cliAgyCatalog)),
-        resumeId: resume?.nativeId,
-        newSessionId: provider === "claude-code" && !resume ? crypto.randomUUID() : undefined,
+        ...(effort !== undefined ? { effort } : {}),
+        ...(resume?.nativeId !== undefined ? { resumeId: resume.nativeId } : {}),
+        ...(newSessionId !== undefined ? { newSessionId } : {}),
         isolate: settings.cliIsolateConfig,
-        agyMode: settings.cliAgyMode || undefined,
+        ...(settings.cliAgyMode ? { agyMode: settings.cliAgyMode } : {}),
       };
       if (images.length) {
         if (provider === "claude-code") spec.images = images;
@@ -213,7 +215,7 @@ export class CliAgentEngine implements AgentEngine {
       this.ctrl = null;
     }
 
-    dispatch(translator.finish({ aborted, error }));
+    dispatch(translator.finish(error !== undefined ? { aborted, error } : { aborted }));
     if (nativeId) {
       await setCliState(this.sessionId, { provider, nativeId, synced: st.messages.length }).catch((e) => Zotero.logError(e));
     }
