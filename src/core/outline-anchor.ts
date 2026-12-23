@@ -38,7 +38,7 @@ export function parseFigureLabel(label: string): { kind: "figure" | "table"; num
   const m = String(label)
     .trim()
     .match(/^(figure|fig\.?|table|tab\.?|图|表)\s*([0-9]+|[IVXLC]+)/i);
-  if (!m) return null;
+  if (!m?.[1] || !m[2]) return null;
   const w = m[1].toLowerCase();
   return { kind: w.startsWith("t") || w === "表" ? "table" : "figure", num: m[2] };
 }
@@ -47,7 +47,7 @@ export function parseFigureLabel(label: string): { kind: "figure" | "table"; num
 export function captionRegex(label: string): RegExp | null {
   const p = parseFigureLabel(label);
   if (!p) return null;
-  const words = p.kind === "table" ? `(?:${FIG_WORDS.table}|${FIG_WORDS.表})` : `(?:${FIG_WORDS.figure}|${FIG_WORDS.图})`;
+  const words = p.kind === "table" ? `(?:${FIG_WORDS["table"]}|${FIG_WORDS["表"]})` : `(?:${FIG_WORDS["figure"]}|${FIG_WORDS["图"]})`;
   return new RegExp(`(^|\\n)\\s*${words}\\s*${p.num}\\s*[:.:：|]`, "i");
 }
 
@@ -57,10 +57,12 @@ export function findCaptionPage(pages: string[], label: string, hint: number): {
   if (!re) return null;
   const order = [hint, ...pages.map((_, i) => i).filter((i) => i !== hint)].filter((i) => i >= 0 && i < pages.length);
   for (const p of order) {
-    const m = pages[p].match(re);
+    const pageText = pages[p];
+    if (pageText === undefined) continue;
+    const m = pageText.match(re);
     if (m) {
-      const start = (m.index || 0) + m[1].length;
-      const line = pages[p].slice(start).split("\n")[0].trim();
+      const start = (m.index || 0) + (m[1]?.length ?? 0);
+      const line = (pageText.slice(start).split("\n")[0] ?? "").trim();
       return { page: p, caption: line.slice(0, 90) };
     }
   }
@@ -96,7 +98,7 @@ export function validateAnchors(outline: PaperOutline, pages: string[]): { total
       if (a.caption) {
         const p = findQuotePage(index, a.caption, hint);
         if (p !== -1) {
-          out.push({ page: p + 1, figure: a.figure, caption: a.caption });
+          out.push({ page: p + 1, ...(a.figure !== undefined ? { figure: a.figure } : {}), caption: a.caption });
           resolved++;
           continue;
         }

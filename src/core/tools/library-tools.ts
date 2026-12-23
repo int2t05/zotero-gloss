@@ -81,7 +81,11 @@ export function libraryTools(ctx: ToolContext): Tool[] {
         const item = topLevelItem(resolvePaperItem(ctx, p.item_key));
         sessions = await store.listSessionsForPaper(item.libraryID, item.key);
       } else {
-        sessions = await store.searchSessions({ query: p.query, excludeItemKey: ctx.paper.itemKey, limit: p.limit || 15 });
+        sessions = await store.searchSessions({
+          ...(p.query !== undefined ? { query: p.query } : {}),
+          excludeItemKey: ctx.paper.itemKey,
+          limit: p.limit || 15,
+        });
       }
       sessions = sessions.filter((s) => s.id !== ctx.sessionId && s.messageCount > 0);
       if (!sessions.length) return ok("No matching sessions.", { count: 0 });

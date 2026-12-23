@@ -439,7 +439,7 @@ export class SessionRuntime {
       Zotero.debug(`[Gloss] conclusion generation failed: ${e}`);
       if (force) throw e;
     } finally {
-      if (this.summary === ctrl) this.summary = undefined;
+      if (this.summary === ctrl) delete this.summary;
     }
   }
 

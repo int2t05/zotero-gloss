@@ -222,7 +222,7 @@ async function runPersistentAgyTurn(
       const splitter = new LineSplitter();
       worker = {
         configKey,
-        conversationId: spec.resumeId,
+        ...(spec.resumeId !== undefined ? { conversationId: spec.resumeId } : {}),
         child: null as any,
         splitter,
         active: null,
@@ -249,7 +249,12 @@ async function runPersistentAgyTurn(
       });
     }
 
-    const result: CliRunResult = { ok: false, aborted: false, sessionId: worker.conversationId, text: "" };
+    const result: CliRunResult = {
+      ok: false,
+      aborted: false,
+      ...(worker.conversationId !== undefined ? { sessionId: worker.conversationId } : {}),
+      text: "",
+    };
     const parser = CLI_PROVIDERS.agy.parser();
     let settled = false;
     let sawEvent = false;
@@ -282,7 +287,7 @@ async function runPersistentAgyTurn(
           result.text += e.delta;
         } else if (e.type === "done") {
           result.ok = e.ok;
-          if (!e.ok) result.error = e.error;
+          if (!e.ok && e.error !== undefined) result.error = e.error;
           opts.onEvent?.(e);
           if (!e.ok) disposePersistentAgy(worker);
           else worker.idleTimer = setTimeout(() => disposePersistentAgy(worker), AGY_IDLE_TTL_MS);
@@ -325,7 +330,8 @@ async function runPersistentAgyTurn(
     if (!opts.signal?.aborted) {
       if (diedBeforeTurn) return attempt(false);
       if (!r.ok && shouldRetryWithoutEffort("agy", spec, r.aborted, r.error || "")) {
-        return runPersistentAgyTurn({ ...spec, effort: undefined }, opts);
+        const { effort: _effort, ...restSpec } = spec;
+        return runPersistentAgyTurn(restSpec, opts);
       }
     }
     return r;
@@ -377,13 +383,14 @@ async function runUnlocked(
     result.error = ABORTED_ERROR;
   } else if (d) {
     result.ok = d.ok;
-    if (!d.ok) result.error = d.error;
+    if (!d.ok && d.error !== undefined) result.error = d.error;
   } else {
     result.ok = code === 0;
     if (!result.ok) {
       const tail = stderrTail(child.stderr());
       if (shouldRetryWithoutEffort(provider, spec, result.aborted, tail)) {
-        return runUnlocked(provider, { ...spec, effort: undefined }, opts);
+        const { effort: _effort, ...restSpec } = spec;
+        return runUnlocked(provider, restSpec, opts);
       }
       result.error = formatExitError(provider, code, tail);
     }
@@ -419,16 +426,17 @@ export async function cliComplete(
     provider !== "claude-code"
       ? [input.systemPrompt, hasImages ? ONE_SHOT_IMAGE_GUARD : ONE_SHOT_GUARD].filter(Boolean).join("\n\n")
       : input.systemPrompt;
+  const effort = input.reasoning ? mapEffort(provider, input.reasoning, model, parseAgyCatalogJson(s.cliAgyCatalog)) : undefined;
   const spec: CliTurnSpec = {
     prompt: input.prompt,
-    systemPrompt,
+    ...(systemPrompt !== undefined ? { systemPrompt } : {}),
     model,
-    effort: input.reasoning ? mapEffort(provider, input.reasoning, model, parseAgyCatalogJson(s.cliAgyCatalog)) : undefined,
+    ...(effort !== undefined ? { effort } : {}),
     isolate: s.cliIsolateConfig,
     ephemeral: true,
   };
   if (hasImages) {
-    if (provider === "claude-code") spec.images = input.images;
+    if (provider === "claude-code" && input.images) spec.images = input.images;
     else {
       spec.imagePaths = await Promise.all((input.images || []).map((img) => saveAttachment(cwd, img)));
       if (provider === "agy") spec.agyMode = s.cliAgyMode || "auto";
@@ -438,7 +446,7 @@ export async function cliComplete(
   let thinking = "";
   const r = await runCliTurn(provider, spec, {
     cwd,
-    signal: input.signal,
+    ...(input.signal ? { signal: input.signal } : {}),
     onEvent: (e) => {
       if (e.type === "text") text += e.delta;
       else if (e.type === "thinking") thinking += e.delta;
@@ -464,7 +472,7 @@ export async function detectCli(provider: CliProviderId): Promise<CliStatus> {
   try {
     const path = await executableFor(provider);
     const r = await runCapture(path, ["--version"]);
-    const version = (r.stdout || r.stderr).trim().split("\n")[0].slice(0, 80);
+    const version = ((r.stdout || r.stderr).trim().split("\n")[0] ?? "").slice(0, 80);
     if (r.code !== 0) return { provider, ok: false, path, message: `运行 --version 失败（代码 ${r.code}）：${r.stderr.trim().slice(0, 200)}` };
     return { provider, ok: true, path, version, message: `${version} · ${path}` };
   } catch (e: any) {

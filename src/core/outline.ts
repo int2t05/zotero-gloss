@@ -156,9 +156,10 @@ export class OutlineService {
     const meta = paperMetadata(topLevelItem(item));
     const settings = getSettings();
     const modelId = settings.outlineModel || settings.quickModel;
+    const abstract = meta["abstract"];
     const prompt = buildOutlinePrompt({
-      title: meta.title || "",
-      abstract: meta.abstract,
+      title: meta["title"] || "",
+      ...(abstract !== undefined ? { abstract } : {}),
       language: settings.replyLanguage || "简体中文",
       text: buildOutlineInput(text.pages, text.headings, OUTLINE_INPUT_BUDGET),
     });
@@ -176,12 +177,13 @@ export class OutlineService {
       let lastThink = 0;
       let writing = false;
       let thinking = "";
+      const reasoning = attempt ? undefined : pickThinking(getModel(modelId), settings.outlineThinking);
       const reply = await streamText(
         { messages: [{ role: "user", content: retryPrompt, timestamp: Date.now() }] },
         {
           model: modelId,
           // Default 中 (medium); models without it use the next lower level (DeepSeek Flash: low)
-          reasoning: attempt ? undefined : pickThinking(getModel(modelId), settings.outlineThinking),
+          ...(reasoning !== undefined ? { reasoning } : {}),
           signal,
           maxTokens: 16000,
         },
@@ -290,12 +292,13 @@ export async function resolveAnchor(reader: any, anchor: OutlineAnchor): Promise
   const hit = cache.get(key);
   if (hit) return hit;
 
+  const initialQuery = anchor.quote || anchor.caption;
   let region: AnchorRegion = {
     pageIndex,
     box: null,
     focus: [],
     isFigure: !!anchor.figure,
-    query: anchor.quote || anchor.caption,
+    ...(initialQuery !== undefined ? { query: initialQuery } : {}),
   };
   try {
     const data = await getPageData(reader, pageIndex);
@@ -306,7 +309,15 @@ export async function resolveAnchor(reader: any, anchor: OutlineAnchor): Promise
       const cap = anchor.caption ? findQuote(chars, anchor.caption.slice(0, 60), index) : null;
       if (fig && cap) {
         const box = figureRegion(chars, cap[0], cap[1], fig.kind);
-        if (box) region = { pageIndex, box, focus: [], isFigure: true, query: anchor.caption };
+        if (box) {
+          region = {
+            pageIndex,
+            box,
+            focus: [],
+            isFigure: true,
+            ...(anchor.caption !== undefined ? { query: anchor.caption } : {}),
+          };
+        }
       } else if (anchor.quote) {
         const query = normalizeForMatch(anchor.quote);
         if (hasMultipleMatches(index.text, query)) {

@@ -99,12 +99,17 @@ export function paperTools(ctx: ToolContext): Tool[] {
           throw new Error(`没有找到标题包含 "${p.section}" 的章节。可用章节：${hs.map((h) => h.title).slice(0, 40).join(" | ") || "（无）"}`);
         }
         const h = hs[i];
+        if (!h) {
+          throw new Error(`没有找到标题包含 "${p.section}" 的章节。`);
+        }
         const next = hs[i + 1];
         const chunks: string[] = [];
         for (let pg = h.page; pg < text.pages.length; pg++) {
+          const pageText = text.pages[pg];
+          if (pageText === undefined) continue;
           const startOff = pg === h.page ? h.offset : 0;
-          const endOff = next && next.page === pg ? next.offset : text.pages[pg].length;
-          chunks.push(`[Page ${pg + 1}]\n${text.pages[pg].slice(startOff, endOff)}`);
+          const endOff = next && next.page === pg ? next.offset : pageText.length;
+          chunks.push(`[Page ${pg + 1}]\n${pageText.slice(startOff, endOff)}`);
           if (next && next.page <= pg) break;
         }
         body = chunks.join("\n\n");

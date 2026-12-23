@@ -132,7 +132,7 @@ const MAX_ANCHORS = 3;
 export function extractJson(text: string): any {
   let s = String(text || "").trim();
   const fence = s.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  if (fence) s = fence[1].trim();
+  if (fence?.[1]) s = fence[1].trim();
   const start = s.indexOf("{");
   const end = s.lastIndexOf("}");
   if (start === -1 || end <= start) throw new Error("模型没有返回 JSON");
