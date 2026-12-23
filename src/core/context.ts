@@ -66,7 +66,7 @@ export class ContextTracker {
 
   private compute(): PaperContext | null {
     const win = Zotero.getMainWindow();
-    if (!win || !win.Zotero_Tabs) return null;
+    if (!win?.Zotero_Tabs) return null;
     try {
       const tabs = win.Zotero_Tabs;
       if (tabs.selectedType === "reader" || tabs.selectedType === "reader-unloaded") {

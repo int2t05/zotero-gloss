@@ -211,9 +211,10 @@ async function runPersistentAgyTurn(
 
   const attempt = async (allowReuse: boolean): Promise<CliRunResult> => {
     let worker: PersistentAgy;
-    const reusing = allowReuse && !!persistentAgy && !persistentAgy.dead && persistentAgy.configKey === configKey && !!spec.resumeId && persistentAgy.conversationId === spec.resumeId;
-    if (reusing) {
-      worker = persistentAgy!;
+    const cachedAgy = persistentAgy;
+    const reusing = allowReuse && !!cachedAgy && !cachedAgy.dead && cachedAgy.configKey === configKey && !!spec.resumeId && cachedAgy.conversationId === spec.resumeId;
+    if (reusing && cachedAgy) {
+      worker = cachedAgy;
       clearTimeout(worker.idleTimer);
       worker.idleTimer = null;
     } else {
@@ -429,7 +430,7 @@ export async function cliComplete(
   if (hasImages) {
     if (provider === "claude-code") spec.images = input.images;
     else {
-      spec.imagePaths = await Promise.all(input.images!.map((img) => saveAttachment(cwd, img)));
+      spec.imagePaths = await Promise.all((input.images || []).map((img) => saveAttachment(cwd, img)));
       if (provider === "agy") spec.agyMode = s.cliAgyMode || "auto";
     }
   }

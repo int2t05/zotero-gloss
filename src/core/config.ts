@@ -160,7 +160,7 @@ function parseQuickActions(raw: string | undefined): QuickAction[] {
     const list = JSON.parse(raw);
     if (Array.isArray(list) && list.length) {
       return list
-        .filter((a) => a && a.label && (a.mode === "translate" || a.prompt))
+        .filter((a) => a?.label && (a.mode === "translate" || a.prompt))
         .map((a, i) => ({
           id: String(a.id || `custom${i}`),
           label: String(a.label),

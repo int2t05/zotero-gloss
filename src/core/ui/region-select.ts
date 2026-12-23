@@ -136,8 +136,9 @@ function textInsideBox(view: any, doc: Document, left: number, top: number, righ
     let run: Range[] | undefined;
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       for (const m of (node.textContent || "").matchAll(/[\u3400-\u9fff]|[^\s\u3400-\u9fff]+/gu)) {
-        word.setStart(node, m.index!);
-        word.setEnd(node, m.index! + m[0].length);
+        if (m.index === undefined) continue;
+        word.setStart(node, m.index);
+        word.setEnd(node, m.index + m[0].length);
         const r = word.getBoundingClientRect();
         if (!r.width || !r.height) continue;
         const cx = (r.left + r.right) / 2;

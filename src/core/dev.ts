@@ -6,13 +6,14 @@
 const PATH = "/gloss/eval";
 
 export function registerDevEndpoint(addon: any): void {
-  const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
-  const Endpoint: any = function () {};
-  Endpoint.prototype = {
+  const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
+  // 保持属性挂在 prototype 上，兼容 Zotero.Server.Endpoints 反射与实例化调用。
+  class Endpoint {}
+  Object.assign(Endpoint.prototype, {
     supportedMethods: ["POST"],
     supportedDataTypes: ["text/plain", "application/json"],
     permitBookmarklet: false,
-    init: async function (req: any) {
+    async init(req: any) {
       const code = typeof req.data === "string" ? req.data : JSON.stringify(req.data);
       try {
         const fn = new AsyncFunction("Zotero", "addon", code);
@@ -22,7 +23,7 @@ export function registerDevEndpoint(addon: any): void {
         return [500, "text/plain", `${e}\n${e?.stack || ""}`];
       }
     },
-  };
+  });
   Zotero.Server.Endpoints[PATH] = Endpoint;
 }
 

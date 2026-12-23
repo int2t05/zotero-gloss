@@ -391,8 +391,10 @@ export class OutlineTreeView {
     const nodes = new Map(flattenOutline(o).map((f) => [f.node.id, f.node]));
     const out: { dir: "in" | "out"; type: keyof typeof RELATION_LABELS; label?: string; partner: OutlineNode }[] = [];
     for (const r of o.relations) {
-      if (r.from === id && nodes.get(r.to)) out.push({ dir: "out", type: r.type, label: r.label, partner: nodes.get(r.to)! });
-      else if (r.to === id && nodes.get(r.from)) out.push({ dir: "in", type: r.type, label: r.label, partner: nodes.get(r.from)! });
+      const toNode = r.from === id ? nodes.get(r.to) : undefined;
+      const fromNode = r.to === id ? nodes.get(r.from) : undefined;
+      if (toNode) out.push({ dir: "out", type: r.type, label: r.label, partner: toNode });
+      else if (fromNode) out.push({ dir: "in", type: r.type, label: r.label, partner: fromNode });
     }
     return out.slice(0, 4);
   }
