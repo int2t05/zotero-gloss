@@ -7,17 +7,14 @@ import { getSettings } from "./config";
 import { Emitter } from "./events";
 import { getModel, pickThinking, streamText } from "./llm";
 import {
-  buildOutlineInput,
-  buildOutlinePrompt,
   extractJson,
   normalizeOutline,
-  OUTLINE_INPUT_BUDGET,
-  parseFigureLabel,
   parsePartialJson,
-  validateAnchors,
   type OutlineAnchor,
   type PaperOutline,
 } from "./outline-schema";
+import { buildOutlineInput, buildOutlinePrompt, OUTLINE_INPUT_BUDGET } from "./outline-prompt";
+import { parseFigureLabel, validateAnchors } from "./outline-anchor";
 import { figureRegion, paragraphRange, unionRects, type Rect } from "./outline-geometry";
 import { getItem, getMainAttachment, getPaperText, paperKey, paperMetadata, refFromItem, topLevelItem, type PaperRef } from "./paper";
 import { getPageData } from "./reader-utils";

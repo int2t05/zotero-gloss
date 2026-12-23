@@ -1,5 +1,5 @@
 import { getPrimaryView } from "../reader-utils";
-import { formulaGroups, getSdtBlockSourceInfo } from "../outline-geometry";
+import { formulaGroups, getSdtBlockSourceInfo } from "../outline-sdt-geometry";
 import { renderRegion } from "../vision";
 
 export interface SdtBlockSource {

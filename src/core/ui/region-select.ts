@@ -4,7 +4,7 @@ import { resolveSdtSource } from "./sdt-formulas";
  * "框图" mode: a crosshair overlay over the reader; the user drags a box and we
  * convert it either to a PDF page index + user-space rect or a Reading Mode SDT viewport box.
  */
-import { mapCropSelection } from "../outline-geometry";
+import { mapCropSelection } from "../outline-sdt-geometry";
 import { getCurrentPageIndex, getPdfApp, getPrimaryView, getSdtView, waive } from "../reader-utils";
 import { h } from "./dom";
 
