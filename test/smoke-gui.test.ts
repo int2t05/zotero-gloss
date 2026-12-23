@@ -7,7 +7,10 @@ import {
   evaluateImageStats,
   generateSamplePdf,
   parseSmokeArgs,
+  parseXdotoolGeometry,
+  pickXDisplay,
   renderSmokeReportHtml,
+  selectLinuxWindow,
 } from "../scripts/smoke-gui-helpers.mjs";
 
 describe("smoke-gui helpers", () => {
@@ -99,5 +102,20 @@ describe("smoke-gui helpers", () => {
     assert.ok(html.includes("01-startup.png"));
     assert.ok(html.includes("&lt;boom&gt;"));
     assert.ok(html.includes("FAILED"));
+  });
+
+  it("picks free X11 display and selects matching Linux window", () => {
+    assert.equal(pickXDisplay([0, 99, 100]), ":101");
+    assert.equal(pickXDisplay([]), ":99");
+    assert.deepEqual(parseXdotoolGeometry("WINDOW=123\nX=0\nY=0\nWIDTH=1024\nHEIGHT=768\n"), { width: 1024, height: 768 });
+
+    const wins = [
+      { id: "1", width: 80, height: 40, title: "tiny" },
+      { id: "2", width: 1200, height: 800, title: "我的文库 - Zotero" },
+      { id: "3", width: 780, height: 860, title: "Gloss 设置" },
+    ];
+    assert.equal(selectLinuxWindow(wins, "Gloss 设置")?.id, "3");
+    assert.equal(selectLinuxWindow(wins, "不存在的标题")?.id, "2");
+    assert.equal(selectLinuxWindow([{ id: "1", width: 40, height: 40, title: "tiny" }], ""), null);
   });
 });
