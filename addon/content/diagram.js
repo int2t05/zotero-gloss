@@ -63,6 +63,7 @@ document.getElementById("copy").onclick = async (e) => {
 
 stage.addEventListener("wheel", (e) => {
   e.preventDefault();
+  if (!e.deltaY) return;
   const rect = stage.getBoundingClientRect();
   const px = e.clientX - rect.left;
   const py = e.clientY - rect.top;
@@ -96,4 +97,5 @@ const stopDrag = (e) => {
 };
 stage.addEventListener("pointerup", stopDrag);
 stage.addEventListener("pointercancel", stopDrag);
+stage.addEventListener("lostpointercapture", stopDrag);
 window.addEventListener("keydown", (e) => { if (e.key === "Escape") window.close(); });
