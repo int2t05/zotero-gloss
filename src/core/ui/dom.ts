@@ -18,8 +18,9 @@ export function ensureStylesheet(doc: Document, id = "gloss-css", href = "chrome
   if (doc.getElementById(id)) return;
   // Versioned URL: the document caches sheets by URL, so an in-place plugin update would
   // otherwise keep showing the previous stylesheet until Zotero restarts.
-  const link = h(doc, "link", { id, rel: "stylesheet", href: `${href}?v=${__BUILD_ID__}` });
-  doc.documentElement.appendChild(link);
+  const v = typeof __BUILD_ID__ !== "undefined" ? __BUILD_ID__ : "dev";
+  const link = h(doc, "link", { id, rel: "stylesheet", href: `${href}?v=${v}` });
+  (doc.head || doc.documentElement)?.appendChild(link);
 }
 
 export function clamp(v: number, min: number, max: number): number {

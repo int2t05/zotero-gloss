@@ -10,7 +10,8 @@ import { resolveSdtSource } from "./sdt-formulas";
  */
 import { getPrimaryView, getSdtView, getViewerWindow, isReadingModeEnabled, toggleReadingMode, waive } from "../reader-utils";
 import { renderRegion } from "../vision";
-import { h } from "./dom";
+import { clamp, h } from "./dom";
+import { makeSvgEl } from "./outline-svg";
 
 interface HoveredFigure {
   reader: any;
@@ -20,23 +21,18 @@ interface HoveredFigure {
   refPath: string;
 }
 
-const SVG_NS = "http://www.w3.org/2000/svg";
-
 function svgIcon(doc: Document, paths: string[], size = 14): SVGSVGElement {
-  const svg = doc.createElementNS(SVG_NS, "svg") as SVGSVGElement;
-  svg.setAttribute("width", String(size));
-  svg.setAttribute("height", String(size));
-  svg.setAttribute("viewBox", "0 0 16 16");
-  svg.setAttribute("fill", "none");
-  svg.setAttribute("stroke", "currentColor");
-  svg.setAttribute("stroke-width", "1.5");
-  svg.setAttribute("stroke-linecap", "round");
-  svg.setAttribute("stroke-linejoin", "round");
-  for (const d of paths) {
-    const p = doc.createElementNS(SVG_NS, "path");
-    p.setAttribute("d", d);
-    svg.append(p);
-  }
+  const svg = makeSvgEl(doc, "svg", {
+    width: String(size),
+    height: String(size),
+    viewBox: "0 0 16 16",
+    fill: "none",
+    stroke: "currentColor",
+    "stroke-width": "1.5",
+    "stroke-linecap": "round",
+    "stroke-linejoin": "round",
+  }) as SVGSVGElement;
+  for (const d of paths) svg.append(makeSvgEl(doc, "path", { d }));
   return svg;
 }
 
@@ -378,7 +374,7 @@ export class SdtLightbox {
   }
 
   private setTransform(scale: number, tx: number, ty: number): void {
-    this.scale = Math.max(0.5, Math.min(5, scale));
+    this.scale = clamp(scale, 0.5, 5);
     this.tx = tx;
     this.ty = ty;
     this.imgEl.style.transform = `translate3d(${Math.round(this.tx)}px, ${Math.round(this.ty)}px, 0) scale(${this.scale.toFixed(3)})`;

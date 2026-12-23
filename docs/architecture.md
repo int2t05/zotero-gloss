@@ -53,7 +53,7 @@ flowchart LR
 ## 3. 阅读模式与文章脉络
 
 - **无 AI 原生增强**：`sdt-nav-patch.ts`、`sdt-reading.ts`、`sdt-formulas.ts` 与 `reading-role.ts` 仅依赖本地 DOM 与 Zotero 结构数据，未生成 AI 脉络也能工作。
-- **AI 文章脉络**：`outline.ts` 按附件维度缓存到 `kv`，流式解析 `outline-schema.ts`；侧栏已迁至 `src/core/ui/outline/`（`types.ts`、`geometry-helpers.ts`、`dom-helpers.ts`、`menus.ts`、`index.ts`），`src/core/ui/outline-gutter.ts` 作为向后兼容重导出入口；纯几何/挖洞路径函数由 `test/outline-helpers.test.ts` 覆盖。
+- **AI 文章脉络**：`outline.ts` 按附件维度缓存到 `kv`，流式解析 `outline-schema.ts`；侧栏位于 `src/core/ui/outline/`（`index.ts` 薄协调器、`reader-view.ts` 视图适配、`overlay.ts` SVG 叠加层、`tree-view.ts` 按文档生命周期创建的树视图、`native-sidebar.ts`、`menus.ts`、`types.ts`、`geometry-helpers.ts`、`dom-helpers.ts`）；纯几何/挖洞路径函数由 `test/outline-helpers.test.ts` 覆盖。
 - **统一语义色**：`src/shared/reading-colors.ts` 定义 8 种标准色与角色标签映射（背景 蓝 / 缺口 红 / 方法 紫 / 实验 黄 / 结果 橙 / 结论 绿 / 相关工作 洋红 / 补充 灰），贯穿脉络、划词、手动批注与 AI 批注。
 
 ## 4. 构建与测试

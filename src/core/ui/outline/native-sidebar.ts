@@ -9,6 +9,8 @@
  * - 当原生侧栏收起（React 卸载 `#sidebarContainer`）后重开时，通过 `sync(reader)` 自动重注入并恢复激活态；
  * - 若宿主版本不提供兼容的原生侧栏结构（无 `_state.sidebarOpen` 且无 `#sidebarContainer`），返回 unsupported 以走兼容回退。
  */
+import { ensureStylesheet } from "../dom.ts";
+
 export const SIDEBAR_TAB_ID = "viewGlossOutline";
 export const SIDEBAR_PANEL_ID = "glossOutlineView";
 export const SIDEBAR_STYLE_ID = "gloss-native-sidebar-css";
@@ -97,19 +99,8 @@ function waiveObj(x: any): any {
   return x && x.wrappedJSObject ? x.wrappedJSObject : x;
 }
 
-function ensureSheet(doc: Document, id: string, href: string): void {
-  if (doc.getElementById(id)) return;
-  const link = doc.createElement("link");
-  link.id = id;
-  link.rel = "stylesheet";
-  const v = typeof __BUILD_ID__ !== "undefined" ? __BUILD_ID__ : "dev";
-  link.href = `${href}?v=${v}`;
-  (doc.head || doc.documentElement)?.append(link);
-}
-
 function ensureSidebarStyle(doc: Document): void {
-  ensureSheet(doc, "gloss-tokens-css", "chrome://gloss/content/tokens.css");
-  ensureSheet(doc, "gloss-outline-css", "chrome://gloss/content/outline.css");
+  ensureStylesheet(doc, "gloss-outline-css", "chrome://gloss/content/outline.css");
   if (doc.getElementById(SIDEBAR_STYLE_ID)) return;
   const style = doc.createElement("style");
   style.id = SIDEBAR_STYLE_ID;

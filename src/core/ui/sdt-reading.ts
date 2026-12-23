@@ -1,5 +1,6 @@
 import { renderFormulas } from "./sdt-formulas";
 import type { Settings } from "../config";
+import { clamp } from "./dom";
 
 import { readingRole, repeatedMargins } from "../reading-role";
 
@@ -69,7 +70,6 @@ export class ReadingLayout {
       group.push(el);
       el.setAttribute("data-gloss-collapsed", "");
     }
-    const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
     const leading = clamp(readingLeading, 130, 220) / 100;
     this.style = doc.createElement("style");
     this.style.textContent = `
