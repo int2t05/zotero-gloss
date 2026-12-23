@@ -22,7 +22,9 @@ test("脉络导入只接受唯一引文，合并标签，保留已有批注", as
   const { outputFiles } = buildSync({
     entryPoints: ["src/core/outline-import.ts"], bundle: true, format: "cjs", write: false,
   });
-  const { prepareImport, saveImport } = new Function("module", "Zotero", "Components", outputFiles[0].text + "\nreturn module.exports")(
+  const outFile = outputFiles[0];
+  assert.ok(outFile !== undefined);
+  const { prepareImport, saveImport } = new Function("module", "Zotero", "Components", outFile.text + "\nreturn module.exports")(
     {}, Zotero, { utils: { cloneInto: (value: unknown) => value } },
   );
   const anchor = { page: 1, quote: "唯一原文" };

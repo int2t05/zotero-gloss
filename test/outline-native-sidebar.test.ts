@@ -152,8 +152,10 @@ class FakeElement {
   querySelector(sel: string): FakeElement | null {
     const parts = sel.trim().split(/\s+/);
     const search = (root: FakeElement, depth: number): FakeElement | null => {
+      const part = parts[depth];
+      if (part === undefined) return null;
       for (const child of root.children) {
-        if (child.matches(parts[depth])) {
+        if (child.matches(part)) {
           if (depth === parts.length - 1) return child;
           const nested = search(child, depth + 1);
           if (nested) return nested;
@@ -278,6 +280,7 @@ describe("NativeSidebarHost", () => {
     assert.equal(tabBtn.getAttribute("aria-selected"), "true");
     assert.equal(panel.classList.contains("hidden"), false);
     assert.equal(events.length, 1);
+    assert.ok(events[0] !== undefined);
     assert.equal(events[0].active, true);
 
     // 点击原生「批注」标签切回原生视图
@@ -287,6 +290,7 @@ describe("NativeSidebarHost", () => {
     assert.equal(tabBtn.getAttribute("aria-selected"), "false");
     assert.equal(panel.classList.contains("hidden"), true);
     assert.equal(events.length, 2);
+    assert.ok(events[1] !== undefined);
     assert.equal(events[1].active, false);
 
     host.destroy();

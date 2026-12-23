@@ -52,7 +52,9 @@ async function loadOutlineModule(Zotero: any, store: Map<string, string>) {
     ],
   });
   (globalThis as any).__kv = store;
-  return new Function("module", "Zotero", outputFiles[0].text + "\nreturn module.exports")({}, Zotero);
+  const outFile = outputFiles[0];
+  assert.ok(outFile !== undefined);
+  return new Function("module", "Zotero", outFile.text + "\nreturn module.exports")({}, Zotero);
 }
 
 test("单 PDF 文献：loadCachedOutline 迁移旧父条目键，clear 同步清理附件键与旧父键", async () => {
@@ -274,7 +276,9 @@ test("paper_overview 在多 PDF 场景下将当前附件 item 键传给 loadCach
     ],
   });
   (globalThis as any).__captured = captured;
-  const { paperTools } = new Function("module", "Zotero", outputFiles[0].text + "\nreturn module.exports")({}, Zotero);
+  const outFile = outputFiles[0];
+  assert.ok(outFile !== undefined);
+  const { paperTools } = new Function("module", "Zotero", outFile.text + "\nreturn module.exports")({}, Zotero);
   const tools = paperTools({
     paper: { libraryID: 1, itemKey: "PARENT_KEY" },
     currentAttachment: () => attB,

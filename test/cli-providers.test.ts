@@ -93,7 +93,9 @@ test("claude: tools only through the MCP bridge, resume vs new session, inline i
   });
   const a = inv.args;
   assert.equal(a[a.indexOf("--tools") + 1], "");
-  assert.deepEqual(JSON.parse(a[a.indexOf("--mcp-config") + 1]), { mcpServers: { zotero: { type: "http", url: "http://127.0.0.1:23119/gloss/mcp/t" } } });
+  const mcpConfig = a[a.indexOf("--mcp-config") + 1];
+  assert.ok(mcpConfig !== undefined);
+  assert.deepEqual(JSON.parse(mcpConfig), { mcpServers: { zotero: { type: "http", url: "http://127.0.0.1:23119/gloss/mcp/t" } } });
   assert.equal(a[a.indexOf("--allowedTools") + 1], "mcp__zotero");
   assert.ok(!a.includes("--system-prompt"), "must append rather than replace CLI system prompt");
   assert.equal(a[a.indexOf("--append-system-prompt") + 1], "You are Pi.");

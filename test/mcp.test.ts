@@ -9,8 +9,8 @@ function server(calls: any[] = []): McpServerImpl {
     listTools: () => [{ name: "paper_read", description: "Read pages", inputSchema: { type: "object", properties: { pages: { type: "string" } } } }],
     async callTool(name, args) {
       calls.push({ name, args });
-      if (args.fail) throw new Error("boom");
-      return { content: [{ type: "text", text: `read ${args.pages}` }] };
+      if (args["fail"]) throw new Error("boom");
+      return { content: [{ type: "text", text: `read ${args["pages"]}` }] };
     },
   };
 }

@@ -25,15 +25,18 @@ function makeChars(text: string): PdfChar[] {
     let x = 72;
     for (let i = 0; i < line.length; i++) {
       const c = line[i];
+      if (c === undefined) continue;
       if (c === " ") {
-        if (chars.length) chars[chars.length - 1].spaceAfter = true;
+        const prev = chars[chars.length - 1];
+        if (prev !== undefined) prev.spaceAfter = true;
         x += 3;
         continue;
       }
       chars.push({ c, u: c, rect: [x, y, x + 6, y + 10], inlineRect: [72, y - 1, 540, y + 11] });
       x += 6;
     }
-    if (chars.length && li < lines.length - 1) chars[chars.length - 1].lineBreakAfter = true;
+    const last = chars[chars.length - 1];
+    if (last !== undefined && li < lines.length - 1) last.lineBreakAfter = true;
   });
   return chars;
 }
@@ -43,8 +46,8 @@ test("findQuote matches across line breaks and hyphenation", () => {
   const m = findQuote(chars, "a novel attention mechanism that scales linearly");
   assert.ok(m, "should match");
   const [s, e] = m;
-  assert.equal(chars[s].c, "a");
-  assert.equal(chars[e].c, "y");
+  assert.equal(chars[s]?.c, "a");
+  assert.equal(chars[e]?.c, "y");
   const rects = getRangeRects(chars, s, e);
   assert.equal(rects.length, 3, "one rect per line");
 });
@@ -87,9 +90,9 @@ test("detectHeadings finds numbered and common section titles", () => {
 test("searchPages finds phrases and multi-term windows with page numbers", () => {
   const pages = ["intro text about attention", "the scaled dot-product attention computes softmax of QK", "unrelated"];
   const hits = searchPages(pages, "dot-product attention");
-  assert.equal(hits[0].page, 1);
+  assert.equal(hits[0]?.page, 1);
   const multi = searchPages(pages, "softmax scaled");
-  assert.equal(multi[0].page, 1);
+  assert.equal(multi[0]?.page, 1);
 });
 
 test("sliceWithHint reports next offset", () => {

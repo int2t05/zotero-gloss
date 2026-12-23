@@ -53,6 +53,7 @@ describe("smoke-gui helpers", () => {
     assert.equal(outline.version, 1);
     assert.equal(outline.created, 1700000000000);
     assert.equal(outline.sections.length, 3);
+    assert.ok(outline.sections[0] !== undefined);
     assert.equal(outline.sections[0].key, "abstract");
     assert.equal(outline.relations.length, 1);
   });

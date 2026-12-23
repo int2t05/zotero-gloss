@@ -60,7 +60,9 @@ async function loadAgyLifecycle() {
     ],
   });
 
-  const code = res.outputFiles[0].text;
+  const first = res.outputFiles[0];
+  assert.ok(first !== undefined);
+  const code = first.text;
   return import(`data:text/javascript;base64,${Buffer.from(code).toString("base64")}`);
 }
 

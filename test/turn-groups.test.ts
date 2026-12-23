@@ -21,6 +21,7 @@ describe("turn-groups", () => {
     const streaming = { role: "assistant", content: [{ type: "text", text: "A2..." }] };
     const turns = groupTurns(messages, streaming);
     assert.equal(turns.length, 2);
+    assert.ok(turns[0] !== undefined && turns[1] !== undefined);
     assert.equal(turns[0].assistants.length, 2);
     assert.equal(turns[1].assistants.length, 1);
     assert.equal(turns[1].assistants[0], streaming);
@@ -29,6 +30,7 @@ describe("turn-groups", () => {
   it("creates a userless leading turn if assistants appear first", () => {
     const turns = groupTurns([{ role: "assistant", content: [{ type: "text", text: "hello" }] }], null);
     assert.equal(turns.length, 1);
+    assert.ok(turns[0] !== undefined);
     assert.equal(turns[0].user, null);
     assert.equal(turns[0].assistants.length, 1);
   });
@@ -74,6 +76,7 @@ describe("turn-groups", () => {
       items.map((x) => x.kind),
       ["tool", "text", "thinking"],
     );
+    assert.ok(items[2] !== undefined);
     assert.equal(items[2].live, true);
     assert.equal(items[2].lastPart, true);
   });
@@ -102,7 +105,7 @@ describe("thinking-levels & pointer-drag", () => {
     for (const lvl of LEVEL_ORDER) {
       assert.ok(LEVEL_LABELS[lvl], `missing label for ${lvl}`);
     }
-    assert.equal(LEVEL_LABELS.off, "关闭思考");
+    assert.equal(LEVEL_LABELS["off"], "关闭思考");
   });
 
   it("computes 8-way resize rect with minimum clamps", () => {

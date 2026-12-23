@@ -32,7 +32,9 @@ async function bundleAndImport(entry: string, stubs: Map<string, string>) {
       },
     ],
   });
-  const code = `${res.outputFiles[0].text}\n// nonce:${++importSeq}`;
+  const first = res.outputFiles[0];
+  if (first === undefined) throw new Error("esbuild produced no output file");
+  const code = `${first.text}\n// nonce:${++importSeq}`;
   return import(`data:text/javascript;base64,${Buffer.from(code).toString("base64")}`);
 }
 
