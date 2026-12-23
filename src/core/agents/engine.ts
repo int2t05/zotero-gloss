@@ -13,19 +13,17 @@
 import type { AgentEvent } from "@earendil-works/pi-agent-core";
 import type { ImageContent } from "@earendil-works/pi-ai";
 import { getSettings } from "../config";
-import { agyToken, mcpUrl, openRun, setAgyRun, type BridgeRun, type ToolCallInfo } from "../mcp/bridge";
+import type { BridgeRun } from "../mcp/bridge";
 import type { PaperRef } from "../paper";
 import { buildCliSystemPrompt } from "../prompts";
 import type { Tool } from "../tools/common";
-import { agyPluginStatus } from "./agy";
+import { CliEventTranslator } from "./event-translator";
 import { CLI_PROVIDERS, mapEffort, parseAgyCatalogJson, parseCliModelId, type CliTurnSpec } from "./providers";
 import { runCliTurn } from "./runner";
 import { ensurePaperWorkspace, getCliState, saveAttachment, setCliState } from "./workspace";
 import type { AgentEngine, AgentEngineState } from "./engine-types";
 
 type Listener = (e: AgentEvent) => void;
-
-const ZERO_USAGE = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
 
 function userText(m: any): string {
   if (!m) return "";
@@ -64,7 +62,6 @@ export class CliAgentEngine implements AgentEngine {
   private queue: any[] = [];
   private ctrl: AbortController | null = null;
   private running: Promise<void> | null = null;
-  private static agyChecked = false;
 
   constructor(
     private readonly sessionId: string,
@@ -124,19 +121,6 @@ export class CliAgentEngine implements AgentEngine {
     if (next) await this.start(next, true);
   }
 
-  private newAssistant(): any {
-    return {
-      role: "assistant",
-      content: [],
-      api: "cli",
-      provider: parseCliModelId(this.state.model.id)?.provider || "cli",
-      model: this.state.model.id,
-      usage: { ...ZERO_USAGE },
-      stopReason: "stop",
-      timestamp: Date.now(),
-    };
-  }
-
   private async turn(userMsg: any, append: boolean): Promise<void> {
     const st = this.state;
     const parsed = parseCliModelId(st.model.id);
@@ -146,78 +130,36 @@ export class CliAgentEngine implements AgentEngine {
     const ctrl = new AbortController();
     this.ctrl = ctrl;
     st.isStreaming = true;
-    this.emit({ type: "agent_start" });
-    if (append) {
-      st.messages = [...st.messages, userMsg];
-      this.emit({ type: "message_start", message: userMsg });
-      this.emit({ type: "message_end", message: userMsg });
-    }
-    const userIndex = st.messages.lastIndexOf(userMsg);
 
-    let cur = this.newAssistant();
-    st.streamingMessage = cur;
-    this.emit({ type: "message_start", message: cur });
-    const results = new Map<string, any>();
-    const update = () => this.emit({ type: "message_update", message: cur });
-    const pushMessage = (m: any) => {
-      st.messages = [...st.messages, m];
-      this.emit({ type: "message_end", message: m });
-    };
-    /** Close the current assistant message (and its finished tool results) and open a new one. */
-    const flush = (final: boolean) => {
-      const calls = cur.content.filter((c: any) => c.type === "toolCall");
-      if (cur.content.length) {
-        if (calls.length) cur.stopReason = "toolUse";
-        pushMessage(cur);
-        for (const c of calls) {
-          const r = results.get(c.id);
-          if (r) {
-            pushMessage(r);
-            results.delete(c.id);
-          }
+    const translator = new CliEventTranslator({
+      provider,
+      modelId: st.model.id,
+      pendingToolCalls: st.pendingToolCalls,
+    });
+    const dispatch = (events: AgentEvent[]) => {
+      for (const e of events) {
+        if (e.type === "message_end") {
+          st.messages = [...st.messages, e.message];
+        } else if (e.type === "message_start" && e.message.role === "assistant") {
+          st.streamingMessage = e.message;
+        } else if (e.type === "agent_end") {
+          st.streamingMessage = null;
+          st.isStreaming = false;
+          this.emit({ type: "agent_end", messages: st.messages });
+          continue;
         }
-        this.emit({ type: "turn_end", message: cur, toolResults: [] });
+        this.emit(e);
       }
-      cur = this.newAssistant();
-      st.streamingMessage = final ? null : cur;
-      if (!final) this.emit({ type: "message_start", message: cur });
     };
-    const appendBlock = (type: "text" | "thinking", delta: string) => {
-      if (!delta) return;
-      if (cur.content.some((c: any) => c.type === "toolCall")) flush(false);
-      // a new message never starts with the paragraph break a parser put between messages
-      if (!cur.content.length) delta = delta.replace(/^\s+/, "");
-      if (!delta) return;
-      const last = cur.content[cur.content.length - 1];
-      if (last && last.type === type) {
-        if (type === "text") last.text += delta;
-        else last.thinking += delta;
-      } else {
-        cur.content.push(type === "text" ? { type: "text", text: delta } : { type: "thinking", thinking: delta });
-      }
-      update();
-    };
-    const toolStart = (call: ToolCallInfo) => {
-      cur.content.push({ type: "toolCall", id: call.id, name: call.name, arguments: call.args || {} });
-      st.pendingToolCalls.add(call.id);
-      this.emit({ type: "tool_execution_start", toolCallId: call.id, toolName: call.name, args: call.args });
-      update();
-    };
-    const toolEnd = (call: ToolCallInfo, content: any[], details: any, isError: boolean) => {
-      st.pendingToolCalls.delete(call.id);
-      results.set(call.id, { role: "toolResult", toolCallId: call.id, toolName: call.name, content, details, isError, timestamp: Date.now() });
-      this.emit({ type: "tool_execution_end", toolCallId: call.id, toolName: call.name, result: { content, details }, isError });
-      // Once every call of this assistant message has its result, commit them so the cards show results.
-      const calls = cur.content.filter((c: any) => c.type === "toolCall");
-      if (calls.length && calls.every((c: any) => results.has(c.id))) flush(false);
-      else update();
-    };
+
+    dispatch(translator.start(append ? userMsg : undefined));
+    const userIndex = st.messages.lastIndexOf(userMsg);
 
     const bridge: BridgeRun = {
       tools: st.tools,
       signal: ctrl.signal,
-      onToolStart: toolStart,
-      onToolEnd: (call, r, isError) => toolEnd(call, r.content || [], r.details ?? {}, isError),
+      onToolStart: (call) => dispatch(translator.toolStart(call)),
+      onToolEnd: (call, r, isError) => dispatch(translator.toolEnd(call, r.content || [], r.details ?? {}, isError)),
     };
 
     let error: string | undefined;
@@ -252,34 +194,11 @@ export class CliAgentEngine implements AgentEngine {
         else spec.imagePaths = await Promise.all(images.map((img) => saveAttachment(dir, img)));
       }
 
-      let close: (() => void) | null = null;
-      if (provider === "agy") {
-        if (!CliAgentEngine.agyChecked) {
-          const status = await agyPluginStatus().catch(() => null);
-          if (status && !status.installed) throw new Error("Antigravity 还没有安装 Zotero 工具插件：请在 Gloss 设置 →「模型来源」中点「安装插件」。");
-          CliAgentEngine.agyChecked = !!status?.installed;
-        }
-        spec.mcpUrl = mcpUrl(agyToken());
-      } else {
-        const run = openRun(bridge);
-        spec.mcpUrl = run.url;
-        close = run.close;
-      }
-
       const r = await runCliTurn(provider, spec, {
         cwd: dir,
         signal: ctrl.signal,
-        beforeStart: () => provider === "agy" && setAgyRun(bridge),
-        afterEnd: () => {
-          if (provider === "agy") setAgyRun(null);
-          close?.();
-        },
-        onEvent: (e) => {
-          if (e.type === "text") appendBlock("text", e.delta);
-          else if (e.type === "thinking") appendBlock("thinking", e.delta);
-          else if (e.type === "tool_start") toolStart({ id: e.id, name: e.name, args: e.args });
-          else if (e.type === "tool_end") toolEnd({ id: e.id, name: e.name, args: {} }, [{ type: "text", text: e.output || "(no output)" }], { native: true }, e.isError);
-        },
+        bridge,
+        onEvent: (e) => dispatch(translator.handleCliEvent(e)),
       });
       aborted = r.aborted;
       if (!r.ok && !r.aborted) error = r.error || `${CLI_PROVIDERS[provider].label} 运行失败`;
@@ -294,33 +213,10 @@ export class CliAgentEngine implements AgentEngine {
       this.ctrl = null;
     }
 
-    // Tool calls that never reported back
-    for (const id of [...st.pendingToolCalls]) {
-      const call = cur.content.find((c: any) => c.type === "toolCall" && c.id === id);
-      if (call) results.set(id, { role: "toolResult", toolCallId: id, toolName: call.name, content: [{ type: "text", text: aborted ? "aborted" : "no result" }], details: {}, isError: true, timestamp: Date.now() });
-      st.pendingToolCalls.delete(id);
-    }
-    if (aborted || error) {
-      // keep partial text in the failed message; tool calls go into their own message first
-      if (cur.content.some((c: any) => c.type === "toolCall")) flush(false);
-      cur.stopReason = aborted ? "aborted" : "error";
-      if (error) cur.errorMessage = error;
-    }
-    if (cur.content.length || cur.stopReason !== "stop") {
-      const final = cur;
-      pushMessage(final);
-      for (const c of final.content.filter((x: any) => x.type === "toolCall")) {
-        const r = results.get(c.id);
-        if (r) pushMessage(r);
-      }
-      this.emit({ type: "turn_end", message: final, toolResults: [] });
-    }
+    dispatch(translator.finish({ aborted, error }));
     if (nativeId) {
       await setCliState(this.sessionId, { provider, nativeId, synced: st.messages.length }).catch((e) => Zotero.logError(e));
     }
-    st.streamingMessage = null;
-    st.isStreaming = false;
-    this.emit({ type: "agent_end", messages: st.messages });
   }
 
   /** Wait for the running turn (used before swapping engines). */
