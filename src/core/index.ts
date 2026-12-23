@@ -17,7 +17,7 @@ import { SessionManager } from "./sessions";
 import { closeStore, openStore } from "./store";
 import { ChatPanel } from "./ui/panel";
 import { OutlineService } from "./outline";
-import { OutlineGutter } from "./ui/outline-gutter";
+import { OutlineGutter } from "./ui/outline/index";
 import { QuickCard } from "./ui/quickcard";
 import { injectToolbarIntoOpenReaders, registerReaderHooks, removeToolbarFromReaders } from "./ui/reader-hooks";
 import { registerDevEndpoint, unregisterDevEndpoint } from "./dev";
