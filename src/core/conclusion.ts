@@ -3,24 +3,10 @@
  * 无 Zotero 运行时依赖，供 `sessions.ts`、`library-tools.ts`、UI 与 `node --test` 共用。
  */
 // 使用 .ts 后缀以兼容 node --test 直接加载
+import { CONCLUSION_SOURCE_META, type ConclusionSource } from "../shared/protocol.ts";
 import { extractJson } from "./outline-schema.ts";
 
-export type ConclusionSource = "auto" | "agent";
-
-export const CONCLUSION_SOURCE_META: Record<ConclusionSource | "legacy", { label: string; title: string }> = {
-  auto: {
-    label: "自动摘要",
-    title: "由后台模型自动总结；新一轮对话后可能更新，点击「重新生成」可立即刷新",
-  },
-  agent: {
-    label: "已记录",
-    title: "由工具 / Agent 显式记录，后台自动摘要不会静默覆盖；点击「重新生成」可手动刷新",
-  },
-  legacy: {
-    label: "会话结论",
-    title: "历史版本保存的会话结论，未记录来源",
-  },
-};
+export { CONCLUSION_SOURCE_META, type ConclusionSource };
 
 /** 复用既有 kv 表记录结论来源，避免新增 SQLite schema 迁移。 */
 export function conclusionSourceKey(sessionId: string): string {

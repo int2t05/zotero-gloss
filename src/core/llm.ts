@@ -4,7 +4,15 @@ import type { StreamFn } from "@earendil-works/pi-agent-core";
 import { getSettings, saveSettings } from "./config";
 import { globalEvents } from "./events";
 import { cliComplete } from "./agents/runner";
-import { CLI_PRESET_MODELS, CLI_PROVIDERS, cliModelEfforts, cliModelEntries, parseAgyCatalogJson, parseCliModelId } from "./agents/providers";
+import {
+  CLI_PRESET_MODELS,
+  CLI_PROVIDERS,
+  EFFORT_ORDER,
+  cliModelEfforts,
+  cliModelEntries,
+  parseAgyCatalogJson,
+  parseCliModelId,
+} from "./agents/providers";
 
 const models = createModels();
 models.setProvider(deepseekProvider());
@@ -22,7 +30,7 @@ export interface ModelInfo {
   images: boolean;
 }
 
-export const API_SOURCE = "deepseek";
+const API_SOURCE = "deepseek";
 
 /** DeepSeek models known to pi, user-configured extra model ids, then the enabled CLI agents. */
 export function listModels(override?: Partial<ReturnType<typeof getSettings>>): ModelInfo[] {
@@ -76,7 +84,7 @@ function cliModel(id: string): Model<Api> {
   const efforts = cliModelEfforts(provider, model, agyCatalog);
   const known = (provider === "agy" ? agyCatalog : CLI_PRESET_MODELS[provider]).find((c) => c.id === model);
   const thinkingLevelMap: Record<string, string | null> = {};
-  for (const l of ["minimal", "low", "medium", "high", "xhigh", "max"]) thinkingLevelMap[l] = efforts.includes(l) ? l : null;
+  for (const l of EFFORT_ORDER) thinkingLevelMap[l] = efforts.includes(l) ? l : null;
   return {
     id,
     name: model ? `${def.label} · ${known?.label || model}` : `${def.label}（默认模型）`,
@@ -103,7 +111,7 @@ function thinkingLevelsOf(m: Model<Api>): string[] {
   if (!m.reasoning) return ["off"];
   const map: Record<string, string | null> = (m as any).thinkingLevelMap || {};
   const levels = ["off"];
-  for (const l of ["minimal", "low", "medium", "high", "xhigh", "max"]) {
+  for (const l of EFFORT_ORDER) {
     if (map[l] !== null && (map[l] !== undefined || l in map)) levels.push(l);
   }
   return levels.length > 1 ? levels : ["off", "high"];
@@ -134,11 +142,10 @@ export function clampThinking(model: Model<Api>, level: string): string {
   if (levels.includes(level)) return level;
   if (level === "off") return "off";
   // pick the closest supported level
-  const order = ["minimal", "low", "medium", "high", "xhigh", "max"];
-  const idx = order.indexOf(level);
-  for (let d = 1; d < order.length; d++) {
+  const idx = EFFORT_ORDER.indexOf(level as (typeof EFFORT_ORDER)[number]);
+  for (let d = 1; d < EFFORT_ORDER.length; d++) {
     for (const j of [idx + d, idx - d]) {
-      if (j >= 0 && j < order.length && levels.includes(order[j])) return order[j];
+      if (j >= 0 && j < EFFORT_ORDER.length && levels.includes(EFFORT_ORDER[j])) return EFFORT_ORDER[j];
     }
   }
   return levels[levels.length - 1];
@@ -153,10 +160,6 @@ function requireApiKey(): string {
 /** streamFn for pi Agent instances: injects the API key on every request. */
 export const streamFn: StreamFn = (model, context, options) =>
   models.streamSimple(model, context as any, { ...options, apiKey: requireApiKey() });
-
-export function streamSimple(model: Model<Api>, context: Context, options: Record<string, any> = {}) {
-  return models.streamSimple(model, context, { ...options, apiKey: requireApiKey() });
-}
 
 export async function completeText(
   context: Context,
@@ -188,10 +191,9 @@ export function pickThinking(model: Model<Api>, level: string): string | undefin
   if (!level || level === "off") return undefined;
   const levels = thinkingLevelsOf(model);
   if (levels.includes(level)) return level;
-  const order = ["minimal", "low", "medium", "high", "xhigh", "max"];
-  const idx = order.indexOf(level);
-  for (let j = idx - 1; j >= 0; j--) if (levels.includes(order[j])) return order[j];
-  for (let j = idx + 1; j < order.length; j++) if (levels.includes(order[j])) return order[j];
+  const idx = EFFORT_ORDER.indexOf(level as (typeof EFFORT_ORDER)[number]);
+  for (let j = idx - 1; j >= 0; j--) if (levels.includes(EFFORT_ORDER[j])) return EFFORT_ORDER[j];
+  for (let j = idx + 1; j < EFFORT_ORDER.length; j++) if (levels.includes(EFFORT_ORDER[j])) return EFFORT_ORDER[j];
   return undefined;
 }
 

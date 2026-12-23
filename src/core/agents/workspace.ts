@@ -14,6 +14,7 @@
  *     agy-plugin/gloss/  Antigravity plugin registering the MCP bridge
  */
 import { getSettings } from "../config";
+import { MCP_SERVER_NAME } from "../mcp/protocol";
 import { getItem, paperMetadata, paperTitle, type PaperRef } from "../paper";
 import * as store from "../store";
 
@@ -215,10 +216,8 @@ export async function revealWorkspace(dir: string): Promise<void> {
 
 // ---- CLI session mapping (stored in the plugin DB) ----
 
-const cliKey = (sessionId: string) => `cli:${sessionId}`;
-
 export async function getCliState(sessionId: string): Promise<CliSessionState | null> {
-  const raw = await store.kvGet(cliKey(sessionId));
+  const raw = await store.getCliState(sessionId);
   if (!raw) return null;
   try {
     const v = JSON.parse(raw);
@@ -229,8 +228,7 @@ export async function getCliState(sessionId: string): Promise<CliSessionState | 
 }
 
 export async function setCliState(sessionId: string, state: CliSessionState | null): Promise<void> {
-  if (state) await store.kvSet(cliKey(sessionId), JSON.stringify(state));
-  else await store.kvDelete(cliKey(sessionId));
+  await store.setCliState(sessionId, state ? JSON.stringify(state) : null);
 }
 
 // ---- Antigravity plugin ----
@@ -256,7 +254,7 @@ export async function writeAgyPlugin(mcpUrl: string, version: string): Promise<s
   );
   await IOUtils.writeUTF8(
     PathUtils.join(dir, "mcp_config.json"),
-    JSON.stringify({ mcpServers: { zotero: { serverUrl: mcpUrl, disabled: false, disabledTools: [] } } }, null, 2) + "\n",
+    JSON.stringify({ mcpServers: { [MCP_SERVER_NAME]: { serverUrl: mcpUrl, disabled: false, disabledTools: [] } } }, null, 2) + "\n",
   );
   return dir;
 }

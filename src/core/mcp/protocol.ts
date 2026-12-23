@@ -8,6 +8,8 @@
 
 export const SUPPORTED_PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 export const LATEST_PROTOCOL_VERSION = SUPPORTED_PROTOCOL_VERSIONS[0];
+/** 插件自有 MCP 服务名唯一真相源，供 bridge、CLI parser、provider、workspace 与系统提示词共用。 */
+export const MCP_SERVER_NAME = "zotero";
 
 export interface McpToolDef {
   name: string;
@@ -25,12 +27,19 @@ export interface McpCallResult {
   isError?: boolean;
 }
 
+export interface McpCallMeta {
+  requestId: string | number;
+  toolUseId?: string;
+}
+
 export interface McpServerImpl {
   name: string;
   version: string;
   instructions?: string;
   listTools(): McpToolDef[];
-  callTool(name: string, args: Record<string, any>, meta: { requestId: string | number }): Promise<McpCallResult>;
+  /** 可选快路径：避免每次 tools/call 都全量构造 listTools() 与 JSON Schema。 */
+  hasTool?(name: string): boolean;
+  callTool(name: string, args: Record<string, any>, meta: McpCallMeta): Promise<McpCallResult>;
 }
 
 export interface McpHttpResponse {
@@ -95,10 +104,15 @@ async function handleOne(msg: any, impl: McpServerImpl): Promise<any | null> {
       case "tools/call": {
         const name = req.params?.name;
         if (typeof name !== "string") return rpcError(id, INVALID_PARAMS, "tools/call needs a tool name");
-        if (!impl.listTools().some((t) => t.name === name)) return rpcError(id, INVALID_PARAMS, `Unknown tool: ${name}`);
+        const exists = impl.hasTool ? impl.hasTool(name) : impl.listTools().some((t) => t.name === name);
+        if (!exists) return rpcError(id, INVALID_PARAMS, `Unknown tool: ${name}`);
         const args = req.params?.arguments && typeof req.params.arguments === "object" ? req.params.arguments : {};
+        const rawToolUseId = req.params?._meta?.["claudecode/toolUseId"] || req.params?._meta?.callId;
+        const meta: McpCallMeta = rawToolUseId
+          ? { requestId: id, toolUseId: String(rawToolUseId) }
+          : { requestId: id };
         try {
-          return rpcResult(id, await impl.callTool(name, args, { requestId: id }));
+          return rpcResult(id, await impl.callTool(name, args, meta));
         } catch (e: any) {
           // Tool failures are results the model should see, not protocol errors.
           return rpcResult(id, { content: [{ type: "text", text: `Error: ${e?.message || e}` }], isError: true });

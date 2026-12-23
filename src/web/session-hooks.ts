@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
-import type { ConclusionSource } from "../core/conclusion";
+import type { ConclusionSource } from "../shared/protocol";
 import { clone, getApi, subscribe } from "./api";
 
 const api = getApi();

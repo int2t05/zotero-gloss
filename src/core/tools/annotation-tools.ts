@@ -4,8 +4,7 @@ import { assertEditablePaperAnnotation } from "./annotation-guard";
 import { getMainAttachment } from "../paper";
 import { ensureReader, navigateToPage, selectReaderTab } from "../reader-utils";
 import { commentProblems, COMMENT_LIMIT } from "../../shared/note-format";
-import { ok, tool, type Tool, type ToolContext } from "./common";
-import { resolvePaperItem } from "./paper-tools";
+import { ok, resolvePaperItem, tool, type Tool, type ToolContext } from "./common";
 
 const COMMENT_STYLE = `Keep it short: ≤ ${COMMENT_LIMIT} characters, 1–3 plain sentences or ≤ 5 flat bullets. **bold**, *italic* and inline $…$ math are allowed (shown as Unicode); no headings, tables, code blocks, display math or nested lists. Put longer explanations in the chat reply instead.`;
 
