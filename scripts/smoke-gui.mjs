@@ -311,16 +311,30 @@ async function startXvfb() {
     detached: false,
   });
   let spawnErr = null;
+  let exitInfo = null;
   proc.on("error", (err) => {
     spawnErr = err;
   });
-  await waitFor(
-    async () => {
-      if (spawnErr) throw spawnErr;
-      return existsSync(sockPath);
-    },
-    { timeoutMs: 8000, intervalMs: 150, label: `Xvfb ${display} ready` },
-  );
+  proc.on("exit", (code, signal) => {
+    exitInfo = `code=${code ?? "null"}, signal=${signal ?? "null"}`;
+  });
+  try {
+    await waitFor(
+      async () => {
+        if (spawnErr) throw spawnErr;
+        if (exitInfo) throw new Error(`Xvfb ${display} 提前退出（${exitInfo}）`);
+        return existsSync(sockPath);
+      },
+      { timeoutMs: 8000, intervalMs: 150, label: `Xvfb ${display} ready` },
+    );
+  } catch (err) {
+    try {
+      proc.kill("SIGTERM");
+    } catch {
+      // ignore
+    }
+    throw err;
+  }
   return {
     display,
     stop: () => {
