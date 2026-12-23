@@ -2,7 +2,7 @@
  * 设置页「阅读与回答 / 文章脉络 / 网络搜索 / 批注与颜色 / 划词操作」区块。
  */
 import { colorRoles } from "../../shared/reading-colors";
-import { Dropdown } from "../dropdown";
+import { Dropdown } from "../ui";
 import { Field, Toggle } from "./controls";
 
 export interface ReadingSectionProps {
@@ -37,6 +37,57 @@ export function ReadingSection({
 
   return (
     <>
+      <section hidden={!query && group !== "阅读"}>
+        <h2>阅读模式</h2>
+        <Field label="正文排版" hint="专注模式收起作者单位和出版信息，点击可展开。">
+          <Dropdown
+            value={s.readingStyle}
+            onChange={(v) => set("readingStyle", v)}
+            options={[
+              { value: "original", label: "Zotero 原始" },
+              { value: "enhanced", label: "增强" },
+              { value: "focus", label: "专注" },
+            ]}
+          />
+        </Field>
+        {s.readingStyle !== "original" && (
+          <>
+            {(
+              [
+                ["readingSize", "字号", 12, 26, "px"],
+                ["readingLeading", "行距", 130, 220, "%"],
+                ["readingSpacing", "段距", 0, 36, "px"],
+                ["readingWidth", "正文宽度", 480, 1080, "px"],
+              ] as const
+            ).map(([key, label, min, max, unit]) => (
+              <Field label={label}>
+                <input
+                  type="range"
+                  min={min}
+                  max={max}
+                  value={s[key]}
+                  onInput={(e) => set(key, Number(e.currentTarget.value))}
+                />{" "}
+                {s[key]}
+                {unit}
+              </Field>
+            ))}
+            <div
+              style={{
+                fontSize: s.readingSize,
+                lineHeight: s.readingLeading / 100,
+                maxWidth: s.readingWidth,
+                marginBlock: s.readingSpacing,
+              }}
+            >
+              <strong>1. Introduction</strong>
+              <div style={{ marginTop: s.readingSpacing }}>正文预览 · Reading a paper in context.</div>
+            </div>
+          </>
+        )}
+        <button onClick={() => reset("layout")}>恢复默认排版</button>
+      </section>
+
       <section hidden={!query && group !== "阅读"}>
         <h2>阅读与回答</h2>
         <Field label="回答语言">

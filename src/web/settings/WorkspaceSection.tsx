@@ -1,6 +1,7 @@
 /**
  * 设置页「CLI 工作区」管理区块。
  */
+import { useState } from "preact/hooks";
 import type { GlossApi } from "../../shared/protocol";
 import { clone } from "../api";
 import { Field, fmtBytes, fmtTime, type Status } from "./controls";
@@ -16,9 +17,6 @@ export interface WorkspaceSectionProps {
   run: (key: string, fn: () => Promise<void>) => void;
   say: (key: string, msg: Status) => void;
   panelMsg: Record<string, Status>;
-  workspaces: any[] | null;
-  setWorkspaces: (list: any[] | null) => void;
-  loadWorkspaces: () => void;
 }
 
 export function WorkspaceSection({
@@ -32,10 +30,13 @@ export function WorkspaceSection({
   run,
   say,
   panelMsg,
-  workspaces,
-  setWorkspaces,
-  loadWorkspaces,
 }: WorkspaceSectionProps) {
+  const [workspaces, setWorkspaces] = useState<any[] | null>(null);
+  const loadWorkspaces = () =>
+    run("ws:list", async () => {
+      persist();
+      setWorkspaces(clone(await api.cli.listWorkspaces()));
+    });
   return (
     <section hidden={!query && group !== "高级"}>
       <h2>CLI 工作区</h2>

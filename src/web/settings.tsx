@@ -2,17 +2,16 @@ import { readingColors } from "../shared/reading-colors";
 import { render } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { clone, getApi } from "./api";
-import { Dropdown } from "./dropdown";
+import { Dropdown } from "./ui";
 import {
   Field,
-  LEVEL_LABELS,
-  LEVEL_ORDER,
   Toggle,
   modelOptions,
   parseJsonList,
   splitIds,
   type Status,
 } from "./settings/controls";
+import { LEVEL_LABELS, LEVEL_ORDER } from "./thinking-levels";
 import { ReadingSection } from "./settings/ReadingSection";
 import { SOURCES, sourceOf, type SourceDef, type SourceId } from "./settings/sources";
 import { WorkspaceSection } from "./settings/WorkspaceSection";
@@ -30,7 +29,6 @@ function App() {
   const [agyCatalog, setAgyCatalog] = useState<any[]>(() => parseJsonList<any>(api.getSettings().cliAgyCatalog));
   const [detected, setDetected] = useState<Record<string, any>>({});
   const [agy, setAgy] = useState<any>(null);
-  const [workspaces, setWorkspaces] = useState<any[] | null>(null);
   const palette = readingColors(s.readingColors);
   useEffect(() => {
     const theme = window.matchMedia("(prefers-color-scheme: dark)");
@@ -54,7 +52,7 @@ function App() {
         field.classList.toggle("filtered", !!query && !title.toLowerCase().includes(query) && !match(field));
       }
     }
-  }, [query, tab]);
+  }, [query, tab, s.readingStyle, s.searchEngine]);
   useEffect(() => {
     const shortcut = (e: KeyboardEvent) => {
       if (e.key === "Escape" && query) {
@@ -263,12 +261,6 @@ function App() {
     set(field, merged.join(", "));
   };
 
-  const loadWorkspaces = () =>
-    run("ws:list", async () => {
-      persist();
-      setWorkspaces(clone(await api.cli.listWorkspaces()));
-    });
-
   const chatModel = models.find((m) => m.id === s.model);
   const chatFixedThinking = !!chatModel && chatModel.thinkingLevels?.length === 0;
   const levels: string[] = chatModel?.thinkingLevels?.length ? chatModel.thinkingLevels : ["off", "low", "high", "max"];
@@ -306,24 +298,6 @@ function App() {
         <input type="search" aria-label="搜索设置" placeholder="搜索设置" style={{ minWidth: 110, flex: 1 }}
           value={search} onInput={e => setSearch(e.currentTarget.value)} />
       </nav>
-      <section hidden={!query && group !== "阅读"}>
-        <h2>阅读模式</h2>
-        <Field label="正文排版" hint="专注模式收起作者单位和出版信息，点击可展开。">
-          <Dropdown value={s.readingStyle} onChange={v => set("readingStyle", v)}
-            options={[{ value:"original", label:"Zotero 原始" }, { value:"enhanced", label:"增强" }, { value:"focus", label:"专注" }]} />
-        </Field>
-        {s.readingStyle !== "original" && <>
-          {([["readingSize","字号",12,26,"px"],["readingLeading","行距",130,220,"%"],["readingSpacing","段距",0,36,"px"],["readingWidth","正文宽度",480,1080,"px"]] as const).map(([key,label,min,max,unit]) =>
-            <Field label={label}>
-              <input type="range" min={min} max={max} value={s[key]} onInput={e => set(key, Number(e.currentTarget.value))} /> {s[key]}{unit}
-            </Field>)}
-          <div style={{ fontSize:s.readingSize, lineHeight:s.readingLeading/100, maxWidth:s.readingWidth, marginBlock:s.readingSpacing }}>
-            <strong>1. Introduction</strong>
-            <div style={{ marginTop:s.readingSpacing }}>正文预览 · Reading a paper in context.</div>
-          </div>
-        </>}
-        <button onClick={() => reset("layout")}>恢复默认排版</button>
-      </section>
       <section hidden={!query && group !== "模型"}>
         <h2>模型来源</h2>
         <div class="hint top">
@@ -617,9 +591,6 @@ function App() {
         run={run}
         say={say}
         panelMsg={panelMsg}
-        workspaces={workspaces}
-        setWorkspaces={setWorkspaces}
-        loadWorkspaces={loadWorkspaces}
       />
 
       <ReadingSection

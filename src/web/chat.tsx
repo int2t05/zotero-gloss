@@ -6,6 +6,7 @@ import { render } from "preact";
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { clone, getApi, subscribe } from "./api";
 import { ActivityBar, AutoScroll, Composer, MessageList, textOf } from "./components";
+import { LEVEL_LABELS } from "./thinking-levels";
 import { Button, Chip, Dropdown, Icon, IconButton, Menu, MenuItem, Notice, Toast, useNotice } from "./ui";
 
 const api = getApi();
@@ -32,12 +33,11 @@ function ModelPicker({
 }) {
   const model = models.find((m) => m.id === snap.modelId);
   const thinkingLevels: string[] = model ? model.thinkingLevels : ["off", "high"];
-  const labels: Record<string, string> = { off: "不思考", minimal: "极简", low: "低", medium: "中", high: "高", xhigh: "很高", max: "最大" };
   const modelOptions = models.map((m) => ({ value: m.id, label: m.name, group: m.group || "模型" }));
   if (!models.some((m) => m.id === snap.modelId) && snap.modelId) {
     modelOptions.push({ value: snap.modelId, label: snap.modelId, group: "其他" });
   }
-  const thinkingOptions = thinkingLevels.map((l: string) => ({ value: l, label: `思考：${labels[l] || l}` }));
+  const thinkingOptions = thinkingLevels.map((l: string) => ({ value: l, label: `思考：${LEVEL_LABELS[l] || l}` }));
   return (
     <div class="picker">
       <Dropdown
