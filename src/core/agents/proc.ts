@@ -23,6 +23,31 @@ export interface InteractiveProcess extends ChildProcess {
 
 let pathPromise: Promise<string> | null = null;
 
+/** 失效已缓存的 PATH 搜索路径，下次解析可执行文件时重新探测。 */
+export function invalidateSearchPath(): void {
+  pathPromise = null;
+}
+
+/** 在超时保护下执行异步任务：`finally` 必清定时器，异常时尝试终止关联子进程。 */
+export async function withProcessTimeout<T>(kill: () => void, timeoutMs: number, run: () => Promise<T>): Promise<T> {
+  const safeKill = () => {
+    try {
+      kill();
+    } catch {
+      // 进程可能已退出
+    }
+  };
+  const timer = setTimeout(safeKill, timeoutMs);
+  try {
+    return await run();
+  } catch (err) {
+    safeKill();
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 function isWindows(): boolean {
   return !!Zotero.isWin;
 }
@@ -111,15 +136,12 @@ async function winNpmPrefix(env: Record<string, string | undefined>, homeDir: st
       stderr: "ignore",
     });
     await proc.stdin.close().catch(() => undefined);
-    const timer = setTimeout(() => proc.kill(), 5000);
     let out = "";
     let exitCode = -1;
-    try {
+    await withProcessTimeout(() => proc.kill(), 5000, async () => {
       out = await readAll(proc.stdout, 4096);
       ({ exitCode } = await proc.wait());
-    } finally {
-      clearTimeout(timer);
-    }
+    });
     if (exitCode !== 0) return "";
     return out.split(/\r?\n/).map((l) => l.trim()).find(Boolean) || "";
   } catch (e) {
@@ -192,10 +214,11 @@ async function loginShellPath(): Promise<string> {
   try {
     const proc = await sp().call({ command: shell, arguments: ["-ilc", 'printf "__ZPATH__%s__ZPATH__" "$PATH"'], stderr: "ignore" });
     await proc.stdin.close().catch(() => undefined);
-    const timer = setTimeout(() => proc.kill(), 8000);
-    const out = await readAll(proc.stdout);
-    clearTimeout(timer);
-    await proc.wait();
+    const out = await withProcessTimeout(() => proc.kill(), 8000, async () => {
+      const text = await readAll(proc.stdout);
+      await proc.wait();
+      return text;
+    });
     return out.match(/__ZPATH__(.*?)__ZPATH__/s)?.[1] || "";
   } catch (e) {
     Zotero.debug(`[Gloss] login shell PATH lookup failed: ${e}`);
@@ -218,7 +241,10 @@ export async function searchPath(): Promise<string> {
       const login = await loginShellPath();
       const parts = [...login.split(sep()), ...envPath.split(sep()), ...extraDirs()];
       return [...new Set(parts.filter(Boolean))].join(sep());
-    })();
+    })().catch((err) => {
+      pathPromise = null;
+      throw err;
+    });
   }
   return pathPromise;
 }
@@ -327,8 +353,8 @@ export async function spawnInteractive(command: string, args: string[], opts: Om
 export async function runCapture(command: string, args: string[], timeoutMs = 15000): Promise<{ code: number; stdout: string; stderr: string }> {
   let stdout = "";
   const child = await spawn(command, args, { onStdout: (c) => (stdout += c) });
-  const timer = setTimeout(() => child.kill(), timeoutMs);
-  const code = await child.wait();
-  clearTimeout(timer);
-  return { code, stdout, stderr: child.stderr() };
+  return withProcessTimeout(() => child.kill(), timeoutMs, async () => {
+    const code = await child.wait();
+    return { code, stdout, stderr: child.stderr() };
+  });
 }

@@ -5,6 +5,7 @@
  * image description) through a CLI.
  */
 import { getSettings } from "../config";
+import { agyToken, mcpUrl, openRun, setAgyRun, type BridgeRun } from "../mcp/bridge";
 import { LineSplitter, type CliEvent } from "./parsers";
 import {
   buildAgyStreamArgs,
@@ -18,9 +19,25 @@ import {
   type CliTurnSpec,
 } from "./providers";
 import { resolveExecutable, runCapture, spawn, spawnInteractive, type InteractiveProcess } from "./proc";
-import { saveAttachment, workspaceRoot } from "./workspace";
+import { AGY_PLUGIN_NAME, saveAttachment, workspaceRoot } from "./workspace";
 
 const AGY_EFFORT_CONFLICT_RE = /invalid model selection|--effort\b.*(?:not supported|conflicts with)/i;
+const ABORTED_ERROR = "已停止";
+const AGY_PLUGIN_MISSING_ERROR = "Antigravity 还没有安装 Zotero 工具插件：请在 Gloss 设置 →「模型来源」中点「安装插件」。";
+
+export interface AgyPluginStatus {
+  installed: boolean;
+  enabled: boolean;
+  message: string;
+}
+
+export interface CliRunOptions {
+  cwd: string;
+  signal?: AbortSignal;
+  /** 提供时自动完成对应 CLI 的 MCP bridge 绑定、插件就绪检查与释放。 */
+  bridge?: BridgeRun;
+  onEvent?: (e: CliEvent) => void;
+}
 
 export interface CliRunResult {
   ok: boolean;
@@ -28,6 +45,53 @@ export interface CliRunResult {
   sessionId?: string;
   error?: string;
   text: string;
+}
+
+function stderrTail(stderr: string): string {
+  return stderr.trim().split("\n").slice(-6).join("\n");
+}
+
+function formatExitError(provider: CliProviderId, code: number, tail: string): string {
+  return `${CLI_PROVIDERS[provider].label} 退出（代码 ${code}）${tail ? `：${tail}` : ""}`;
+}
+
+function shouldRetryWithoutEffort(provider: CliProviderId, spec: CliTurnSpec, aborted: boolean, detail: string): boolean {
+  return provider === "agy" && !!spec.effort && !aborted && AGY_EFFORT_CONFLICT_RE.test(detail);
+}
+
+let agyPluginReady = false;
+
+/** 失效 agy 插件就绪缓存（卸载/重装插件或关闭进程时调用）。 */
+export function invalidateAgyPluginReady(): void {
+  agyPluginReady = false;
+}
+
+/** 查询当前 agy Zotero 工具插件安装与启用状态。 */
+export async function queryAgyPluginStatus(): Promise<AgyPluginStatus> {
+  const agy = await executableFor("agy");
+  const r = await runCapture(agy, ["plugin", "list", "--json"]);
+  let entry: any = null;
+  try {
+    const data = JSON.parse(r.stdout);
+    const list: any[] = Array.isArray(data) ? data : data.plugins || [];
+    entry = list.find((p) => p?.name === AGY_PLUGIN_NAME) || null;
+  } catch {
+    // 兼容不支持 --json 的旧版 agy：回退到文本列表解析
+    if (r.stdout.includes(`- ${AGY_PLUGIN_NAME} `)) entry = { name: AGY_PLUGIN_NAME, enabled: r.stdout.includes(`${AGY_PLUGIN_NAME} (enabled)`) };
+  }
+  if (!entry) return { installed: false, enabled: false, message: "未安装 Zotero 工具插件" };
+  const enabled = entry.enabled !== false && entry.status !== "disabled";
+  return { installed: true, enabled, message: enabled ? "已安装并启用" : "已安装，但被禁用" };
+}
+
+/** 确保 agy 插件已安装（仅缓存已确认安装的结果，避免状态滞留）。 */
+export async function ensureAgyPluginReady(
+  check: () => Promise<Pick<AgyPluginStatus, "installed"> | null> = () => queryAgyPluginStatus().catch(() => null),
+): Promise<void> {
+  if (agyPluginReady) return;
+  const status = await check();
+  if (status && !status.installed) throw new Error(AGY_PLUGIN_MISSING_ERROR);
+  agyPluginReady = !!status?.installed;
 }
 
 const PATH_PREF: Record<CliProviderId, "cliClaudePath" | "cliCodexPath" | "cliAgyPath"> = {
@@ -76,6 +140,7 @@ function disposePersistentAgy(target?: PersistentAgy | null): void {
 /** Close any warm persistent CLI processes (called on plugin shutdown or plugin reinstall). */
 export function disposeCliProcesses(): void {
   disposePersistentAgy();
+  invalidateAgyPluginReady();
 }
 
 function waitOrAbort(p: Promise<unknown>, signal?: AbortSignal): Promise<boolean> {
@@ -100,31 +165,47 @@ function waitOrAbort(p: Promise<unknown>, signal?: AbortSignal): Promise<boolean
 export async function runCliTurn(
   provider: CliProviderId,
   spec: CliTurnSpec,
-  opts: { cwd: string; signal?: AbortSignal; onEvent?: (e: CliEvent) => void; beforeStart?: () => void; afterEnd?: () => void },
+  opts: CliRunOptions,
 ): Promise<CliRunResult> {
-  // Only MCP-backed agy turns share the single stable bridge endpoint; one-shot
-  // completions (background conclusion, translation, outline) should not block chat.
-  if (provider !== "agy" || !spec.mcpUrl) return runUnlocked(provider, spec, opts);
-  const prev = agyChain;
-  let release!: () => void;
-  const gate = new Promise<void>((r) => (release = r));
-  agyChain = prev.then(
-    () => gate,
-    () => gate,
-  );
-  try {
-    if (await waitOrAbort(prev, opts.signal)) return { ok: false, aborted: true, error: "已停止", text: "" };
-    return await runPersistentAgyTurn(spec, opts);
-  } finally {
-    release();
+  // 仅 MCP 对话轮次共享 agy 单一端点并串行化；一次性补全不阻塞聊天。
+  if (provider === "agy" && opts.bridge) {
+    const bridge = opts.bridge;
+    const prev = agyChain;
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    agyChain = prev.then(
+      () => gate,
+      () => gate,
+    );
+    try {
+      if (await waitOrAbort(prev, opts.signal)) return { ok: false, aborted: true, error: ABORTED_ERROR, text: "" };
+      await ensureAgyPluginReady();
+      setAgyRun(bridge);
+      try {
+        return await runPersistentAgyTurn({ ...spec, mcpUrl: mcpUrl(agyToken()) }, opts);
+      } finally {
+        setAgyRun(null);
+      }
+    } finally {
+      release();
+    }
   }
+  if (opts.bridge) {
+    const run = openRun(opts.bridge);
+    try {
+      return await runUnlocked(provider, { ...spec, mcpUrl: run.url }, opts);
+    } finally {
+      run.close();
+    }
+  }
+  return runUnlocked(provider, spec, opts);
 }
 
 async function runPersistentAgyTurn(
   spec: CliTurnSpec,
-  opts: { cwd: string; signal?: AbortSignal; onEvent?: (e: CliEvent) => void; beforeStart?: () => void; afterEnd?: () => void },
+  opts: CliRunOptions,
 ): Promise<CliRunResult> {
-  if (opts.signal?.aborted) return { ok: false, aborted: true, error: "已停止", text: "" };
+  if (opts.signal?.aborted) return { ok: false, aborted: true, error: ABORTED_ERROR, text: "" };
   const command = await executableFor("agy");
   const configKey = JSON.stringify([command, opts.cwd, spec.model || "", spec.effort || "", spec.agyMode || ""]);
 
@@ -185,7 +266,7 @@ async function runPersistentAgyTurn(
 
     const onAbort = () => {
       result.aborted = true;
-      result.error = "已停止";
+      result.error = ABORTED_ERROR;
       disposePersistentAgy(worker);
       finish();
     };
@@ -218,8 +299,7 @@ async function runPersistentAgyTurn(
         if (settled) return;
         if (reusing && !sawEvent && !result.aborted) diedBeforeTurn = true;
         result.ok = false;
-        const tail = worker.child.stderr().trim().split("\n").slice(-6).join("\n");
-        result.error = `${CLI_PROVIDERS.agy.label} 退出（代码 ${code}）${tail ? `：${tail}` : ""}`;
+        result.error = formatExitError("agy", code, stderrTail(worker.child.stderr()));
         finish();
       },
     };
@@ -243,28 +323,23 @@ async function runPersistentAgyTurn(
     const r = await turnDone;
     if (!opts.signal?.aborted) {
       if (diedBeforeTurn) return attempt(false);
-      if (!r.ok && spec.effort && AGY_EFFORT_CONFLICT_RE.test(r.error || "")) {
+      if (!r.ok && shouldRetryWithoutEffort("agy", spec, r.aborted, r.error || "")) {
         return runPersistentAgyTurn({ ...spec, effort: undefined }, opts);
       }
     }
     return r;
   };
 
-  opts.beforeStart?.();
-  try {
-    return await attempt(true);
-  } finally {
-    opts.afterEnd?.();
-  }
+  return attempt(true);
 }
 
 async function runUnlocked(
   provider: CliProviderId,
   spec: CliTurnSpec,
-  opts: { cwd: string; signal?: AbortSignal; onEvent?: (e: CliEvent) => void; beforeStart?: () => void; afterEnd?: () => void },
+  opts: CliRunOptions,
 ): Promise<CliRunResult> {
   const result: CliRunResult = { ok: false, aborted: false, text: "" };
-  if (opts.signal?.aborted) return { ...result, aborted: true, error: "已停止" };
+  if (opts.signal?.aborted) return { ...result, aborted: true, error: ABORTED_ERROR };
   const command = await executableFor(provider);
   const inv = buildInvocation(provider, spec);
   const parser = CLI_PROVIDERS[provider].parser();
@@ -278,40 +353,39 @@ async function runUnlocked(
       opts.onEvent?.(e);
     }
   };
-  opts.beforeStart?.();
+  const child = await spawn(command, inv.args, {
+    cwd: opts.cwd,
+    stdin: inv.stdin,
+    env: { NO_COLOR: "1" },
+    onStdout: (chunk) => splitter.push(chunk).forEach(handle),
+  });
+  const onAbort = () => {
+    result.aborted = true;
+    child.kill();
+  };
+  opts.signal?.addEventListener("abort", onAbort, { once: true });
+  let code = -1;
   try {
-    const child = await spawn(command, inv.args, {
-      cwd: opts.cwd,
-      stdin: inv.stdin,
-      env: { NO_COLOR: "1" },
-      onStdout: (chunk) => splitter.push(chunk).forEach(handle),
-    });
-    const onAbort = () => {
-      result.aborted = true;
-      child.kill();
-    };
-    opts.signal?.addEventListener("abort", onAbort, { once: true });
-    const code = await child.wait();
-    opts.signal?.removeEventListener("abort", onAbort);
-    splitter.flush().forEach(handle);
-    const d = done as (CliEvent & { type: "done" }) | null;
-    if (result.aborted) {
-      result.error = "已停止";
-    } else if (d) {
-      result.ok = d.ok;
-      if (!d.ok) result.error = d.error;
-    } else {
-      result.ok = code === 0;
-      if (!result.ok) {
-        const tail = child.stderr().trim().split("\n").slice(-6).join("\n");
-        if (provider === "agy" && spec.effort && !result.aborted && AGY_EFFORT_CONFLICT_RE.test(tail)) {
-          return runUnlocked(provider, { ...spec, effort: undefined }, opts);
-        }
-        result.error = `${CLI_PROVIDERS[provider].label} 退出（代码 ${code}）${tail ? `：${tail}` : ""}`;
-      }
-    }
+    code = await child.wait();
   } finally {
-    opts.afterEnd?.();
+    opts.signal?.removeEventListener("abort", onAbort);
+  }
+  splitter.flush().forEach(handle);
+  const d = done as (CliEvent & { type: "done" }) | null;
+  if (result.aborted) {
+    result.error = ABORTED_ERROR;
+  } else if (d) {
+    result.ok = d.ok;
+    if (!d.ok) result.error = d.error;
+  } else {
+    result.ok = code === 0;
+    if (!result.ok) {
+      const tail = stderrTail(child.stderr());
+      if (shouldRetryWithoutEffort(provider, spec, result.aborted, tail)) {
+        return runUnlocked(provider, { ...spec, effort: undefined }, opts);
+      }
+      result.error = formatExitError(provider, code, tail);
+    }
   }
   return result;
 }
