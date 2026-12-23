@@ -74,10 +74,12 @@ export class OutlineTreeView {
   colorOf(id: string): string {
     const section = this.getNodeSection(id);
     const n = this.nodeData.get(id);
-    if (section === "abstract" && n && ROLE_COLORS[n.title]) {
-      return this.colors[ROLE_COLORS[n.title]] || this.colors.purple || "";
+    const roleKey = section === "abstract" && n ? ROLE_COLORS[n.title] : undefined;
+    if (roleKey) {
+      return this.colors[roleKey] || this.colors["purple"] || "";
     }
-    return this.colors[SECTION_COLORS[section]] || this.colors.purple || "";
+    const secKey = SECTION_COLORS[section];
+    return (secKey ? this.colors[secKey] : undefined) || this.colors["purple"] || "";
   }
 
   /** 增量同步脉络树 DOM（流式追加新节点时触发增长动画）。 */
@@ -323,8 +325,13 @@ export class OutlineTreeView {
     const hasKids = n.children.length > 0;
     el.classList.toggle("glo-has-kids", hasKids);
     el.classList.toggle("glo-open", expanded.has(n.id));
-    if (depth === 0) el.style.setProperty("--sec", this.colors[SECTION_COLORS[section]] || "var(--glo-accent)");
-    else if (section === "abstract" && depth === 1) el.style.setProperty("--role", this.colors[ROLE_COLORS[n.title]] || "#8a8f98");
+    if (depth === 0) {
+      const secKey = SECTION_COLORS[section];
+      el.style.setProperty("--sec", (secKey ? this.colors[secKey] : undefined) || "var(--glo-accent)");
+    } else if (section === "abstract" && depth === 1) {
+      const roleKey = ROLE_COLORS[n.title];
+      el.style.setProperty("--role", (roleKey ? this.colors[roleKey] : undefined) || "#8a8f98");
+    }
     const row = el.firstElementChild as HTMLElement;
     const setText = (sel: string, v: string) => {
       const x = row.querySelector(sel) as HTMLElement;
@@ -393,8 +400,8 @@ export class OutlineTreeView {
     for (const r of o.relations) {
       const toNode = r.from === id ? nodes.get(r.to) : undefined;
       const fromNode = r.to === id ? nodes.get(r.from) : undefined;
-      if (toNode) out.push({ dir: "out", type: r.type, label: r.label, partner: toNode });
-      else if (fromNode) out.push({ dir: "in", type: r.type, label: r.label, partner: fromNode });
+      if (toNode) out.push({ dir: "out", type: r.type, ...(r.label !== undefined ? { label: r.label } : {}), partner: toNode });
+      else if (fromNode) out.push({ dir: "in", type: r.type, ...(r.label !== undefined ? { label: r.label } : {}), partner: fromNode });
     }
     return out.slice(0, 4);
   }
