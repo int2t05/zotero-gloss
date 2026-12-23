@@ -147,6 +147,7 @@ export function Dropdown({
                 <div
                   data-i={i}
                   role="option"
+                  tabIndex={o.disabled ? undefined : -1}
                   aria-selected={o.value === value}
                   class={`dd-opt${i === active ? " active" : ""}${o.value === value ? " selected" : ""}${o.disabled ? " disabled" : ""}`}
                   onMouseEnter={() => setActive(i)}

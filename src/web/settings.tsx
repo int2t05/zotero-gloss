@@ -78,7 +78,7 @@ function App() {
     [s.extraModels, s.cliClaudeEnabled, s.cliCodexEnabled, s.cliAgyEnabled, s.cliClaudeModels, s.cliCodexModels, s.cliAgyModels, s.cliAgyCatalog, s.deepseekCatalog],
   );
   const defaultSource = sourceOf(s.model);
-  const def = SOURCES.find((x) => x.id === tab)!;
+  const def = SOURCES.find((x) => x.id === tab) ?? SOURCES[0];
 
   const latestRef = useRef<any>(s);
   latestRef.current = s;
@@ -276,7 +276,7 @@ function App() {
   const sourceState = (src: SourceDef): { cls: string; text: string } => {
     if (src.id === "deepseek") return s.apiKey ? { cls: "on", text: "已配置 Key" } : { cls: "off", text: "未配置 Key" };
     const d = detected[src.id];
-    if (!s[src.enabledKey!]) return { cls: "off", text: d?.ok ? "已安装 · 未启用" : "未启用" };
+    if (!src.enabledKey || !s[src.enabledKey]) return { cls: "off", text: d?.ok ? "已安装 · 未启用" : "未启用" };
     if (d && !d.ok) return { cls: "warn", text: "找不到 CLI" };
     return { cls: "on", text: "已启用" };
   };
@@ -293,7 +293,7 @@ function App() {
 
       <nav class="row" aria-label="设置分组" style={{ flexWrap: "wrap", marginBottom: 16 }}>
         {["阅读", "划词与批注", "模型", "网络搜索", "高级"].map(name => (
-          <button class={!query && name === group ? "primary" : ""} aria-pressed={!query && name === group} onClick={() => { setSearch(""); setGroup(name); }}>{name}</button>
+          <button type="button" class={!query && name === group ? "primary" : ""} aria-pressed={!query && name === group} onClick={() => { setSearch(""); setGroup(name); }}>{name}</button>
         ))}
         <input type="search" aria-label="搜索设置" placeholder="搜索设置" style={{ minWidth: 110, flex: 1 }}
           value={search} onInput={e => setSearch(e.currentTarget.value)} />
@@ -325,7 +325,7 @@ function App() {
               <Field label="API Key" hint="保存在 Zotero 本地偏好设置中。获取：platform.deepseek.com">
                 <div class="row">
                   <input type={showKey ? "text" : "password"} value={s.apiKey} placeholder="sk-..." onInput={(e) => set("apiKey", (e.target as HTMLInputElement).value.trim())} />
-                  <button onClick={() => setShowKey(!showKey)}>{showKey ? "隐藏" : "显示"}</button>
+                  <button type="button" onClick={() => setShowKey(!showKey)}>{showKey ? "隐藏" : "显示"}</button>
                 </div>
               </Field>
               <Field label="API 地址" hint="默认 https://api.deepseek.com">
@@ -334,7 +334,7 @@ function App() {
               <Field label="额外模型 ID" hint="逗号分隔，或点「刷新模型列表」从接口拉取全部可用模型后直接点选">
                 <div class="row">
                   <input value={s.extraModels} placeholder="例如 deepseek-chat" onInput={(e) => set("extraModels", (e.target as HTMLInputElement).value)} />
-                  <button onClick={refreshDeepSeekModels} disabled={!!busy}>
+                  <button type="button" onClick={refreshDeepSeekModels} disabled={!!busy}>
                     {busy === "deepseek:models" ? "获取中…" : "刷新模型列表"}
                   </button>
                 </div>
@@ -362,9 +362,11 @@ function App() {
             </>
           ) : (
             <>
-              <Field label="启用" hint="启用后它的模型出现在所有模型菜单中">
-                <Toggle checked={!!s[def.enabledKey!]} onChange={(v) => set(def.enabledKey!, v)} label={`在模型菜单中显示 ${def.label}`} />
-              </Field>
+              {def.enabledKey && (
+                <Field label="启用" hint="启用后它的模型出现在所有模型菜单中">
+                  <Toggle checked={!!s[def.enabledKey]} onChange={(v) => def.enabledKey && set(def.enabledKey, v)} label={`在模型菜单中显示 ${def.label}`} />
+                </Field>
+              )}
               <details open={!!query}><summary>CLI 路径与检测</summary>
               <Field
                 label="可执行文件"
@@ -377,8 +379,8 @@ function App() {
                 }
               >
                 <div class="row">
-                  <input value={s[def.pathKey!]} placeholder={`自动查找 ${def.bin}`} onInput={(e) => set(def.pathKey!, (e.target as HTMLInputElement).value.trim())} />
-                  <button onClick={() => detect(def)} disabled={busy === `${def.id}:detect`}>
+                  <input value={def.pathKey ? s[def.pathKey] : ""} placeholder={`自动查找 ${def.bin}`} onInput={(e) => def.pathKey && set(def.pathKey, (e.target as HTMLInputElement).value.trim())} />
+                  <button type="button" onClick={() => detect(def)} disabled={busy === `${def.id}:detect`}>
                     {busy === `${def.id}:detect` ? "检测中…" : "检测"}
                   </button>
                 </div>
@@ -390,7 +392,7 @@ function App() {
                   hint="自动从 agy models 同步你账号下的全部可用模型及各自的思考档位，启用来源后在对话、设置与文章脉络菜单中均可直接任意选择。点击下方模型可快速设为默认对话与脉络模型。"
                 >
                   <div class="row">
-                    <button onClick={refreshAgyCatalog} disabled={!!busy}>
+                    <button type="button" onClick={refreshAgyCatalog} disabled={!!busy}>
                       {busy === "agy:models" ? "同步中…" : agyCatalog.length ? `刷新模型列表（共 ${agyCatalog.length} 个）` : "获取可用模型列表"}
                     </button>
                     <input
@@ -434,7 +436,7 @@ function App() {
                             type="button"
                             class={`model-chip${on ? " on" : ""}`}
                             title={`${p.id}（点击${on ? "移出" : "加入"}模型菜单）`}
-                            onClick={() => toggleIdInField(def.modelsKey!, p.id)}
+                            onClick={() => def.modelsKey && toggleIdInField(def.modelsKey, p.id)}
                           >
                             {on ? "✓ " : "+ "}
                             <span>{p.label}</span>
@@ -445,13 +447,13 @@ function App() {
                       <button
                         type="button"
                         class="model-chip"
-                        onClick={() => addAllToField(def.modelsKey!, cliPresets.map((p) => p.id))}
+                        onClick={() => def.modelsKey && addAllToField(def.modelsKey, cliPresets.map((p) => p.id))}
                       >
                         全选预设
                       </button>
                     </div>
                   )}
-                  <input value={s[def.modelsKey!]} onInput={(e) => set(def.modelsKey!, (e.target as HTMLInputElement).value)} />
+                  <input value={def.modelsKey ? s[def.modelsKey] : ""} onInput={(e) => def.modelsKey && set(def.modelsKey, (e.target as HTMLInputElement).value)} />
                 </Field>
               )}
               {def.id === "agy" && (
@@ -463,6 +465,7 @@ function App() {
                     <div class="row">
                       <span class={agy?.installed ? "ok" : "muted"}>{agy ? agy.message : "未检测"}</span>
                       <button
+                        type="button"
                         disabled={!!busy}
                         onClick={() =>
                           run("agy:install", async () => {
@@ -477,6 +480,7 @@ function App() {
                       </button>
                       {agy?.installed && (
                         <button
+                          type="button"
                           disabled={!!busy}
                           onClick={() =>
                             run("agy:uninstall", async () => {
@@ -510,14 +514,17 @@ function App() {
           )}
           <div class="row actions">
             {defaultSource !== tab && (
-              <button class="primary" onClick={() => makeDefault(def)}>
+              <button type="button" class="primary" onClick={() => makeDefault(def)}>
                 设为默认来源
               </button>
             )}
-            <button onClick={() => testSource(def)} disabled={busy === `${tab}:test`}>
+            <button type="button" onClick={() => testSource(def)} disabled={busy === `${tab}:test`}>
               {busy === `${tab}:test` ? "测试中…" : tab === "deepseek" ? "测试连接" : "测试对话"}
             </button>
-            {panelMsg[tab] && <span class={panelMsg[tab]!.ok ? "ok" : "err"}>{panelMsg[tab]!.text}</span>}
+            {(() => {
+              const msg = panelMsg[tab];
+              return msg ? <span class={msg.ok ? "ok" : "err"}>{msg.text}</span> : null;
+            })()}
           </div>
         </div>
       </section>
@@ -606,7 +613,7 @@ function App() {
 
       <footer>
         {status && <span class={status.ok ? "ok" : "err"}>{status.text}</span>}
-        <button class="primary" onClick={save}>
+        <button type="button" class="primary" onClick={save}>
           保存
         </button>
       </footer>
@@ -614,4 +621,7 @@ function App() {
   );
 }
 
-render(<App />, document.getElementById("app")!);
+const root = document.getElementById("app");
+if (root) {
+  render(<App />, root);
+}

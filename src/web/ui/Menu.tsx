@@ -47,27 +47,27 @@ export function Menu({
 
   const cls = ["gl-menu", className].filter(Boolean).join(" ");
 
+  const onMenuKeyDown = (e: KeyboardEvent) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      close(true);
+    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      const items = getItems();
+      if (!items.length) return;
+      e.preventDefault();
+      const idx = items.indexOf(document.activeElement as HTMLButtonElement);
+      const step = e.key === "ArrowDown" ? 1 : -1;
+      const next = idx === -1 ? (step === 1 ? 0 : items.length - 1) : (idx + step + items.length) % items.length;
+      items[next].focus();
+    }
+  };
+
   return (
     <div
       class={cls}
       ref={root}
       onFocusOut={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOpen(false);
-      }}
-      onKeyDown={(e) => {
-        if (!open) return;
-        if (e.key === "Escape") {
-          e.preventDefault();
-          close(true);
-        } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-          const items = getItems();
-          if (!items.length) return;
-          e.preventDefault();
-          const idx = items.indexOf(document.activeElement as HTMLButtonElement);
-          const step = e.key === "ArrowDown" ? 1 : -1;
-          const next = idx === -1 ? (step === 1 ? 0 : items.length - 1) : (idx + step + items.length) % items.length;
-          items[next].focus();
-        }
       }}
     >
       <div ref={btn}>
@@ -79,6 +79,12 @@ export function Menu({
           aria-expanded={open}
           title={title || ariaLabel}
           onClick={() => setOpen((v) => !v)}
+          onKeyDown={(e) => {
+            if (open && e.key === "Escape") {
+              e.preventDefault();
+              close(true);
+            }
+          }}
         >
           {trigger}
         </IconButton>
@@ -89,6 +95,7 @@ export function Menu({
           role="menu"
           ref={list}
           onClick={() => close(true)}
+          onKeyDown={onMenuKeyDown}
         >
           {typeof children === "function" ? children(() => close(true)) : children}
         </div>

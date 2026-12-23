@@ -10,7 +10,19 @@ export { Composer } from "./components/Composer";
 export function Thumb({ img, title }: { img: { data?: string; mimeType?: string; dataUrl?: string }; title?: string }) {
   const [big, setBig] = useState(false);
   const src = img.dataUrl || `data:${img.mimeType};base64,${img.data}`;
-  return <img class={big ? "thumb big" : "thumb"} src={src} title={title || "点击放大 / 缩小"} onClick={() => setBig(!big)} />;
+  const toggle = () => setBig((v) => !v);
+  return (
+    <button
+      type="button"
+      title={title || "点击放大 / 缩小"}
+      aria-label={title || "点击放大 / 缩小"}
+      aria-pressed={big}
+      onClick={toggle}
+      style={{ padding: 0, border: 0, background: "none", display: "block", lineHeight: 0, maxWidth: "100%", textAlign: "left" }}
+    >
+      <img class={big ? "thumb big" : "thumb"} src={src} alt={title || "图片预览"} />
+    </button>
+  );
 }
 
 /** Re-render periodically while `active`; returns the current time (read at render). */
@@ -32,7 +44,7 @@ function ToolCallView({ call, result, pending, active, preparing }: { call: any;
   const timeLabel = active ? fmtSecs(now - active.startedAt) : result?.durationMs != null ? fmtSecs(result.durationMs) : "";
   return (
     <div class={`tool tool-${status}`}>
-      <button class="tool-head" onClick={() => setOpen(!open)} title="展开 / 收起详情">
+      <button type="button" class="tool-head" onClick={() => setOpen(!open)} title="展开 / 收起详情">
         <span class="tool-icon">{TOOL_ICONS[call.name] || <Icon name="wrench" size={13} />}</span>
         <span class="tool-name">{TOOL_LABELS[call.name] || call.name}</span>
         <span class="tool-arg">{argSummary(call.name, call.arguments)}</span>
@@ -77,7 +89,7 @@ function Thinking({ text, live }: { text: string; live: boolean }) {
   if (!text.trim()) return live ? <div class="thinking-live"><span class="spinner" /> 思考中…</div> : null;
   return (
     <div class="thinking">
-      <button class="thinking-head" onClick={() => setOpen(!open)}>
+      <button type="button" class="thinking-head" onClick={() => setOpen(!open)}>
         {live ? <span class="spinner" /> : <Icon name="sparkles" size={13} />}
         <span>{live ? "思考中…" : "思考过程"}</span>
         <span class="chev">
@@ -224,7 +236,7 @@ function ProcessGroup({
 
   return (
     <div class={`proc ${open ? "open" : ""}`}>
-      <button class="proc-head" onClick={() => setOpen(!open)} title={open ? "收起过程" : "展开全部过程"}>
+      <button type="button" class="proc-head" onClick={() => setOpen(!open)} title={open ? "收起过程" : "展开全部过程"}>
         <span class="chev">
           <Icon name={open ? "chevronDown" : "chevronRight"} size={12} />
         </span>

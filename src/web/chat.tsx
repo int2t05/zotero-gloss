@@ -91,6 +91,8 @@ function PanelApp() {
   const [renaming, setRenaming] = useState(false);
   const [loading, setLoading] = useState(true);
   const [readingOpen, setReadingOpen] = useState(false);
+  const appRef = useRef<HTMLDivElement>(null);
+  const renameRef = useRef<HTMLInputElement>(null);
   const request = useRef(0);
   const toast = useNotice(5000);
   const { settings, models } = useSettings();
@@ -134,6 +136,17 @@ function PanelApp() {
   useEffect(() => {
     setRenaming(false);
   }, [activeId, ctx]);
+
+  useEffect(() => {
+    if (renaming) renameRef.current?.focus();
+  }, [renaming]);
+
+  useEffect(() => {
+    const el = appRef.current;
+    if (!el) return;
+    el.addEventListener("click", onLink);
+    return () => el.removeEventListener("click", onLink);
+  }, [onLink, ctx]);
 
   useGlobalEvents((e) => {
     const c = ctxRef.current;
@@ -225,7 +238,7 @@ function PanelApp() {
         <div class="empty">
           <img class="empty-logo" src="icons/icon.svg" alt="Gloss" />
           <p>在阅读器中打开一篇论文，或在文库中选中一篇文献，即可开始文章级对话。</p>
-          <button class="link-btn" onClick={() => api.openSettings()}>
+          <button type="button" class="link-btn" onClick={() => api.openSettings()}>
             设置
           </button>
         </div>
@@ -247,12 +260,12 @@ function PanelApp() {
   const conclusion = snap?.meta?.conclusion || active?.conclusion || "";
 
   return (
-    <div class="app" onClick={onLink as any}>
+    <div class="app" ref={appRef}>
       <div class="topbar">
         {renaming && active ? (
           <input
             class="rename"
-            autoFocus
+            ref={renameRef}
             defaultValue={active.title}
             onKeyDown={async (e) => {
               const v = (e.target as HTMLInputElement).value.trim();
@@ -345,4 +358,7 @@ function PanelApp() {
   );
 }
 
-render(MODE === "quick" ? <QuickApp /> : <PanelApp />, document.getElementById("app")!);
+const root = document.getElementById("app");
+if (root) {
+  render(MODE === "quick" ? <QuickApp /> : <PanelApp />, root);
+}
