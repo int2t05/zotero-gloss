@@ -35,7 +35,7 @@ function aiTags(color?: string, extra?: string[]): { name: string }[] {
 
 async function pdfAttachmentOf(item: any): Promise<any> {
   const att = await getMainAttachment(item);
-  if (!att || !att.isPDFAttachment?.()) throw new Error("该文献没有 PDF 附件，无法创建批注");
+  if (!att?.isPDFAttachment?.()) throw new Error("该文献没有 PDF 附件，无法创建批注");
   return att;
 }
 

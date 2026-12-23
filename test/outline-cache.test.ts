@@ -163,7 +163,9 @@ test("多 PDF 文献：pump 写入权威主附件键，不迁移旧父键，clea
   await done;
 
   assert.ok(store.has("outline:v1:1/ATT_A"), "pump 应写入主 PDF 附件键而非父键");
-  assert.equal(JSON.parse(store.get("outline:v1:1/PARENT2")!).oneLine, "legacy", "不得覆盖旧父键");
+  const legacyRaw = store.get("outline:v1:1/PARENT2");
+  assert.ok(legacyRaw !== undefined, "旧父键缓存应保留");
+  assert.equal(JSON.parse(legacyRaw).oneLine, "legacy", "不得覆盖旧父键");
   assert.equal((await loadCachedOutline({ libraryID: 1, itemKey: "PARENT2" }))?.oneLine, "generated");
 
   await service.clear({ libraryID: 1, itemKey: "PARENT2" });

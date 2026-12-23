@@ -138,12 +138,13 @@ export function serverFor(run: RunState | null): McpServerImpl {
 }
 
 export function registerMcpEndpoint(): void {
-  const Endpoint: any = function () {};
-  Endpoint.prototype = {
+  // 保持属性挂在 prototype 上，兼容 Zotero.Server.Endpoints 反射与实例化调用。
+  class Endpoint {}
+  Object.assign(Endpoint.prototype, {
     supportedMethods: ["GET", "POST", "DELETE"],
     supportedDataTypes: "*",
     permitBookmarklet: false,
-    init: async function (req: any) {
+    async init(req: any) {
       const token = String(req.pathParams?.token || "");
       const run = resolveRun(token);
       const savedAgyToken = getPref<string>("agyBridgeToken");
@@ -156,7 +157,7 @@ export function registerMcpEndpoint(): void {
       if (res.body === null) return [202, "text/plain", ""];
       return [res.status, "application/json", JSON.stringify(res.body)];
     },
-  };
+  });
   Zotero.Server.Endpoints[PATH] = Endpoint;
 }
 

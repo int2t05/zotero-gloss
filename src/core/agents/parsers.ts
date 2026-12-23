@@ -89,8 +89,9 @@ export function claudeParser(): CliParser {
         case "user": {
           const blocks: any[] = Array.isArray(d.message?.content) ? d.message.content : [];
           for (const b of blocks) {
-            if (b.type === "tool_result" && nativeTools.has(b.tool_use_id)) {
-              out.push({ type: "tool_end", id: b.tool_use_id, name: nativeTools.get(b.tool_use_id)!, output: textOf(b.content), isError: !!b.is_error });
+            const toolName = nativeTools.get(b.tool_use_id);
+            if (b.type === "tool_result" && toolName !== undefined) {
+              out.push({ type: "tool_end", id: b.tool_use_id, name: toolName, output: textOf(b.content), isError: !!b.is_error });
               nativeTools.delete(b.tool_use_id);
             }
           }

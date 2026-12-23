@@ -4,7 +4,7 @@
 import type { PdfChar } from "./text";
 
 export function waive<T = any>(x: any): T {
-  return x && x.wrappedJSObject ? x.wrappedJSObject : x;
+  return x?.wrappedJSObject ? x.wrappedJSObject : x;
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -119,7 +119,7 @@ export async function getPageLabel(reader: any, pageIndex: number): Promise<stri
   try {
     const app = await getPdfApp(reader);
     const labels = await waive(app.pdfDocument).getPageLabels();
-    if (labels && labels[pageIndex]) return String(labels[pageIndex]);
+    if (labels?.[pageIndex]) return String(labels[pageIndex]);
   } catch {
     // ignore
   }

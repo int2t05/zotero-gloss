@@ -38,7 +38,10 @@ export function webTools(ctx: ToolContext): Tool[] {
         const r = await fetchPage(p.url, signal);
         page = { title: r.title, text: r.text, url: r.url };
         pageCache.set(p.url, page);
-        if (pageCache.size > 30) pageCache.delete(pageCache.keys().next().value!);
+        if (pageCache.size > 30) {
+          const oldestKey = pageCache.keys().next().value;
+          if (oldestKey !== undefined) pageCache.delete(oldestKey);
+        }
       }
       const s = sliceWithHint(page.text, p.offset || 0, getSettings().maxReadChars);
       const tail = s.nextOffset !== null ? `\n\n[Truncated at ${s.nextOffset}/${s.total}; call web_fetch with offset=${s.nextOffset} to continue]` : "";
@@ -104,9 +107,10 @@ export function webTools(ctx: ToolContext): Tool[] {
       }
       const sections = await arxivSections(id, signal);
       if (!sections) throw new Error("该论文没有 arXiv HTML 全文");
-      const idx = /^\d+$/.test(p.section.trim())
-        ? Number(p.section)
-        : sections.findIndex((s) => s.title.toLowerCase().includes(p.section!.toLowerCase()));
+      const sectionQuery = p.section;
+      const idx = /^\d+$/.test(sectionQuery.trim())
+        ? Number(sectionQuery)
+        : sections.findIndex((s) => s.title.toLowerCase().includes(sectionQuery.toLowerCase()));
       const sec = sections[idx];
       if (!sec) throw new Error(`找不到章节 ${p.section}。可选：${sections.map((s, i) => `${i}. ${s.title}`).join(" | ")}`);
       const s = sliceWithHint(sec.text, p.offset || 0, getSettings().maxReadChars);

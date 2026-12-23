@@ -55,7 +55,7 @@ export function pickXDisplay(existingNums = [], start = 99) {
 
 /** 根据标题关键字与窗口尺寸选择目标窗口（匹配失败则回退到最大窗口）。 */
 export function selectLinuxWindow(windows, titleContains = "") {
-  const valid = (windows || []).filter((w) => w && w.id && w.width >= 120 && w.height >= 80);
+  const valid = (windows || []).filter((w) => w?.id && w.width >= 120 && w.height >= 80);
   if (valid.length === 0) return null;
   const byArea = (a, b) => b.width * b.height - a.width * a.height;
   if (titleContains) {

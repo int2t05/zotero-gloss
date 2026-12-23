@@ -92,7 +92,7 @@ export class OutlineGutter {
   constructor(
     win: any,
     private service: OutlineService,
-    private context: ContextTracker,
+    context: ContextTracker,
     private host: OutlineHost,
   ) {
     this.win = win;
@@ -357,8 +357,8 @@ export class OutlineGutter {
     const reader = ctx?.source === "reader" && ctx.attachmentID ? findReader(ctx.attachmentID) : null;
     const isPdf = reader && (reader.type === "pdf" || reader._type === "pdf" || !reader.type);
     // 脉络和坐标跟随附件；保留对话和文献上下文的父条目引用。
-    const attachment = isPdf && Zotero.Items.get(ctx!.attachmentID);
-    if (attachment) ctx = { ...ctx!, ref: { libraryID: attachment.libraryID, itemKey: attachment.key } };
+    const attachment = isPdf && ctx ? Zotero.Items.get(ctx.attachmentID) : null;
+    if (attachment && ctx) ctx = { ...ctx, ref: { libraryID: attachment.libraryID, itemKey: attachment.key } };
     const sameKey = reader === this.reader && ctx && this.ctx && paperKey(ctx.ref) === paperKey(this.ctx.ref);
     this.ctx = isPdf ? ctx : null;
     this.reader = isPdf ? reader : null;
@@ -823,8 +823,8 @@ export class OutlineGutter {
       shell.oneEl = null;
     }
 
-    if (hasNodes) {
-      shell.treeView.reconcile(pk, o!, this.colors, streaming);
+    if (hasNodes && o) {
+      shell.treeView.reconcile(pk, o, this.colors, streaming);
     } else {
       shell.treeView.clear();
     }
@@ -892,7 +892,7 @@ export class OutlineGutter {
     parts.forEach((p, i) => {
       if (g.children[i] !== p) g.insertBefore(p, g.children[i] || null);
     });
-    while (g.children.length > parts.length) g.lastElementChild!.remove();
+    while (g.children.length > parts.length) g.lastElementChild?.remove();
   }
 
   private thinkBox(text: string): HTMLElement {
@@ -961,18 +961,19 @@ export class OutlineGutter {
 
   private syncMarks(): void {
     const o = this.outline;
-    const ready = !!this.ctx && !!o && this.service.state(this.ctx.ref).status === "ready";
-    if (!ready || !this.marksOn() || !this.reader) {
+    const ctx = this.ctx;
+    const ready = !!ctx && !!o && this.service.state(ctx.ref).status === "ready";
+    if (!ready || !ctx || !o || !this.marksOn() || !this.reader) {
       this.overlay.removeMarks();
       return;
     }
-    const key = `${paperKey(this.ctx!.ref)}|${o!.created}|${this.view.viewMode}|${JSON.stringify(this.colors)}`;
+    const key = `${paperKey(ctx.ref)}|${o.created}|${this.view.viewMode}|${JSON.stringify(this.colors)}`;
     if (this.overlay.marksKey === key) return;
     this.overlay.removeMarks();
     void this.overlay.buildMarks(
       key,
       this.reader,
-      o!,
+      o,
       (id) => this.shell.treeView.colorOf(id),
       (id) => this.shell.treeView.getChipElements(id),
       (summary) => this.updateMarksToggle(summary),
@@ -1196,7 +1197,7 @@ export class OutlineGutter {
   private placePop(): void {
     const gd = this.popTarget;
     const g = this.view.geometry(this.reader);
-    if (!gd || !gd.focus.length || !g) return;
+    if (!gd?.focus.length || !g) return;
     const first = gd.focus[0];
     const last = gd.focus[gd.focus.length - 1];
     const pw = this.pop.offsetWidth || 260;
@@ -1247,12 +1248,12 @@ export class OutlineGutter {
   private async highlightSentence(btn: HTMLElement): Promise<void> {
     const gd = this.popTarget;
     const region = gd?.region;
-    if (!region?.text || !region.viewBox || region.start === undefined || !this.reader) return;
+    if (!gd || !region?.text || !region.viewBox || region.start === undefined || !this.reader) return;
     btn.setAttribute("disabled", "true");
     btn.textContent = "标注中…";
     try {
       const attachment = Zotero.Items.get(this.reader.itemID);
-      const id = gd!.nodeId;
+      const id = gd.nodeId;
       const node = this.shell.treeView.getNode(id);
       const section = this.shell.treeView.getNodeSection(id);
       const role = (section === "abstract" && node && ROLE_COLORS[node.title]) || SECTION_COLORS[section] || "gray";
@@ -1267,7 +1268,7 @@ export class OutlineGutter {
           viewBox: region.viewBox,
           pageLabel: await getPageLabel(this.reader, region.pageIndex),
         },
-        gd!.color,
+        gd.color,
         ["脉络", colorRoles[role]],
         comment,
       );

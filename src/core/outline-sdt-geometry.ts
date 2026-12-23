@@ -349,8 +349,8 @@ export function formulaGroups(content: any[]) {
     let { l, b, r, t } = start;
     let last = first;
     while (last + 1 < boxes.length) {
-      const prev = boxes[last]!, next = boxes[last+1];
-      if (!next || next.page !== start.page || !(prev.math || next.math)) break;
+      const prev = boxes[last], next = boxes[last + 1];
+      if (!prev || !next || next.page !== start.page || !(prev.math || next.math)) break;
       const overlap = Math.min(r, next.r) - Math.max(l, next.l);
       const vertical = Math.min(t, next.t) - Math.max(b, next.b);
       const formula = (prev.math || prev.fragment) && (next.math || next.fragment);

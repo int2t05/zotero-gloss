@@ -251,6 +251,7 @@ describe("NativeSidebarHost", () => {
       onActiveChange: (reader, active) => events.push({ reader, active }),
     });
     const { reader, doc, initial } = createFakeReader();
+    assert.ok(initial);
 
     const res1 = host.sync(reader);
     assert.equal(res1.supported, true);
@@ -273,16 +274,16 @@ describe("NativeSidebarHost", () => {
     assert.equal(clickGloss.prevented, true);
     assert.equal(clickGloss.stopped, true);
     assert.equal(host.isActive(reader), true);
-    assert.equal(initial!.container.getAttribute(SIDEBAR_ACTIVE_ATTR), "true");
+    assert.equal(initial.container.getAttribute(SIDEBAR_ACTIVE_ATTR), "true");
     assert.equal(tabBtn.getAttribute("aria-selected"), "true");
     assert.equal(panel.classList.contains("hidden"), false);
     assert.equal(events.length, 1);
     assert.equal(events[0].active, true);
 
     // 点击原生「批注」标签切回原生视图
-    initial!.viewAnnotations.dispatchClick();
+    initial.viewAnnotations.dispatchClick();
     assert.equal(host.isActive(reader), false);
-    assert.equal(initial!.container.getAttribute(SIDEBAR_ACTIVE_ATTR), null);
+    assert.equal(initial.container.getAttribute(SIDEBAR_ACTIVE_ATTR), null);
     assert.equal(tabBtn.getAttribute("aria-selected"), "false");
     assert.equal(panel.classList.contains("hidden"), true);
     assert.equal(events.length, 2);
@@ -321,30 +322,34 @@ describe("NativeSidebarHost", () => {
     const host = new NativeSidebarHost({ onActiveChange: () => {} });
     const a = createFakeReader();
     const b = createFakeReader();
+    const initialA = a.initial;
+    const initialB = b.initial;
+    assert.ok(initialA);
+    assert.ok(initialB);
     (globalThis as any).Zotero.Reader._readers = [a.reader, b.reader];
 
     host.syncAll();
     host.setActive(a.reader, true);
     assert.equal(host.isActive(a.reader), true);
     assert.equal(host.isActive(b.reader), false);
-    assert.equal(a.initial!.start.listenerCount("click"), 1);
-    assert.equal(b.initial!.start.listenerCount("click"), 1);
+    assert.equal(initialA.start.listenerCount("click"), 1);
+    assert.equal(initialB.start.listenerCount("click"), 1);
 
     // 模拟关闭标签页 a：syncAll 应卸载其监听并裁剪文档引用
     (globalThis as any).Zotero.Reader._readers = [b.reader];
     host.syncAll();
-    assert.equal(a.initial!.start.listenerCount("click"), 0);
-    assert.equal(b.initial!.start.listenerCount("click"), 1);
+    assert.equal(initialA.start.listenerCount("click"), 0);
+    assert.equal(initialB.start.listenerCount("click"), 1);
 
     host.destroy();
-    for (const r of [b]) {
-      assert.equal(r.initial!.start.listenerCount("click"), 0);
+    for (const [r, init] of [[b, initialB]] as const) {
+      assert.equal(init.start.listenerCount("click"), 0);
       assert.equal(r.doc.getElementById(SIDEBAR_TAB_ID), null);
       assert.equal(r.doc.getElementById(SIDEBAR_PANEL_ID), null);
       assert.equal(r.doc.getElementById(SIDEBAR_STYLE_ID), null);
       assert.equal(r.doc.getElementById("gloss-outline-css"), null);
       assert.equal(r.doc.getElementById("gloss-tokens-css"), null);
-      assert.equal(r.initial!.container.getAttribute(SIDEBAR_ACTIVE_ATTR), null);
+      assert.equal(init.container.getAttribute(SIDEBAR_ACTIVE_ATTR), null);
     }
   });
 
@@ -377,7 +382,9 @@ describe("NativeSidebarHost", () => {
     host.sync(reader);
     toggle.click();
     assert.ok(host.sync(reader).panel);
-    doc.getElementById("viewAnnotations")!.click();
+    const viewAnnotations = doc.getElementById("viewAnnotations");
+    assert.ok(viewAnnotations);
+    viewAnnotations.click();
     host.setExpanded(reader, true);
     host.setExpanded(reader, false);
     assert.equal(state.sidebarOpen, true);
