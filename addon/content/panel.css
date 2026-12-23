@@ -52,8 +52,8 @@
   width: 18px;
   height: 18px;
   border-radius: 5px;
-  background: var(--gl-accent);
-  color: #fff;
+  background: var(--gl-icon-bg);
+  color: var(--gl-icon);
   font-weight: 700;
   font-size: 11px;
   line-height: 0;
@@ -85,8 +85,9 @@
   cursor: pointer;
   flex: 0 0 auto;
 }
-.gl-btn:hover { background: rgba(127, 127, 127, 0.18); color: var(--gl-fg); }
-.gl-btn[data-active="true"] { color: var(--gl-accent); }
+.gl-btn:hover { background: var(--gl-icon-bg-hover); color: var(--gl-icon); }
+/* 工具栏激活态对齐 Zotero 原生单色图标 + 浅灰圆角底色 */
+.gl-btn[data-active="true"] { background: var(--gl-icon-bg-active); color: var(--gl-icon); }
 
 .gl-frame {
   flex: 1 1 auto;
@@ -124,8 +125,9 @@
   width: 44px;
   height: 44px;
   border-radius: 22px;
-  background: var(--gl-accent);
-  color: #fff;
+  background: var(--gl-bg-solid);
+  color: var(--gl-icon);
+  border: 1px solid var(--gl-border);
   font-weight: 700;
   font-size: 15px;
   display: flex;
@@ -135,7 +137,7 @@
   cursor: pointer;
   user-select: none;
 }
-.gl-bubble:hover { filter: brightness(1.08); }
+.gl-bubble:hover { background: var(--gl-bg2); }
 
 /* collapsed: docked edge tab */
 .gl-tab {
@@ -144,8 +146,9 @@
   width: 22px;
   height: 96px;
   gap: 4px;
-  background: var(--gl-accent);
-  color: #fff;
+  background: var(--gl-bg-solid);
+  color: var(--gl-icon);
+  border: 1px solid var(--gl-border);
   font-size: 12px;
   font-weight: 600;
   writing-mode: vertical-rl;
@@ -156,8 +159,9 @@
   user-select: none;
   box-shadow: var(--gl-shadow);
 }
-.gl-tab[data-side="right"] { right: 0; border-radius: 8px 0 0 8px; }
-.gl-tab[data-side="left"] { left: 0; border-radius: 0 8px 8px 0; }
+.gl-tab:hover { background: var(--gl-bg2); }
+.gl-tab[data-side="right"] { right: 0; border-right: 0; border-radius: 8px 0 0 8px; }
+.gl-tab[data-side="left"] { left: 0; border-left: 0; border-radius: 0 8px 8px 0; }
 
 .gl-snap {
   position: fixed;
