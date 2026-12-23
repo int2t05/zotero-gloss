@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 架构与文档
+    url: https://github.com/int2t05/zotero-gloss/tree/main/docs
+    about: 查看 Gloss 的架构概览、MCP 说明与 ADR 记录

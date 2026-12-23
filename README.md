@@ -8,9 +8,18 @@
 文章脉络引导注意力 · 划词 / 框图就地提问 · 结构化批注 · 原生亮暗主题自适应</p>
 
 <p align="center">
+  <a href="https://github.com/int2t05/zotero-gloss/actions/workflows/ci.yml"><img src="https://github.com/int2t05/zotero-gloss/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://github.com/int2t05/zotero-gloss/releases/latest"><img src="https://img.shields.io/github/v/release/int2t05/zotero-gloss?label=release" alt="Release" /></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/github/license/int2t05/zotero-gloss" alt="MIT License" /></a>
+  <img src="https://img.shields.io/badge/Zotero-7%E2%80%9310-CC2936" alt="Zotero 7-10" />
+</p>
+
+<p align="center">
   <a href="https://github.com/int2t05/zotero-gloss/releases/latest">下载最新版 .xpi</a> ·
   <a href="#配置与模型来源">模型来源与配置</a> ·
-  <a href="#开发与构建">开发与构建</a>
+  <a href="#开发与构建">开发与构建</a> ·
+  <a href="./CHANGELOG.md">更新日志</a> ·
+  <a href="./CONTRIBUTING.md">参与贡献</a>
 </p>
 
 ---
