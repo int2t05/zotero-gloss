@@ -79,8 +79,8 @@ function mathPlugin(md: MD, render: MathRenderer) {
 
   // Block: $$ … $$ or \[ … \] spanning lines
   md.block.ruler.before("fence", "math_block", (state, startLine, endLine, silent) => {
-    let pos = state.bMarks[startLine] + state.tShift[startLine];
-    let max = state.eMarks[startLine];
+    let pos = (state.bMarks[startLine] ?? 0) + (state.tShift[startLine] ?? 0);
+    let max = state.eMarks[startLine] ?? 0;
     const first = state.src.slice(pos, max);
     let open: string;
     let close: string;
@@ -104,9 +104,9 @@ function mathPlugin(md: MD, render: MathRenderer) {
     } else {
       content = rest;
       for (line = startLine + 1; line < endLine; line++) {
-        pos = state.bMarks[line] + state.tShift[line];
-        max = state.eMarks[line];
-        if (pos < max && state.tShift[line] < state.blkIndent) break;
+        pos = (state.bMarks[line] ?? 0) + (state.tShift[line] ?? 0);
+        max = state.eMarks[line] ?? 0;
+        if (pos < max && (state.tShift[line] ?? 0) < state.blkIndent) break;
         const text = state.src.slice(pos, max);
         const idx = text.indexOf(close);
         if (idx !== -1) {
@@ -128,8 +128,14 @@ function mathPlugin(md: MD, render: MathRenderer) {
     return true;
   });
 
-  md.renderer.rules.math_inline = (tokens, idx) => render(tokens[idx].content, !!tokens[idx].meta?.display);
-  md.renderer.rules.math_block = (tokens, idx) => render(tokens[idx].content, true) + "\n";
+  md.renderer.rules["math_inline"] = (tokens, idx) => {
+    const token = tokens[idx];
+    return token ? render(token.content, Boolean(token.meta?.["display"])) : "";
+  };
+  md.renderer.rules["math_block"] = (tokens, idx) => {
+    const token = tokens[idx];
+    return token ? render(token.content, true) + "\n" : "";
+  };
 }
 
 export function createMarkdown(render: MathRenderer): MD {
