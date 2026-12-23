@@ -165,7 +165,7 @@ export function ReadingSection({
         <h2>划词操作</h2>
         <div class="hint top">对话操作可用 {"{text}"} 引用选区。翻译操作可指定术语、语气或格式，留空使用学术翻译。</div>
         {actions.map((a, i) => (
-          <div class="action">
+          <div class="action" key={a.id}>
             <input class="a-label" value={a.label} onInput={(e) => setAction(i, { label: (e.target as HTMLInputElement).value })} />
             <Dropdown
               value={a.mode}

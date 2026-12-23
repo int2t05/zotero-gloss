@@ -181,6 +181,7 @@ export class QuickService {
       const startIndex = await rt.send(prompt, images, job.attachmentID);
       if (this.job?.id === job.id && isNew && startIndex !== 0) this.patch({ startIndex });
     } catch (e: any) {
+      if (createdId && !job.sessionId) await this.sessions.remove(createdId).catch(() => {});
       if (this.job?.id === job.id) this.patch({ status: "error", error: String(e?.message || e) });
     }
   }
