@@ -66,3 +66,16 @@ npm run build:dev    # 开发构建（含 sourcemap 与 /gloss/eval）
 npm run smoke:gui    # 本机 Windows / Linux（Xvfb）+ Zotero 隔离 Profile GUI 冒烟测试（产物见 build/smoke/，不进 CI）
 npm run build:public # 公开分发包（不包含 .env API Key）
 ```
+
+## 5. 架构决策记录（ADR）
+
+长期架构边界与权衡统一沉淀在 [docs/adr/](./adr/)：
+
+- [0001 — Standalone Gloss identity](./adr/0001-standalone-gloss-identity.md)
+- [0002 — Dual-engine AgentEngine & local MCP bridge](./adr/0002-dual-engine-agent-and-mcp-bridge.md)
+- [0003 — Outline in native left sidebar & in-place DOM](./adr/0003-outline-native-sidebar-and-in-place-dom.md)
+- [0004 — GlossApi contract in runtime-free `src/shared`](./adr/0004-gloss-api-and-runtime-free-shared.md)
+- [0005 — Scoped annotation guards & soft-delete](./adr/0005-scoped-annotation-guards-and-soft-delete.md)
+- [0006 — GitHub Releases `updates.json` update channel](./adr/0006-github-releases-updates-json.md)
+- [0007 — In-house UI primitives & design tokens](./adr/0007-in-house-ui-primitives-and-tokens.md)
+- [0008 — Isolated Profile + Linux `Xvfb` GUI smoke testing](./adr/0008-isolated-xvfb-gui-smoke-testing.md)
