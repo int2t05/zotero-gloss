@@ -61,7 +61,7 @@ npm run typecheck   # TypeScript 检查（tsc --noEmit）
 npm test            # node --test test/*.test.ts 单元测试
 npm run build       # 构建正式包 build/zotero-gloss-<version>.xpi
 npm run build:dev   # 构建开发包（含 sourcemap 与 POST /gloss/eval 调试端点）
-npm run smoke:gui   # 本机 Windows + Zotero 隔离 Profile GUI 冒烟测试（截图与报告输出到 build/smoke/，未纳入 CI）
+npm run smoke:gui   # 本机 Windows / Linux（Xvfb）+ Zotero 隔离 Profile GUI 冒烟测试（产物见 build/smoke/，未纳入 CI）
 npm run build:public # 对外发布包（严禁读取 .env 中的 API Key）
 ```
 

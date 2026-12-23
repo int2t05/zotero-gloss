@@ -34,7 +34,17 @@ export interface SmokeReport {
   scenarios: SmokeScenarioResult[];
 }
 
+export interface LinuxWindowInfo {
+  id: string;
+  width: number;
+  height: number;
+  title: string;
+}
+
 export function parseSmokeArgs(argv: string[], env?: Record<string, string | undefined>): SmokeOptions;
+export function pickXDisplay(existingNums?: number[], start?: number): string;
+export function selectLinuxWindow(windows: LinuxWindowInfo[], titleContains?: string): LinuxWindowInfo | null;
+export function parseXdotoolGeometry(output: string): { width: number; height: number };
 export function generateSamplePdf(): Buffer;
 export function buildSampleOutline(now?: number): {
   version: 1;

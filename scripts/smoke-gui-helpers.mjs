@@ -45,6 +45,38 @@ export function parseSmokeArgs(argv, env = process.env) {
   return opts;
 }
 
+/** 从已占用的 X11 display 编号中选择一个空闲编号（默认从 :99 起，避免冲突）。 */
+export function pickXDisplay(existingNums = [], start = 99) {
+  const used = new Set(existingNums.filter((n) => Number.isInteger(n) && n >= 0));
+  let candidate = start;
+  while (used.has(candidate)) candidate++;
+  return `:${candidate}`;
+}
+
+/** 根据标题关键字与窗口尺寸选择目标窗口（匹配失败则回退到最大窗口）。 */
+export function selectLinuxWindow(windows, titleContains = "") {
+  const valid = (windows || []).filter((w) => w && w.id && w.width >= 120 && w.height >= 80);
+  if (valid.length === 0) return null;
+  const byArea = (a, b) => b.width * b.height - a.width * a.height;
+  if (titleContains) {
+    const needle = String(titleContains).toLowerCase();
+    const matched = valid.filter((w) => String(w.title || "").toLowerCase().includes(needle)).sort(byArea);
+    if (matched.length > 0) return matched[0];
+  }
+  return [...valid].sort(byArea)[0];
+}
+
+/** 解析 `xdotool getwindowgeometry --shell` 的输出。 */
+export function parseXdotoolGeometry(output) {
+  const text = String(output || "");
+  const w = text.match(/^WIDTH=(\d+)$/m);
+  const h = text.match(/^HEIGHT=(\d+)$/m);
+  return {
+    width: w ? Number(w[1]) : 0,
+    height: h ? Number(h[1]) : 0,
+  };
+}
+
 /** 将 PDF 文本流中的特殊字符转义。 */
 function escapePdfText(text) {
   return String(text).replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
