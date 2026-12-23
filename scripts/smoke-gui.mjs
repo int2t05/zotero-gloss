@@ -833,9 +833,9 @@ async function main() {
         const outline = ${JSON.stringify(sampleOutline)};
         addon.panel?.hide();
         addon.outline.states.set(key, { status: "ready", outline });
-        const curCtx = addon.context.get();
-        if (curCtx) addon.gutter?.attach?.(curCtx);
-        addon.gutter?.setExpanded?.(true);
+        const doc = Zotero.Reader.getByTabID(Zotero.getMainWindow().Zotero_Tabs.selectedID)._iframeWindow.document;
+        const initiallyOpen = !!doc.querySelector("#sidebarContainer");
+        doc.querySelector(initiallyOpen ? "#viewGlossOutline" : "#sidebarToggle").click();
         addon.outline.changes.emit({ key, state: { status: "ready", outline } });
         return {
           key,
@@ -920,19 +920,62 @@ async function main() {
         await new Promise((r) => setTimeout(r, 1000));
         mo.disconnect();
 
-        // 模拟点击其他原生 tab 再切回脉络 tab
-        const otherBtn = Array.from(readerDoc.querySelectorAll(".sidebar-toolbar .start button")).find((b) => b.id !== "viewGlossOutline");
-        let switchOk = true;
-        if (otherBtn && tabBtn) {
-          otherBtn.click();
-          await new Promise((r) => setTimeout(r, 150));
-          const afterOther = container?.getAttribute("data-gloss-active") !== "true";
-          tabBtn.click();
-          await new Promise((r) => setTimeout(r, 200));
-          const afterBack = container?.getAttribute("data-gloss-active") === "true" && (gutter?.textContent || "").includes("摘要拆解");
-          switchOk = afterOther && afterBack;
+        const native = readerDoc.querySelector("#sidebarToggle");
+        const gloss = readerDoc.querySelector('.gloss-toolbar button[title="文章脉络"]');
+        const frame = () => new Promise(r => reader._iframeWindow.requestAnimationFrame(r));
+        const visible = el => el?.getBoundingClientRect().height > 0;
+        const checkGloss = () => {
+          const c = readerDoc.querySelector("#sidebarContainer");
+          const g = c?.querySelector("#glossOutlineView .glo-gutter");
+          const tab = c?.querySelector("#viewGlossOutline");
+          const tabs = Array.from(c?.querySelectorAll(".sidebar-toolbar .start button") || []).filter(visible);
+          const rtl = readerDoc.dir === "rtl";
+          const misplaced = tab && tabs.some(b => rtl
+            ? b.getBoundingClientRect().left < tab.getBoundingClientRect().left
+            : b.getBoundingClientRect().left > tab.getBoundingClientRect().left);
+          if (misplaced || !visible(g) || !visible(tab) || !g.textContent.includes("摘要拆解") ||
+              c.getAttribute("data-gloss-active") !== "true" ||
+              Array.from(c.querySelectorAll("#sidebarContent > :not(#glossOutlineView), #j-outline-toolbar, #j-bookmark-toolbar")).some(visible)) {
+            throw new Error("脉络未显示或混入其他视图");
+          }
+        };
+        const toggle = async (button, open) => {
+          button.click();
+          for (let i = 0; i < 60; i++) {
+            await frame();
+            if (!!readerDoc.querySelector("#sidebarContainer") !== open) continue;
+            if (open) checkGloss();
+            await new Promise(r => setTimeout(r, 400));
+            if (open) checkGloss();
+            if (!!readerDoc.querySelector("#sidebarContainer") !== open || Zotero.Reader._sidebarOpen !== open) {
+              throw new Error("侧栏 DOM 与宿主开关状态不一致");
+            }
+            return;
+          }
+          throw new Error("侧栏开关超时 " + button.outerHTML);
+        };
+        checkGloss();
+        readerDoc.querySelector("#viewOutline").click();
+        await frame();
+        if (visible(panel) || !readerDoc.querySelector("#viewOutline.active") || !container.querySelector("#sidebarContent > .viewWrapper:not(.hidden):not(#glossOutlineView)")) {
+          throw new Error("切回原生大纲失败");
         }
-        return { tabOrder, gutterHeight, mutations, switchOk };
+        gloss.click();
+        await frame();
+        checkGloss();
+        gloss.click();
+        await frame();
+        if (!visible(container) || visible(panel)) throw new Error("误关原先展开的原生侧栏");
+        tabBtn.click();
+        await frame();
+        checkGloss();
+        await toggle(native, false);
+        await toggle(native, true);
+        await toggle(native, false);
+        await toggle(gloss, true);
+        await toggle(gloss, false);
+        await toggle(native, true);
+        return { tabOrder, gutterHeight, mutations };
       `,
       );
       if (sidebarHealth.tabOrder !== "999") {
@@ -944,14 +987,10 @@ async function main() {
       if (sidebarHealth.mutations >= 20) {
         throw new Error(`检测到阅读器 MutationObserver 高频自激（疑似卡顿死循环）：${JSON.stringify(sidebarHealth)}`);
       }
-      if (!sidebarHealth.switchOk) {
-        throw new Error(`原生侧栏 tab 来回切换失败：${JSON.stringify(sidebarHealth)}`);
-      }
-
       const file = "05-outline-gutter.png";
       const stats = captureWindow({ captureScript, display: xvfb?.display, pid: child.pid, outPath: path.join(outDir, file), titleContains: "Zotero" });
       return {
-        detail: `注入 ${outlineInfo.sections} 个章节 · DOM 文本 ${domInfo.textLen} 字 · h=${sidebarHealth.gutterHeight}px · order=${sidebarHealth.tabOrder} · mo=${sidebarHealth.mutations}/s · 切换=${sidebarHealth.switchOk}`,
+        detail: `注入 ${outlineInfo.sections} 个章节 · DOM 文本 ${domInfo.textLen} 字 · h=${sidebarHealth.gutterHeight}px · order=${sidebarHealth.tabOrder} · mo=${sidebarHealth.mutations}/s · 原生和脉络按钮开关通过`,
         screenshot: file,
         imageStats: stats,
       };

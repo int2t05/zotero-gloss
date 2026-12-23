@@ -363,7 +363,39 @@ describe("NativeSidebarHost", () => {
     assert.equal(res.panel, null);
   });
 
-  it("setNativeSidebarOpen 优先调用 toggleSidebar", () => {
+  it("首次折叠预选脉络，原生按钮同步开关，显式切换后保留原生标签", () => {
+    const host = new NativeSidebarHost({ onActiveChange: () => {} });
+    const { reader, state, doc } = createFakeReader({ sidebarOpen: false, withContainer: false });
+    const toggle = new FakeElement("button");
+    toggle.id = "sidebarToggle";
+    let clicks = 0;
+    toggle.addEventListener("click", () => {
+      clicks++;
+      reader._internalReader.toggleSidebar();
+    }, true);
+    doc.documentElement.append(toggle);
+    host.sync(reader);
+    toggle.click();
+    assert.ok(host.sync(reader).panel);
+    doc.getElementById("viewAnnotations")!.click();
+    host.setExpanded(reader, true);
+    host.setExpanded(reader, false);
+    assert.equal(state.sidebarOpen, true);
+    assert.equal(host.sync(reader).active, false);
+    toggle.click();
+    host.sync(reader);
+    toggle.click();
+    assert.equal(host.sync(reader).active, false);
+    toggle.click();
+    host.setExpanded(reader, true);
+    assert.ok(host.sync(reader).panel);
+    host.setExpanded(reader, false);
+    assert.equal(state.sidebarOpen, false);
+    assert.equal(clicks, 6);
+    host.destroy();
+  });
+
+  it("无原生按钮时回退到 toggleSidebar", () => {
     const { reader, state } = createFakeReader({ sidebarOpen: false, withContainer: false });
     assert.equal(setNativeSidebarOpen(reader, true), true);
     assert.equal(state.sidebarOpen, true);

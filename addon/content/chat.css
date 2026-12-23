@@ -244,11 +244,22 @@ button { font: inherit; color: inherit; }
   border-bottom: 1px solid var(--border);
   background: var(--bg);
 }
+.reading-wrap ~ .scroll {
+  flex-basis: 0;
+}
+.reading-wrap.is-expanded {
+  flex: 1 1 0;
+}
+.reading-wrap.is-expanded ~ .scroll {
+  display: none;
+}
 .reading-tabs {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
   padding: 6px 8px;
+  flex: 0 0 auto;
 }
 .reading-tab {
   border: 1px solid transparent;
@@ -271,8 +282,23 @@ button { font: inherit; color: inherit; }
   border-color: color-mix(in srgb, var(--accent) 25%, transparent);
   font-weight: 600;
 }
-.reading-close {
+.reading-expand {
   margin-left: auto;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--muted);
+  border-radius: 5px;
+  padding: 1px 7px;
+  font-size: 11px;
+  cursor: pointer;
+  line-height: 1.5;
+}
+.reading-expand:hover,
+.reading-expand[aria-pressed="true"] {
+  background: var(--bg2);
+  color: var(--fg);
+}
+.reading-close {
   border: none;
   background: transparent;
   color: var(--muted);
@@ -288,10 +314,12 @@ button { font: inherit; color: inherit; }
   color: var(--fg);
 }
 .reading-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 0 1 auto;
+  min-height: min(120px, 44vh);
   max-height: 44vh;
-  overflow: auto;
-  overscroll-behavior: contain;
-  scrollbar-gutter: stable;
+  overflow: hidden;
   margin: 0 8px 8px;
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -300,7 +328,19 @@ button { font: inherit; color: inherit; }
   overflow-wrap: anywhere;
 }
 .reading-panel--summary {
-  max-height: 50vh;
+  max-height: 52vh;
+}
+.reading-wrap.is-expanded .reading-panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+}
+.reading-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
 }
 .reading-conclusion-bar {
   gap: 8px;
@@ -328,9 +368,7 @@ button { font: inherit; color: inherit; }
   gap: 4px;
 }
 .reading-toolbar {
-  position: sticky;
-  top: 0;
-  z-index: 1;
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   flex-wrap: wrap;

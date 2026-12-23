@@ -1,3 +1,4 @@
+import { SIDEBAR_ICON_SVG } from "./outline/native-sidebar";
 import { readingColors, colorRoles } from "../../shared/reading-colors";
 import { markdownToComment } from "../../shared/note-format";
 import { saveSelectionAsHighlight } from "../annotate";
@@ -308,10 +309,6 @@ export function registerReaderHooks(host: ReaderHookHost): void {
 
 const TOOLBAR_CLASS = "gloss-toolbar";
 
-const TOOLBAR_ICONS = {
-  outline: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h10"/><path d="M3 8h3"/><path d="M6 8v4h2"/><path d="M8 8h5"/><path d="M8 12h5"/></svg>',
-} as const;
-
 function buildToolbarButtons(doc: any, host: ReaderHookHost, _reader: any): any {
   const wrap = doc.createElement("div");
   wrap.className = TOOLBAR_CLASS;
@@ -329,7 +326,7 @@ function buildToolbarButtons(doc: any, host: ReaderHookHost, _reader: any): any 
     return button;
   };
   add("", BRAND + " 对话 (⌘/Ctrl+Shift+L)", () => host.togglePanel());
-  add(TOOLBAR_ICONS.outline, "文章脉络", () => host.toggleOutline());
+  add(SIDEBAR_ICON_SVG, "文章脉络", () => host.toggleOutline());
   return wrap;
 }
 

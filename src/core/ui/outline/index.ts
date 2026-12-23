@@ -35,7 +35,7 @@ import { logoMark } from "../mark";
 import { cutHoles, findDomRangeInElement, getPageCandidateBlocks, viewerBackground } from "./dom-helpers";
 import { anchorLabel, isInsideBox, rectSig } from "./geometry-helpers";
 import { createModelBar, populateModelMenu, populateThinkingMenu, positionOutlineMenu } from "./menus";
-import { getNativeSidebarOpenState, NativeSidebarHost, setNativeSidebarOpen } from "./native-sidebar";
+import { isNativeSidebarSupported, NativeSidebarHost, SIDEBAR_PANEL_ID, SIDEBAR_TAB_ID } from "./native-sidebar";
 import {
   MAX_W,
   MIN_PDF_W,
@@ -144,7 +144,6 @@ export class OutlineGutter {
         if (reader !== this.reader) return;
         if (!active) this.closeMenu();
         this.layout();
-        if (active && this.ctx) this.render(this.service.state(this.ctx.ref));
       },
     });
     this.nativeSidebar.syncAll();
@@ -736,37 +735,21 @@ export class OutlineGutter {
 
   private setExpanded(expanded: boolean): void {
     if (!expanded) this.closeMenu();
-    if (this.reader) {
-      const sb = this.nativeSidebar.sync(this.reader);
-      if (sb.supported) {
-        this.nativeSidebar.setActive(this.reader, expanded);
-        setNativeSidebarOpen(this.reader, expanded);
-        this.layout();
-        if (expanded && this.ctx) this.render(this.service.state(this.ctx.ref));
-        return;
-      }
+    if (this.reader && isNativeSidebarSupported(this.reader)) {
+      this.nativeSidebar.setExpanded(this.reader, expanded);
+      this.layout();
+      return;
     }
     saveSettings({ outlineVisible: expanded });
     this.layout();
   }
 
-  /** Toolbar / menu toggle: expand or collapse the navigator. */
+  /** Toolbar / menu toggle: expand or collapse the navigator without closing a pre-opened sidebar. */
   toggle(): void {
     if (this.reader) {
       const sb = this.nativeSidebar.sync(this.reader);
       if (sb.supported) {
-        const isOpen = getNativeSidebarOpenState(this.reader) === true;
-        if (!isOpen || !sb.active) {
-          this.nativeSidebar.setActive(this.reader, true);
-          setNativeSidebarOpen(this.reader, true);
-        } else {
-          this.nativeSidebar.setActive(this.reader, false);
-          setNativeSidebarOpen(this.reader, false);
-        }
-        this.layout();
-        if (this.ctx && this.nativeSidebar.isActive(this.reader)) {
-          this.render(this.service.state(this.ctx.ref));
-        }
+        this.setExpanded(!sb.open || !sb.active);
         return;
       }
     }
@@ -2075,7 +2058,13 @@ export class OutlineGutter {
 
   // ------------------------------------------------------------------ yield to Zotero's popups
 
-  /** Watch the reader document so we notice Zotero's popups as soon as they open / close. */
+  /** 判断 mutation 是否全部源自 Gloss 自身注入的侧栏节点，避免自激循环。 */
+  private isOwnSidebarMutation(records: MutationRecord[]): boolean {
+    return records.every((r) =>
+      (r.target as Element).closest?.(`#${SIDEBAR_PANEL_ID}, #${SIDEBAR_TAB_ID}`),
+    );
+  }
+
   private syncReaderObserver(): void {
     let doc: any = null;
     try {
@@ -2089,7 +2078,15 @@ export class OutlineGutter {
       this.updatePopups();
       return;
     }
-    const mo = new doc.defaultView.MutationObserver(() => this.schedulePopupCheck());
+    const mo = new doc.defaultView.MutationObserver((records: MutationRecord[]) => {
+      // React 在开关时整棵挂卸侧栏。在同一轮 DOM 提交后、首次绘制前完成挂载。
+      if (records.some((r) => r.type === "childList" &&
+        [...r.addedNodes, ...r.removedNodes].some((node) => (node as Element).id === "sidebarContainer"))) {
+        this.layout();
+      }
+      if (this.isOwnSidebarMutation(records)) return;
+      this.schedulePopupCheck();
+    });
     mo.observe(doc.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "style"] });
     doc.addEventListener("pointerdown", this.onDocDown, true);
     doc.addEventListener("keydown", this.onMenuKey, true);
@@ -2115,13 +2112,6 @@ export class OutlineGutter {
     this.popupRaf = this.win.requestAnimationFrame(() => {
       this.popupRaf = 0;
       this.syncViewMode(true);
-      if (this.reader) {
-        const sb = this.nativeSidebar.sync(this.reader);
-        const wantMounted = sb.supported && sb.active && !!sb.panel;
-        if (wantMounted !== this.sidebarMounted || (wantMounted && this.gutter.parentElement !== sb.panel)) {
-          this.layout();
-        }
-      }
       this.updatePopups();
     });
   }
