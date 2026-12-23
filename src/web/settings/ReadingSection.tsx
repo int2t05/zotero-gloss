@@ -26,6 +26,15 @@ export function ReadingSection({
   setAction,
   reset,
 }: ReadingSectionProps) {
+  const moveAction = (index: number, delta: -1 | 1) => {
+    const nextIndex = index + delta;
+    if (nextIndex < 0 || nextIndex >= actions.length) return;
+    const next = [...actions];
+    const [item] = next.splice(index, 1);
+    next.splice(nextIndex, 0, item);
+    set("quickActions", next);
+  };
+
   return (
     <>
       <section hidden={!query && group !== "阅读"}>
@@ -156,7 +165,7 @@ export function ReadingSection({
         <h2>划词操作</h2>
         <div class="hint top">对话操作可用 {"{text}"} 引用选区。翻译操作可指定术语、语气或格式，留空使用学术翻译。</div>
         {actions.map((a, i) => (
-          <div class="action">
+          <div class="action" key={a.id}>
             <input class="a-label" value={a.label} onInput={(e) => setAction(i, { label: (e.target as HTMLInputElement).value })} />
             <Dropdown
               value={a.mode}
@@ -173,7 +182,29 @@ export function ReadingSection({
               placeholder={a.mode === "translate" ? "例如：保留专业缩写，首次出现时补充中文全称" : "提示词，包含 {text}"}
               onInput={(e) => setAction(i, { prompt: (e.target as HTMLTextAreaElement).value })}
             />
-            <button onClick={() => set("quickActions", actions.filter((_, j) => j !== i))}>删除</button>
+            <div class="action-ops">
+              <button
+                type="button"
+                class="move-btn"
+                title="上移"
+                aria-label={`上移 ${a.label}`}
+                disabled={i === 0}
+                onClick={() => moveAction(i, -1)}
+              >
+                ↑
+              </button>
+              <button
+                type="button"
+                class="move-btn"
+                title="下移"
+                aria-label={`下移 ${a.label}`}
+                disabled={i === actions.length - 1}
+                onClick={() => moveAction(i, 1)}
+              >
+                ↓
+              </button>
+              <button type="button" onClick={() => set("quickActions", actions.filter((_, j) => j !== i))}>删除</button>
+            </div>
           </div>
         ))}
         <div class="row">

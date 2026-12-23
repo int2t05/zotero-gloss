@@ -1,7 +1,7 @@
 /**
  * Selection quick actions from the reader popup: translate (fast, tool-less
- * stream) or agent actions (explain / summarize / ask) that run inside the
- * paper's active session so the chat panel keeps the full history.
+ * stream) or agent actions (explain / summarize / ask) that run in an isolated
+ * background session so they do not pollute the chat panel's active session.
  */
 import { colorRoles } from "../shared/reading-colors";
 import { quotePrompt, translationPrompt } from "./selection-prompt";
@@ -156,18 +156,32 @@ export class QuickService {
     return this.runAgent(job, job.sessionId ? question.trim() : quotePrompt(job.selection, question.trim()));
   }
 
-  /** 首次发送附上选区，追问复用原会话，已关闭的卡片不再发起请求。 */
+  /** 首次发送附上选区并后台新建独立会话（不覆盖面板活跃会话），追问复用原会话，已关闭的卡片不再发起请求。 */
   private async runAgent(job: QuickJob, prompt: string): Promise<void> {
     this.patch({ status: "running", error: undefined });
+    const isNew = !job.sessionId;
+    let createdId: string | null = null;
     try {
-      const sessionId = job.sessionId || await this.sessions.activeSessionId(job.paper);
-      if (!sessionId || this.job?.id !== job.id) return;
+      const sessionId = job.sessionId || (createdId = (await this.sessions.create(job.paper, { activate: false })).id);
+      if (!sessionId) return;
+      if (this.job?.id !== job.id) {
+        if (createdId) await this.sessions.remove(createdId).catch(() => {});
+        return;
+      }
       const rt = await this.sessions.open(sessionId);
-      if (this.job?.id !== job.id) return;
-      const images = !job.sessionId && job.image ? [toImageContent(job.image)] : [];
+      if (this.job?.id !== job.id) {
+        if (createdId) await this.sessions.remove(createdId).catch(() => {});
+        return;
+      }
+      if (isNew) {
+        job.sessionId = sessionId;
+        this.patch({ sessionId, startIndex: 0 });
+      }
+      const images = isNew && job.image ? [toImageContent(job.image)] : [];
       const startIndex = await rt.send(prompt, images, job.attachmentID);
-      if (this.job?.id === job.id && !job.sessionId) this.patch({ sessionId, startIndex });
+      if (this.job?.id === job.id && isNew && startIndex !== 0) this.patch({ startIndex });
     } catch (e: any) {
+      if (createdId && !job.sessionId) await this.sessions.remove(createdId).catch(() => {});
       if (this.job?.id === job.id) this.patch({ status: "error", error: String(e?.message || e) });
     }
   }

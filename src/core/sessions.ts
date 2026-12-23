@@ -399,7 +399,7 @@ export class SessionManager {
     return store.listSessionsForPaper(ref.libraryID, ref.itemKey);
   }
 
-  async create(ref: PaperRef): Promise<store.SessionMeta> {
+  async create(ref: PaperRef, opts?: { activate?: boolean }): Promise<store.SessionMeta> {
     const item = getItem(ref);
     const meta = await store.createSession({
       id: store.newSessionID(),
@@ -410,7 +410,7 @@ export class SessionManager {
       conclusion: "",
       model: getSettings().model,
     });
-    await this.setActive(ref, meta.id);
+    if (opts?.activate !== false) await this.setActive(ref, meta.id);
     globalEvents.emit({ type: "sessions-changed", libraryID: ref.libraryID, itemKey: ref.itemKey });
     return meta;
   }
