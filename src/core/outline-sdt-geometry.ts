@@ -31,8 +31,8 @@ function pdfOverlapRatio(a: Rect, b: Rect): number {
 }
 
 function pdfCenterDistSq(a: Rect, b: Rect): number {
-  const [ax1 = 0, ay1 = 0, ax2 = 0, ay2 = 0] = a;
-  const [bx1 = 0, by1 = 0, bx2 = 0, by2 = 0] = b;
+  const [ax1, ay1, ax2, ay2] = a;
+  const [bx1, by1, bx2, by2] = b;
   const ax = (ax1 + ax2) / 2;
   const ay = (ay1 + ay2) / 2;
   const bx = (bx1 + bx2) / 2;
@@ -73,7 +73,7 @@ export function findSdtBlockForRect(
       let minDist = Infinity;
       for (const pr of pageRects) {
         if (!Array.isArray(pr) || pr.length < 5 || pr[0] !== pageIndex) continue;
-        const rect = [Number(pr[1]), Number(pr[2]), Number(pr[3]), Number(pr[4])];
+        const rect: Rect = [Number(pr[1]), Number(pr[2]), Number(pr[3]), Number(pr[4])];
         const ov = pdfOverlapRatio(targetRect, rect);
         if (ov > maxOverlap) {
           maxOverlap = ov;
