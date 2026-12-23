@@ -85,7 +85,7 @@ export function Dropdown({
     let i = active;
     for (let n = 0; n < options.length; n++) {
       i = (i + d + options.length) % options.length;
-      if (!options[i].disabled) break;
+      if (!options[i]?.disabled) break;
     }
     setActive(i);
   };

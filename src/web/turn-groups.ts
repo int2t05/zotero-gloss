@@ -67,8 +67,12 @@ export function groupTurns<M extends MessageLike>(messages: M[], streaming: M | 
     if (m.role === "user") {
       turns.push({ user: m, assistants: [] });
     } else {
-      if (!turns.length) turns.push({ user: null, assistants: [] });
-      turns[turns.length - 1].assistants.push(m);
+      let lastTurn = turns[turns.length - 1];
+      if (!lastTurn) {
+        lastTurn = { user: null, assistants: [] };
+        turns.push(lastTurn);
+      }
+      lastTurn.assistants.push(m);
     }
   }
   return turns;
