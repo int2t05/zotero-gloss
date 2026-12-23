@@ -7,6 +7,7 @@
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import ts from "typescript";
 
 const ROOT = process.cwd();
@@ -101,9 +102,60 @@ const NO_NATIVE_MENU_FILES = new Set([
   path.join("src", "web", "chat.tsx"),
   path.join("src", "web", "quick.tsx"),
 ]);
-const NATIVE_MENU_PATTERN = /<(select|details)\b/;
-// 拦截 window.alert / globalThis.alert 以及裸 alert()，排除 obj.alert() 等方法调用
-const WINDOW_ALERT_PATTERN = /(?:(?:\b(?:window|globalThis)\.)|(?<![.\w$]))alert\s*\(/;
+const NATIVE_MENU_TAGS = new Set(["select", "details"]);
+const GLOBAL_ALERT_OBJECTS = new Set(["window", "globalThis"]);
+
+/** 解包括号表达式，便于识别 (alert)() 或 (window).alert() 等写法 */
+function unwrapParens(expr) {
+  let cur = expr;
+  while (ts.isParenthesizedExpression(cur)) cur = cur.expression;
+  return cur;
+}
+
+/**
+ * 基于 TypeScript AST 检查 UI 原语回流：
+ * - 拦截裸 alert()、window.alert()、globalThis.alert() 及可选链变体；
+ * - 当 checkNativeMenu 为 true 时，拦截 JSX 原生 <select> / <details> 元素。
+ */
+export function checkUiPrimitives(file, code, checkNativeMenu = false) {
+  const scriptKind = file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
+  const source = ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true, scriptKind);
+  const violations = [];
+
+  function lineOf(node) {
+    return source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+  }
+
+  function visit(node) {
+    if (ts.isCallExpression(node)) {
+      const callee = unwrapParens(node.expression);
+      const isBareAlert = ts.isIdentifier(callee) && callee.text === "alert";
+      const isGlobalAlert =
+        ts.isPropertyAccessExpression(callee) &&
+        callee.name.text === "alert" &&
+        ts.isIdentifier(unwrapParens(callee.expression)) &&
+        GLOBAL_ALERT_OBJECTS.has(unwrapParens(callee.expression).text);
+      if (isBareAlert || isGlobalAlert) {
+        violations.push(
+          `[ui-primitive] ${file}:${lineOf(node)} 禁止使用 alert()，请改用 useNotice / <Notice> / <Toast>`,
+        );
+      }
+    } else if (
+      checkNativeMenu &&
+      (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) &&
+      ts.isIdentifier(node.tagName) &&
+      NATIVE_MENU_TAGS.has(node.tagName.text)
+    ) {
+      violations.push(
+        `[ui-primitive] ${file}:${lineOf(node)} 禁止原生 <${node.tagName.text}>，请改用 <Dropdown> 或 <Menu>`,
+      );
+    }
+    ts.forEachChild(node, visit);
+  }
+
+  visit(source);
+  return violations;
+}
 
 /** 递归收集目录下所有文件（返回相对路径） */
 function walk(relDir, out = []) {
@@ -121,86 +173,78 @@ function walk(relDir, out = []) {
   return out;
 }
 
-const errors = [];
+function runCli() {
+  const errors = [];
 
-// 1. 禁词/禁色扫描
-for (const dir of SCAN_DIRS) {
-  for (const rel of walk(dir)) {
-    if (rel === SELF_REL) continue;
-    if (!TEXT_EXTS.has(path.extname(rel))) continue;
-    const content = readFileSync(path.join(ROOT, rel), "utf8");
-    const lines = content.split(/\r?\n/);
-    for (let i = 0; i < lines.length; i++) {
-      FORBIDDEN_PATTERN.lastIndex = 0;
-      const match = FORBIDDEN_PATTERN.exec(lines[i]);
-      if (match) {
-        errors.push(`[namespace/color] ${rel}:${i + 1} 命中禁用标识 "${match[0]}"`);
+  // 1. 禁词/禁色扫描
+  for (const dir of SCAN_DIRS) {
+    for (const rel of walk(dir)) {
+      if (rel === SELF_REL) continue;
+      if (!TEXT_EXTS.has(path.extname(rel))) continue;
+      const content = readFileSync(path.join(ROOT, rel), "utf8");
+      const lines = content.split(/\r?\n/);
+      for (let i = 0; i < lines.length; i++) {
+        FORBIDDEN_PATTERN.lastIndex = 0;
+        const match = FORBIDDEN_PATTERN.exec(lines[i]);
+        if (match) {
+          errors.push(`[namespace/color] ${rel}:${i + 1} 命中禁用标识 "${match[0]}"`);
+        }
       }
     }
   }
-}
 
-// 2. docs/ 过程性文档命名检查
-for (const rel of walk("docs")) {
-  if (path.extname(rel) !== ".md") continue;
-  const base = path.basename(rel);
-  if (PROCESS_DOC_PATTERN.test(base)) {
-    errors.push(`[process-doc] ${rel} 疑似过程性文档，请改放 GitHub Issues`);
-  }
-}
-
-// 3. 只统计类型节点，未列入基线的文件上限为 0
-for (const rel of walk("src")) {
-  if (!/\.tsx?$/.test(rel)) continue;
-  const file = rel.split(path.sep).join("/");
-  const maxCount = ANY_RATCHET.get(file) ?? 0;
-  const source = ts.createSourceFile(
-    file,
-    readFileSync(path.join(ROOT, rel), "utf8"),
-    ts.ScriptTarget.Latest,
-  );
-  let count = 0;
-  function visit(node) {
-    if (node.kind === ts.SyntaxKind.AnyKeyword) count++;
-    ts.forEachChild(node, visit);
-  }
-  visit(source);
-  if (count > maxCount) {
-    errors.push(`[any-ratchet] ${file} 显式 any 数量 ${count} 超过上限 ${maxCount}`);
-  } else if (count < maxCount) {
-    console.log(`[any-ratchet] ${file} 已降至 ${count}/${maxCount}，请下调上限`);
-  }
-}
-
-// 4. UI 原语回流拦截（仅检查非注释代码行）
-for (const rel of walk(path.join("src", "web"))) {
-  const ext = path.extname(rel);
-  if (ext !== ".ts" && ext !== ".tsx") continue;
-  const lines = readFileSync(path.join(ROOT, rel), "utf8").split(/\r?\n/);
-  for (let i = 0; i < lines.length; i++) {
-    const code = lines[i].replace(/\/\*.*?\*\//g, "");
-    const trimmed = code.trim();
-    if (!trimmed || trimmed.startsWith("//") || trimmed.startsWith("*")) continue;
-    if (WINDOW_ALERT_PATTERN.test(code)) {
-      errors.push(
-        `[ui-primitive] ${rel}:${i + 1} 禁止使用 alert()，请改用 useNotice / <Notice> / <Toast>`,
-      );
-    }
-    if (NO_NATIVE_MENU_FILES.has(rel)) {
-      const m = NATIVE_MENU_PATTERN.exec(code);
-      if (m) {
-        errors.push(
-          `[ui-primitive] ${rel}:${i + 1} 禁止原生 <${m[1]}>，请改用 <Dropdown> 或 <Menu>`,
-        );
-      }
+  // 2. docs/ 过程性文档命名检查
+  for (const rel of walk("docs")) {
+    if (path.extname(rel) !== ".md") continue;
+    const base = path.basename(rel);
+    if (PROCESS_DOC_PATTERN.test(base)) {
+      errors.push(`[process-doc] ${rel} 疑似过程性文档，请改放 GitHub Issues`);
     }
   }
+
+  // 3. 只统计类型节点，未列入基线的文件上限为 0
+  for (const rel of walk("src")) {
+    if (!/\.tsx?$/.test(rel)) continue;
+    const file = rel.split(path.sep).join("/");
+    const maxCount = ANY_RATCHET.get(file) ?? 0;
+    const source = ts.createSourceFile(
+      file,
+      readFileSync(path.join(ROOT, rel), "utf8"),
+      ts.ScriptTarget.Latest,
+    );
+    let count = 0;
+    function visit(node) {
+      if (node.kind === ts.SyntaxKind.AnyKeyword) count++;
+      ts.forEachChild(node, visit);
+    }
+    visit(source);
+    if (count > maxCount) {
+      errors.push(`[any-ratchet] ${file} 显式 any 数量 ${count} 超过上限 ${maxCount}`);
+    } else if (count < maxCount) {
+      console.log(`[any-ratchet] ${file} 已降至 ${count}/${maxCount}，请下调上限`);
+    }
+  }
+
+  // 4. UI 原语回流拦截（TypeScript AST 检查）
+  for (const rel of walk(path.join("src", "web"))) {
+    const ext = path.extname(rel);
+    if (ext !== ".ts" && ext !== ".tsx") continue;
+    const file = rel.split(path.sep).join("/");
+    const code = readFileSync(path.join(ROOT, rel), "utf8");
+    errors.push(...checkUiPrimitives(file, code, NO_NATIVE_MENU_FILES.has(rel)));
+  }
+
+  if (errors.length > 0) {
+    console.error("Standards check failed:");
+    for (const err of errors) console.error(`  - ${err}`);
+    process.exit(1);
+  }
+
+  console.log("Standards check passed.");
 }
 
-if (errors.length > 0) {
-  console.error("Standards check failed:");
-  for (const err of errors) console.error(`  - ${err}`);
-  process.exit(1);
+const isMain =
+  Boolean(process.argv[1]) && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
+if (isMain) {
+  runCli();
 }
-
-console.log("Standards check passed.");
