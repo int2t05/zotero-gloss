@@ -4,6 +4,10 @@ import {
   assembleSystemPrompt,
   buildCliSystemPrompt,
 } from "../src/core/prompts/sections.ts";
+import {
+  PAPER_OVERVIEW_DESCRIPTION,
+  webSearchDescription,
+} from "../src/core/tools/tool-descriptions.ts";
 
 describe("prompts layered assembly", () => {
   it("assembles sections in canonical order with annotation update/delete rules", () => {
@@ -42,6 +46,14 @@ describe("prompts layered assembly", () => {
     assert.match(prompt, /≤ 300 characters/);
     assert.match(prompt, /≤ 5 per request/);
 
+    // 幻觉、引用与工具分工约束
+    assert.match(prompt, /If a figure, number, or claim is not verified in tool output, say so explicitly instead of guessing\./);
+    assert.match(prompt, /Cite only URLs\/arXiv IDs actually returned by tools\./);
+    assert.match(prompt, /list_sessions \(omit item_key for other papers, pass item_key for this paper\)/);
+    assert.match(prompt, /Call save_conclusion only when/);
+    assert.match(prompt, /autoConclusion/);
+    assert.match(prompt, /"- " bullet items/);
+
     // 论文上下文与自定义指令
     assert.match(prompt, /Zotero item_key: ABCD1234/);
     assert.match(prompt, /Year\/Venue: 2017, NeurIPS/);
@@ -77,5 +89,25 @@ describe("prompts layered assembly", () => {
     assert.ok(inserted.indexOf("# Tools in this environment") > 0);
     assert.ok(inserted.indexOf("# Tools in this environment") < inserted.indexOf("# User instructions"));
     assert.equal(buildCliSystemPrompt(inserted), inserted, "must stay idempotent with user instructions");
+  });
+});
+
+describe("tool descriptions", () => {
+  it("mentions DeepSeek operators only when searchEngine is deepseek", () => {
+    const deepseek = webSearchDescription("deepseek");
+    assert.match(deepseek, /DeepSeek search/);
+    assert.match(deepseek, /site:/);
+
+    for (const engine of ["duckduckgo", "tavily", "brave", "searxng", undefined]) {
+      const desc = webSearchDescription(engine);
+      assert.doesNotMatch(desc, /DeepSeek/i);
+      assert.doesNotMatch(desc, /site:/);
+      assert.match(desc, /configured search engine/);
+    }
+  });
+
+  it("clarifies that paper_overview outline is AI-generated rather than PDF TOC", () => {
+    assert.match(PAPER_OVERVIEW_DESCRIPTION, /AI-generated reference summary/);
+    assert.match(PAPER_OVERVIEW_DESCRIPTION, /not the PDF's original table of contents/i);
   });
 });

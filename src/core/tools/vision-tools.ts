@@ -2,6 +2,7 @@ import { Type } from "@earendil-works/pi-ai";
 import { getMainAttachment, resolveAnnotation } from "../paper";
 import { ensureReader } from "../reader-utils";
 import { describeImage, fractionToRect, getPageView, modelSupportsImages, renderRegion, toImageContent } from "../vision";
+import { parseAnnotationViewport } from "./annotation-guard";
 import { ok, tool, type Tool, type ToolContext } from "./common";
 import { resolvePaperItem } from "./paper-tools";
 
@@ -33,15 +34,15 @@ export function visionTools(ctx: ToolContext): Tool[] {
       let pageIndex: number;
       let rect: number[] | null = null;
       let attachment: any;
+      const target = resolvePaperItem(ctx, p.item_key);
       if (p.annotation_key) {
         const ann = resolveAnnotation(p.annotation_key, ctx.paper.libraryID);
-        if (!ann) throw new Error(`找不到批注 ${p.annotation_key}`);
-        attachment = ann.parentItem;
-        const pos = JSON.parse(ann.annotationPosition);
-        pageIndex = pos.pageIndex;
-        rect = pos.rects?.[0] || null;
+        const viewport = parseAnnotationViewport(ann, target, p.annotation_key);
+        attachment = viewport.attachment;
+        pageIndex = viewport.pageIndex;
+        rect = viewport.rect;
       } else {
-        attachment = await getMainAttachment(resolvePaperItem(ctx, p.item_key));
+        attachment = await getMainAttachment(target);
         if (typeof p.page !== "number") throw new Error("需要提供 page（1 起始）或 annotation_key");
         pageIndex = p.page - 1;
       }
