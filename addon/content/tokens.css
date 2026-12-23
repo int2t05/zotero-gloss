@@ -26,7 +26,6 @@
 
   /* 工具栏与图标中性色（对齐 Zotero 原生单色图标 + 浅灰圆角底色） */
   --gl-icon: var(--fill-primary, #1f2328);
-  --gl-icon-muted: var(--fill-secondary, #57606a);
   --gl-icon-bg: var(--fill-quinary, rgba(0, 0, 0, 0.08));
   --gl-icon-bg-hover: var(--fill-quaternary, rgba(0, 0, 0, 0.12));
   --gl-icon-bg-active: var(--fill-quaternary, rgba(0, 0, 0, 0.14));
@@ -70,7 +69,6 @@
     --gl-code-bg: var(--fill-quinary, rgba(255, 255, 255, 0.08));
 
     --gl-icon: var(--fill-primary, #e6e6e6);
-    --gl-icon-muted: var(--fill-secondary, #9aa0a6);
     --gl-icon-bg: var(--fill-quinary, rgba(255, 255, 255, 0.1));
     --gl-icon-bg-hover: var(--fill-quaternary, rgba(255, 255, 255, 0.16));
     --gl-icon-bg-active: var(--fill-quaternary, rgba(255, 255, 255, 0.18));
@@ -110,7 +108,6 @@
   --gl-code-bg: var(--fill-quinary, rgba(255, 255, 255, 0.08));
 
   --gl-icon: var(--fill-primary, #e6e6e6);
-  --gl-icon-muted: var(--fill-secondary, #9aa0a6);
   --gl-icon-bg: var(--fill-quinary, rgba(255, 255, 255, 0.1));
   --gl-icon-bg-hover: var(--fill-quaternary, rgba(255, 255, 255, 0.16));
   --gl-icon-bg-active: var(--fill-quaternary, rgba(255, 255, 255, 0.18));
