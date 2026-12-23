@@ -2,6 +2,8 @@
  * Chat history storage in <Zotero data dir>/gloss.sqlite.
  * Sessions belong to a paper (libraryID + item key of the parent item).
  */
+import { conclusionSourceKey } from "./conclusion";
+
 export interface SessionMeta {
   id: string;
   libraryID: number;
@@ -178,7 +180,7 @@ export async function deleteSession(id: string, paperKey: string): Promise<void>
     await db.queryAsync(`DELETE FROM kv WHERE key IN (?, ?, ?)`, [
       `titleLocked:${id}`,
       `cli:${id}`,
-      `conclusionSource:${id}`,
+      conclusionSourceKey(id),
     ]);
   });
 }

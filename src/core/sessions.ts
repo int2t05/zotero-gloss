@@ -400,24 +400,32 @@ export class SessionRuntime {
       if (ctrl.signal.aborted) return;
       const parsed = parseConclusionResponse(out);
       const patch: Partial<Pick<store.SessionMeta, "title" | "conclusion">> = {};
-      // 防止异步生成期间 save_conclusion 刚写入，导致自动总结静默覆盖
-      const latestSource = normalizeConclusionSource(await store.kvGet(conclusionSourceKey(this.meta.id)));
-      const skipConclusion = shouldSkipAutoConclusion(latestSource, !!this.meta.conclusion?.trim(), force);
+      // 防止异步生成期间 save_conclusion 刚写入，复核持久化后的来源与结论正文
+      const [rawLatestSource, latestMeta] = await Promise.all([
+        store.kvGet(conclusionSourceKey(this.meta.id)),
+        store.getSession(this.meta.id),
+      ]);
+      const latestSource = normalizeConclusionSource(rawLatestSource);
+      const hasLatestConclusion = !!(latestMeta ? latestMeta.conclusion : this.meta.conclusion)?.trim();
+      const skipConclusion = shouldSkipAutoConclusion(latestSource, hasLatestConclusion, force);
       if (ctrl.signal.aborted) return;
       if (!skipConclusion && parsed.conclusion) patch.conclusion = parsed.conclusion;
       const locked = await store.kvGet(`titleLocked:${this.meta.id}`);
       if (ctrl.signal.aborted) return;
       if (!locked && parsed.title) patch.title = parsed.title;
-      if (patch.title) await store.kvSet(`titleLocked:${this.meta.id}`, "auto"); // title once, then keep it stable
-      if (patch.conclusion) {
-        await store.kvSet(conclusionSourceKey(this.meta.id), "auto");
-        this.conclusionSource = "auto";
-      }
       if (Object.keys(patch).length) {
         await store.updateSession(this.meta.id, patch);
+        // 仅在会话写入成功后更新 kv 标记与内存状态，避免标记与正文不一致
+        if (patch.title) await store.kvSet(`titleLocked:${this.meta.id}`, "auto");
+        if (patch.conclusion) {
+          await store.kvSet(conclusionSourceKey(this.meta.id), "auto");
+          this.conclusionSource = "auto";
+        }
         Object.assign(this.meta, patch);
         this.scheduleEmit();
         globalEvents.emit({ type: "sessions-changed", libraryID: this.meta.libraryID, itemKey: this.meta.itemKey });
+      } else if (skipConclusion) {
+        this.conclusionSource = latestSource;
       }
     } catch (e) {
       Zotero.debug(`[Gloss] conclusion generation failed: ${e}`);

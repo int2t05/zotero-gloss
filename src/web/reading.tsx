@@ -34,7 +34,7 @@ export function Reading({
   const seq = useRef(0);
 
   useEffect(() => {
-    if (!conclusion && view === "结论") setView("正文");
+    if (!conclusion && view === "结论") void load("正文");
   }, [conclusion, view]);
   useEffect(() => {
     void load("正文");
@@ -94,11 +94,14 @@ export function Reading({
 
   async function clearConclusion() {
     if (!onClearConclusion || busyConclusion) return;
+    setBusyConclusion(true);
     setMessage("");
     try {
       await onClearConclusion();
     } catch (e) {
       setMessage(String(e));
+    } finally {
+      setBusyConclusion(false);
     }
   }
 
