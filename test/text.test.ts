@@ -42,7 +42,7 @@ test("findQuote matches across line breaks and hyphenation", () => {
   const chars = makeChars("We propose a novel atten-\ntion mechanism that scales\nlinearly with sequence length.");
   const m = findQuote(chars, "a novel attention mechanism that scales linearly");
   assert.ok(m, "should match");
-  const [s, e] = m!;
+  const [s, e] = m;
   assert.equal(chars[s].c, "a");
   assert.equal(chars[e].c, "y");
   const rects = getRangeRects(chars, s, e);
@@ -96,7 +96,8 @@ test("sliceWithHint reports next offset", () => {
   const text = "a".repeat(100) + "\n" + "b".repeat(100);
   const s = sliceWithHint(text, 0, 120);
   assert.equal(s.nextOffset, 100);
-  const rest = sliceWithHint(text, s.nextOffset!, 500);
+  assert.ok(s.nextOffset !== null);
+  const rest = sliceWithHint(text, s.nextOffset, 500);
   assert.equal(rest.nextOffset, null);
 });
 
@@ -105,7 +106,7 @@ test("findQuoteSpan supports repeated-head fallback and option bounds", () => {
   // First "ourmodelachieves" has no matching tail within 1.6x, second does.
   const span = findQuoteSpan(hay, "our model achieves 28.4 bleu on the actual task", { minLength: 8 });
   assert.ok(span);
-  assert.equal(hay.slice(span![0], span![1] + 1), "ourmodelachieves284bleuontheactualtask");
+  assert.equal(hay.slice(span[0], span[1] + 1), "ourmodelachieves284bleuontheactualtask");
   assert.equal(findQuoteSpan(hay, "ab", { minLength: 3 }), null);
   assert.equal(findQuoteSpan("", "valid query text"), null);
   assert.equal(findQuoteSpan("foo-barbazqux", "foo-bar baz qux", { stripHyphens: true }), null);
