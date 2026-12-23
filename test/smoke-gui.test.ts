@@ -118,4 +118,58 @@ describe("smoke-gui helpers", () => {
     assert.equal(selectLinuxWindow(wins, "不存在的标题")?.id, "2");
     assert.equal(selectLinuxWindow([{ id: "1", width: 40, height: 40, title: "tiny" }], ""), null);
   });
+
+  it("handles malformed window dimensions and multi-candidate priority", () => {
+    const candidates = [
+      { id: "bad-zero", width: 0, height: 800, title: "Zotero" },
+      { id: "bad-neg", width: -500, height: 600, title: "Zotero" },
+      { id: "bad-nan", width: Number.NaN, height: 600, title: "Zotero" },
+      { id: "bad-edge", width: 119, height: 80, title: "Zotero" },
+      { id: "small-match", width: 400, height: 300, title: "gloss settings" },
+      { id: "big-match", width: 900, height: 700, title: "GLOSS Settings" },
+      { id: "min-ok", width: 120, height: 80, title: "fallback" },
+    ];
+    // 多个大小写不敏感匹配中优先选面积最大者
+    assert.equal(selectLinuxWindow(candidates, "Gloss")?.id, "big-match");
+    // 标题匹配但尺寸过小时忽略，回退到最大有效窗口
+    assert.equal(selectLinuxWindow(candidates, "nonexistent")?.id, "big-match");
+    assert.equal(selectLinuxWindow([{ id: "min-ok", width: 120, height: 80, title: "ok" }], "")?.id, "min-ok");
+    assert.equal(selectLinuxWindow([{ id: "tiny", width: 119, height: 80, title: "no" }], ""), null);
+    assert.equal(selectLinuxWindow([], "Zotero"), null);
+
+    // 畸形/缺失的 xdotool 输出返回 0x0
+    assert.deepEqual(parseXdotoolGeometry(""), { width: 0, height: 0 });
+    assert.deepEqual(parseXdotoolGeometry("WIDTH=abc\nHEIGHT=\n"), { width: 0, height: 0 });
+  });
+
+  it("checks screenshot stat thresholds and escapes all HTML fields in report", () => {
+    assert.equal(evaluateImageStats(null).ok, false);
+    assert.equal(evaluateImageStats({ width: 199, height: 120, uniqueColors: 10, brightnessSpread: 20 }).ok, false);
+    assert.equal(evaluateImageStats({ width: 200, height: 120, uniqueColors: 2, brightnessSpread: 20 }).ok, false);
+    assert.equal(evaluateImageStats({ width: 200, height: 120, uniqueColors: 3, brightnessSpread: 7 }).ok, false);
+    assert.equal(evaluateImageStats({ width: 200, height: 120, uniqueColors: 3, brightnessSpread: 8 }).ok, true);
+
+    const html = renderSmokeReportHtml({
+      timestamp: "2026-12-23T00:00:00.000Z",
+      zoteroBin: `<"Zotero"&'bin'>`,
+      port: 24119,
+      passed: true,
+      totalDurationMs: 42,
+      scenarios: [
+        {
+          id: "01-<ok>",
+          title: `Title "A" & 'B'`,
+          passed: true,
+          durationMs: 42,
+          detail: `<img src=x onerror=alert(1)>`,
+        },
+      ],
+    });
+    assert.ok(html.includes("ALL PASSED"));
+    assert.ok(html.includes("&lt;&quot;Zotero&quot;&amp;&#39;bin&#39;&gt;"));
+    assert.ok(html.includes("01-&lt;ok&gt;"));
+    assert.ok(html.includes("Title &quot;A&quot; &amp; &#39;B&#39;"));
+    assert.ok(html.includes("&lt;img src=x onerror=alert(1)&gt;"));
+    assert.ok(html.includes("无截图"));
+  });
 });
