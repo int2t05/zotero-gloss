@@ -53,6 +53,7 @@ export function WorkspaceSection({
               onInput={(e) => set("cliWorkspaceRoot", (e.target as HTMLInputElement).value.trim())}
             />
             <button
+              type="button"
               onClick={() => {
                 persist();
                 void api.cli.reveal();
@@ -63,10 +64,11 @@ export function WorkspaceSection({
           </div>
         </Field>
         <div class="row actions">
-          <button onClick={loadWorkspaces} disabled={busy === "ws:list"}>
+          <button type="button" onClick={loadWorkspaces} disabled={busy === "ws:list"}>
             {workspaces ? "刷新列表" : "查看工作区"}
           </button>
           <button
+            type="button"
             disabled={!!busy}
             onClick={() =>
               run("ws:clean", async () => {
@@ -79,6 +81,7 @@ export function WorkspaceSection({
             清理孤立工作区
           </button>
           <button
+            type="button"
             disabled={!!busy}
             onClick={() =>
               run("ws:prune", async () => {
@@ -104,8 +107,9 @@ export function WorkspaceSection({
                     {w.files} 个文件 · {fmtBytes(w.bytes)} · {fmtTime(w.modified)}
                   </div>
                 </div>
-                <button onClick={() => void api.cli.reveal(w.dir)}>打开</button>
+                <button type="button" onClick={() => void api.cli.reveal(w.dir)}>打开</button>
                 <button
+                  type="button"
                   onClick={() =>
                     run("ws:remove", async () => {
                       if (

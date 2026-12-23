@@ -126,5 +126,5 @@ export function shouldShowWaiting<M extends MessageLike>(
   if (!isStreaming || streaming) return false;
   const visible = messages.filter((m) => m.role === "user" || m.role === "assistant");
   const lastMsg = visible[visible.length - 1];
-  return !lastMsg || lastMsg.role !== "assistant" || (!hasToolCall(lastMsg) && pending.size === 0);
+  return lastMsg?.role !== "assistant" || (!hasToolCall(lastMsg) && pending.size === 0);
 }

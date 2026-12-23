@@ -85,7 +85,7 @@ export function ReadingSection({
             </div>
           </>
         )}
-        <button onClick={() => reset("layout")}>恢复默认排版</button>
+        <button type="button" onClick={() => reset("layout")}>恢复默认排版</button>
       </section>
 
       <section hidden={!query && group !== "阅读"}>
@@ -137,7 +137,7 @@ export function ReadingSection({
         <Field label="展开脉络导航" hint="关闭则收起为边缘的小标签；也可以用导航上的 ‹ 按钮或阅读器工具栏的脉络按钮切换">
           <Toggle checked={!!s.outlineVisible} onChange={(v) => set("outlineVisible", v)} />
         </Field>
-        <button onClick={() => reset("outline")}>复位脉络位置与宽度</button>
+        <button type="button" onClick={() => reset("outline")}>复位脉络位置与宽度</button>
       </section>
 
       <section hidden={!query && group !== "网络搜索"}>
@@ -202,7 +202,7 @@ export function ReadingSection({
               {role}
             </label>
           ))}
-          <button onClick={() => reset("annotations")}>恢复批注与颜色默认值</button>
+          <button type="button" onClick={() => reset("annotations")}>恢复批注与颜色默认值</button>
         </div>
         <Field label="AI 批注颜色">
           <input type="color" value={s.annotationColor} onInput={(e) => set("annotationColor", (e.target as HTMLInputElement).value)} />
@@ -260,6 +260,7 @@ export function ReadingSection({
         ))}
         <div class="row">
           <button
+            type="button"
             onClick={() =>
               set("quickActions", [
                 ...actions,
@@ -269,7 +270,7 @@ export function ReadingSection({
           >
             添加操作
           </button>
-          <button onClick={() => reset("actions")}>恢复默认操作</button>
+          <button type="button" onClick={() => reset("actions")}>恢复默认操作</button>
         </div>
       </section>
     </>

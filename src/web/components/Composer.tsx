@@ -19,7 +19,7 @@ export function Composer({
   onRemoveAttachment,
   onCapture,
 }: {
-  onSend: (text: string) => void | Promise<boolean>;
+  onSend: (text: string) => Promise<boolean>;
   onStop?: () => void;
   busy: boolean;
   placeholder?: string;
@@ -64,17 +64,17 @@ export function Composer({
         <div class="quote-chip">
           <span class="quote-text">“{quote.text.length > 140 ? quote.text.slice(0, 140) + "…" : quote.text}”</span>
           {quote.pageLabel && <span class="quote-page">p.{quote.pageLabel}</span>}
-          <button class="x" onClick={onClearQuote} title="移除引用" aria-label="移除引用">
+          <button type="button" class="x" onClick={onClearQuote} title="移除引用" aria-label="移除引用">
             <Icon name="x" size={12} />
           </button>
         </div>
       )}
       {hasAttach && (
         <div class="attach-row">
-          {attachments!.map((a, i) => (
+          {attachments?.map((a, i) => (
             <div class="attach" key={i} title={a.label}>
-              <img src={a.dataUrl} />
-              <button class="x" onClick={() => onRemoveAttachment?.(i)} title="移除图片" aria-label="移除图片">
+              <img src={a.dataUrl} alt={a.label} />
+              <button type="button" class="x" onClick={() => onRemoveAttachment?.(i)} title="移除图片" aria-label="移除图片">
                 <Icon name="x" size={10} />
               </button>
             </div>

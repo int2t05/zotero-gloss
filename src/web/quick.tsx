@@ -14,7 +14,14 @@ export function QuickApp() {
   const { snap, runtime } = useSession(job?.sessionId || null);
   const jobRef = useRef(job);
   jobRef.current = job;
+  const appRef = useRef<HTMLDivElement>(null);
   const onLink = useLinkHandler(() => jobRef.current?.paper);
+  useEffect(() => {
+    const el = appRef.current;
+    if (!el) return;
+    el.addEventListener("click", onLink);
+    return () => el.removeEventListener("click", onLink);
+  }, [onLink, job]);
   const [saved, setSaved] = useState<string | null>(null);
   const [role, setRole] = useState("");
   const [labels, setLabels] = useState("");
@@ -68,7 +75,9 @@ export function QuickApp() {
       const canvas = document.createElement("canvas");
       canvas.width = image.naturalWidth;
       canvas.height = image.naturalHeight;
-      canvas.getContext("2d")!.drawImage(image, 0, 0);
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+      ctx.drawImage(image, 0, 0);
       const png = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve));
       if (!png || jobRef.current?.id !== job.id) return;
       await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
@@ -98,7 +107,7 @@ export function QuickApp() {
   };
 
   return (
-    <div class="app quick" onClick={onLink as any}>
+    <div class="app quick" ref={appRef}>
       <AutoScroll dep={`${job.output.length}:${snap?.version}:${textOf(snap?.streaming).length}`}>
         {job.kind === "image" && job.image ? (
           <div class="image-src">
@@ -194,9 +203,9 @@ export function QuickApp() {
                   ]}
                   onChange={(lang) => api.quick.retranslate(job.id, lang)}
                 />
-                <button class="link-btn" onClick={() => api.quick.retranslate(job.id, job.language || "")}>重译</button>
-                <button class="link-btn" onClick={() => copy(job.selection.text)}>复制原文</button>
-                <button class="link-btn" onClick={() => copy(job.selection.text + "\n\n" + resultText)}>复制双语</button>
+                <button type="button" class="link-btn" onClick={() => api.quick.retranslate(job.id, job.language || "")}>重译</button>
+                <button type="button" class="link-btn" onClick={() => copy(job.selection.text)}>复制原文</button>
+                <button type="button" class="link-btn" onClick={() => copy(job.selection.text + "\n\n" + resultText)}>复制双语</button>
               </div>
               {!saved && <div>
                 <Dropdown
