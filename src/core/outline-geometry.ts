@@ -6,9 +6,6 @@
 // .ts extension: this module is also loaded directly by node --test
 import { buildTextIndex, findQuoteSpan, type PdfChar } from "./text.ts";
 
-// 暂保留供并行分支修改的 src/core/ui/outline/* 使用；新调用方请直接导入 ./outline-sdt-geometry.ts
-export { findSdtBlockForRect, readingPageSpan } from "./outline-sdt-geometry.ts";
-
 export type Rect = number[];
 
 export interface ViewportBox {

@@ -21,8 +21,6 @@ import {
   type McpToolDef,
 } from "./protocol";
 
-export { MCP_SERVER_NAME };
-
 const PATH = "/gloss/mcp/:token";
 
 export interface ToolCallInfo {

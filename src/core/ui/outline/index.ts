@@ -520,7 +520,7 @@ export class OutlineGutter {
       const maxW = Math.max(MIN_W, Math.min(MAX_W, g.hostWidth * 0.55));
       width = Math.max(MIN_W, Math.min(maxW, this.width));
       this.width = width;
-      if (!visible) mode = "pill";
+      if (!visible) mode = "none";
       else if (!floating && g.hostWidth - width >= MIN_PDF_W) mode = "docked";
       else mode = "floating";
     }

@@ -10,7 +10,7 @@ import { resolveSdtSource } from "./sdt-formulas";
  */
 import { getPrimaryView, getSdtView, getViewerWindow, isReadingModeEnabled, toggleReadingMode, waive } from "../reader-utils";
 import { renderRegion } from "../vision";
-import { clamp, h } from "./dom";
+import { clamp, ensureStylesheet, h } from "./dom";
 import { makeSvgEl } from "./outline-svg";
 
 interface HoveredFigure {
@@ -74,6 +74,7 @@ export class SdtLightbox {
   constructor(win: any) {
     this.win = win;
     this.doc = win.document;
+    ensureStylesheet(this.doc, "gloss-lightbox-css", "chrome://gloss/content/lightbox.css");
 
     // 悬停在阅读模式图片右上角的极简图标按钮条
     const zoomBtn = h(this.doc, "button", { class: "glo-lb-hbtn", title: "全屏高清查看（双击图片也可打开）" }, [
