@@ -14,7 +14,7 @@ export interface SourceDef {
   modelsHint?: string;
 }
 
-export const SOURCES: SourceDef[] = [
+export const SOURCES: readonly [SourceDef, ...SourceDef[]] = [
   { id: "deepseek", label: "DeepSeek API", sub: "API Key · 按量计费" },
   {
     id: "claude-code",

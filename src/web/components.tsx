@@ -130,7 +130,7 @@ export function AssistantMessage({
   results: Map<string, any>;
   pending: Set<string>;
   live: boolean;
-  onRetry?: () => void;
+  onRetry?: (() => void) | undefined;
   active?: Map<string, any>;
 }) {
   const parts = message.content || [];
@@ -163,7 +163,7 @@ export function AssistantMessage({
   );
 }
 
-function ErrorBox({ message, onRetry }: { message: any; onRetry?: () => void }) {
+function ErrorBox({ message, onRetry }: { message: any; onRetry?: (() => void) | undefined }) {
   if (message?.stopReason !== "error" && message?.stopReason !== "aborted") return null;
   const isError = message.stopReason === "error";
   return (
@@ -199,7 +199,7 @@ function ProcessGroup({
   pending: Set<string>;
   active: Map<string, any>;
   tailError?: any;
-  onRetry?: () => void;
+  onRetry?: (() => void) | undefined;
 }) {
   const [open, setOpen] = useState(false);
   const items = buildProcessItems(msgs, liveMsg);
@@ -283,7 +283,7 @@ function AssistantTurn({
   results: Map<string, any>;
   pending: Set<string>;
   active: Map<string, any>;
-  onRetry?: () => void;
+  onRetry?: (() => void) | undefined;
 }) {
   const { process, rest, finalMsg } = splitAssistantTurn(msgs, liveMsg);
   const retry = isLastTurn && !isStreaming ? onRetry : undefined;

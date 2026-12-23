@@ -93,7 +93,7 @@ export function WorkspaceSection({
           >
             清理 30 天前的附件
           </button>
-          {panelMsg.ws && <span class={panelMsg.ws.ok ? "ok" : "err"}>{panelMsg.ws.text}</span>}
+          {panelMsg["ws"] && <span class={panelMsg["ws"].ok ? "ok" : "err"}>{panelMsg["ws"].text}</span>}
         </div>
         {workspaces && (
           <div class="ws-list">

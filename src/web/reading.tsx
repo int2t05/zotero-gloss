@@ -18,8 +18,8 @@ export function Reading({
   libraryID: number;
   conclusion: string;
   conclusionSource?: ConclusionSource | null;
-  onRegenerateConclusion?: () => Promise<void> | void;
-  onClearConclusion?: () => Promise<void> | void;
+  onRegenerateConclusion?: (() => Promise<void> | void) | undefined;
+  onClearConclusion?: (() => Promise<void> | void) | undefined;
   quote: (text: string, pageLabel: string) => void;
   onClose?: () => void;
 }) {

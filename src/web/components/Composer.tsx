@@ -30,7 +30,7 @@ export function Composer({
   initial?: string;
   attachments?: { dataUrl: string; label: string }[];
   onRemoveAttachment?: (i: number) => void;
-  onCapture?: () => void;
+  onCapture?: (() => void) | undefined;
 }) {
   const hasAttach = !!attachments?.length;
   const [text, setText] = useState(initial || "");

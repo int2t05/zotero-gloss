@@ -74,7 +74,7 @@ function ModelPicker({
   );
 }
 
-const SUGGESTIONS = [
+const SUGGESTIONS: ReadonlyArray<readonly [string, string]> = [
   ["概括全文", "按研究问题、方法、主要结论和局限简要概括全文，附页码。"],
   ["解释当前页", "读取我正在看的这一页，结合上下文解释核心概念和公式。"],
   ["梳理批注", "读取全部批注，按主题归纳要点，区分原文和我的评论，附页码。"],

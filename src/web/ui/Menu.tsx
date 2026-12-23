@@ -58,7 +58,7 @@ export function Menu({
       const idx = items.indexOf(document.activeElement as HTMLButtonElement);
       const step = e.key === "ArrowDown" ? 1 : -1;
       const next = idx === -1 ? (step === 1 ? 0 : items.length - 1) : (idx + step + items.length) % items.length;
-      items[next].focus();
+      items[next]?.focus();
     }
   };
 

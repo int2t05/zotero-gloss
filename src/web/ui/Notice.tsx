@@ -67,14 +67,21 @@ export function useNotice(timeoutMs = 5000) {
 
   const show = useCallback(
     (text: string, opts?: { tone?: NoticeTone; action?: () => void; actionLabel?: string }) => {
-      setNotice({ text, tone: opts?.tone ?? "info", action: opts?.action, actionLabel: opts?.actionLabel });
+      const next: NoticeState = { text, tone: opts?.tone ?? "info" };
+      if (opts?.action !== undefined) next.action = opts.action;
+      if (opts?.actionLabel !== undefined) next.actionLabel = opts.actionLabel;
+      setNotice(next);
     },
     [],
   );
   const error = useCallback((text: string) => setNotice({ text, tone: "error" }), []);
   const success = useCallback(
-    (text: string, opts?: { action?: () => void; actionLabel?: string }) =>
-      setNotice({ text, tone: "success", action: opts?.action, actionLabel: opts?.actionLabel }),
+    (text: string, opts?: { action?: () => void; actionLabel?: string }) => {
+      const next: NoticeState = { text, tone: "success" };
+      if (opts?.action !== undefined) next.action = opts.action;
+      if (opts?.actionLabel !== undefined) next.actionLabel = opts.actionLabel;
+      setNotice(next);
+    },
     [],
   );
   const clear = useCallback(() => setNotice(null), []);
