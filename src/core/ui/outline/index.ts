@@ -35,6 +35,7 @@ import { logoMark } from "../mark";
 import { cutHoles, findDomRangeInElement, getPageCandidateBlocks, viewerBackground } from "./dom-helpers";
 import { anchorLabel, isInsideBox, rectSig } from "./geometry-helpers";
 import { createModelBar, populateModelMenu, populateThinkingMenu, positionOutlineMenu } from "./menus";
+import { getNativeSidebarOpenState, NativeSidebarHost, setNativeSidebarOpen } from "./native-sidebar";
 import {
   MAX_W,
   MIN_PDF_W,
@@ -55,7 +56,9 @@ export type { OutlineHost } from "./types";
 export class OutlineGutter {
   private win: any;
   private doc: Document;
+  private gutterDoc!: Document;
   private root!: HTMLElement;
+  private overlayGutter!: HTMLElement;
   private gutter!: HTMLElement;
   private body!: HTMLElement;
   private pill!: HTMLElement;
@@ -123,6 +126,8 @@ export class OutlineGutter {
   private regions = new ReadingRegions();
   private readingLayout = new ReadingLayout();
   private sdtNavPatch = new SdtOutlineNavPatch();
+  private nativeSidebar: NativeSidebarHost;
+  private sidebarMounted = false;
 
   constructor(
     win: any,
@@ -134,6 +139,15 @@ export class OutlineGutter {
     this.doc = win.document;
     this.build();
     this.lightbox = new SdtLightbox(win);
+    this.nativeSidebar = new NativeSidebarHost({
+      onActiveChange: (reader, active) => {
+        if (reader !== this.reader) return;
+        if (!active) this.closeMenu();
+        this.layout();
+        if (active && this.ctx) this.render(this.service.state(this.ctx.ref));
+      },
+    });
+    this.nativeSidebar.syncAll();
     this.unsubs.push(
       context.changes.on((c) => this.attach(c)),
       service.changes.on((ch) => {
@@ -158,14 +172,16 @@ export class OutlineGutter {
     const doc = this.doc;
     ensureStylesheet(doc, "gloss-outline-css", "chrome://gloss/content/outline.css");
     this.root = h(doc, "div", { class: "glo-root" });
-    this.gutter = h(doc, "div", { class: "glo-gutter", hidden: "true" });
+    this.overlayGutter = h(doc, "div", { class: "glo-gutter", hidden: "true" });
+    this.gutter = this.overlayGutter;
+    this.gutterDoc = doc;
     this.body = h(doc, "div", { class: "glo-body" });
     this.pill = h(doc, "div", { class: "glo-pill", hidden: "true", title: "文章脉络" }, [
       h(doc, "span", { class: "glo-pill-logo" }, [logoMark(doc, 11)]),
       h(doc, "span", { class: "glo-pill-text", text: "脉络" }),
     ]);
     this.pill.addEventListener("click", () => this.onPill());
-    this.gutter.addEventListener("wheel", (e) => this.onWheel(e as WheelEvent), { passive: true });
+    this.bindGutterListeners(this.overlayGutter);
     this.guideSvg = doc.createElementNS(SVG_NS, "svg") as SVGSVGElement;
     this.guideSvg.setAttribute("class", "glo-guide");
     this.resizer = h(doc, "div", { class: "glo-resizer", hidden: "true", title: "拖动调整脉络宽度（PDF 随之缩放）" });
@@ -176,11 +192,106 @@ export class OutlineGutter {
       this.layout();
     });
     this.menu = h(doc, "div", { class: "glo-menu", hidden: "true" });
-    this.root.append(this.gutter, this.resizer, this.pill, this.guideSvg, this.menu);
+    this.root.append(this.overlayGutter, this.resizer, this.pill, this.guideSvg, this.menu);
     this.buildPop();
     doc.addEventListener("pointerdown", this.onDocDown, true);
     doc.addEventListener("keydown", this.onMenuKey, true);
     doc.documentElement.appendChild(this.root);
+  }
+
+  private onGutterWheel = (e: Event): void => {
+    this.onWheel(e as WheelEvent);
+  };
+
+  private bindGutterListeners(el: HTMLElement): void {
+    el.addEventListener("wheel", this.onGutterWheel, { passive: true });
+    el.addEventListener("pointerdown", this.onDocDown, true);
+  }
+
+  private unbindGutterListeners(el: HTMLElement): void {
+    try {
+      el.removeEventListener("wheel", this.onGutterWheel);
+      el.removeEventListener("pointerdown", this.onDocDown, true);
+    } catch {
+      // 目标文档已卸载
+    }
+  }
+
+  private resetGutterContent(doc: Document): void {
+    this.body = h(doc, "div", { class: "glo-body" });
+    this.headEl = null;
+    this.headSig = "";
+    this.modelBarEl = null;
+    this.modelSig = "";
+    this.progress = null;
+    this.think = null;
+    this.oneEl = null;
+    this.tree = null;
+    this.treeKey = "";
+    this.rows.clear();
+    this.nodeData.clear();
+    this.renderedKey = "";
+  }
+
+  private gutterFrameOffset(): { x: number; y: number } {
+    if (!this.sidebarMounted || !this.reader?._iframe) return { x: 0, y: 0 };
+    try {
+      const r = (this.reader._iframe as Element).getBoundingClientRect();
+      return { x: r.left, y: r.top };
+    } catch {
+      return { x: 0, y: 0 };
+    }
+  }
+
+  /**
+   * 挂载或卸载脉络容器。
+   * Zotero 10 / Gecko 140 禁止在 chrome 主窗口（XHTML）与阅读器 iframe（HTML）间跨 docgroup
+   * 移动/收养节点（appendChild 与 adoptNode 均会抛 SecurityError），因此在目标文档内原地重建容器。
+   */
+  private mountGutter(target: HTMLElement | null): void {
+    if (target) {
+      const targetDoc = target.ownerDocument;
+      if (this.gutter === this.overlayGutter || this.gutter.ownerDocument !== targetDoc) {
+        if (this.gutter !== this.overlayGutter) {
+          this.unbindGutterListeners(this.gutter);
+          try {
+            this.gutter.remove();
+          } catch {
+            // 旧阅读器文档已卸载
+          }
+        } else {
+          this.overlayGutter.hidden = true;
+        }
+        const nextGutter = h(targetDoc, "div", { class: "glo-gutter" });
+        this.bindGutterListeners(nextGutter);
+        this.gutter = nextGutter;
+        this.gutterDoc = targetDoc;
+        this.resetGutterContent(targetDoc);
+      }
+      if (this.gutter.parentElement !== target) target.appendChild(this.gutter);
+      const s = this.gutter.style;
+      if (s.left) s.left = "";
+      if (s.top) s.top = "";
+      if (s.width) s.width = "";
+      if (s.maxHeight) s.maxHeight = "";
+      if (s.clipPath) s.clipPath = "";
+      this.gutter.hidden = false;
+      this.sidebarMounted = true;
+    } else {
+      if (this.gutter !== this.overlayGutter) {
+        this.unbindGutterListeners(this.gutter);
+        try {
+          this.gutter.remove();
+        } catch {
+          // 旧阅读器文档已卸载
+        }
+        this.gutter = this.overlayGutter;
+        this.gutterDoc = this.doc;
+        this.resetGutterContent(this.doc);
+      }
+      if (this.overlayGutter.parentElement !== this.root) this.root.appendChild(this.overlayGutter);
+      this.sidebarMounted = false;
+    }
   }
 
   private onDocDown = (e: Event): void => {
@@ -244,7 +355,7 @@ export class OutlineGutter {
   }
 
   private btn(label: string, title: string, fn: () => void): HTMLElement {
-    const b = h(this.doc, "button", { class: "glo-btn", title, text: label });
+    const b = h(this.gutterDoc, "button", { class: "glo-btn", title, text: label });
     b.addEventListener("click", (e) => {
       e.stopPropagation();
       fn();
@@ -272,6 +383,7 @@ export class OutlineGutter {
     }
     this.syncViewMode(false);
     this.syncViewerListeners();
+    this.nativeSidebar.syncAll();
     if (!this.ctx) {
       this.outline = null;
       this.layout();
@@ -520,6 +632,7 @@ export class OutlineGutter {
     this.syncViewMode(true);
     this.regions.sync(this.reader, this.activeSdt);
     this.syncViewerListeners();
+    this.nativeSidebar.syncAll();
     this.layout();
     this.updatePopups();
     this.updateReadingPosition();
@@ -531,6 +644,33 @@ export class OutlineGutter {
     const g = this.ctx ? this.geometry() : null;
     const settings = getSettings();
     this.readingLayout.sync(waive(this.activeSdt?._iframeDocument), settings, this.reader, this.activeSdt?._structure);
+    const sb = this.ctx && this.reader ? this.nativeSidebar.sync(this.reader) : null;
+    if (sb?.supported) {
+      this.releaseAll();
+      const nextMode: Mode = sb.active && sb.panel ? "sidebar" : "none";
+      if (nextMode !== this.mode) {
+        this.mode = nextMode;
+        this.root.setAttribute("data-mode", nextMode);
+        this.headSig = "";
+        this.renderedKey = "";
+        if (nextMode === "none") {
+          this.closeMenu();
+          this.cancelGuide();
+        }
+      }
+      if (sb.active && sb.panel) {
+        this.mountGutter(sb.panel);
+        if (this.ctx) this.render(this.service.state(this.ctx.ref));
+      } else {
+        this.mountGutter(null);
+        this.gutter.hidden = true;
+      }
+      this.resizer.hidden = true;
+      this.pill.hidden = true;
+      this.lightbox.sync(g && g.viewMode === "sdt" ? this.reader : null, this.vo.ox, this.vo.oy, this.vo.sx, this.vo.sy);
+      return;
+    }
+    this.mountGutter(null);
     const visible = settings.outlineVisible;
     const right = !this.moving && settings.outlineSide === "right";
     const floating = this.moving || settings.outlineSide === "floating";
@@ -596,12 +736,40 @@ export class OutlineGutter {
 
   private setExpanded(expanded: boolean): void {
     if (!expanded) this.closeMenu();
+    if (this.reader) {
+      const sb = this.nativeSidebar.sync(this.reader);
+      if (sb.supported) {
+        this.nativeSidebar.setActive(this.reader, expanded);
+        setNativeSidebarOpen(this.reader, expanded);
+        this.layout();
+        if (expanded && this.ctx) this.render(this.service.state(this.ctx.ref));
+        return;
+      }
+    }
     saveSettings({ outlineVisible: expanded });
     this.layout();
   }
 
   /** Toolbar / menu toggle: expand or collapse the navigator. */
   toggle(): void {
+    if (this.reader) {
+      const sb = this.nativeSidebar.sync(this.reader);
+      if (sb.supported) {
+        const isOpen = getNativeSidebarOpenState(this.reader) === true;
+        if (!isOpen || !sb.active) {
+          this.nativeSidebar.setActive(this.reader, true);
+          setNativeSidebarOpen(this.reader, true);
+        } else {
+          this.nativeSidebar.setActive(this.reader, false);
+          setNativeSidebarOpen(this.reader, false);
+        }
+        this.layout();
+        if (this.ctx && this.nativeSidebar.isActive(this.reader)) {
+          this.render(this.service.state(this.ctx.ref));
+        }
+        return;
+      }
+    }
     this.setExpanded(!getSettings().outlineVisible);
   }
 
@@ -614,7 +782,7 @@ export class OutlineGutter {
     fixedEffort: boolean,
     streaming: boolean,
   ): HTMLElement {
-    return createModelBar(this.doc, {
+    return createModelBar(this.gutterDoc, {
       configuredModel,
       effectiveModel,
       thinking,
@@ -633,7 +801,7 @@ export class OutlineGutter {
   }
 
   private placeMenu(anchor: HTMLElement, minWidth = 220): void {
-    positionOutlineMenu(this.win, this.gutter, this.menu, anchor, minWidth);
+    positionOutlineMenu(this.win, this.gutter, this.menu, anchor, minWidth, this.gutterFrameOffset());
   }
 
   private openActions(anchor: HTMLElement): void {
@@ -649,20 +817,22 @@ export class OutlineGutter {
       this.menu.append(button);
     };
     const sep = () => this.menu.append(h(this.doc, "div", { class: "glo-menu-sep" }));
-    const s = getSettings();
-    const right = s.outlineSide === "right";
-    option(right ? "停靠到左侧" : "停靠到右侧", () => {
-      saveSettings({ outlineSide: right ? "left" : "right" });
-      this.layout();
-      if (this.ctx) this.render(this.service.state(this.ctx.ref));
-    });
-    option("复位位置与宽度", () => {
-      this.width = 300;
-      saveSettings({ outlineSide: "left", outlineX: 24, outlineY: 24, outlineWidth: 300 });
-      this.layout();
-      if (this.ctx) this.render(this.service.state(this.ctx.ref));
-    });
-    sep();
+    if (!this.sidebarMounted) {
+      const s = getSettings();
+      const right = s.outlineSide === "right";
+      option(right ? "停靠到左侧" : "停靠到右侧", () => {
+        saveSettings({ outlineSide: right ? "left" : "right" });
+        this.layout();
+        if (this.ctx) this.render(this.service.state(this.ctx.ref));
+      });
+      option("复位位置与宽度", () => {
+        this.width = 300;
+        saveSettings({ outlineSide: "left", outlineX: 24, outlineY: 24, outlineWidth: 300 });
+        this.layout();
+        if (this.ctx) this.render(this.service.state(this.ctx.ref));
+      });
+      sep();
+    }
     option(this.importing ? "正在导入…" : "导入为批注", () => void this.importHighlights());
     option("复制全部", () => {
       if (this.outline) this.copy(anchor, outlineToMarkdown(this.outline, true));
@@ -744,10 +914,11 @@ export class OutlineGutter {
             ? state.message
             : "";
     const dockSide = s.outlineSide === "right" ? "right" : "left";
-    const key = `${pk}|${state.status}|${detail}|${modelSig}|${this.viewMode}|${hasRmBtn}|${dockSide}|${JSON.stringify(s.readingColors || {})}`;
+    const inSidebar = this.sidebarMounted;
+    const key = `${pk}|${state.status}|${detail}|${modelSig}|${this.viewMode}|${hasRmBtn}|${dockSide}|${inSidebar}|${JSON.stringify(s.readingColors || {})}`;
     if (key === this.renderedKey) return;
     this.renderedKey = key;
-    const doc = this.doc;
+    const doc = this.gutterDoc;
     const streaming = state.status === "loading";
     this.outline = state.status === "ready" ? state.outline : streaming ? state.partial || null : null;
     this.loadingSince = streaming ? state.started : 0;
@@ -757,16 +928,18 @@ export class OutlineGutter {
     const hasNodes = !!o?.sections.length;
 
     // Header: rebuilt only when its buttons / dock side change
-    const headSig = `${pk}|${state.status}|${this.marksOn()}|${this.viewMode}|${hasRmBtn}|${dockSide}`;
+    const headSig = `${pk}|${state.status}|${this.marksOn()}|${this.viewMode}|${hasRmBtn}|${dockSide}|${inSidebar}`;
     if (this.headSig !== headSig || !this.headEl) {
       this.headSig = headSig;
       const head = h(doc, "div", { class: "glo-head" }, [
         h(doc, "span", { class: "glo-logo" }, [logoMark(doc, 11)]),
         h(doc, "span", { class: "glo-heading", text: "脉络" }),
       ]);
-      head.style.cursor = "move";
-      head.title = "拖动悬浮，靠近左右边缘停靠";
-      head.addEventListener("pointerdown", e => this.startMove(e as PointerEvent));
+      if (!inSidebar) {
+        head.style.cursor = "move";
+        head.title = "拖动悬浮，靠近左右边缘停靠";
+        head.addEventListener("pointerdown", e => this.startMove(e as PointerEvent));
+      }
       head.append(h(doc, "span", { class: "glo-spacer" }));
       if (hasRmBtn) {
         const rmOn = this.viewMode === "sdt";
@@ -789,20 +962,22 @@ export class OutlineGutter {
         t.classList.add("glo-marks-toggle");
         head.append(t);
       }
-      const nextSide = dockSide === "right" ? "left" : "right";
-      const swap = this.btn(dockSide === "right" ? "⇤" : "⇥", nextSide === "right" ? "停靠到右侧" : "停靠到左侧", () => {
-        saveSettings({ outlineSide: nextSide });
-        this.layout();
-        if (this.ctx) this.render(this.service.state(this.ctx.ref));
-      });
-      swap.setAttribute("aria-label", nextSide === "right" ? "停靠到右侧" : "停靠到左侧");
-      head.append(swap);
+      if (!inSidebar) {
+        const nextSide = dockSide === "right" ? "left" : "right";
+        const swap = this.btn(dockSide === "right" ? "⇤" : "⇥", nextSide === "right" ? "停靠到右侧" : "停靠到左侧", () => {
+          saveSettings({ outlineSide: nextSide });
+          this.layout();
+          if (this.ctx) this.render(this.service.state(this.ctx.ref));
+        });
+        swap.setAttribute("aria-label", nextSide === "right" ? "停靠到右侧" : "停靠到左侧");
+        head.append(swap);
+      }
       if (state.status === "ready") {
         const more = this.btn("⋯", "更多操作", () => this.openActions(more));
         more.setAttribute("aria-label", "脉络操作");
         head.append(more);
       }
-      head.append(this.btn(dockSide === "right" ? "›" : "‹", "收起脉络", () => this.setExpanded(false)));
+      head.append(this.btn(!inSidebar && dockSide === "right" ? "›" : "‹", "收起脉络", () => this.setExpanded(false)));
       this.headEl = head;
     }
 
@@ -902,7 +1077,7 @@ export class OutlineGutter {
 
   /** Fixed-height, collapsible window streaming the model's reasoning. */
   private thinkBox(text: string): HTMLElement {
-    const doc = this.doc;
+    const doc = this.gutterDoc;
     if (!this.think) {
       const body = h(doc, "div", { class: "glo-think-body" });
       const chevron = h(doc, "span", { class: "glo-think-chevron", text: "›" });
@@ -949,7 +1124,7 @@ export class OutlineGutter {
     this.reconcileList(tree, o.sections, 0, "", "", animate);
     let arcs = this.body.querySelector(".glo-arcs");
     if (o.relations.length && !arcs) {
-      arcs = this.doc.createElementNS(SVG_NS, "svg");
+      arcs = this.gutterDoc.createElementNS(SVG_NS, "svg");
       arcs.setAttribute("class", "glo-arcs");
       this.body.append(arcs);
     } else if (!o.relations.length && arcs) arcs.remove();
@@ -991,7 +1166,7 @@ export class OutlineGutter {
 
   /** Static skeleton of a node; handlers read the latest data from nodeData. */
   private createNode(id: string, depth: number, section: string): HTMLElement {
-    const doc = this.doc;
+    const doc = this.gutterDoc;
     const el = h(doc, "div", { class: `glo-node glo-d${depth}`, "data-id": id, "data-section": section });
     const twisty = h(doc, "span", { class: "glo-twisty" });
     twisty.addEventListener("click", (e) => {
@@ -1023,7 +1198,7 @@ export class OutlineGutter {
   }
 
   private updateNode(el: HTMLElement, n: OutlineNode, depth: number, num: string, section: string): void {
-    const doc = this.doc;
+    const doc = this.gutterDoc;
     const hasKids = n.children.length > 0;
     el.classList.toggle("glo-has-kids", hasKids);
     el.classList.toggle("glo-open", this.expandedSet().has(n.id));
@@ -1140,7 +1315,7 @@ export class OutlineGutter {
   // ------------------------------------------------------------------ reading position
 
   private updateReadingPosition(): void {
-    if (!this.outline || (this.mode !== "docked" && this.mode !== "floating")) return;
+    if (!this.outline || (this.mode !== "sidebar" && this.mode !== "docked" && this.mode !== "floating")) return;
     let page = -1;
     try {
       const sdt = getSdtView(this.reader);
@@ -1209,14 +1384,14 @@ export class OutlineGutter {
       const lane = lanes.filter((l) => l > 0).length % 3;
       lanes.push(span);
       const d = Math.min(18, 6 + span / 40 + lane * 3);
-      const path = this.doc.createElementNS(SVG_NS, "path");
+      const path = this.gutterDoc.createElementNS(SVG_NS, "path");
       path.setAttribute("d", `M 21 ${y1} C ${21 - d} ${y1}, ${21 - d} ${y2}, 21 ${y2}`);
       path.setAttribute("class", `glo-arc glo-rel-${r.type}`);
       path.setAttribute("data-from", r.from);
       path.setAttribute("data-to", r.to);
       if (r.type === "contrasts") path.setAttribute("stroke-dasharray", "3 3");
       arcs.append(path);
-      const dot = this.doc.createElementNS(SVG_NS, "circle");
+      const dot = this.gutterDoc.createElementNS(SVG_NS, "circle");
       dot.setAttribute("cx", "21");
       dot.setAttribute("cy", String(y2));
       dot.setAttribute("r", "2");
@@ -1830,7 +2005,15 @@ export class OutlineGutter {
         start.remove();
         return;
       }
-      const fr = from.getBoundingClientRect();
+      const rawFr = from.getBoundingClientRect();
+      const off = this.gutterFrameOffset();
+      const fr = {
+        left: rawFr.left + off.x,
+        top: rawFr.top + off.y,
+        right: rawFr.right + off.x,
+        bottom: rawFr.bottom + off.y,
+        height: rawFr.height,
+      };
       const { sx, sy, ex, ey, d } = guideConnectorPath(fr, { x: bx, y: by, w: bw, h: bh }, g.view);
       path.setAttribute("d", d);
       const draw = Math.min(1, t / 420);
@@ -1901,20 +2084,30 @@ export class OutlineGutter {
       doc = null;
     }
     if (this.readerObs?.doc === doc) return;
-    try {
-      this.readerObs?.mo.disconnect();
-    } catch {
-      // gone
-    }
-    this.readerObs = null;
+    this.detachReaderObserver();
     if (!doc?.body) {
       this.updatePopups();
       return;
     }
     const mo = new doc.defaultView.MutationObserver(() => this.schedulePopupCheck());
     mo.observe(doc.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "style"] });
+    doc.addEventListener("pointerdown", this.onDocDown, true);
+    doc.addEventListener("keydown", this.onMenuKey, true);
     this.readerObs = { doc, mo };
     this.updatePopups();
+  }
+
+  private detachReaderObserver(): void {
+    const obs = this.readerObs;
+    this.readerObs = null;
+    if (!obs) return;
+    try {
+      obs.mo.disconnect();
+      obs.doc.removeEventListener("pointerdown", this.onDocDown, true);
+      obs.doc.removeEventListener("keydown", this.onMenuKey, true);
+    } catch {
+      // gone
+    }
   }
 
   private schedulePopupCheck(): void {
@@ -1922,6 +2115,13 @@ export class OutlineGutter {
     this.popupRaf = this.win.requestAnimationFrame(() => {
       this.popupRaf = 0;
       this.syncViewMode(true);
+      if (this.reader) {
+        const sb = this.nativeSidebar.sync(this.reader);
+        const wantMounted = sb.supported && sb.active && !!sb.panel;
+        if (wantMounted !== this.sidebarMounted || (wantMounted && this.gutter.parentElement !== sb.panel)) {
+          this.layout();
+        }
+      }
       this.updatePopups();
     });
   }
@@ -1950,7 +2150,8 @@ export class OutlineGutter {
     }
     const sig = boxes.map((b) => `${Math.round(b.left)},${Math.round(b.top)},${Math.round(b.right)},${Math.round(b.bottom)}`).join(";");
     // Our own elements move / resize too, so their geometry is part of the check
-    const els = [this.gutter, this.resizer, this.pill, this.pop];
+    const els = this.sidebarMounted ? [this.resizer, this.pill, this.pop] : [this.gutter, this.resizer, this.pill, this.pop];
+    if (this.sidebarMounted && this.gutter.style.clipPath) this.gutter.style.clipPath = "";
     const elSig = els.map((el) => (el.hidden ? "-" : rectSig(el.getBoundingClientRect()))).join(";");
     if (sig === this.popupSig && elSig === this.holeSig) return;
     this.popupSig = sig;
@@ -2229,15 +2430,13 @@ export class OutlineGutter {
     if (this.resizeRaf) this.win.cancelAnimationFrame(this.resizeRaf);
     this.popupRaf = 0;
     this.resizeRaf = 0;
-    try {
-      this.readerObs?.mo.disconnect();
-    } catch {
-      // gone
-    }
-    this.readerObs = null;
+    this.detachReaderObserver();
     this.closeMenu();
+    this.mountGutter(null);
+    this.unbindGutterListeners(this.overlayGutter);
     this.doc.removeEventListener("pointerdown", this.onDocDown, true);
     this.doc.removeEventListener("keydown", this.onMenuKey, true);
+    this.nativeSidebar.destroy();
     this.removeMarks();
     clearTimeout(this.popTimer);
     this.detachViewer();

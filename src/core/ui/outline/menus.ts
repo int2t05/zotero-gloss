@@ -29,19 +29,22 @@ export function positionOutlineMenu(
   menu: HTMLElement,
   anchor: HTMLElement,
   minWidth = 220,
+  offset: { x: number; y: number } = { x: 0, y: 0 },
 ): void {
   const r = anchor.getBoundingClientRect();
   const g = gutter.getBoundingClientRect();
   const W = win.innerWidth;
   const H = win.innerHeight;
   const width = Math.max(minWidth, Math.round(g.width - 12));
-  const left = Math.max(6, Math.min(Math.round(g.left + 6), W - width - 6));
+  const left = Math.max(6, Math.min(Math.round(offset.x + g.left + 6), W - width - 6));
   menu.style.width = `${width}px`;
   menu.style.left = `${left}px`;
   menu.hidden = false;
   const mh = Math.min(300, menu.scrollHeight || 220);
-  const below = H - r.bottom - 8;
-  const top = below >= mh || r.top < below ? Math.round(r.bottom + 4) : Math.max(8, Math.round(r.top - mh - 4));
+  const bottom = offset.y + r.bottom;
+  const topEdge = offset.y + r.top;
+  const below = H - bottom - 8;
+  const top = below >= mh || topEdge < below ? Math.round(bottom + 4) : Math.max(8, Math.round(topEdge - mh - 4));
   menu.style.top = `${top}px`;
 }
 
