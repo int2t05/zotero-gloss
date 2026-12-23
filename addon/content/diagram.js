@@ -1,5 +1,5 @@
 // 独立 Mermaid 图表查看器：使用 CSS transform 实现无边界自由平移与缩放。
-const arg = (window.arguments && window.arguments[0]) || {};
+const arg = window.arguments?.[0] || {};
 const img = document.getElementById("img");
 const stage = document.getElementById("stage");
 const zoomEl = document.getElementById("zoom");
@@ -91,7 +91,7 @@ const stopDrag = (e) => {
   const id = drag.pointerId;
   drag = null;
   stage.classList.remove("dragging");
-  if (stage.hasPointerCapture && stage.hasPointerCapture(id)) {
+  if (stage.hasPointerCapture?.(id)) {
     stage.releasePointerCapture(id);
   }
 };

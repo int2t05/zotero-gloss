@@ -141,7 +141,8 @@ test("validateAnchors fixes pages and keeps page-only fallbacks", () => {
   const a = o.sections[0].anchors;
   assert.equal(a[0].page, 2);
   assert.equal(a[1].page, 2);
-  assert.match(a[1].caption!, /^Figure 2:/);
+  assert.ok(a[1].caption);
+  assert.match(a[1].caption, /^Figure 2:/);
   assert.deepEqual(a[2], { page: 2 });
   assert.match(outlineToMarkdown(o), /1 本文方法: PPO \[p\.2\]/);
 });
@@ -201,7 +202,7 @@ test("figureRegion spans from caption up to the previous body paragraph", () => 
     { text: prose, y: 520 },
   ]);
   const capStart = chars.findIndex((c, i) => c.c === "F" && chars[i + 1].c === "i");
-  const r = figureRegion(chars, capStart, capStart + 5, "figure")!;
+  const r = figureRegion(chars, capStart, capStart + 5, "figure");
   assert.ok(r, "region");
   assert.ok(r[3] <= 698 + 0.01 && r[3] >= 690, `top ${r[3]} should be just below the prose line bottom (698)`);
   assert.ok(r[1] <= 530 && r[1] >= 525, `bottom ${r[1]} should be at the caption bottom`);
@@ -217,7 +218,8 @@ test("figureRegion for tables walks downward", () => {
     { text: prose, y: 600 },
   ]);
   const capStart = chars.findIndex((c, i) => c.c === "T" && chars[i + 1].c === "a");
-  const r = figureRegion(chars, capStart, capStart + 5, "table")!;
+  const r = figureRegion(chars, capStart, capStart + 5, "table");
+  assert.ok(r, "region");
   assert.ok(r[1] >= 600 && r[1] <= 604, `bottom ${r[1]} above next prose line top (600)`);
   assert.ok(r[3] >= 690, `top ${r[3]} includes caption`);
 });
