@@ -3,36 +3,42 @@ import { readingColors } from "../src/shared/reading-colors.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  extractJson,
+  normalizeOutline,
+  outlineToMarkdown,
+} from "../src/core/outline-schema.ts";
+import {
   buildOutlineInput,
   buildOutlinePrompt,
-  extractJson,
+  MIN_PAGE_CHARS,
+  OUTLINE_INPUT_BUDGET,
+} from "../src/core/outline-prompt.ts";
+import {
   findCaptionPage,
   findQuotePage,
-  MIN_PAGE_CHARS,
-  normalizeOutline,
-  OUTLINE_INPUT_BUDGET,
-  outlineToMarkdown,
   PageIndex,
   parseFigureLabel,
   validateAnchors,
-} from "../src/core/outline-schema.ts";
+} from "../src/core/outline-anchor.ts";
 import {
   figureRegion,
-  findNearestSdtBlockForPoint,
   findNormalizedQuoteRange,
-  findSdtBlockForRect,
-  getSdtBlockSourceInfo,
   isProseLine,
   mergeClientRects,
-  matchReadingHeading,
-  formulaGroups,
-  cropAnnotationBox,
-  readingPageSpan,
-  mapCropSelection,
   paragraphRange,
-  scoreOutlineTitleMatch,
   splitLines,
 } from "../src/core/outline-geometry.ts";
+import {
+  cropAnnotationBox,
+  findNearestSdtBlockForPoint,
+  findSdtBlockForRect,
+  formulaGroups,
+  getSdtBlockSourceInfo,
+  mapCropSelection,
+  matchReadingHeading,
+  readingPageSpan,
+  scoreOutlineTitleMatch,
+} from "../src/core/outline-sdt-geometry.ts";
 import type { PdfChar } from "../src/core/text.ts";
 
 const pages = [

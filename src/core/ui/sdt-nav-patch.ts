@@ -6,7 +6,7 @@ import {
   findNearestSdtBlockForPoint,
   findSdtBlockForRect,
   getSdtBlockSourceInfo,
-} from "../outline-geometry";
+} from "../outline-sdt-geometry";
 import { resolveFormulaFigure } from "./sdt-formulas";
 import { revealReadingBlock } from "./sdt-reading";
 import { getPdfApp, waive } from "../reader-utils";

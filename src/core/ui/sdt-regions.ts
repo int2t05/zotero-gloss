@@ -1,4 +1,4 @@
-import { cropAnnotationBox } from "../outline-geometry";
+import { cropAnnotationBox } from "../outline-sdt-geometry";
 import { waive } from "../reader-utils";
 import { resolveSdtSource } from "./sdt-formulas";
 
