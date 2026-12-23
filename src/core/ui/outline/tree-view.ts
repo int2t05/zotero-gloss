@@ -70,16 +70,18 @@ export class OutlineTreeView {
     return this.rows.get(nodeId)?.querySelectorAll(".glo-chip");
   }
 
+  /** 按颜色角色键读取当前调色板颜色，缺失时回退默认值。 */
+  private lookupColor(key: string | undefined, fallback: string): string {
+    return (key ? this.colors[key] : undefined) || fallback;
+  }
+
   /** 计算节点代表色：摘要角色按角色着色，其余按章节着色。 */
   colorOf(id: string): string {
     const section = this.getNodeSection(id);
     const n = this.nodeData.get(id);
     const roleKey = section === "abstract" && n ? ROLE_COLORS[n.title] : undefined;
-    if (roleKey) {
-      return this.colors[roleKey] || this.colors["purple"] || "";
-    }
-    const secKey = SECTION_COLORS[section];
-    return (secKey ? this.colors[secKey] : undefined) || this.colors["purple"] || "";
+    const purple = this.colors["purple"] || "";
+    return this.lookupColor(roleKey ?? SECTION_COLORS[section], purple);
   }
 
   /** 增量同步脉络树 DOM（流式追加新节点时触发增长动画）。 */
@@ -326,11 +328,9 @@ export class OutlineTreeView {
     el.classList.toggle("glo-has-kids", hasKids);
     el.classList.toggle("glo-open", expanded.has(n.id));
     if (depth === 0) {
-      const secKey = SECTION_COLORS[section];
-      el.style.setProperty("--sec", (secKey ? this.colors[secKey] : undefined) || "var(--glo-accent)");
+      el.style.setProperty("--sec", this.lookupColor(SECTION_COLORS[section], "var(--glo-accent)"));
     } else if (section === "abstract" && depth === 1) {
-      const roleKey = ROLE_COLORS[n.title];
-      el.style.setProperty("--role", (roleKey ? this.colors[roleKey] : undefined) || "#8a8f98");
+      el.style.setProperty("--role", this.lookupColor(ROLE_COLORS[n.title], "#8a8f98"));
     }
     const row = el.firstElementChild as HTMLElement;
     const setText = (sel: string, v: string) => {

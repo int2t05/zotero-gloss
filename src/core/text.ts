@@ -304,8 +304,8 @@ export function normalizeRect(r: number[]): [number, number, number, number] {
 }
 
 /** Port of Zotero reader's getRangeRects: one rect per line. */
-export function getRangeRects(chars: PdfChar[], start: number, end: number): number[][] {
-  const rects: number[][] = [];
+export function getRangeRects(chars: PdfChar[], start: number, end: number): [number, number, number, number][] {
+  const rects: [number, number, number, number][] = [];
   let s = start;
   for (let i = start; i <= end; i++) {
     const ch = chars[i];
@@ -316,11 +316,12 @@ export function getRangeRects(chars: PdfChar[], start: number, end: number): num
     const lastRect = normalizeRect(ch.rect);
     const inline = normalizeRect(first.inlineRect || first.rect);
     const rot = first.rotation ?? 0;
-    const rect =
+    const rect: [number, number, number, number] =
       rot === 90 || rot === 270
         ? [inline[0], firstRect[1], inline[2], lastRect[3]]
         : [firstRect[0], inline[1], lastRect[2], inline[3]];
-    rects.push(rect.map((v) => Math.round(v * 1000) / 1000));
+    const r = (v: number) => Math.round(v * 1000) / 1000;
+    rects.push([r(rect[0]), r(rect[1]), r(rect[2]), r(rect[3])]);
     s = i + 1;
   }
   return rects;

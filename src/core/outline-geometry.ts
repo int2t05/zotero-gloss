@@ -6,7 +6,7 @@
 // .ts extension: this module is also loaded directly by node --test
 import { buildTextIndex, findQuoteSpan, type PdfChar } from "./text.ts";
 
-export type Rect = number[];
+export type Rect = [number, number, number, number];
 
 export interface ViewportBox {
   left: number;
@@ -15,7 +15,7 @@ export interface ViewportBox {
   bottom: number;
 }
 
-export function unionRects(rects: Rect[]): Rect | null {
+export function unionRects(rects: readonly (readonly number[])[]): Rect | null {
   let [x1, y1, x2, y2] = [Infinity, Infinity, -Infinity, -Infinity];
   let found = false;
   for (const r of rects) {
@@ -28,6 +28,15 @@ export function unionRects(rects: Rect[]): Rect | null {
     y2 = Math.max(y2, ry1, ry2);
   }
   return found ? [x1, y1, x2, y2] : null;
+}
+
+function roundRect(r: Rect): Rect {
+  return [
+    Math.round(r[0] * 100) / 100,
+    Math.round(r[1] * 100) / 100,
+    Math.round(r[2] * 100) / 100,
+    Math.round(r[3] * 100) / 100,
+  ];
 }
 
 /** Expand [start, end] to the surrounding paragraph (bounded by paragraphBreakAfter), capped in length. */
@@ -50,7 +59,7 @@ export function splitLines(chars: PdfChar[]): Line[] {
   const lines: Line[] = [];
   let s = 0;
   let text = "";
-  const rects: Rect[] = [];
+  const rects: number[][] = [];
   for (let i = 0; i < chars.length; i++) {
     const ch = chars[i];
     if (!ch) continue;
@@ -72,7 +81,7 @@ export function splitLines(chars: PdfChar[]): Line[] {
 
 /** Body-text line (as opposed to axis labels, table cells, equation pieces). */
 export function isProseLine(line: Line, columnWidth: number): boolean {
-  const width = (line.rect[2] ?? 0) - (line.rect[0] ?? 0);
+  const width = line.rect[2] - line.rect[0];
   if (width < columnWidth * 0.6) return false;
   const t = line.text;
   const cjk = (t.match(/[一-鿿]/g) || []).length;
@@ -110,17 +119,17 @@ export function columnBounds(chars: PdfChar[], x1: number, x2: number): [number,
  */
 export function figureRegion(chars: PdfChar[], capStart: number, capEnd: number, kind: "figure" | "table"): Rect | null {
   const [ps, pe] = paragraphRange(chars, capStart, capEnd, 900);
-  const capRects: Rect[] = [];
+  const capRects: number[][] = [];
   for (let i = ps; i <= pe; i++) {
     const ch = chars[i];
     if (ch && !ch.ignorable) capRects.push(ch.rect);
   }
   const cap = unionRects(capRects);
-  const [capX1, capY1, capX2, capY2] = cap ?? [];
-  if (capX1 === undefined || capY1 === undefined || capX2 === undefined || capY2 === undefined) return null;
+  if (!cap) return null;
+  const [capX1, capY1, capX2, capY2] = cap;
   const [cx1, cx2] = columnBounds(chars, capX1, capX2);
   const colW = cx2 - cx1;
-  const lines = splitLines(chars).filter((l) => (l.start < ps || l.start > pe) && (l.rect[2] ?? -Infinity) > cx1 + 2 && (l.rect[0] ?? Infinity) < cx2 - 2);
+  const lines = splitLines(chars).filter((l) => (l.start < ps || l.start > pe) && l.rect[2] > cx1 + 2 && l.rect[0] < cx2 - 2);
 
   let pageTop = -Infinity;
   let pageBottom = Infinity;
@@ -136,13 +145,13 @@ export function figureRegion(chars: PdfChar[], capStart: number, capEnd: number,
   const walk = (dir: "up" | "down"): Rect | null => {
     const cand =
       dir === "up"
-        ? lines.filter((l) => (l.rect[1] ?? -Infinity) >= capY2 - 1).sort((a, b) => (a.rect[1] ?? 0) - (b.rect[1] ?? 0))
-        : lines.filter((l) => (l.rect[3] ?? Infinity) <= capY1 + 1).sort((a, b) => (b.rect[3] ?? 0) - (a.rect[3] ?? 0));
+        ? lines.filter((l) => l.rect[1] >= capY2 - 1).sort((a, b) => a.rect[1] - b.rect[1])
+        : lines.filter((l) => l.rect[3] <= capY1 + 1).sort((a, b) => b.rect[3] - a.rect[3]);
     let edge = dir === "up" ? pageTop : pageBottom;
     const inside: Rect[] = [];
     for (const l of cand) {
       if (isProseLine(l, colW)) {
-        edge = dir === "up" ? (l.rect[1] ?? edge) - 2 : (l.rect[3] ?? edge) + 2;
+        edge = dir === "up" ? l.rect[1] - 2 : l.rect[3] + 2;
         break;
       }
       inside.push(l.rect);
@@ -150,8 +159,8 @@ export function figureRegion(chars: PdfChar[], capStart: number, capEnd: number,
     const height = dir === "up" ? edge - capY2 : capY1 - edge;
     if (height < 24) return null;
     const u = unionRects(inside);
-    const x1 = Math.max(cx1 - 4, Math.min(capX1, u?.[0] ?? capX1) - 4);
-    const x2 = Math.min(cx2 + 4, Math.max(capX2, u?.[2] ?? capX2) + 4);
+    const x1 = Math.max(cx1 - 4, Math.min(capX1, u ? u[0] : capX1) - 4);
+    const x2 = Math.min(cx2 + 4, Math.max(capX2, u ? u[2] : capX2) + 4);
     // Graphics can be wider than their text; prefer the column width if the caption spans most of it
     const wide = capX2 - capX1 > colW * 0.5;
     return dir === "up"
@@ -162,9 +171,9 @@ export function figureRegion(chars: PdfChar[], capStart: number, capEnd: number,
   const order: ("up" | "down")[] = kind === "table" ? ["down", "up"] : ["up", "down"];
   for (const dir of order) {
     const r = walk(dir);
-    if (r) return r.map((v) => Math.round(v * 100) / 100);
+    if (r) return roundRect(r);
   }
-  return [capX1, capY1, capX2, capY2].map((v) => Math.round(v * 100) / 100);
+  return roundRect(cap);
 }
 
 /** Drop degenerate client rects and merge boxes on the same visual line. */
