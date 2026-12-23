@@ -17,7 +17,10 @@
 ## 协作原则
 
 - **SSOT 与 Issue 标签**：仓库 `GLOSSARY.md` 与 `docs/`（含 `docs/adr/`）仅存放正式长期文档；开发 Spec、重构计划、子 Ticket 与验收讨论统一放入 GitHub Issues，并标注类型（`spec` / `ticket` / `bug` / `enhancement` / `refactor` / `chore`）与状态（`ready-for-agent` / `in-progress` / `blocked` / `needs-human`）。
-- **分支策略**：远程仅长期保留 `main`；临时 PR 分支统一以 `main` 为目标分支，合入 `main` 后自动删除远程（`deleteBranchOnMerge` 已开启）与本地已合并分支引用。
+- **双闭环工作流（按会话意图自动分流）**：
+  - **Issue / 想法整理闭环**（识别为记录想法、提/改/整理 Issue、讨论需求时自动进入）：① 查重并检查现有代码与 Open Issues，确认可合并/归类/关联的条目；② 存在未决设计边界时自动使用 `grilling` 技能按设计树分轮提问（带推荐答案），只查事实不猜决策；③ 对齐后**自动新建、更新或合并整理 Issue**（保持标题、正文、父子 `spec`/`ticket` 索引与标签简洁清晰），不直接改业务代码或开 PR。
+  - **开发 / PR 交付闭环**（识别为实现 Issue、修 Bug、重构或提交 PR 时自动进入）：拆解派单 → 实现与单测 → 独立双轴 `code-review` → `npm run verify`（UI/阅读器改动补 Linux `Xvfb` 冒烟与逐图验收）→ 按下述门禁自动合入与清理。
+- **分支策略**：远程仅长期保留 `main`；临时 PR 分支统一以 `main` 为目标分支，合入 `main` 后自动删除远程（`deleteBranchOnMerge` 已开启）与本地已合并分支引用。仅纯文档/规范微调（如 `AGENTS.md`）在无业务/构建影响且经用户确认时可直接简洁提交合入 `main`。
 - **先提案后落盘**：`GLOSSARY.md` 与 `docs/adr/` 先起草提案、经人拍板后再写入。
 - **上下文卫生**：Spec / Tickets 落盘后默认暂停确认，再开干净会话或 `/compact` 执行实现。
 - **防漂移**：实现与原设计有偏差时，在同一 PR 回写受影响文档。
@@ -33,7 +36,7 @@
 - **PR 自动合入与自动清理规范**：
   1. **可自动合入条件（四项门禁全过）**：① `npm run verify`（`check` / `typecheck` / `typecheck:test` / `test` / `build`）及 GitHub CI 全绿；② 涉及 UI/交互/阅读器的改动已在 Linux `Xvfb` 跑通 `npm run smoke:gui` 且**已完成逐图视觉验收无异常**；③ 已完成独立双轴 `code-review` 且无未解决阻塞项；④ **不含**插件 ID / 配置前缀 / 数据迁移 / 对外接口破坏性变更。满足上述条件时直接自动合入；任一未过则贴 `needs-human`、暂停合入并附上 `.xpi` 绝对路径与异常截图/验证要点交人工确认；
   2. **合入后彻底自动清理**：执行 `gh pr merge --delete-branch` → 清理/卸载对应子代理 `worktree` → `git worktree prune` → `git fetch --prune origin` → `git branch -d <本地临时分支>` → `git pull --ff-only origin main` → 清理临时冒烟截图目录（`build/smoke*`）与过期临时 profile（保留最新 `build/zotero-gloss-<version>.xpi`）。
-- **硬边界**：禁止强推、直推 `main` 或清理未合入/无关分支及工作树；保留 `LICENSE` 中原作者（`sdyzjx`）与维护者（`int2t05`）MIT 版权声明。
+- **硬边界**：禁止强推、非豁免场景直推 `main` 或清理未合入/无关分支及工作树；保留 `LICENSE` 中原作者（`sdyzjx`）与维护者（`int2t05`）MIT 版权声明。
 
 ## 索引
 
