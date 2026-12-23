@@ -3,7 +3,7 @@
  * - 在隔离的临时 Zotero Profile 中自动安装 dev XPI（含 /gloss/eval）
  * - 逐场景断言 Zotero 主窗口、Gloss 菜单/偏好设置、PDF 阅读器工具栏、
  *   聊天侧栏 iframe、文章脉络面板与独立设置窗口
- * - 通过 Win32 PrintWindow 截取真实窗口像素并做非空白校验
+ * - 通过 Win32 CopyFromScreen（异常回退 PrintWindow）截取真实窗口像素并做非空白校验
  * - 输出产物到 build/smoke/（*.png、report.json、index.html）
  *
  * 用法：
@@ -29,7 +29,7 @@ import {
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PLUGIN_ID = "gloss@gloss.local";
 
-/** PowerShell Win32 PrintWindow 截图脚本：按 PID 找窗口、渲染真实像素并返回采样统计 JSON。 */
+/** PowerShell Win32 窗口截图脚本：按 PID 找窗口、优先 CopyFromScreen（异常回退 PrintWindow）并返回采样统计 JSON。 */
 const CAPTURE_PS1 = `
 param(
   [int]$TargetPid,
@@ -77,7 +77,7 @@ public static class WinCap {
       int h = r.Bottom - r.Top;
       if (w < 120 || h < 80) return true;
       int len = GetWindowTextLength(hWnd);
-      var sb = new StringBuilder(Math.max(1, len + 1));
+      var sb = new StringBuilder(Math.Max(1, len + 1));
       if (len > 0) GetWindowText(hWnd, sb, len + 1);
       list.Add(new WinInfo { Hwnd = hWnd, Width = w, Height = h, Title = sb.ToString() });
       return true;
@@ -120,39 +120,42 @@ if ([WinCap]::IsIconic($chosen.Hwnd)) {
 $TOPMOST = [IntPtr]::new(-1)
 $NOTOPMOST = [IntPtr]::new(-2)
 $SWP_FLAGS = 0x0001 -bor 0x0002 -bor 0x0040
+$bmp = $null
+$gfx = $null
 [WinCap]::SetWindowPos($chosen.Hwnd, $TOPMOST, 0, 0, 0, 0, $SWP_FLAGS) | Out-Null
-[WinCap]::SetForegroundWindow($chosen.Hwnd) | Out-Null
-[WinCap]::RedrawWindow($chosen.Hwnd, [IntPtr]::Zero, [IntPtr]::Zero, 0x0185) | Out-Null
-Start-Sleep -Milliseconds 250
-
-$rect = New-Object WinCap+RECT
-[WinCap]::GetWindowRect($chosen.Hwnd, [ref]$rect) | Out-Null
-$w = $rect.Right - $rect.Left
-$h = $rect.Bottom - $rect.Top
-if ($w -lt 120 -or $h -lt 80) {
-  [WinCap]::SetWindowPos($chosen.Hwnd, $NOTOPMOST, 0, 0, 0, 0, $SWP_FLAGS) | Out-Null
-  throw "目标窗口尺寸异常: \${w}x\${h}"
-}
-
-$bmp = New-Object System.Drawing.Bitmap($w, $h)
-$gfx = [System.Drawing.Graphics]::FromImage($bmp)
 try {
-  # 优先 CopyFromScreen 截取实时合成像素（避免 Gecko 硬件加速下 PrintWindow 返回旧帧）
-  $gfx.CopyFromScreen($rect.Left, $rect.Top, 0, 0, $bmp.Size)
-} catch {
-  $hdc = $gfx.GetHdc()
+  [WinCap]::SetForegroundWindow($chosen.Hwnd) | Out-Null
+  [WinCap]::RedrawWindow($chosen.Hwnd, [IntPtr]::Zero, [IntPtr]::Zero, 0x0185) | Out-Null
+  Start-Sleep -Milliseconds 250
+
+  $rect = New-Object WinCap+RECT
+  [WinCap]::GetWindowRect($chosen.Hwnd, [ref]$rect) | Out-Null
+  $w = $rect.Right - $rect.Left
+  $h = $rect.Bottom - $rect.Top
+  if ($w -lt 120 -or $h -lt 80) {
+    throw "目标窗口尺寸异常: \${w}x\${h}"
+  }
+
+  $bmp = New-Object System.Drawing.Bitmap($w, $h)
+  $gfx = [System.Drawing.Graphics]::FromImage($bmp)
   try {
-    $ok = [WinCap]::PrintWindow($chosen.Hwnd, $hdc, 2)
-    if (-not $ok) {
-      [void][WinCap]::PrintWindow($chosen.Hwnd, $hdc, 0)
+    # 优先 CopyFromScreen 截取实时合成像素（避免 Gecko 硬件加速下 PrintWindow 返回旧帧）
+    $gfx.CopyFromScreen($rect.Left, $rect.Top, 0, 0, $bmp.Size)
+  } catch {
+    $hdc = $gfx.GetHdc()
+    try {
+      $ok = [WinCap]::PrintWindow($chosen.Hwnd, $hdc, 2)
+      if (-not $ok) {
+        [void][WinCap]::PrintWindow($chosen.Hwnd, $hdc, 0)
+      }
+    } finally {
+      $gfx.ReleaseHdc($hdc)
     }
-  } finally {
-    $gfx.ReleaseHdc($hdc)
   }
 } finally {
+  if ($gfx) { $gfx.Dispose() }
   [WinCap]::SetWindowPos($chosen.Hwnd, $NOTOPMOST, 0, 0, 0, 0, $SWP_FLAGS) | Out-Null
 }
-$gfx.Dispose()
 
 $parentDir = Split-Path -Parent $OutPath
 if ($parentDir -and -not (Test-Path $parentDir)) {
@@ -184,7 +187,7 @@ $bmp.Dispose()
   title = $chosen.Title
   hwnd = $chosen.Hwnd.ToInt64()
 } | ConvertTo-Json -Compress
-`.replace("Math.max(1, len + 1)", "Math.Max(1, len + 1)");
+`;
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -278,10 +281,10 @@ async function waitFor(fn, { timeoutMs = 15_000, intervalMs = 300, label = "cond
   throw new Error(`等待超时（${label}）：${lastErr ? String(lastErr.message || lastErr) : "条件未成立"}`);
 }
 
-/** 使用 Win32 PrintWindow 截取测试 Zotero 窗口并校验非空白。 */
+/** 使用 Win32 窗口截图脚本截取测试 Zotero 窗口并校验非空白。 */
 function captureWindow({ captureScript, pid, outPath, titleContains = "" }) {
   if (process.platform !== "win32") {
-    throw new Error("当前窗口截图实现仅支持 Windows（Win32 PrintWindow）");
+    throw new Error("当前窗口截图实现仅支持 Windows（Win32 CopyFromScreen / PrintWindow）");
   }
   const args = ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", captureScript, "-TargetPid", String(pid), "-OutPath", outPath];
   if (titleContains) args.push("-TitleContains", titleContains);
@@ -335,22 +338,6 @@ async function main() {
   const captureScript = path.join(tmpRoot, "capture.ps1");
   const samplePdfPath = path.join(tmpRoot, "gloss-smoke-sample.pdf");
 
-  await mkdir(extDir, { recursive: true });
-  await mkdir(dataDir, { recursive: true });
-  await copyFile(xpiPath, path.join(extDir, `${PLUGIN_ID}.xpi`));
-  await writeFile(path.join(profileDir, "prefs.js"), buildSeededPrefs({ port, dataDir }), "utf8");
-  await writeFile(captureScript, CAPTURE_PS1, "utf8");
-  await writeFile(samplePdfPath, generateSamplePdf());
-
-  console.log(`[smoke] Zotero: ${zoteroBin}`);
-  console.log(`[smoke] Profile: ${profileDir}`);
-  console.log(`[smoke] Port: ${port}`);
-
-  const child = spawn(zoteroBin, ["-no-remote", "-profile", profileDir], {
-    stdio: "ignore",
-    detached: false,
-  });
-
   const scenarios = [];
   const runScenario = async (id, title, fn) => {
     const start = Date.now();
@@ -382,11 +369,33 @@ async function main() {
     }
   };
 
+  let child = null;
+  let spawnError = null;
   let createdItem = null;
   try {
+    await mkdir(extDir, { recursive: true });
+    await mkdir(dataDir, { recursive: true });
+    await copyFile(xpiPath, path.join(extDir, `${PLUGIN_ID}.xpi`));
+    await writeFile(path.join(profileDir, "prefs.js"), buildSeededPrefs({ port, dataDir }), "utf8");
+    await writeFile(captureScript, CAPTURE_PS1, "utf8");
+    await writeFile(samplePdfPath, generateSamplePdf());
+
+    console.log(`[smoke] Zotero: ${zoteroBin}`);
+    console.log(`[smoke] Profile: ${profileDir}`);
+    console.log(`[smoke] Port: ${port}`);
+
+    child = spawn(zoteroBin, ["-no-remote", "-profile", profileDir], {
+      stdio: "ignore",
+      detached: false,
+    });
+    child.on("error", (err) => {
+      spawnError = err;
+    });
+
     // 等待 Zotero 启动、加载插件并暴露 /gloss/eval
     await waitFor(
       async () => {
+        if (spawnError) throw spawnError;
         const res = await zoteroEval(port, "return { ok: Boolean(addon && Zotero.Gloss), version: addon?.version };", 3000);
         return res?.ok ? res : null;
       },
@@ -581,8 +590,8 @@ async function main() {
             const tb = outerDoc.querySelector(".gloss-toolbar") || innerDoc?.querySelector(".gloss-toolbar");
             const canvas = innerDoc?.querySelector("canvas") || outerDoc.querySelector("canvas");
             const pages = innerDoc?.querySelectorAll(".page").length || outerDoc.querySelectorAll(".page").length;
-            if (!canvas || pages < 1) return null;
-            return { hasToolbar: Boolean(tb), hasCanvas: true, pages, selectedType: mainWin.Zotero_Tabs.selectedType };
+            if (!canvas || pages < 1 || !tb) return null;
+            return { hasToolbar: true, hasCanvas: true, pages, selectedType: mainWin.Zotero_Tabs.selectedType };
           `,
           ),
         { timeoutMs: 25_000, intervalMs: 400, label: "PDF reader & canvas ready" },
@@ -729,9 +738,9 @@ async function main() {
     });
   } finally {
     if (opts.keep) {
-      console.log(`[smoke] --keep enabled; leaving Zotero PID=${child.pid} and profile ${tmpRoot}`);
+      console.log(`[smoke] --keep enabled; leaving Zotero PID=${child?.pid ?? "n/a"} and profile ${tmpRoot}`);
     } else {
-      stopProcessTree(child.pid);
+      stopProcessTree(child?.pid);
       await sleep(500);
       await rm(tmpRoot, { recursive: true, force: true }).catch(() => {});
     }
