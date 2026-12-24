@@ -1,5 +1,6 @@
 import { QuickApp } from "./quick";
 import {
+  resolveAnnotationEvent,
   useGlobalEvents,
   useLinkHandler,
   useSession,
@@ -115,6 +116,7 @@ function PanelApp() {
   const [renaming, setRenaming] = useState(false);
   const [loading, setLoading] = useState(true);
   const [readingOpen, setReadingOpen] = useState(false);
+  const [annotationsVersion, setAnnotationsVersion] = useState(0);
   const appRef = useRef<HTMLDivElement>(null);
   const renameRef = useRef<HTMLInputElement>(null);
   const request = useRef(0);
@@ -178,11 +180,19 @@ function PanelApp() {
     if (e.type === "insert-quote") setQuote({ text: e.text, pageLabel: e.pageLabel });
     if (e.type === "open-session") setActiveId(e.sessionId);
     if (e.type === "sessions-changed") void loadSessions(c, loading || !activeId);
-    if (e.type === "annotation-created") {
-      toast.success(`已创建批注（第 ${e.page} 页）`, {
-        action: () => api.openAnnotation(e.libraryID, e.key),
-        actionLabel: "点击查看",
-      });
+    const annFeedback = resolveAnnotationEvent(e, c.ref);
+    if (annFeedback) {
+      setAnnotationsVersion((v) => v + 1);
+      const { viewKey } = annFeedback;
+      toast.success(
+        annFeedback.toast,
+        viewKey
+          ? {
+              action: () => api.openAnnotation(e.libraryID, viewKey),
+              actionLabel: "点击查看",
+            }
+          : undefined,
+      );
     }
     if (e.type === "model-switched") {
       toast.show(`当前模型不能看图，已切换到 ${e.model}`);
@@ -347,6 +357,7 @@ function PanelApp() {
         <Reading
           key={[ctx.ref.libraryID, ctx.ref.itemKey, ctx.attachmentID].join("/")}
           libraryID={ctx.ref.libraryID}
+          annotationsVersion={annotationsVersion}
           quote={(text, pageLabel) => setQuote({ text, pageLabel })}
           conclusion={conclusion}
           conclusionSource={snap?.conclusionSource ?? null}

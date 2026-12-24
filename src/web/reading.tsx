@@ -15,6 +15,7 @@ export function Reading({
   quote,
   conclusion,
   conclusionSource,
+  annotationsVersion = 0,
   onRegenerateConclusion,
   onClearConclusion,
   onClose,
@@ -22,6 +23,7 @@ export function Reading({
   libraryID: number;
   conclusion: string;
   conclusionSource?: ConclusionSource | null;
+  annotationsVersion?: number;
   onRegenerateConclusion?: (() => Promise<void> | void) | undefined;
   onClearConclusion?: (() => Promise<void> | void) | undefined;
   quote: (text: string, pageLabel: string) => void;
@@ -36,6 +38,7 @@ export function Reading({
   const [message, setMessage] = useState("");
   const [busyConclusion, setBusyConclusion] = useState(false);
   const seq = useRef(0);
+  const lastAnnotationsVersion = useRef(annotationsVersion);
 
   useEffect(() => {
     if (!conclusion && view === "结论") void load("正文");
@@ -43,6 +46,11 @@ export function Reading({
   useEffect(() => {
     void load("正文");
   }, []);
+  useEffect(() => {
+    if (annotationsVersion === lastAnnotationsVersion.current) return;
+    lastAnnotationsVersion.current = annotationsVersion;
+    if (view === "批注") void load("批注");
+  }, [annotationsVersion, view]);
 
   async function load(next: string, number?: number) {
     const id = ++seq.current;

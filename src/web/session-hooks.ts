@@ -79,6 +79,41 @@ export function useGlobalEvents(fn: (e: any) => void) {
   useEffect(() => subscribe(api.events, (e: any) => ref.current(clone(e))), []);
 }
 
+export interface AnnotationEventFeedback {
+  refreshAnnotations: true;
+  toast: string;
+  viewKey?: string;
+}
+
+/** 将当前论文的批注增删改事件映射为刷新信号与提示文案；非匹配事件返回 null。 */
+export function resolveAnnotationEvent(
+  e: { type?: string; libraryID?: number; itemKey?: string; key?: string; page?: string },
+  paper: { libraryID: number; itemKey: string } | null | undefined,
+): AnnotationEventFeedback | null {
+  if (!paper || e.libraryID !== paper.libraryID || e.itemKey !== paper.itemKey) return null;
+  if (e.type === "annotation-created") {
+    return {
+      refreshAnnotations: true,
+      toast: `已创建批注（第 ${e.page} 页）`,
+      ...(e.key ? { viewKey: e.key } : {}),
+    };
+  }
+  if (e.type === "annotation-updated") {
+    return {
+      refreshAnnotations: true,
+      toast: "已更新批注评论",
+      ...(e.key ? { viewKey: e.key } : {}),
+    };
+  }
+  if (e.type === "annotation-deleted") {
+    return {
+      refreshAnnotations: true,
+      toast: e.page ? `已删除第 ${e.page} 页批注（移入回收站）` : "已删除批注（移入回收站）",
+    };
+  }
+  return null;
+}
+
 export function useSettings() {
   const [settings, setSettings] = useState<any>(() => clone(api.getSettings()));
   const [models, setModels] = useState<any[]>(() => clone(api.listModels()));
