@@ -543,3 +543,128 @@ describe("annotate explicit page guard and overlap reporting", () => {
     assert.equal(r.overlaps[0]?.key, "OTHER002");
   });
 });
+
+async function loadResolveAnnotationEvent() {
+  const stubs = new Map<string, string>([
+    [
+      "preact/hooks",
+      `
+      export function useCallback(fn) { return fn; }
+      export function useEffect() {}
+      export function useRef(v) { return { current: v }; }
+      export function useState(v) { return [v, () => {}]; }
+      `,
+    ],
+    [
+      "./api",
+      `
+      export const clone = (x) => x;
+      export const subscribe = () => () => {};
+      export const getApi = () => ({ events: {}, getSettings: () => ({}), listModels: () => [] });
+      `,
+    ],
+  ]);
+  const res = await esbuild.build({
+    stdin: {
+      contents: `export { resolveAnnotationEvent } from "./src/web/session-hooks.ts";`,
+      resolveDir: root,
+      loader: "ts",
+    },
+    bundle: true,
+    format: "esm",
+    platform: "node",
+    write: false,
+    plugins: [
+      {
+        name: "stub-resolve-annotation-event",
+        setup(build) {
+          build.onResolve({ filter: /^(preact\/hooks|\.\/api)$/ }, (args) =>
+            stubs.has(args.path) ? { path: args.path, namespace: "stub" } : null,
+          );
+          build.onLoad({ filter: /.*/, namespace: "stub" }, (args) => {
+            const contents = stubs.get(args.path);
+            if (contents === undefined) throw new Error(`Missing stub for ${args.path}`);
+            return { contents, loader: "js" };
+          });
+        },
+      },
+    ],
+  });
+  const out = res.outputFiles[0];
+  assert.ok(out !== undefined);
+  return import(
+    `data:text/javascript;base64,${Buffer.from(out.text).toString("base64")}`
+  ) as Promise<{
+    resolveAnnotationEvent: (
+      e: { type?: string; libraryID?: number; itemKey?: string; key?: string; page?: string },
+      paper: { libraryID: number; itemKey: string } | null | undefined,
+    ) => { refreshAnnotations: true; toast: string; viewKey?: string } | null;
+  }>;
+}
+
+describe("resolveAnnotationEvent live refresh contract", () => {
+  it("maps matching created, updated, and deleted events to refresh and toast feedback", async () => {
+    const { resolveAnnotationEvent } = await loadResolveAnnotationEvent();
+    const paper = { libraryID: 1, itemKey: "PAPER001" };
+
+    assert.deepEqual(
+      resolveAnnotationEvent(
+        { type: "annotation-created", libraryID: 1, itemKey: "PAPER001", key: "ANN1", page: "3" },
+        paper,
+      ),
+      { refreshAnnotations: true, toast: "已创建批注（第 3 页）", viewKey: "ANN1" },
+    );
+    assert.deepEqual(
+      resolveAnnotationEvent(
+        { type: "annotation-updated", libraryID: 1, itemKey: "PAPER001", key: "ANN1" },
+        paper,
+      ),
+      { refreshAnnotations: true, toast: "已更新批注评论", viewKey: "ANN1" },
+    );
+    assert.deepEqual(
+      resolveAnnotationEvent(
+        { type: "annotation-deleted", libraryID: 1, itemKey: "PAPER001", key: "ANN1", page: "3" },
+        paper,
+      ),
+      { refreshAnnotations: true, toast: "已删除第 3 页批注（移入回收站）" },
+    );
+    assert.deepEqual(
+      resolveAnnotationEvent(
+        { type: "annotation-deleted", libraryID: 1, itemKey: "PAPER001", key: "ANN1" },
+        paper,
+      ),
+      { refreshAnnotations: true, toast: "已删除批注（移入回收站）" },
+    );
+  });
+
+  it("ignores non-matching paper, missing paper, and unrelated events", async () => {
+    const { resolveAnnotationEvent } = await loadResolveAnnotationEvent();
+    const paper = { libraryID: 1, itemKey: "PAPER001" };
+
+    assert.equal(
+      resolveAnnotationEvent(
+        { type: "annotation-created", libraryID: 2, itemKey: "PAPER001", key: "ANN1", page: "1" },
+        paper,
+      ),
+      null,
+    );
+    assert.equal(
+      resolveAnnotationEvent(
+        { type: "annotation-updated", libraryID: 1, itemKey: "OTHER", key: "ANN1" },
+        paper,
+      ),
+      null,
+    );
+    assert.equal(
+      resolveAnnotationEvent(
+        { type: "annotation-deleted", libraryID: 1, itemKey: "PAPER001", key: "ANN1" },
+        null,
+      ),
+      null,
+    );
+    assert.equal(
+      resolveAnnotationEvent({ type: "note-created", libraryID: 1, itemKey: "PAPER001" }, paper),
+      null,
+    );
+  });
+});

@@ -99,7 +99,6 @@ export interface AnnotationOverlapSummary {
 export interface OverlapCandidateLike {
   key?: string;
   deleted?: boolean;
-  annotationType?: string;
   annotationText?: string;
   annotationPageLabel?: string;
   annotationPosition?: string;
@@ -155,7 +154,8 @@ export function rectsOverlap(a: NormalizedRect, b: NormalizedRect): boolean {
   return Math.min(a[2], b[2]) > Math.max(a[0], b[0]) && Math.min(a[3], b[3]) > Math.max(a[1], b[1]);
 }
 
-function summarizeText(text: unknown, limit = 80): string {
+/** 规范化并截断批注文本摘要，用于工具返回与重叠告警。 */
+export function summarizeText(text: unknown, limit = 80): string {
   const cleaned = String(text ?? "")
     .replace(/\s+/g, " ")
     .trim();

@@ -14,6 +14,7 @@ import {
 import {
   findOverlappingAnnotations,
   parsePositionRects,
+  summarizeText,
   type AnnotationOverlapSummary,
 } from "./tools/annotation-guard";
 import { buildCharIndex, findQuote, getRangeRects, pageOrder, type PdfChar } from "./text";
@@ -385,10 +386,7 @@ export async function deleteAnnotation(
   if (!ann) throw new Error(`找不到批注 ${key}`);
   const pos = parsePositionRects(ann.annotationPosition);
   const pageLabel = ann.annotationPageLabel || (pos ? String(pos.pageIndex + 1) : "");
-  const rawText = String(ann.annotationText ?? "")
-    .replace(/\s+/g, " ")
-    .trim();
-  const text = rawText.length > 80 ? `${rawText.slice(0, 80)}…` : rawText;
+  const text = summarizeText(ann.annotationText);
   const overlaps = pos
     ? findOverlappingAnnotations(pos, ann.parentItem?.getAnnotations?.() || [], key)
     : [];

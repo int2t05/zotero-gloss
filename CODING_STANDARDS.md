@@ -8,7 +8,7 @@
 - **配置读写集中**：UI 组件统一通过共享配置封装层读写 pref，避免散落裸字符串 pref key。
 - **跨上下文安全**：`addon/content/` 面向 Zotero/Gecko 运行环境，新增 DOM/IPC 交互需明确处理空节点与权限/沙箱边界。
 - **宿主样式隔离**：注入 Zotero 主窗口的样式（如 `tokens.css`）必须限定在插件类作用域（如 `:root.gl-tokens`），不得污染裸 `:root`；`ui.css` 仅限 `chat.html` / `settings.html` 引入，避免与主窗口 `panel.css` 的 `.gl-btn` 等类名冲突。
-- **内部事件成对校验**：新增通知事件（如 `annotation-updated` / `annotation-deleted`）须确认存在真实消费者，避免发出无人监听的死事件；存量清理见 `#67`。
+- **内部事件成对校验**：新增通知事件（如 `annotation-updated` / `annotation-deleted`）须确认存在真实消费者，避免发出无人监听的死事件。
 
 ## 2. 类型棘轮（存量保留，仅禁新增）
 

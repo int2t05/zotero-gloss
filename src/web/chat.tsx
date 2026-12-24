@@ -1,5 +1,6 @@
 import { QuickApp } from "./quick";
 import {
+  resolveAnnotationEvent,
   useGlobalEvents,
   useLinkHandler,
   useSession,
@@ -179,24 +180,18 @@ function PanelApp() {
     if (e.type === "insert-quote") setQuote({ text: e.text, pageLabel: e.pageLabel });
     if (e.type === "open-session") setActiveId(e.sessionId);
     if (e.type === "sessions-changed") void loadSessions(c, loading || !activeId);
-    if (e.type === "annotation-created") {
+    const annFeedback = resolveAnnotationEvent(e, c.ref);
+    if (annFeedback) {
       setAnnotationsVersion((v) => v + 1);
-      toast.success(`已创建批注（第 ${e.page} 页）`, {
-        action: () => api.openAnnotation(e.libraryID, e.key),
-        actionLabel: "点击查看",
-      });
-    }
-    if (e.type === "annotation-updated") {
-      setAnnotationsVersion((v) => v + 1);
-      toast.success("已更新批注评论", {
-        action: () => api.openAnnotation(e.libraryID, e.key),
-        actionLabel: "点击查看",
-      });
-    }
-    if (e.type === "annotation-deleted") {
-      setAnnotationsVersion((v) => v + 1);
+      const { viewKey } = annFeedback;
       toast.success(
-        e.page ? `已删除第 ${e.page} 页批注（移入回收站）` : "已删除批注（移入回收站）",
+        annFeedback.toast,
+        viewKey
+          ? {
+              action: () => api.openAnnotation(e.libraryID, viewKey),
+              actionLabel: "点击查看",
+            }
+          : undefined,
       );
     }
     if (e.type === "model-switched") {
