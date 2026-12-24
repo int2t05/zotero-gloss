@@ -404,8 +404,10 @@ export function markdownToComment(md: string): string {
 // ---------------------------------------------------------------------------
 // Complexity limits
 
-export const COMMENT_LIMIT = 300;
+export const COMMENT_LIMIT = 80;
 export const NOTE_LIMIT = 3000;
+
+const PROCESS_LOG_RE = /(?:合并(?:自|了|到|为)|锚点|重述)/;
 
 /** Visible length: CJK characters count double-ish relative to Latin words, so measure raw characters. */
 function visibleLength(s: string): number {
@@ -420,7 +422,14 @@ export function commentProblems(md: string): string[] {
   const p: string[] = [];
   const text = String(md ?? "");
   const len = visibleLength(markdownToComment(text));
-  if (len > COMMENT_LIMIT) p.push(`too long (${len} characters, limit ${COMMENT_LIMIT})`);
+  if (len > COMMENT_LIMIT)
+    p.push(
+      `too long (${len} characters, limit ${COMMENT_LIMIT}) — write "[前缀] 一句话人话" (target ≤50 chars)`,
+    );
+  if (PROCESS_LOG_RE.test(text))
+    p.push(
+      'avoid process-log wording ("合并"/"锚点"/"重述"); write "[前缀] 一句话人话" (target ≤50 chars)',
+    );
   if (/^\s{0,3}#{1,6}\s/m.test(text)) p.push("no headings");
   if (/```/.test(text)) p.push("no code blocks");
   if (/^\s*\|.*\|\s*$/m.test(text)) p.push("no tables");

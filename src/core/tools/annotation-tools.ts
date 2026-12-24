@@ -1,17 +1,12 @@
 import { Type } from "@earendil-works/pi-ai";
-import {
-  createHighlight,
-  createNoteAnnotation,
-  deleteAnnotation,
-  updateAnnotationComment,
-} from "../annotate";
+import { createHighlight, deleteAnnotation, updateAnnotationComment } from "../annotate";
 import { assertEditablePaperAnnotation, formatOverlapWarning } from "./annotation-guard";
 import { getMainAttachment } from "../paper";
 import { ensureReader, navigateToPage, selectReaderTab } from "../reader-utils";
 import { commentProblems, COMMENT_LIMIT } from "../../shared/note-format";
 import { ok, resolvePaperItem, tool, type Tool, type ToolContext } from "./common";
 
-const COMMENT_STYLE = `Keep it short: ≤ ${COMMENT_LIMIT} characters, 1–3 plain sentences or ≤ 5 flat bullets. **bold**, *italic* and inline $…$ math are allowed (shown as Unicode); no headings, tables, code blocks, display math or nested lists. Put longer explanations in the chat reply instead.`;
+const COMMENT_STYLE = `Format: "[前缀] 一句话人话" (target ≤ 50 chars, hard limit ≤ ${COMMENT_LIMIT} characters). Avoid process-log wording ("合并"/"锚点"/"重述"). **bold**, *italic* and inline $…$ math are allowed (shown as Unicode); no headings, tables, code blocks, display math or nested lists. Put longer explanations in the chat reply instead.`;
 
 /** Reject comments that are too long / structured, with a message telling the agent how to fix it. */
 function checkComment(comment: string | undefined): void {
@@ -26,13 +21,13 @@ function checkComment(comment: string | undefined): void {
 const colorParam = Type.Optional(
   Type.String({
     description:
-      "yellow | red | green | blue | purple | magenta | orange | gray, or #rrggbb. Default: AI color.",
+      "yellow (核心结论) | blue (背景与定义) | purple (方法与机制) | green (证据与结果) | red (缺口与局限), or #rrggbb. Default: AI color.",
   }),
 );
 const tagsParam = Type.Optional(
   Type.Array(Type.String(), {
     description:
-      "Optional tags to attach to the annotation (merged and deduplicated with AI/role tags).",
+      "Optional orthogonal tags (section / evidence provenance / action, no leading #; merged and deduplicated with configured AI tag). Do not pass color-synonym tags or 脉络.",
   }),
 );
 
@@ -50,7 +45,12 @@ export function annotationTools(ctx: ToolContext): Tool[] {
       ),
       color: colorParam,
       tags: tagsParam,
-      style: Type.Optional(Type.Union([Type.Literal("highlight"), Type.Literal("underline")])),
+      style: Type.Optional(
+        Type.Union([Type.Literal("highlight"), Type.Literal("underline")], {
+          description:
+            "highlight: key conclusions, mechanisms, evidence, and gaps; underline: terms, definitions, citations, and secondary pointers.",
+        }),
+      ),
       item_key: Type.Optional(
         Type.String({ description: "Other paper's item key; omit for current paper" }),
       ),
@@ -75,57 +75,17 @@ export function annotationTools(ctx: ToolContext): Tool[] {
         libraryID: item.libraryID,
         itemKey: (item.parentItem || item).key,
       });
+      const pageNum = r.pageIndex + 1;
+      const labelPart = r.pageLabel && r.pageLabel !== String(pageNum) ? ` (${r.pageLabel})` : "";
       const warning = formatOverlapWarning(r.overlaps ?? [], "create");
-      const msg = `Created ${p.style || "highlight"} [${r.key}] on page ${r.pageLabel}: "${r.text.slice(0, 120)}"`;
+      const msg = `Created ${p.style || "highlight"} [${r.key}] on page ${pageNum}${labelPart} (pageCount=${r.pageCount}, totalCount=${r.totalCount}): "${r.text.slice(0, 120)}"`;
       return ok(warning ? `${msg}\n${warning}` : msg, {
         key: r.key,
-        page: r.pageLabel,
+        page: pageNum,
         pageLabel: r.pageLabel,
-        pageNumber: r.pageIndex + 1,
+        pageCount: r.pageCount,
+        totalCount: r.totalCount,
         overlaps: r.overlaps ?? [],
-      });
-    },
-  });
-
-  const note = tool({
-    name: "create_note_annotation",
-    label: "创建便签批注",
-    description:
-      "Place a sticky-note annotation in the PDF with a comment. Positioned next to `near_text` (verbatim text from the paper) if given, otherwise at the top-left of `page`.",
-    parameters: Type.Object({
-      comment: Type.String({ description: COMMENT_STYLE }),
-      page: Type.Optional(Type.Number({ description: "1-based page" })),
-      near_text: Type.Optional(
-        Type.String({ description: "Verbatim text to place the note next to" }),
-      ),
-      color: colorParam,
-      tags: tagsParam,
-      item_key: Type.Optional(Type.String()),
-    }),
-    executionMode: "sequential",
-    async execute(_id, p) {
-      checkComment(p.comment);
-      const item = resolvePaperItem(ctx, p.item_key);
-      const r = await createNoteAnnotation(item, {
-        comment: p.comment,
-        ...(p.page !== undefined ? { page: p.page } : {}),
-        ...(p.near_text !== undefined ? { nearText: p.near_text } : {}),
-        ...(p.color !== undefined ? { color: p.color } : {}),
-        ...(p.tags !== undefined ? { tags: p.tags } : {}),
-      });
-      ctx.notify({
-        type: "annotation-created",
-        key: r.key,
-        attachmentID: r.attachmentID,
-        page: r.pageLabel,
-        libraryID: item.libraryID,
-        itemKey: (item.parentItem || item).key,
-      });
-      return ok(`Created note annotation [${r.key}] on page ${r.pageLabel}.`, {
-        key: r.key,
-        page: r.pageLabel,
-        pageLabel: r.pageLabel,
-        pageNumber: r.pageIndex + 1,
       });
     },
   });
@@ -210,5 +170,5 @@ export function annotationTools(ctx: ToolContext): Tool[] {
     },
   });
 
-  return [highlight, note, updateComment, removeAnnotation, goToPage];
+  return [highlight, updateComment, removeAnnotation, goToPage];
 }

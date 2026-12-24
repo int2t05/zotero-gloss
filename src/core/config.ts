@@ -103,7 +103,7 @@ const DEFAULTS: Omit<Settings, "quickActions"> = {
   braveKey: "",
   searxngUrl: "",
   annotationColor: "#a28ae5",
-  annotationTag: "AI",
+  annotationTag: "AI辅助",
   autoConclusion: true,
   outlineModel: "",
   outlineThinking: "medium",

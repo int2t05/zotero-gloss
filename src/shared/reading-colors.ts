@@ -1,24 +1,24 @@
+/**
+ * 5 色锁死语义色板与三轴正交标签辅助函数（纯函数，无 Zotero 依赖）。
+ */
+
 export const ZOTERO_COLORS = {
   yellow: "#ffd400",
-  red: "#ff6666",
-  green: "#5fb236",
   blue: "#2ea8e5",
   purple: "#a28ae5",
-  magenta: "#e56eee",
-  orange: "#f19837",
-  gray: "#aaaaaa",
-};
+  green: "#5fb236",
+  red: "#ff6666",
+} as const;
 
 export const colorRoles = {
+  yellow: "核心结论",
   blue: "背景与定义",
+  purple: "方法与机制",
+  green: "证据与结果",
   red: "缺口与局限",
-  purple: "方法",
-  yellow: "实验",
-  orange: "结果",
-  green: "结论",
-  magenta: "相关工作",
-  gray: "补充信息",
-};
+} as const;
+
+export type ColorKey = keyof typeof colorRoles;
 
 export function readingColors(raw: string): Record<string, string> {
   const colors: Record<string, string> = { ...ZOTERO_COLORS };
@@ -35,26 +35,26 @@ export function readingColors(raw: string): Record<string, string> {
 }
 
 const SECTION_COLORS_MAP = {
-  abstract: "gray",
+  abstract: "blue",
   background: "blue",
-  traditional: "gray",
-  related: "magenta",
-  gap: "red",
-  method: "purple",
-  experiment: "yellow",
-  results: "orange",
-  conclusion: "green",
+  traditional: "blue",
+  related: "blue",
   scope: "blue",
-  evolution: "magenta",
+  evolution: "blue",
   taxonomy: "purple",
-  comparison: "orange",
+  method: "purple",
+  experiment: "green",
+  results: "green",
+  comparison: "green",
+  conclusion: "yellow",
+  gap: "red",
   challenges: "red",
-} as const satisfies Record<string, keyof typeof colorRoles>;
+} as const satisfies Record<string, ColorKey>;
 
-export const SECTION_COLORS: Record<string, keyof typeof colorRoles> = SECTION_COLORS_MAP;
+export const SECTION_COLORS: Record<string, ColorKey> = SECTION_COLORS_MAP;
 
 /** Abstract roles reuse the colour of the matching outline section. */
-export const ROLE_COLORS: Record<string, keyof typeof colorRoles> = {
+export const ROLE_COLORS: Record<string, ColorKey> = {
   背景: SECTION_COLORS_MAP.background,
   问题: SECTION_COLORS_MAP.traditional,
   已有方法: SECTION_COLORS_MAP.related,
@@ -70,3 +70,44 @@ export const ROLE_COLORS: Record<string, keyof typeof colorRoles> = {
   主要发现: SECTION_COLORS_MAP.comparison,
   挑战与展望: SECTION_COLORS_MAP.challenges,
 };
+
+/** 三轴正交标签：证据来源词表（不与颜色语义重叠）。 */
+export const EVIDENCE_TAGS = ["作者原文", "实验事实", "我的推断", "待核实"] as const;
+
+/** 三轴正交标签：可选动作出口词表（含默认 AI 标识）。 */
+export const ACTION_TAGS = ["追原文献", "术语", "可复用", "AI辅助"] as const;
+
+/** 规范化单个标签：去除首尾空白与前导 `#`。 */
+export function normalizeTag(raw: string): string {
+  return raw.trim().replace(/^#+/, "").trim();
+}
+
+/**
+ * 组装去重、无 `#` 前缀的三轴正交标签（章节 / 证据来源 / 可选动作）。
+ * 不再自动附加颜色同义标签或 `脉络`。
+ */
+export function buildOrthogonalTags(input: {
+  section?: string;
+  evidence?: string;
+  actions?: readonly string[];
+  extra?: readonly string[];
+  includeAiTag?: string;
+}): string[] {
+  const candidates = [
+    input.section,
+    input.evidence,
+    ...(input.actions ?? []),
+    ...(input.extra ?? []),
+    input.includeAiTag,
+  ];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const entry of candidates) {
+    if (!entry) continue;
+    const cleaned = normalizeTag(entry);
+    if (!cleaned || seen.has(cleaned)) continue;
+    seen.add(cleaned);
+    out.push(cleaned);
+  }
+  return out;
+}

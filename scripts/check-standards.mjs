@@ -39,7 +39,7 @@ const ANY_RATCHET = new Map([
   ["src/core/agents/proc.ts", 4],
   ["src/core/agents/providers.ts", 3],
   ["src/core/agents/runner.ts", 5],
-  ["src/core/annotate.ts", 12],
+  ["src/core/annotate.ts", 10],
   ["src/core/config.ts", 4],
   ["src/core/context.ts", 1],
   ["src/core/dev.ts", 3],

@@ -41,7 +41,7 @@ export async function prepareImport(reader: any, outline: PaperOutline) {
     existing = 0;
   for (const { node, section } of flattenOutline(outline)) {
     const role =
-      (section === "abstract" && ROLE_COLORS[node.title]) || SECTION_COLORS[section] || "gray";
+      (section === "abstract" && ROLE_COLORS[node.title]) || SECTION_COLORS[section] || "blue";
     for (const anchor of node.anchors) {
       const pageIndex = anchor.page - 1;
       const quote = normalizeForMatch(anchor.quote || "");
@@ -134,7 +134,7 @@ export async function prepareImport(reader: any, outline: PaperOutline) {
         text: charsText(chars, start, end),
         comment,
         ...(old?.key ? { existingKey: old.key } : {}),
-        color: colors[role] ?? colors["gray"] ?? "#a28ae5",
+        color: colors[role] ?? colors["blue"] ?? "#a28ae5",
         tags: ["脉络", tag],
       });
     }

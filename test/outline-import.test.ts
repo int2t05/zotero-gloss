@@ -60,7 +60,7 @@ test("脉络导入只接受唯一引文，合并标签，保留已有批注", as
   };
   const plan = await prepareImport(reader, outline);
   assert.deepEqual([plan.items.length, plan.merged, plan.skipped], [1, 1, 2]);
-  assert.deepEqual(plan.items[0].tags, ["脉络", "方法", "结果"]);
+  assert.deepEqual(plan.items[0].tags, ["脉络", "方法与机制", "证据与结果"]);
   assert.equal(plan.items[0].color, "#663399");
   assert.equal(plan.items[0].comment, "说明工作原理\n比较结果");
   existing.push({

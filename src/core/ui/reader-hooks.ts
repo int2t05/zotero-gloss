@@ -1,5 +1,5 @@
 import { SIDEBAR_ICON_SVG } from "./outline/native-sidebar";
-import { readingColors, colorRoles } from "../../shared/reading-colors";
+import { buildOrthogonalTags, readingColors, colorRoles } from "../../shared/reading-colors";
 import { saveSelectionAsHighlight } from "../annotate";
 /**
  * Reader integration: AI action row inside the text-selection popup, and a
@@ -217,11 +217,9 @@ export function registerReaderHooks(host: ReaderHookHost): void {
       const palette: HTMLElement = doc.createElement("div");
       palette.style.cssText = "display:flex;gap:4px;margin:4px 0";
       let color = colors["purple"];
-      let selectedRole = colorRoles.purple;
       for (const [key, role] of Object.entries(colorRoles)) {
         const swatch = makeBtn("", role, () => {
           color = colors[key];
-          selectedRole = role;
           for (const b of Array.from(palette.children)) {
             b.textContent = b === swatch ? "✓" : "";
             b.setAttribute("aria-pressed", String(b === swatch));
@@ -244,11 +242,7 @@ export function registerReaderHooks(host: ReaderHookHost): void {
             if (saving) return;
             saving = true;
             try {
-              const names = [
-                ...new Set(
-                  [...tags.value.split(/[,，]/), selectedRole].map((t) => t.trim()).filter(Boolean),
-                ),
-              ];
+              const names = buildOrthogonalTags({ extra: tags.value.split(/[,，]/) });
               await saveSelectionAsHighlight(
                 Zotero.Items.get(reader.itemID),
                 sel,

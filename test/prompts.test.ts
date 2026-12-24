@@ -39,12 +39,21 @@ describe("prompts layered assembly", () => {
       "API prompt omits CLI note by default",
     );
 
-    // 批注补评 vs 软删除关键规则
+    // 批注补评 vs 软删除关键规则 + 5 色锁死 / 三轴正交标签 / 密度红线
     assert.match(prompt, /call get_annotations first/);
     assert.match(prompt, /prefer update_annotation_comment/);
     assert.match(prompt, /delete_annotation \(soft delete to Zotero Trash, recoverable\)/);
-    assert.match(prompt, /≤ 300 characters/);
-    assert.match(prompt, /≤ 5 per request/);
+    assert.match(prompt, /≤ 80 characters/);
+    assert.match(prompt, /yellow 核心结论/);
+    assert.match(prompt, /blue 背景与定义/);
+    assert.match(prompt, /purple 方法与机制/);
+    assert.match(prompt, /green 证据与结果/);
+    assert.match(prompt, /red 缺口与局限/);
+    assert.doesNotMatch(prompt, /magenta|orange|gray/);
+    assert.match(prompt, /underline/i);
+    assert.match(prompt, /脉络/);
+    assert.match(prompt, /30–50/);
+    assert.match(prompt, /15–30/);
 
     // 幻觉、引用与工具分工约束
     assert.match(
