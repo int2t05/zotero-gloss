@@ -41,7 +41,7 @@ export async function prepareImport(reader: any, outline: PaperOutline) {
       const pos = JSON.parse(ann.annotationPosition);
       if (pos?.rects) existingKeys.set(positionKey(pos.pageIndex, pos.rects), ann);
     } catch {
-      /* 跳过无效的历史坐标 */
+      /* 跳过无法解析的批注坐标 */
     }
   }
   const items = new Map<string, Highlight>();

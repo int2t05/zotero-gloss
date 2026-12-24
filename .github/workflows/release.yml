@@ -32,11 +32,7 @@ jobs:
         run: npm ci
 
       - name: Verify
-        run: |
-          npm run check
-          npm run typecheck
-          npm run typecheck:test
-          npm test
+        run: npm run verify
 
       - name: Build public XPI
         run: npm run build:public

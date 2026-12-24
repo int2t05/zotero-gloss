@@ -8,7 +8,7 @@ Zotero 论文精读辅助插件（TypeScript + Preact + esbuild，Zotero 7–10�
 |---|---|---|
 | Lite | 错字、边界明确的局部逻辑修复 | Issue 写清验收，免独立 Spec 和拆票，从 C 开始 |
 | Standard | 常规功能、重构 | A–E，按事件触发 F |
-| High Risk | 单向变更、影响大或不明、下列高风险项 | A–E，有不确定性必做 `prototype`，人工合入，建议 `retro` |
+| High Risk | 单向变更、影响大或不明、权限/向模型传递数据/批注清理/宿主注入变更 | A–E，有不确定性必做 `prototype`，人工合入，建议 `retro` |
 
 ## 工作流与技能加载（按阶段先 `read_file` 读取）
 
@@ -40,7 +40,7 @@ Zotero 论文精读辅助插件（TypeScript + Preact + esbuild，Zotero 7–10�
 - **主 GUI 冒烟平台**：Linux `int2t@192.168.2.172`（`~/Projects/zotero-gloss`），拉取命令固定 `git fetch origin <branch> && git checkout -B <branch> FETCH_HEAD`，执行 `xvfb-run -a npm run smoke:gui`。完成后逐张用 `read_file` 查看全部 `*.png` 截图（视觉结论写入 PR）。
 - **Worktree 依赖**：改动 `package.json` 或锁文件时须独立安装，禁止共享 `node_modules` 联接。否则可在验证 / 推送前临时 `mklink /J node_modules <主仓>/node_modules`，结束立即 `rmdir node_modules`。
 - **自动合入门禁（全过即自动合入，否则贴 `needs-human` 并附 `.xpi` 与要点）**：
-  1. `npm run verify`（`check` / `lint` **零报警：0 errors / 0 warnings，仓库底线** / `typecheck` / `typecheck:test` / `test` / `build`）与 CI 全绿；
+  1. `npm run verify`（`check` / `lint` **零报警：0 errors / 0 warnings，仓库底线** / `format:check` / `typecheck` / `typecheck:test` / `test` / `build`）与 CI 全绿；
   2. UI/交互/阅读器改动通过 Linux `Xvfb` 冒烟并逐图验收无异常；
   3. 独立双轴 `code-review` 无阻塞项，未跳过任何必需审查或 GUI 检查；
   4. `Door: two-way` 且 `Blast Radius` 低且可控。权限、向模型传递数据、批注清理、宿主注入的变更即使不破坏接口也属高风险，须人工合入；
