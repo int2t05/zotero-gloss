@@ -50,7 +50,7 @@ export interface OutlineRelation {
   label?: string;
 }
 
-/** 综述顶层方法学核查（对齐 08-综述阅读通用方法论）。 */
+/** 综述顶层方法学核查（5C / Fernandez / Pautasso）。 */
 export interface SurveyAudit {
   reviewType: "narrative" | "systematic";
   searchScope: string;
@@ -73,7 +73,7 @@ export interface FiveCCheck {
   clarity?: string;
 }
 
-/** 研究论文顶层精读核查（对齐 02-文献检索三遍精读与选题）。 */
+/** 研究论文顶层精读核查（5C 与六问）。 */
 export interface ReadingCheck {
   fiveC: FiveCCheck;
   sixQuestions: string[];

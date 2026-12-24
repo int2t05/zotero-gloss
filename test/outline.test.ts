@@ -984,5 +984,5 @@ test("buildOutlinePrompt includes methodology checks and removes contrasts", () 
     assert.ok(prompt.includes(token), `prompt missing ${token}`);
   }
   assert.match(prompt, /Do not truncate figure captions/i);
-  assert.match(prompt, /Avoid repeating an abstract quote in the body/i);
+  assert.match(prompt, /Do not repeat an abstract quote in the body/i);
 });
