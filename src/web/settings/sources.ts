@@ -6,7 +6,6 @@ export type SourceId = "deepseek" | "claude-code" | "codex" | "agy";
 export interface SourceDef {
   id: SourceId;
   label: string;
-  sub: string;
   enabledKey?: string;
   pathKey?: string;
   modelsKey?: string;
@@ -15,11 +14,10 @@ export interface SourceDef {
 }
 
 export const SOURCES: readonly [SourceDef, ...SourceDef[]] = [
-  { id: "deepseek", label: "DeepSeek API", sub: "API Key · 按量计费" },
+  { id: "deepseek", label: "DeepSeek API" },
   {
     id: "claude-code",
     label: "Claude Code",
-    sub: "claude CLI · 使用其登录账号",
     enabledKey: "cliClaudeEnabled",
     pathKey: "cliClaudePath",
     modelsKey: "cliClaudeModels",
@@ -29,7 +27,6 @@ export const SOURCES: readonly [SourceDef, ...SourceDef[]] = [
   {
     id: "codex",
     label: "Codex",
-    sub: "codex CLI · 使用其登录账号",
     enabledKey: "cliCodexEnabled",
     pathKey: "cliCodexPath",
     modelsKey: "cliCodexModels",
@@ -39,7 +36,6 @@ export const SOURCES: readonly [SourceDef, ...SourceDef[]] = [
   {
     id: "agy",
     label: "Antigravity",
-    sub: "agy CLI · 使用其登录账号",
     enabledKey: "cliAgyEnabled",
     pathKey: "cliAgyPath",
     modelsKey: "cliAgyModels",

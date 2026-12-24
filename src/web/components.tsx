@@ -17,7 +17,7 @@ import {
   type ProcItem,
 } from "./turn-groups";
 import { Button, Icon, Notice } from "./ui";
-export { TOOL_LABELS, imagesOf, textOf } from "./components/tool-meta";
+export { textOf } from "./components/tool-meta";
 export { Composer } from "./components/Composer";
 
 export function Thumb({

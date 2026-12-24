@@ -435,6 +435,32 @@
   cursor: default;
 }
 
+/* ---------------------------------------------------------- Collapsible */
+.gl-collapsible-trigger {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 2px;
+  border: 0;
+  background: none;
+  color: var(--gl-fg);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+.gl-collapsible-trigger:hover {
+  color: var(--gl-accent);
+}
+.gl-collapsible-trigger:focus-visible {
+  outline: 2px solid var(--gl-accent);
+  outline-offset: 1px;
+  border-radius: var(--gl-r-sm);
+}
+.gl-collapsible-body {
+  padding-top: 4px;
+}
+
 /* ------------------------------------------------------------------ Icon */
 .gl-icon {
   display: block;

@@ -4,6 +4,7 @@
 import { useState } from "preact/hooks";
 import type { GlossApi } from "../../shared/protocol";
 import { clone } from "../api";
+import { Collapsible } from "../ui";
 import { Field, fmtBytes, fmtTime, type Status } from "./controls";
 
 export interface WorkspaceSectionProps {
@@ -32,16 +33,17 @@ export function WorkspaceSection({
   panelMsg,
 }: WorkspaceSectionProps) {
   const [workspaces, setWorkspaces] = useState<any[] | null>(null);
+  const [confirmDir, setConfirmDir] = useState<string | null>(null);
   const loadWorkspaces = () =>
     run("ws:list", async () => {
       persist();
+      setConfirmDir(null);
       setWorkspaces(clone(await api.cli.listWorkspaces()));
     });
   return (
     <section hidden={!query && group !== "高级"}>
       <h2>CLI 工作区</h2>
-      <details open={!!query}>
-        <summary>目录与清理选项</summary>
+      <Collapsible summary="目录与清理选项" open={!!query}>
         <div class="hint top">
           每篇论文一个工作目录，作为 CLI 的工作区：保存 Agent
           说明（AGENTS.md）、论文信息与随消息发送的图片；CLI 自己的会话按目录续接。
@@ -115,29 +117,36 @@ export function WorkspaceSection({
                 <button type="button" onClick={() => void api.cli.reveal(w.dir)}>
                   打开
                 </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    run("ws:remove", async () => {
-                      if (
-                        !window.confirm(
-                          `删除「${w.title || w.name}」的工作区？\n（不影响 Zotero 中的会话记录；CLI 下次会新开会话并带上聊天记录）`,
-                        )
-                      ) {
-                        return;
+                {confirmDir === w.dir ? (
+                  <>
+                    <span class="ws-meta">确认删除？（不影响会话记录）</span>
+                    <button type="button" onClick={() => setConfirmDir(null)}>
+                      取消
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy === "ws:remove"}
+                      onClick={() =>
+                        run("ws:remove", async () => {
+                          setConfirmDir(null);
+                          await api.cli.removeWorkspace(w.dir);
+                          setWorkspaces(clone(await api.cli.listWorkspaces()));
+                        })
                       }
-                      await api.cli.removeWorkspace(w.dir);
-                      setWorkspaces(clone(await api.cli.listWorkspaces()));
-                    })
-                  }
-                >
-                  删除
-                </button>
+                    >
+                      确认删除
+                    </button>
+                  </>
+                ) : (
+                  <button type="button" onClick={() => setConfirmDir(w.dir)}>
+                    删除
+                  </button>
+                )}
               </div>
             ))}
           </div>
         )}
-      </details>
+      </Collapsible>
     </section>
   );
 }

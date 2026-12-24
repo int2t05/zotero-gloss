@@ -1,8 +1,8 @@
 import { QuickApp } from "./quick";
 import {
   resolveAnnotationEvent,
+  useBindLinkHandler,
   useGlobalEvents,
-  useLinkHandler,
   useSession,
   useSettings,
   type Snap,
@@ -114,6 +114,7 @@ function PanelApp() {
   const [quote, setQuote] = useState<{ text: string; pageLabel: string } | null>(null);
   const [attachments, setAttachments] = useState<any[]>([]);
   const [renaming, setRenaming] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [loading, setLoading] = useState(true);
   const [readingOpen, setReadingOpen] = useState(false);
   const [annotationsVersion, setAnnotationsVersion] = useState(0);
@@ -125,7 +126,7 @@ function PanelApp() {
   const { snap, runtime } = useSession(activeId);
   const ctxRef = useRef(ctx);
   ctxRef.current = ctx;
-  const onLink = useLinkHandler(() => ctxRef.current?.ref);
+  useBindLinkHandler(appRef, () => ctxRef.current?.ref, ctx);
 
   useEffect(() => subscribe(api.context.changes, (c: any) => setCtx(clone(c))), []);
 
@@ -161,18 +162,12 @@ function PanelApp() {
 
   useEffect(() => {
     setRenaming(false);
+    setConfirmDelete(false);
   }, [activeId, ctx]);
 
   useEffect(() => {
     if (renaming) renameRef.current?.focus();
   }, [renaming]);
-
-  useEffect(() => {
-    const el = appRef.current;
-    if (!el) return;
-    el.addEventListener("click", onLink);
-    return () => el.removeEventListener("click", onLink);
-  }, [onLink, ctx]);
 
   useGlobalEvents((e) => {
     const c = ctxRef.current;
@@ -213,7 +208,7 @@ function PanelApp() {
   };
   const deleteSession = async () => {
     if (!activeId || !ctx) return;
-    if (!window.confirm("删除当前会话？此操作不可撤销。")) return;
+    setConfirmDelete(false);
     try {
       await api.sessions.remove(activeId);
       if (ctxRef.current === ctx) await loadSessions(ctx, true);
@@ -347,12 +342,23 @@ function PanelApp() {
           </MenuItem>
           <MenuItem onClick={() => api.openSettings()}>设置</MenuItem>
           {activeId && (
-            <MenuItem danger onClick={deleteSession}>
+            <MenuItem danger onClick={() => setConfirmDelete(true)}>
               删除会话
             </MenuItem>
           )}
         </Menu>
       </div>
+      {confirmDelete && activeId && (
+        <Notice tone="warn" class="banner">
+          <span class="gl-notice-body">删除当前会话？此操作不可撤销。</span>
+          <Button variant="ghost" size="sm" onClick={() => setConfirmDelete(false)}>
+            取消
+          </Button>
+          <Button variant="danger" size="sm" onClick={() => void deleteSession()}>
+            删除
+          </Button>
+        </Notice>
+      )}
       {readingOpen && (
         <Reading
           key={[ctx.ref.libraryID, ctx.ref.itemKey, ctx.attachmentID].join("/")}
