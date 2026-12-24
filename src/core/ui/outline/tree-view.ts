@@ -498,13 +498,14 @@ export class OutlineTreeView {
     if (o.readingList?.length) {
       const body = h(doc, "div", { class: "glo-meta-body" });
       const list = h(doc, "div", { class: "glo-meta-list" });
+      const priorityLabels = { high: "高", medium: "中", low: "低" } as const;
       for (const item of o.readingList) {
         list.append(
           h(doc, "div", { class: "glo-meta-item" }, [
             h(doc, "div", { class: "glo-meta-item-head" }, [
               h(doc, "span", {
                 class: `glo-priority glo-priority-${item.priority}`,
-                text: item.priority,
+                text: priorityLabels[item.priority],
               }),
               h(doc, "span", { class: "glo-meta-cite", text: item.citation }),
             ]),
@@ -521,11 +522,11 @@ export class OutlineTreeView {
     if (o.readingCheck) {
       const body = h(doc, "div", { class: "glo-meta-body" });
       const labels: Array<[keyof FiveCCheck, string]> = [
-        ["category", "Category"],
-        ["context", "Context"],
-        ["correctness", "Correctness"],
-        ["contributions", "Contributions"],
-        ["clarity", "Clarity"],
+        ["category", "分类"],
+        ["context", "背景"],
+        ["correctness", "正确性"],
+        ["contributions", "贡献"],
+        ["clarity", "清晰度"],
       ];
       for (const [key, label] of labels) {
         const val = o.readingCheck.fiveC[key];

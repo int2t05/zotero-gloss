@@ -5,13 +5,12 @@ import { getPageData, getPageLabel } from "./reader-utils";
 import { flattenOutline, sectionDefs, type PaperOutline } from "./outline-schema";
 import { buildCharIndex, findUniqueMatch, getRangeRects, normalizeForMatch } from "./text";
 import {
+  AI_ASSIST_TAG,
   buildOrthogonalTags,
   readingColors,
   ROLE_COLORS,
   SECTION_COLORS,
 } from "../shared/reading-colors";
-
-const AI_ASSIST_TAG = "AI辅助";
 
 function hasAiTag(ann: { getTags?: () => Array<{ tag?: string }> }): boolean {
   return ann.getTags?.().some((t) => t.tag === AI_ASSIST_TAG) ?? false;

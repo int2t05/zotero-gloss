@@ -289,8 +289,8 @@ test("OutlineTreeView 原地渲染 sectionRef、evidenceType、surveyAudit 与 r
   assert.ok(listCard);
   assert.match(listCard.textContent, /Vaswani et al\., 2017/);
   assert.match(listCard.textContent, /奠基性架构/);
-  assert.match(listCard.textContent, /high/);
-  assert.match(listCard.textContent, /medium/);
+  assert.match(listCard.textContent, /高/);
+  assert.match(listCard.textContent, /中/);
 });
 
 test("OutlineTreeView 原地渲染 research readingCheck（fiveC 与 sixQuestions）", () => {
@@ -330,6 +330,8 @@ test("OutlineTreeView 原地渲染 research readingCheck（fiveC 与 sixQuestion
   const checkCard = body.querySelector(".glo-meta-check");
   assert.ok(checkCard);
   assert.equal(checkCard.ownerDocument, doc);
+  assert.match(checkCard.textContent, /分类/);
+  assert.match(checkCard.textContent, /贡献/);
   assert.match(checkCard.textContent, /控制论文/);
   assert.match(checkCard.textContent, /提出新框架/);
   assert.match(checkCard.textContent, /核心假设是否成立/);

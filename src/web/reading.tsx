@@ -49,16 +49,18 @@ export function Reading({
   useEffect(() => {
     if (annotationsVersion === lastAnnotationsVersion.current) return;
     lastAnnotationsVersion.current = annotationsVersion;
-    if (view === "批注") void load("批注");
+    if (view === "批注") void load("批注", undefined, true);
   }, [annotationsVersion, view]);
 
-  async function load(next: string, number?: number) {
+  async function load(next: string, number?: number, silent = false) {
     const id = ++seq.current;
     setView(next);
-    setSelected([]);
-    setMessage(next && next !== "结论" ? "正在读取…" : "");
-    setItems([]);
-    setPage(null);
+    if (!silent) {
+      setSelected([]);
+      setMessage(next && next !== "结论" ? "正在读取…" : "");
+      setItems([]);
+      setPage(null);
+    }
     if (!next || next === "结论") return;
     try {
       if (next === "正文") {
@@ -69,6 +71,10 @@ export function Reading({
         const data = clone(await api.reading.annotations());
         if (id !== seq.current) return;
         setItems(data);
+        if (silent) {
+          const validKeys = new Set(data.map((a) => a.key));
+          setSelected((prev) => prev.filter((k) => validKeys.has(k)));
+        }
       }
       setMessage("");
     } catch (e) {
@@ -81,7 +87,7 @@ export function Reading({
     if (value === null || value === item.comment) return;
     try {
       await api.reading.edit(item.key, item.comment, value);
-      await load("批注");
+      await load("批注", undefined, true);
     } catch (e) {
       setMessage(String(e));
     }
@@ -89,7 +95,7 @@ export function Reading({
 
   async function remove() {
     try {
-      if (await api.reading.remove(selected)) await load("批注");
+      if (await api.reading.remove(selected)) await load("批注", undefined, true);
     } catch (e) {
       setMessage(String(e));
     }

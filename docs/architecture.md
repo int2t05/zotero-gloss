@@ -54,7 +54,7 @@ flowchart LR
 
 - **无 AI 原生增强**：`sdt-nav-patch.ts`、`sdt-reading.ts`、`sdt-formulas.ts` 与 `reading-role.ts` 仅依赖本地 DOM 与 Zotero 结构数据，未生成 AI 脉络也能工作。
 - **AI 文章脉络**：`outline.ts` 按附件维度缓存到 `kv`，流式解析 `outline-schema.ts`；侧栏位于 `src/core/ui/outline/`（`index.ts` 薄协调器、`reader-view.ts` 视图适配、`overlay.ts` SVG 叠加层、`tree-view.ts` 按文档生命周期创建的树视图、`native-sidebar.ts`、`menus.ts`、`types.ts`、`geometry-helpers.ts`、`dom-helpers.ts`）；纯几何/挖洞路径函数由 `test/outline-helpers.test.ts` 覆盖。
-- **统一语义色**：`src/shared/reading-colors.ts` 定义 8 种标准色与角色标签映射（背景 蓝 / 缺口 红 / 方法 紫 / 实验 黄 / 结果 橙 / 结论 绿 / 相关工作 洋红 / 补充 灰），贯穿脉络、划词、手动批注与 AI 批注。
+- **统一语义色**：`src/shared/reading-colors.ts` 定义锁定的 5 种标准色（黄 核心结论 / 蓝 背景与定义 / 紫 方法与机制 / 绿 证据与结果 / 红 缺口与局限）与三轴正交标签（章节 / 证据来源 / 可选动作，含单一来源 `AI_ASSIST_TAG`），贯穿脉络、划词、手动批注与 AI 批注。
 
 ## 4. 构建与测试
 
@@ -79,3 +79,5 @@ npm run build:public # 公开分发包（不包含 .env API Key）
 - [0006 — GitHub Releases `updates.json` update channel](./adr/0006-github-releases-updates-json.md)
 - [0007 — In-house UI primitives & design tokens](./adr/0007-in-house-ui-primitives-and-tokens.md)
 - [0008 — Isolated Profile + Linux `Xvfb` GUI smoke testing](./adr/0008-isolated-xvfb-gui-smoke-testing.md)
+- [0009 — Pluggable enhancements and scoped fs](./adr/0009-pluggable-enhancements-and-scoped-fs.md)
+- [0010 — Five-color orthogonal tags and methodology-driven Outline](./adr/0010-five-color-orthogonal-tags-and-methodology-outline.md)

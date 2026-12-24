@@ -3,7 +3,7 @@
  * 视图适配、SVG 叠加层与脉络树视图分别由 `reader-view.ts`、`overlay.ts`、`tree-view.ts` 承担；
  * 本模块仅负责生命周期编排、原生侧栏/悬浮布局、头部与菜单交互、快捷悬浮卡及事件接线。
  */
-import { buildOrthogonalTags, readingColors } from "../../../shared/reading-colors";
+import { AI_ASSIST_TAG, buildOrthogonalTags, readingColors } from "../../../shared/reading-colors";
 import { saveRegionHighlight, sortIndex } from "../../annotate";
 import { getPref, getSettings, saveSettings, setPref, type QuickAction } from "../../config";
 import type { ContextTracker, PaperContext } from "../../context";
@@ -764,7 +764,7 @@ export class OutlineGutter {
       if (
         !this.win.confirm(
           counts +
-            "\n\n按主题添加高亮、标签和解读。仅补齐「AI辅助」高亮的空评论，保留已有评论。\n\n导入当前论文？",
+            `\n\n按主题添加高亮、标签和解读。仅补齐「${AI_ASSIST_TAG}」高亮的空评论，保留已有评论。\n\n导入当前论文？`,
         )
       )
         return;
@@ -1423,7 +1423,7 @@ export class OutlineGutter {
       const tags = buildOrthogonalTags({
         ...(node?.sectionRef ? { section: node.sectionRef } : {}),
         ...(node?.evidenceType ? { evidence: node.evidenceType } : {}),
-        actions: ["AI辅助"],
+        actions: [AI_ASSIST_TAG],
       });
       const comment =
         node?.anchors.find((a) => a.page === region.pageIndex + 1 && a.quote === region.query)

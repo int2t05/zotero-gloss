@@ -1,3 +1,5 @@
+import { AI_ASSIST_TAG } from "../shared/reading-colors";
+
 const PREFIX = "extensions.gloss.";
 
 export interface QuickAction {
@@ -103,7 +105,7 @@ const DEFAULTS: Omit<Settings, "quickActions"> = {
   braveKey: "",
   searxngUrl: "",
   annotationColor: "#a28ae5",
-  annotationTag: "AI辅助",
+  annotationTag: AI_ASSIST_TAG,
   autoConclusion: true,
   outlineModel: "",
   outlineThinking: "medium",

@@ -1,11 +1,11 @@
 /**
  * 仓库机械规范检查脚本：
  * 1. 禁止旧命名空间与品牌硬编码紫色回流；
- * 2. 禁止过程性文档进入 docs/；
+ * 2. 禁止过程性文档进入 docs/，拦截已退役标识与 Markdown 相对死链；
  * 3. 对 src/ 下的 TypeScript 文件执行显式 any 棘轮上限（只降不升）；
  * 4. 禁止 src/web/ 回流 window.alert()，并禁止 chat.tsx / quick.tsx 回流原生 <select> / <details>。
  */
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import ts from "typescript";
@@ -25,6 +25,11 @@ const SKIP_REL_PATHS = new Set([
 // 旧命名空间与已清理的品牌紫蓝主题色
 const FORBIDDEN_PATTERN =
   /coread|zoteropi|zotero-pi-agent|\.zp-|--zp-|\.zpo-|--zpo-|\.zpi-|--zpi-|coread\.doosam\.uk|#6d5bd0|#a497ff/gi;
+
+// 已退役的旧批注工具、旧脉络关系样式与旧 8 色语义标识（跳过 docs/adr/ 与 test/）
+const RETIRED_PATTERN =
+  /create_note_annotation|createNoteAnnotation|\.glo-rel-contrasts|\b(?:magenta|orange)\b|洋红/g;
+const MARKDOWN_LINK_PATTERN = /\[[^\]]*\]\(([^)#?\s]+)(?:[?#][^)]*)?\)/g;
 
 // docs/ 仅保留正式长期文档，拦截常见过程性文件名
 const PROCESS_DOC_PATTERN = /(^|[-_.])(plan|spec|ticket|todo|wip|notes)([-_.]|\.md$)/i;
@@ -193,12 +198,50 @@ function runCli() {
     }
   }
 
-  // 2. docs/ 过程性文档命名检查
+  // 2. docs/ 过程性文档命名检查 + 已退役标识检查 + Markdown 相对死链检查
+  const mdFiles = ["AGENTS.md", "CODING_STANDARDS.md", "README.md", "GLOSSARY.md"];
   for (const rel of walk("docs")) {
     if (path.extname(rel) !== ".md") continue;
+    mdFiles.push(rel);
     const base = path.basename(rel);
     if (PROCESS_DOC_PATTERN.test(base)) {
       errors.push(`[process-doc] ${rel} 疑似过程性文档，请改放 GitHub Issues`);
+    }
+  }
+  const adrPrefix = path.join("docs", "adr") + path.sep;
+  for (const dir of ["src", "addon", "docs"]) {
+    for (const rel of walk(dir)) {
+      if (rel.startsWith(adrPrefix)) continue;
+      const ext = path.extname(rel);
+      if (!TEXT_EXTS.has(ext) && ext !== ".md") continue;
+      const lines = readFileSync(path.join(ROOT, rel), "utf8").split(/\r?\n/);
+      for (let i = 0; i < lines.length; i++) {
+        RETIRED_PATTERN.lastIndex = 0;
+        const match = RETIRED_PATTERN.exec(lines[i]);
+        if (match) {
+          errors.push(`[retired] ${rel}:${i + 1} 命中已退役标识 "${match[0]}"`);
+        }
+      }
+    }
+  }
+  for (const rel of mdFiles) {
+    const full = path.join(ROOT, rel);
+    if (!existsSync(full)) continue;
+    const baseDir = path.dirname(full);
+    const lines = readFileSync(full, "utf8").split(/\r?\n/);
+    for (let i = 0; i < lines.length; i++) {
+      MARKDOWN_LINK_PATTERN.lastIndex = 0;
+      let match = MARKDOWN_LINK_PATTERN.exec(lines[i]);
+      while (match) {
+        const rawTarget = match[1];
+        if (!/^(?:[a-z][a-z0-9+.-]*:|\/)/i.test(rawTarget)) {
+          const resolved = path.resolve(baseDir, rawTarget);
+          if (!existsSync(resolved)) {
+            errors.push(`[dead-link] ${rel}:${i + 1} 链接目标不存在: "${rawTarget}"`);
+          }
+        }
+        match = MARKDOWN_LINK_PATTERN.exec(lines[i]);
+      }
     }
   }
 
