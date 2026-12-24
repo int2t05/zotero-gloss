@@ -1,5 +1,5 @@
 /**
- * 文章脉络侧栏的模型条与下拉菜单渲染/定位模块（模型选择、思考强度、菜单定位）。
+ * 文章脉络侧栏的下拉菜单渲染/定位模块（模型选择、思考强度、菜单定位）。
  */
 import { refreshAgyModels } from "../../agents/agy";
 import { getSettings, saveSettings } from "../../config";
@@ -51,27 +51,26 @@ export function positionOutlineMenu(
   menu.style.top = `${top}px`;
 }
 
-/** 渲染脉络侧栏顶部模型与思考档位选择条。 */
-export function createModelBar(
+export function createModelControls(
   doc: Document,
   opts: {
-    configuredModel: string;
-    effectiveModel: string;
-    thinking: string;
-    curModel: ModelInfo | undefined;
-    fixedEffort: boolean;
     streaming: boolean;
-    onToggleModel: (btn: HTMLElement) => void;
-    onToggleThinking: (btn: HTMLElement) => void;
+    onModel: () => void;
+    onThinking: (model: ModelInfo | undefined) => void;
   },
 ): HTMLElement {
-  const displayName = opts.curModel ? opts.curModel.name : opts.effectiveModel || "选择模型";
+  const s = getSettings();
+  const effectiveModel = s.outlineModel || s.quickModel;
+  const curModel = listModels().find((m) => m.id === effectiveModel);
+  const displayName = curModel?.name || effectiveModel || "选择模型";
   const modelBtn = h(
     doc,
     "button",
     {
       class: "glo-model-btn",
-      title: `脉络分析模型：${displayName}（${opts.effectiveModel}）· 点击切换`,
+      title: opts.streaming
+        ? "分析中，暂时无法切换模型"
+        : `脉络分析模型：${displayName}（${effectiveModel}）· 点击切换`,
       ...(opts.streaming ? { disabled: "true" } : {}),
     },
     [
@@ -81,24 +80,26 @@ export function createModelBar(
   );
   modelBtn.addEventListener("click", (e) => {
     e.stopPropagation();
-    opts.onToggleModel(modelBtn);
+    opts.onModel();
   });
 
   let effortEl: HTMLElement;
-  if (opts.fixedEffort) {
+  if (curModel?.thinkingLevels.length === 0) {
     effortEl = h(doc, "span", {
       class: "glo-effort-fixed",
       title: "该模型思考档位固定，运行时自动省略 effort 参数",
       text: "固定",
     });
   } else {
-    const thinkLabel = THINKING_SHORT_LABELS[opts.thinking] || opts.thinking || "中";
+    const thinkLabel = THINKING_SHORT_LABELS[s.outlineThinking] || s.outlineThinking || "中";
     const btn = h(
       doc,
       "button",
       {
         class: "glo-effort-btn",
-        title: `脉络思考强度：${thinkLabel}（点击切换）`,
+        title: opts.streaming
+          ? "分析中，暂时无法切换思考强度"
+          : `脉络思考强度：${thinkLabel}（点击切换）`,
         ...(opts.streaming ? { disabled: "true" } : {}),
       },
       [
@@ -108,15 +109,12 @@ export function createModelBar(
     );
     btn.addEventListener("click", (e) => {
       e.stopPropagation();
-      opts.onToggleThinking(btn);
+      opts.onThinking(curModel);
     });
     effortEl = btn;
   }
 
-  return h(doc, "div", { class: "glo-modelbar", "data-custom": String(!!opts.configuredModel) }, [
-    modelBtn,
-    effortEl,
-  ]);
+  return h(doc, "div", { class: "glo-menu-controls" }, [modelBtn, effortEl]);
 }
 
 /** 填充模型选择菜单 DOM。 */

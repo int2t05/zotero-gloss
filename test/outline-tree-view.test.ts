@@ -466,9 +466,14 @@ test("跳转仅在重点句下方短暂显示细线", () => {
   assert.equal(guide.children.length, 0);
 });
 
-test("脉络顶栏开关控制常驻下划线且无悬浮工具条", () => {
+function setupGutter(status = "ready") {
+  const prefs = new Map<string, unknown>([
+    ["extensions.gloss.extraModels", "test-model"],
+    ["extensions.gloss.cliAgyEnabled", true],
+    ["extensions.gloss.cliAgyModels", "gemini-pro-orchestrator-neon"],
+  ]);
   const { OutlineGutter } = loadOutlineModule("index", {
-    Prefs: new Map(),
+    Prefs: prefs,
     Reader: { _readers: [{ itemID: 1, type: "pdf" }] },
     Items: { get: () => ({ libraryID: 1, key: "TEST" }) },
   });
@@ -481,14 +486,80 @@ test("脉络顶栏开关控制常驻下划线且无悬浮工具条", () => {
     cancelAnimationFrame() {},
   };
   const changes = { on: () => () => {} };
-  const state = () => ({ status: "ready", outline: { created: 1, sections: [] } });
+  const state = () => ({ status, outline: { created: 1, sections: [] } });
   const gutter = new OutlineGutter(
     win,
     { changes, state, load: async () => state() },
     { changes, get: () => ({ source: "reader", attachmentID: 1 }) },
   );
+  const root = doc.documentElement;
+  function more() {
+    const btn = root
+      .querySelector(".glo-head")
+      ?.querySelectorAll("button")
+      .find((b) => b.getAttribute("aria-label") === "脉络操作");
+    assert.ok(btn);
+    btn.click();
+    const menu = root.querySelector(".glo-menu");
+    assert.ok(menu);
+    return menu;
+  }
+  return { root, gutter, more };
+}
+
+test("单行顶栏仅从更多菜单切换脉络模型和思考强度，重开显示已选值", (t) => {
+  const { root, gutter, more } = setupGutter();
+  t.after(() => gutter.destroy());
+  assert.equal(root.querySelectorAll(".glo-head").length, 1);
+  assert.equal(root.querySelectorAll(".glo-modelbar").length, 0);
+  assert.equal(root.querySelectorAll(".glo-model-btn").length, 0);
+  const menu = more();
+  assert.equal(menu.hidden, false);
+  menu.querySelector(".glo-model-btn")?.click();
+  const model = menu.querySelectorAll("button").find((b) => b.textContent === "test-model");
+  assert.ok(model);
+  model.click();
+  assert.equal(menu.hidden, true);
+  assert.equal(more().querySelector(".glo-model-label")?.textContent, "test-model");
+  menu.querySelector(".glo-effort-btn")?.click();
+  const high = menu.querySelectorAll("button").find((b) => b.textContent === "高");
+  assert.ok(high);
+  high.click();
+  assert.equal(menu.hidden, true);
+  assert.match(more().querySelector(".glo-effort-btn")?.textContent ?? "", /高/);
+  assert.equal(more().hidden, true);
+});
+
+test("生成前可切换到固定思考档位模型，菜单不提供切档入口", (t) => {
+  const { gutter, more } = setupGutter("idle");
+  t.after(() => gutter.destroy());
+  const menu = more();
+  assert.doesNotMatch(menu.textContent, /导入为批注|重新分析/);
+  menu.querySelector(".glo-model-btn")?.click();
+  const fixed = menu
+    .querySelectorAll("button")
+    .find((b) => b.textContent.includes("gemini-pro-orchestrator-neon"));
+  assert.ok(fixed);
+  fixed.click();
+  assert.match(more().querySelector(".glo-effort-fixed")?.getAttribute("title") ?? "", /档位固定/);
+  assert.equal(menu.querySelector(".glo-effort-btn"), null);
+});
+
+test("分析中更多菜单禁用模型和思考强度并提示原因", (t) => {
+  const { gutter, more } = setupGutter("loading");
+  t.after(() => gutter.destroy());
+  const menu = more();
+  for (const selector of [".glo-model-btn", ".glo-effort-btn"]) {
+    const btn = menu.querySelector(selector);
+    assert.ok(btn);
+    assert.ok(btn.getAttribute("disabled") !== null);
+    assert.match(btn.getAttribute("title") ?? "", /分析中/);
+  }
+});
+
+test("脉络顶栏开关控制常驻下划线且无悬浮工具条", () => {
+  const { root, gutter } = setupGutter();
   try {
-    const root = doc.documentElement;
     const toggle = () => {
       const btn = root.querySelector(".glo-marks-toggle");
       assert.ok(btn);

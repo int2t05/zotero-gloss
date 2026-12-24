@@ -7,7 +7,7 @@ import { AI_ASSIST_TAG } from "../../../shared/reading-colors";
 import { getPref, getSettings, saveSettings, setPref } from "../../config";
 import type { ContextTracker, PaperContext } from "../../context";
 import { globalEvents } from "../../events";
-import { listModels, type ModelInfo } from "../../llm";
+import type { ModelInfo } from "../../llm";
 import { resolveAnchor, type OutlineService, type OutlineState } from "../../outline";
 import { prepareImport, saveImport } from "../../outline-import";
 import { outlineToMarkdown, type OutlineAnchor, type PaperOutline } from "../../outline-schema";
@@ -20,7 +20,7 @@ import { saveReadingFile } from "../save-file";
 import { SdtLightbox } from "../sdt-lightbox";
 import { isInsideBox } from "./geometry-helpers";
 import {
-  createModelBar,
+  createModelControls,
   populateModelMenu,
   populateThinkingMenu,
   positionOutlineMenu,
@@ -42,8 +42,6 @@ interface DocShell {
   treeView: OutlineTreeView;
   headEl: HTMLElement | null;
   headSig: string;
-  modelBarEl: HTMLElement | null;
-  modelSig: string;
   progress: { key: string; el: HTMLElement; stage: HTMLElement; skeleton: HTMLElement } | null;
   think: { el: HTMLElement; body: HTMLElement } | null;
   oneEl: HTMLElement | null;
@@ -116,7 +114,6 @@ export class OutlineGutter {
       globalEvents.on((ev) => {
         if (ev.type === "settings-changed" && this.ctx) {
           this.width = getSettings().outlineWidth;
-          this.shell.modelSig = "";
           this.shell.renderedKey = "";
           this.render(this.service.state(this.ctx.ref));
         }
@@ -144,8 +141,6 @@ export class OutlineGutter {
       treeView,
       headEl: null,
       headSig: "",
-      modelBarEl: null,
-      modelSig: "",
       progress: null,
       think: null,
       oneEl: null,
@@ -274,13 +269,7 @@ export class OutlineGutter {
   private onDocDown = (e: Event): void => {
     if (!this.menuKind) return;
     const t = e.target as Node | null;
-    if (
-      t &&
-      (this.menu.contains(t) ||
-        this.shell.headEl?.contains(t) ||
-        this.shell.modelBarEl?.contains(t))
-    )
-      return;
+    if (t && (this.menu.contains(t) || this.shell.headEl?.contains(t))) return;
     this.closeMenu();
   };
 
@@ -595,32 +584,6 @@ export class OutlineGutter {
 
   // ------------------------------------------------------------------ 菜单与操作
 
-  private buildModelBar(
-    configuredModel: string,
-    effectiveModel: string,
-    thinking: string,
-    curModel: ModelInfo | undefined,
-    fixedEffort: boolean,
-    streaming: boolean,
-  ): HTMLElement {
-    return createModelBar(this.shell.doc, {
-      configuredModel,
-      effectiveModel,
-      thinking,
-      curModel,
-      fixedEffort,
-      streaming,
-      onToggleModel: (btn) => {
-        if (this.menuKind === "model") this.closeMenu();
-        else this.openModelMenu(btn);
-      },
-      onToggleThinking: (btn) => {
-        if (this.menuKind === "thinking") this.closeMenu();
-        else this.openThinkingMenu(btn, curModel);
-      },
-    });
-  }
-
   private placeMenu(anchor: HTMLElement, minWidth = 220): void {
     positionOutlineMenu(
       this.win,
@@ -632,7 +595,7 @@ export class OutlineGutter {
     );
   }
 
-  private openActions(anchor: HTMLElement): void {
+  private openActions(anchor: HTMLElement, status: OutlineState["status"]): void {
     if (this.menuKind === "actions") {
       this.closeMenu();
       return;
@@ -648,6 +611,18 @@ export class OutlineGutter {
       this.menu.append(button);
     };
     const sep = () => this.menu.append(h(this.doc, "div", { class: "glo-menu-sep" }));
+    this.menu.append(
+      createModelControls(this.doc, {
+        streaming: status === "loading",
+        onModel: () => this.openModelMenu(anchor),
+        onThinking: (model) => this.openThinkingMenu(anchor, model),
+      }),
+    );
+    if (status !== "ready") {
+      this.placeMenu(anchor, 160);
+      return;
+    }
+    sep();
     if (!this.sidebarMounted) {
       const s = getSettings();
       const right = s.outlineSide === "right";
@@ -735,10 +710,7 @@ export class OutlineGutter {
     populateModelMenu(this.doc, this.menu, {
       closeMenu: () => this.closeMenu(),
       reopenMenu: () => {
-        if (this.menuKind === "model" && this.shell.modelBarEl) {
-          const btn = this.shell.modelBarEl.querySelector(".glo-model-btn") as HTMLElement | null;
-          if (btn) this.openModelMenu(btn);
-        }
+        if (this.menuKind === "model") this.openModelMenu(anchor);
       },
     });
     this.placeMenu(anchor, 240);
@@ -756,12 +728,7 @@ export class OutlineGutter {
     const shell = this.shell;
     const pk = this.ctx ? paperKey(this.ctx.ref) : "";
     const s = getSettings();
-    const models = listModels();
-    const effId = s.outlineModel || s.quickModel;
-    const curModel = models.find((m) => m.id === effId);
-    const fixedEffort = !!curModel && curModel.thinkingLevels.length === 0;
     const hasRmBtn = !!getReadingModeButton(this.reader);
-    const modelSig = `${s.outlineModel}|${s.quickModel}|${s.outlineThinking}|${state.status === "loading"}|${models.map((m) => `${m.id}:${m.thinkingLevels.join(",")}`).join(";")}`;
     const detail =
       state.status === "ready"
         ? state.outline.created
@@ -772,7 +739,7 @@ export class OutlineGutter {
             : "";
     const dockSide = s.outlineSide === "right" ? "right" : "left";
     const inSidebar = this.sidebarMounted;
-    const key = `${pk}|${state.status}|${detail}|${modelSig}|${this.view.viewMode}|${hasRmBtn}|${dockSide}|${inSidebar}`;
+    const key = `${pk}|${state.status}|${detail}|${this.view.viewMode}|${hasRmBtn}|${dockSide}|${inSidebar}`;
     if (key === shell.renderedKey) return;
     shell.renderedKey = key;
 
@@ -786,20 +753,9 @@ export class OutlineGutter {
 
     const headSig = `${pk}|${state.status}|${this.marksOn()}|${this.view.viewMode}|${hasRmBtn}|${dockSide}|${inSidebar}`;
     if (shell.headSig !== headSig || !shell.headEl) {
+      this.closeMenu();
       shell.headSig = headSig;
       shell.headEl = this.buildHeader(doc, state, hasRmBtn, dockSide, inSidebar);
-    }
-
-    if (shell.modelSig !== modelSig || !shell.modelBarEl) {
-      shell.modelSig = modelSig;
-      shell.modelBarEl = this.buildModelBar(
-        s.outlineModel,
-        effId,
-        s.outlineThinking,
-        curModel,
-        fixedEffort,
-        streaming,
-      );
     }
 
     let status: HTMLElement | null = null;
@@ -875,7 +831,6 @@ export class OutlineGutter {
 
     const parts = [
       shell.headEl,
-      shell.modelBarEl,
       status,
       think,
       shell.oneEl,
@@ -941,11 +896,9 @@ export class OutlineGutter {
       swap.setAttribute("aria-label", nextSide === "right" ? "停靠到右侧" : "停靠到左侧");
       head.append(swap);
     }
-    if (state.status === "ready") {
-      const more = this.btn("⋯", "更多操作", () => this.openActions(more));
-      more.setAttribute("aria-label", "脉络操作");
-      head.append(more);
-    }
+    const more = this.btn("⋯", "更多操作", () => this.openActions(more, state.status));
+    more.setAttribute("aria-label", "脉络操作");
+    head.append(more);
     head.append(
       this.btn(!inSidebar && dockSide === "right" ? "›" : "‹", "收起脉络", () =>
         this.setExpanded(false),

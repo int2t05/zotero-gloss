@@ -44,7 +44,8 @@
 }
 .glo-sidebar-host .glo-head {
   cursor: default;
-  padding: 6px 6px 4px 8px;
+  padding: 0 6px;
+  min-height: var(--toolbar-height, 32px);
 }
 .glo-sidebar-host .glo-btn {
   opacity: 0.72;
@@ -52,9 +53,6 @@
 .glo-sidebar-host .glo-gutter:hover .glo-btn,
 .glo-sidebar-host .glo-btn:hover {
   opacity: 1;
-}
-.glo-sidebar-host .glo-modelbar {
-  padding: 0 8px 5px 8px;
 }
 .glo-sidebar-host .glo-one {
   margin: 0 8px 6px;
@@ -126,7 +124,7 @@
 }
 
 .glo-head {
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   flex: 0 0 auto;
   display: flex;
   align-items: center;
@@ -861,14 +859,12 @@
   stroke-opacity: 0.55;
 }
 
-/* ---------------------------------------------------------------- model & effort bar */
-.glo-modelbar {
-  flex: 0 0 auto;
+/* ---------------------------------------------------------------- menu */
+.glo-menu-controls {
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 0 8px 5px 10px;
-  border-bottom: 1px solid var(--glo-line);
+  padding: 4px;
 }
 .glo-model-btn,
 .glo-effort-btn {
@@ -890,6 +886,10 @@
 }
 .glo-model-btn {
   flex: 1 1 auto;
+}
+.glo-effort-btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 .glo-model-btn:hover:not([disabled]),
 .glo-effort-btn:hover:not([disabled]) {
