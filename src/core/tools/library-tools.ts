@@ -160,9 +160,11 @@ export function libraryTools(ctx: ToolContext): Tool[] {
       const ids: number[] = await Zotero.DB.columnQueryAsync(
         `SELECT IA.itemID FROM itemAnnotations IA
          JOIN items I USING (itemID)
+         LEFT JOIN itemAttachments ATT ON ATT.itemID = IA.parentItemID
          WHERE I.libraryID = ?
            AND I.itemID NOT IN (SELECT itemID FROM deletedItems)
            AND (IA.parentItemID IS NULL OR IA.parentItemID NOT IN (SELECT itemID FROM deletedItems))
+           AND (ATT.parentItemID IS NULL OR ATT.parentItemID NOT IN (SELECT itemID FROM deletedItems))
            AND (IA.text LIKE ? OR IA.comment LIKE ?)
          LIMIT ?`,
         [ctx.paper.libraryID, like, like, Math.min(p.limit || 30, 100)],

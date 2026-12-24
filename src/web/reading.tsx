@@ -42,6 +42,11 @@ export function Reading({
   const [savingEdit, setSavingEdit] = useState(false);
   const seq = useRef(0);
   const lastAnnotationsVersion = useRef(annotationsVersion);
+  const editInputRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    if (editingKey) editInputRef.current?.focus();
+  }, [editingKey]);
 
   useEffect(() => {
     if (!conclusion && view === "结论") void load("正文");
@@ -371,6 +376,7 @@ export function Reading({
                       {editingKey === a.key ? (
                         <div class="reading-edit">
                           <textarea
+                            ref={editInputRef}
                             class="reading-edit-input"
                             aria-label="编辑批注评论"
                             rows={3}

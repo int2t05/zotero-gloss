@@ -27,7 +27,9 @@ export function Collapsible({
         type="button"
         class="gl-collapsible-trigger"
         aria-expanded={isOpen}
-        onClick={() => setExpanded((v) => !v)}
+        onClick={() => {
+          if (!forceOpen) setExpanded((v) => !v);
+        }}
       >
         <Icon name={isOpen ? "chevronDown" : "chevronRight"} size={13} />
         <span>{summary}</span>
