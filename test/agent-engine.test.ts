@@ -265,6 +265,20 @@ describe("CliEventTranslator", () => {
     assert.equal(msgs[1].content[0].text, "(no output)");
     assert.deepEqual(msgs[1].details, { native: true });
   });
+
+  it("surfaces CLI notice events as visible assistant text instead of dropping them", () => {
+    const tr = new CliEventTranslator({ provider: "agy", modelId: "agy:default", now: () => 500 });
+    const events: any[] = [];
+    events.push(...tr.start());
+    events.push(...tr.handleCliEvent({ type: "notice", message: "rate limit warning" }));
+    events.push(...tr.finish());
+
+    const msgs = collectCommitted(events);
+    assert.equal(msgs.length, 1);
+    assert.equal(msgs[0].role, "assistant");
+    const text = msgs[0].content.map((b: any) => b.text).join("");
+    assert.match(text, /rate limit warning/);
+  });
 });
 
 describe("proc timeout & PATH cache helpers", () => {

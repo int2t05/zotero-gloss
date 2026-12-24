@@ -145,8 +145,13 @@ export function libraryTools(ctx: ToolContext): Tool[] {
     async execute(_id, p) {
       const like = `%${p.query.replace(/[%_]/g, "")}%`;
       const ids: number[] = await Zotero.DB.columnQueryAsync(
-        `SELECT IA.itemID FROM itemAnnotations IA JOIN items I USING (itemID)
-         WHERE I.libraryID = ? AND (IA.text LIKE ? OR IA.comment LIKE ?) LIMIT ?`,
+        `SELECT IA.itemID FROM itemAnnotations IA
+         JOIN items I USING (itemID)
+         WHERE I.libraryID = ?
+           AND I.itemID NOT IN (SELECT itemID FROM deletedItems)
+           AND (IA.parentItemID IS NULL OR IA.parentItemID NOT IN (SELECT itemID FROM deletedItems))
+           AND (IA.text LIKE ? OR IA.comment LIKE ?)
+         LIMIT ?`,
         [ctx.paper.libraryID, like, like, Math.min(p.limit || 30, 100)],
       );
       if (!ids?.length) return ok(`No annotations match "${p.query}".`, { count: 0 });

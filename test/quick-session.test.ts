@@ -286,3 +286,35 @@ test("SessionManager.create 在 activate: false 时不覆盖活跃会话指针",
   assert.equal(second.id, "s_new_2");
   assert.equal(await mgr.activeSessionId(ref, false), "s_new_1");
 });
+
+test("QuickService.saveAsAnnotation 在附件缺失或已删除时抛出明确错误", async () => {
+  const prevZotero = (globalThis as any).Zotero;
+  const items = new Map<number, any>([[10, { libraryID: 1, parentKey: "PAPER1", deleted: false }]]);
+  (globalThis as any).Zotero = {
+    Items: { get: (id: number) => items.get(id) ?? null },
+  };
+  try {
+    const { QuickService } = await loadQuickService();
+    const sessions = {
+      create: async () => ({ id: "q1" }),
+      open: async () => ({ send: async () => 0 }),
+      remove: async () => {},
+    };
+    const quick = new QuickService(sessions as any);
+    quick.startImage(
+      10,
+      { pageIndex: 0, pageLabel: "1", rect: [0, 0, 10, 10], data: "", mimeType: "image/png" },
+      "ANN1",
+    );
+
+    // 附件被移入垃圾桶
+    items.set(10, { libraryID: 1, parentKey: "PAPER1", deleted: true });
+    await assert.rejects(() => quick.saveAsAnnotation("笔记内容"), /附件不存在或已被删除/);
+
+    // 附件已被彻底移除
+    items.delete(10);
+    await assert.rejects(() => quick.saveAsAnnotation("笔记内容"), /附件不存在或已被删除/);
+  } finally {
+    (globalThis as any).Zotero = prevZotero;
+  }
+});

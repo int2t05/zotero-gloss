@@ -76,6 +76,11 @@ export class CliEventTranslator {
         e.isError,
       );
     }
+    if (e.type === "notice") {
+      const msg = e.message.trim();
+      if (!msg) return [];
+      return this.appendBlock("text", `\n\n> **提示：** ${msg}\n\n`);
+    }
     return [];
   }
 

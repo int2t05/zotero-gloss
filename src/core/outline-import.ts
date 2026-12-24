@@ -7,13 +7,18 @@ import { buildCharIndex, findUniqueMatch, getRangeRects, normalizeForMatch } fro
 import {
   AI_ASSIST_TAG,
   buildOrthogonalTags,
+  normalizeTag,
   readingColors,
   ROLE_COLORS,
   SECTION_COLORS,
 } from "../shared/reading-colors";
 
-function hasAiTag(ann: { getTags?: () => Array<{ tag?: string }> }): boolean {
-  return ann.getTags?.().some((t) => t.tag === AI_ASSIST_TAG) ?? false;
+function aiTag(): string {
+  return normalizeTag(getSettings().annotationTag) || AI_ASSIST_TAG;
+}
+
+function hasAiTag(ann: { getTags?: () => Array<{ tag?: string }> }, tag: string): boolean {
+  return ann.getTags?.().some((t) => t.tag === tag) ?? false;
 }
 
 type Highlight = Parameters<typeof saveRegionHighlight>[1] & {
@@ -33,6 +38,7 @@ export async function prepareImport(reader: any, outline: PaperOutline) {
   if (!attachment?.isPDFAttachment() || !attachment.isEditable())
     throw new Error("当前 PDF 不允许添加批注");
   const colors = readingColors(getSettings().readingColors);
+  const tag = aiTag();
   const sectionTitles = new Map(sectionDefs(outline.kind).map((def) => [def.key, def.title]));
   const existingKeys = new Map<string, any>();
   for (const ann of attachment.getAnnotations()) {
@@ -115,7 +121,7 @@ export async function prepareImport(reader: any, outline: PaperOutline) {
           old.annotationComment?.trim() ||
           old.annotationIsExternal ||
           !old.isEditable?.() ||
-          !hasAiTag(old))
+          !hasAiTag(old, tag))
       ) {
         existing++;
         continue;
@@ -124,7 +130,7 @@ export async function prepareImport(reader: any, outline: PaperOutline) {
       const tags = buildOrthogonalTags({
         ...(sectionLabel ? { section: sectionLabel } : {}),
         ...(node.evidenceType ? { evidence: node.evidenceType } : {}),
-        actions: [AI_ASSIST_TAG],
+        actions: [tag],
       });
       const prior = items.get(key);
       if (prior) {
@@ -162,6 +168,7 @@ export async function prepareImport(reader: any, outline: PaperOutline) {
 }
 
 export async function saveImport(plan: Awaited<ReturnType<typeof prepareImport>>): Promise<number> {
+  const tag = aiTag();
   let failed = 0;
   for (const item of plan.items) {
     try {
@@ -174,7 +181,7 @@ export async function saveImport(plan: Awaited<ReturnType<typeof prepareImport>>
           ann.annotationIsExternal ||
           !ann.isEditable() ||
           ann.annotationComment?.trim() ||
-          !hasAiTag(ann)
+          !hasAiTag(ann, tag)
         ) {
           failed++;
           continue;
