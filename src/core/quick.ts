@@ -3,7 +3,7 @@
  * stream) or agent actions (explain / summarize / ask) that run in an isolated
  * background session so they do not pollute the chat panel's active session.
  */
-import { colorRoles } from "../shared/reading-colors";
+import { buildOrthogonalTags, colorRoles } from "../shared/reading-colors";
 import { quotePrompt, translationPrompt } from "./selection-prompt";
 import { getSettings, type QuickAction } from "./config";
 import { saveReadingFile } from "./ui/save-file";
@@ -320,18 +320,17 @@ export class QuickService {
       if (this.job?.id === job.id) this.patch({ savedAnnotationKey: key, annotationKey: key });
       return key;
     }
-    const semantic = Object.hasOwn(colorRoles, role)
-      ? colorRoles[role as keyof typeof colorRoles]
-      : "";
-    const tags = [getSettings().annotationTag, semantic, ...labels.split(/[,，]/)]
-      .map((t) => t.trim())
-      .filter(Boolean);
+    const hasColor = Boolean(role && Object.hasOwn(colorRoles, role));
+    const tags = buildOrthogonalTags({
+      extra: labels.split(/[,，]/),
+      includeAiTag: getSettings().annotationTag,
+    });
     const key = await saveSelectionAsHighlight(
       att,
       job.selection,
       markdown,
-      semantic ? role : undefined,
-      { type: "highlight", tags: [...new Set(tags)] },
+      hasColor ? role : undefined,
+      { type: "highlight", tags },
     );
     if (this.job?.id === job.id) this.patch({ savedAnnotationKey: key });
     return key;

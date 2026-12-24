@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  COMMENT_LIMIT,
   commentProblems,
   latexToUnicode,
   markdownToComment,
@@ -48,9 +49,22 @@ test("markdownToComment flattens tables and code fences", () => {
   assert.equal(markdownToComment("```\nx = 1\n```"), "x = 1");
 });
 
-test("commentProblems flags long or structured comments", () => {
-  assert.deepEqual(commentProblems("简短的解释，含 $x^2$。"), []);
-  assert.ok(commentProblems("长".repeat(400))[0]?.startsWith("too long"));
+test("commentProblems flags long, structured, or process-log comments", () => {
+  assert.equal(COMMENT_LIMIT, 80);
+  assert.deepEqual(commentProblems("[结论] 简短解释，含 $x^2$。"), []);
+  assert.ok(commentProblems("长".repeat(81))[0]?.startsWith("too long"));
+  assert.ok(
+    commentProblems("[方法] 合并自第 2 节").some((x) => x.includes("process-log")),
+    "rejects 合并",
+  );
+  assert.ok(
+    commentProblems("[定位] 锚点在此句").some((x) => x.includes("process-log")),
+    "rejects 锚点",
+  );
+  assert.ok(
+    commentProblems("[笔记] 重述作者观点").some((x) => x.includes("process-log")),
+    "rejects 重述",
+  );
   const p = commentProblems("# Title\n| a | b |\n$$x$$");
   assert.ok(
     p.includes("no headings") &&

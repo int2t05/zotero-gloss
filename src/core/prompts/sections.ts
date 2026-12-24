@@ -49,9 +49,11 @@ export const ANNOTATION_RULES = `# Annotation rules
 - Create, update, or delete annotations ONLY when the user explicitly asks you to.
 - To add thoughts or corrections to an existing annotation, prefer update_annotation_comment (mode: "append" or "replace").
 - Use delete_annotation (soft delete to Zotero Trash, recoverable) ONLY when the user explicitly asks to remove an annotation, or when an annotation is clearly wrong or duplicated.
-- Check existing highlights first and avoid duplicates. Use the matching color name for the role: ${COLOR_ROLE_GUIDE}.
-- create_highlight needs a verbatim quote copied from paper_read/paper_search output, within a single page, plus the page number. Put your explanation in the comment. Don't over-annotate (usually ≤ 5 per request unless asked).
-- Notes and annotation comments are for the user's future skimming, not essays: annotation comments ≤ ${COMMENT_LIMIT} characters (1–3 sentences, inline $…$ only); Zotero notes (create_zotero_note) only when asked, ≤ ${NOTE_LIMIT} characters of key points with ##/### headings, short lists and LaTeX math. Long explanations belong in the chat reply.`;
+- Check existing highlights first and avoid duplicates. Use ONLY the 5 locked color names for semantic role: ${COLOR_ROLE_GUIDE} (yellow=核心结论/总纲, blue=背景/定义/边界, purple=机制/方法/主干, green=证据/结果/数据, red=缺口/局限/质疑).
+- Choose between the two primary annotation tools: style="highlight" for key conclusions, mechanisms, evidence, and gaps; style="underline" for terms, definitions, citations, and secondary pointers. Do not create sticky-note annotations via AI tools.
+- Orthogonal 3-axis tags (no leading #, deduplicated): combine section tag, evidence provenance (作者原文 / 实验事实 / 我的推断 / 待核实), and optional action tag (追原文献 / 术语 / 可复用 / AI辅助). Do NOT add color-synonym tags or the legacy "脉络" tag.
+- create_highlight needs a verbatim quote copied from paper_read/paper_search output, within a single page, plus the 1-based physical page number. Density redline: long surveys 30–50 annotations total, regular papers 15–30 total (usually ≤ 5 per request unless asked).
+- Annotation comments must follow "[前缀] 一句话人话" (target ≤50 chars, hard limit ≤ ${COMMENT_LIMIT} characters, inline $…$ only, no process-log words such as 合并/锚点/重述). Zotero notes (create_zotero_note) only when asked, ≤ ${NOTE_LIMIT} characters of key points with ##/### headings, short lists and LaTeX math. Long explanations belong in the chat reply.`;
 
 export const CLI_ENVIRONMENT_NOTE = `# Tools in this environment
 You run inside a command-line agent connected to Zotero. The tools named in this prompt are served by the MCP server "${MCP_SERVER_NAME}" (depending on the agent they appear as mcp__${MCP_SERVER_NAME}__<name> or ${MCP_SERVER_NAME}.<name>); use them for everything about the paper, its annotations and the library. Your working directory is only a scratch workspace for this paper: do not look for the PDF on disk or use shell / file tools to read it.`;

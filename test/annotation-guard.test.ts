@@ -334,7 +334,7 @@ async function loadAnnotateHarness(
   const stubs = new Map<string, string>([
     [
       "./config",
-      `export const getSettings = () => ({ annotationColor: "#a28ae5", annotationTag: "AI", readingColors: {} });`,
+      `export const getSettings = () => ({ annotationColor: "#a28ae5", annotationTag: "AI辅助", readingColors: "{}" });`,
     ],
     [
       "./paper",
@@ -407,18 +407,24 @@ async function loadAnnotateHarness(
   ) as Promise<{
     createHighlight: (
       item: unknown,
-      opts: { quote: string; page?: number; comment?: string },
+      opts: {
+        quote: string;
+        page?: number;
+        comment?: string;
+        color?: string;
+        type?: "highlight" | "underline";
+        tags?: string[];
+      },
     ) => Promise<{
       key: string;
       pageLabel: string;
       pageIndex: number;
+      pageCount: number;
+      totalCount: number;
       text: string;
       overlaps?: { key: string; pageLabel: string; text: string }[];
     }>;
-    createNoteAnnotation: (
-      item: unknown,
-      opts: { comment: string; page?: number; nearText?: string },
-    ) => Promise<{ key: string; pageLabel: string; pageIndex: number }>;
+    createNoteAnnotation?: unknown;
     deleteAnnotation: (
       libraryID: number,
       key: string,
@@ -452,21 +458,7 @@ describe("annotate explicit page guard and overlap reporting", () => {
       },
     );
     assert.equal(saved.length, 0);
-
-    await assert.rejects(
-      () =>
-        mod.createNoteAnnotation(att, {
-          comment: "note",
-          nearText: "unique target phrase",
-          page: 1,
-        }),
-      (err: Error) => {
-        assert.match(err.message, /第 1 页/);
-        assert.match(err.message, /2/);
-        return true;
-      },
-    );
-    assert.equal(saved.length, 0);
+    assert.equal(mod.createNoteAnnotation, undefined, "createNoteAnnotation must be removed");
   });
 
   it("throws out-of-range error for invalid explicit page and reports missing quote when no candidates exist", async () => {
@@ -503,9 +495,60 @@ describe("annotate explicit page guard and overlap reporting", () => {
     const r = await mod.createHighlight(att, { quote: "hello world", page: 1 });
     assert.equal(r.pageLabel, "1");
     assert.equal(r.pageIndex, 0);
+    assert.equal(r.pageCount, 2);
+    assert.equal(r.totalCount, 2);
     assert.equal(r.overlaps?.length, 1);
     assert.equal(r.overlaps?.[0]?.key, "EXIST001");
     assert.equal(saved.length, 1);
+  });
+
+  it("reports non-deleted density counts and writes orthogonal tags without color synonyms or 脉络", async () => {
+    const saved: Record<string, unknown>[] = [];
+    const existing = [
+      {
+        key: "P1ALIVE",
+        deleted: false,
+        annotationPosition: JSON.stringify({ pageIndex: 0, rects: [[1, 1, 5, 5]] }),
+        isAnnotation: () => true,
+      },
+      {
+        key: "P1DEAD",
+        deleted: true,
+        annotationPosition: JSON.stringify({ pageIndex: 0, rects: [[1, 1, 5, 5]] }),
+        isAnnotation: () => true,
+      },
+      {
+        key: "P2ALIVE",
+        deleted: false,
+        annotationPosition: JSON.stringify({ pageIndex: 1, rects: [[1, 1, 5, 5]] }),
+        isAnnotation: () => true,
+      },
+    ];
+    const mod = await loadAnnotateHarness(
+      ["first page quote", "second page quote"],
+      ["i", "1"],
+      existing,
+      saved,
+    );
+    const att = { id: 10, isPDFAttachment: () => true, getAnnotations: () => existing };
+
+    const r = await mod.createHighlight(att, {
+      quote: "first page quote",
+      page: 1,
+      color: "yellow",
+      tags: [" #实验事实 ", "#方法", "实验事实"],
+    });
+    assert.equal(r.pageIndex, 0);
+    assert.equal(r.pageLabel, "i");
+    assert.equal(r.pageCount, 2);
+    assert.equal(r.totalCount, 3);
+    assert.equal(saved.length, 1);
+    const first = saved[0];
+    assert.ok(first);
+    const tags = (first["tags"] as { name: string }[]).map((t) => t.name);
+    assert.deepEqual(tags, ["实验事实", "方法", "AI辅助"]);
+    assert.equal(tags.includes("核心结论"), false);
+    assert.equal(tags.includes("脉络"), false);
   });
 
   it("soft-deletes annotation and returns summary with remaining same-page overlaps", async () => {

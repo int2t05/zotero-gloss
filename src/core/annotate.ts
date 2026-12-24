@@ -1,4 +1,4 @@
-import { colorRoles, readingColors } from "../shared/reading-colors";
+import { buildOrthogonalTags, normalizeTag, readingColors } from "../shared/reading-colors";
 /**
  * Create / update Zotero annotations from agent tool calls or the selection popup.
  */
@@ -40,13 +40,28 @@ export function sortIndex(pageIndex: number, charOffset: number, top: number): s
   ].join("|");
 }
 
-function aiTags(color?: string, extra?: string[]): { name: string }[] {
-  const tag = getSettings().annotationTag.trim();
-  const key = color?.trim().toLowerCase();
-  const role =
-    key && Object.hasOwn(colorRoles, key) ? colorRoles[key as keyof typeof colorRoles] : "";
-  const cleaned = (extra || []).map((t) => t.trim()).filter(Boolean);
-  return [...new Set([tag, role, ...cleaned].filter(Boolean))].map((name) => ({ name }));
+function aiTags(extra?: string[]): { name: string }[] {
+  return buildOrthogonalTags({
+    ...(extra ? { extra } : {}),
+    includeAiTag: getSettings().annotationTag,
+  }).map((name) => ({ name }));
+}
+
+/** 统计未删除批注的当前页数量与全文总数（均包含本次新创建的批注）。 */
+export function countAnnotationDensity(
+  existing: readonly { deleted?: boolean; annotationPosition?: string; isAnnotation?(): boolean }[],
+  pageIndex: number,
+): { pageCount: number; totalCount: number } {
+  let pageCount = 1;
+  let totalCount = 1;
+  for (const ann of existing) {
+    if (!ann || ann.deleted) continue;
+    if (ann.isAnnotation && !ann.isAnnotation()) continue;
+    totalCount++;
+    const pos = parsePositionRects(ann.annotationPosition);
+    if (pos && pos.pageIndex === pageIndex) pageCount++;
+  }
+  return { pageCount, totalCount };
 }
 
 async function pdfAttachmentOf(item: any): Promise<any> {
@@ -150,6 +165,8 @@ export interface CreatedAnnotation {
   key: string;
   pageLabel: string;
   pageIndex: number;
+  pageCount: number;
+  totalCount: number;
   text: string;
   attachmentID: number;
   overlaps?: AnnotationOverlapSummary[];
@@ -178,10 +195,12 @@ export async function createHighlight(
   const pageHeight = (loc.viewBox[3] ?? 0) - (loc.viewBox[1] ?? 0);
   const text = charsText(loc.chars, loc.start, loc.end);
   const pageLabel = await getPageLabel(loc.reader, loc.pageIndex);
+  const existing = loc.attachment.getAnnotations?.() || [];
   const overlaps = findOverlappingAnnotations(
     { pageIndex: loc.pageIndex, rects: loc.rects },
-    loc.attachment.getAnnotations?.() || [],
+    existing,
   );
+  const { pageCount, totalCount } = countAnnotationDensity(existing, loc.pageIndex);
   const json = {
     key: Zotero.DataObjectUtilities.generateKey(),
     type: opts.type === "underline" ? "underline" : "highlight",
@@ -191,77 +210,19 @@ export async function createHighlight(
     pageLabel,
     sortIndex: sortIndex(loc.pageIndex, loc.start, pageHeight - top),
     position: { pageIndex: loc.pageIndex, rects: loc.rects },
-    tags: aiTags(opts.color, opts.tags),
+    tags: aiTags(opts.tags),
   };
   await Zotero.Annotations.saveFromJSON(loc.attachment, json);
   return {
     key: json.key,
     pageLabel,
     pageIndex: loc.pageIndex,
+    pageCount,
+    totalCount,
     text,
     attachmentID: loc.attachment.id,
     overlaps,
   };
-}
-
-export async function createNoteAnnotation(
-  item: any,
-  opts: { comment: string; page?: number; nearText?: string; color?: string; tags?: string[] },
-): Promise<CreatedAnnotation> {
-  const attachment = await pdfAttachmentOf(item);
-  let pageIndex: number;
-  let rect: number[];
-  let offset = 0;
-  let reader: any;
-  let viewBox: number[];
-  if (opts.nearText) {
-    const loc = await locate(item, opts.nearText, opts.page);
-    reader = loc.reader;
-    pageIndex = loc.pageIndex;
-    viewBox = loc.viewBox;
-    offset = loc.start;
-    // Put the note in the page margin next to the matched line (left column → left margin).
-    const r = loc.rects[0];
-    const size = 22;
-    let minX = Infinity;
-    let maxX = -Infinity;
-    for (const ch of loc.chars) {
-      const rx1 = ch.rect[0];
-      const rx2 = ch.rect[2];
-      if (rx1 === undefined || rx2 === undefined) continue;
-      minX = Math.min(minX, rx1, rx2);
-      maxX = Math.max(maxX, rx1, rx2);
-    }
-    const vb0 = viewBox[0] ?? 0;
-    const vb2 = viewBox[2] ?? 0;
-    const mid = (vb0 + vb2) / 2;
-    const r0 = r?.[0] ?? vb0;
-    const r3 = r?.[3] ?? viewBox[3] ?? 0;
-    const x = r0 < mid ? Math.max(vb0 + 2, minX - size - 4) : Math.min(vb2 - size - 2, maxX + 4);
-    rect = [x, r3 - size, x + size, r3];
-  } else {
-    reader = await ensureReader(attachment.id);
-    const count = await getPageCount(reader);
-    pageIndex = Math.min(Math.max((opts.page ?? 1) - 1, 0), count - 1);
-    viewBox = (await getPageData(reader, pageIndex)).viewBox;
-    const vb0 = viewBox[0] ?? 0;
-    const vb3 = viewBox[3] ?? 0;
-    rect = [vb0 + 12, vb3 - 34, vb0 + 34, vb3 - 12];
-  }
-  rect = rect.map((v) => Math.round(v * 1000) / 1000);
-  const pageLabel = await getPageLabel(reader, pageIndex);
-  const json = {
-    key: Zotero.DataObjectUtilities.generateKey(),
-    type: "note",
-    comment: markdownToComment(opts.comment),
-    color: resolveColor(opts.color),
-    pageLabel,
-    sortIndex: sortIndex(pageIndex, offset, (viewBox[3] ?? 0) - (viewBox[1] ?? 0) - (rect[3] ?? 0)),
-    position: { pageIndex, rects: [rect] },
-    tags: aiTags(opts.color, opts.tags),
-  };
-  await Zotero.Annotations.saveFromJSON(attachment, json);
-  return { key: json.key, pageLabel, pageIndex, text: "", attachmentID: attachment.id };
 }
 
 /** Highlight an already-located passage (e.g. the key sentence of an outline jump). */
@@ -289,9 +250,7 @@ export async function saveRegionHighlight(
     pageLabel: r.pageLabel,
     sortIndex: sortIndex(r.pageIndex, r.start, (r.viewBox[3] ?? 0) - (r.viewBox[1] ?? 0) - top),
     position: { pageIndex: r.pageIndex, rects: r.rects },
-    tags: tags
-      ? [...new Set(tags.map((t) => t.trim()).filter(Boolean))].map((name) => ({ name }))
-      : aiTags(color),
+    tags: tags ? buildOrthogonalTags({ extra: tags }).map((name) => ({ name })) : aiTags(),
   };
   await Zotero.Annotations.saveFromJSON(attachment, json);
   return json.key;
@@ -318,7 +277,7 @@ export async function saveSelectionAsHighlight(
     pageLabel: selection.pageLabel || String(pageIndex + 1),
     sortIndex: selection.sortIndex || sortIndex(pageIndex, 0, 0),
     position: selection.position,
-    tags: manual ? manual.tags.map((name) => ({ name })) : aiTags(color),
+    tags: manual ? buildOrthogonalTags({ extra: manual.tags }).map((name) => ({ name })) : aiTags(),
   };
   await Zotero.Annotations.saveFromJSON(attachment, json);
   return json.key;
@@ -345,7 +304,9 @@ export async function saveImageAnnotation(
     sortIndex: sortIndex(img.pageIndex, 0, top),
     position: { pageIndex: img.pageIndex, rects: [img.rect] },
     tags:
-      formatted && settings.annotationTag.trim() ? [{ name: settings.annotationTag.trim() }] : [],
+      formatted && normalizeTag(settings.annotationTag)
+        ? [{ name: normalizeTag(settings.annotationTag) }]
+        : [],
   };
   await Zotero.Annotations.saveFromJSON(attachment, json);
   return json.key;

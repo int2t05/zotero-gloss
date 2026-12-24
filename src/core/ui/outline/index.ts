@@ -1429,7 +1429,7 @@ export class OutlineGutter {
       const role =
         (section === "abstract" && node && ROLE_COLORS[node.title]) ||
         SECTION_COLORS[section] ||
-        "gray";
+        "blue";
       const comment =
         node?.anchors.find((a) => a.page === region.pageIndex + 1 && a.quote === region.query)
           ?.comment ||
