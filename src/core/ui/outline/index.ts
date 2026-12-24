@@ -764,7 +764,7 @@ export class OutlineGutter {
       if (
         !this.win.confirm(
           counts +
-            "\n\n按主题添加高亮、标签和解读。仅补齐「脉络」高亮的空评论，保留已有评论。\n\n导入当前论文？",
+            "\n\n按主题添加高亮、标签和解读。仅补齐「AI辅助」高亮的空评论，保留已有评论。\n\n导入当前论文？",
         )
       )
         return;
