@@ -47,7 +47,7 @@ function userImages(m: any): ImageContent[] {
 }
 
 /** Compact text transcript for handing earlier turns to a CLI session that hasn't seen them. */
-export function transcriptForContext(messages: any[], maxChars = 16000): string {
+function transcriptForContext(messages: any[], maxChars = 16000): string {
   const lines: string[] = [];
   for (const m of messages) {
     if (m.role === "user") {
@@ -213,11 +213,12 @@ export class CliAgentEngine implements AgentEngine {
         model,
         parseAgyCatalogJson(settings.cliAgyCatalog),
       );
-      const newSessionId = provider === "claude-code" && !resume ? crypto.randomUUID() : undefined;
+      const def = CLI_PROVIDERS[provider];
+      const newSessionId = def.supportsNewSessionId && !resume ? crypto.randomUUID() : undefined;
       const spec: CliTurnSpec = {
         prompt,
         systemPrompt: cliSystemPrompt,
-        instructionsInWorkspace: provider === "codex",
+        instructionsInWorkspace: def.instructionsInWorkspace,
         model,
         ...(effort !== undefined ? { effort } : {}),
         ...(resume?.nativeId !== undefined ? { resumeId: resume.nativeId } : {}),
@@ -226,7 +227,7 @@ export class CliAgentEngine implements AgentEngine {
         ...(settings.cliAgyMode ? { agyMode: settings.cliAgyMode } : {}),
       };
       if (images.length) {
-        if (provider === "claude-code") spec.images = images;
+        if (def.inlineImages) spec.images = images;
         else spec.imagePaths = await Promise.all(images.map((img) => saveAttachment(dir, img)));
       }
 

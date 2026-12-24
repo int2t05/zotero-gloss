@@ -405,6 +405,10 @@ export function markdownToComment(md: string): string {
 // Complexity limits
 
 export const COMMENT_LIMIT = 80;
+export const COMMENT_TARGET_LENGTH = 50;
+export const COMMENT_FORMAT_TEMPLATE = "[前缀] 一句话人话";
+export const COMMENT_MATH_RULE = "inline $…$ only";
+export const COMMENT_PROCESS_LOG_WORDS = ["合并", "锚点", "重述"] as const;
 export const NOTE_LIMIT = 3000;
 
 const PROCESS_LOG_RE = /(?:合并(?:自|了|到|为)|锚点|重述)/;
@@ -424,16 +428,16 @@ export function commentProblems(md: string): string[] {
   const len = visibleLength(markdownToComment(text));
   if (len > COMMENT_LIMIT)
     p.push(
-      `too long (${len} characters, limit ${COMMENT_LIMIT}) — write "[前缀] 一句话人话" (target ≤50 chars)`,
+      `too long (${len} characters, limit ${COMMENT_LIMIT}) — write "${COMMENT_FORMAT_TEMPLATE}" (target ≤${COMMENT_TARGET_LENGTH} chars)`,
     );
   if (PROCESS_LOG_RE.test(text))
     p.push(
-      'avoid process-log wording ("合并"/"锚点"/"重述"); write "[前缀] 一句话人话" (target ≤50 chars)',
+      `avoid process-log wording (${COMMENT_PROCESS_LOG_WORDS.map((w) => `"${w}"`).join("/")}); write "${COMMENT_FORMAT_TEMPLATE}" (target ≤${COMMENT_TARGET_LENGTH} chars)`,
     );
   if (/^\s{0,3}#{1,6}\s/m.test(text)) p.push("no headings");
   if (/```/.test(text)) p.push("no code blocks");
   if (/^\s*\|.*\|\s*$/m.test(text)) p.push("no tables");
-  if (/\$\$|\\\[|\\begin\{/.test(text)) p.push("no display math (inline $…$ only)");
+  if (/\$\$|\\\[|\\begin\{/.test(text)) p.push(`no display math (${COMMENT_MATH_RULE})`);
   const bullets = (text.match(/^\s*([-*+]|\d+[.)])\s+/gm) || []).length;
   if (bullets > 5) p.push(`at most 5 bullet points (got ${bullets})`);
   if (/^\s{2,}([-*+]|\d+[.)])\s+/m.test(text)) p.push("no nested lists");

@@ -3,12 +3,13 @@
  * Sessions belong to a paper (libraryID + item key of the parent item).
  */
 
+import { conclusionSourceKey } from "./conclusion";
+
 export type ConclusionSourceKind = "auto" | "agent";
 
 const activeSessionKey = (paperKey: string) => `active:${paperKey}`;
 const titleLockedKey = (sessionId: string) => `titleLocked:${sessionId}`;
 const cliStateKey = (sessionId: string) => `cli:${sessionId}`;
-const conclusionSourceKey = (sessionId: string) => `conclusionSource:${sessionId}`;
 
 export interface SessionMeta {
   id: string;

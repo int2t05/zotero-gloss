@@ -109,14 +109,9 @@ export async function ensureAgyPluginReady(
   agyPluginReady = !!status?.installed;
 }
 
-const PATH_PREF: Record<CliProviderId, "cliClaudePath" | "cliCodexPath" | "cliAgyPath"> = {
-  "claude-code": "cliClaudePath",
-  codex: "cliCodexPath",
-  agy: "cliAgyPath",
-};
-
 export function executableFor(provider: CliProviderId): Promise<string> {
-  return resolveExecutable(CLI_PROVIDERS[provider].bin, getSettings()[PATH_PREF[provider]]);
+  const def = CLI_PROVIDERS[provider];
+  return resolveExecutable(def.bin, getSettings()[def.pathPref]);
 }
 
 /** agy routes its MCP traffic through one stable endpoint: one agy turn at a time. */
@@ -449,16 +444,15 @@ export async function cliComplete(
   const parsed = parseCliModelId(modelId);
   if (!parsed) throw new Error(`不是 CLI 模型：${modelId}`);
   const { provider, model } = parsed;
+  const def = CLI_PROVIDERS[provider];
   const s = getSettings();
   const cwd = await scratchDir();
   const hasImages = !!input.images?.length;
-  // Claude Code disables tools via `--tools ""`; other CLIs need an explicit guard.
-  const systemPrompt =
-    provider !== "claude-code"
-      ? [input.systemPrompt, hasImages ? ONE_SHOT_IMAGE_GUARD : ONE_SHOT_GUARD]
-          .filter(Boolean)
-          .join("\n\n")
-      : input.systemPrompt;
+  const systemPrompt = !def.hasNativeNoToolsFlag
+    ? [input.systemPrompt, hasImages ? ONE_SHOT_IMAGE_GUARD : ONE_SHOT_GUARD]
+        .filter(Boolean)
+        .join("\n\n")
+    : input.systemPrompt;
   const effort = input.reasoning
     ? mapEffort(provider, input.reasoning, model, parseAgyCatalogJson(s.cliAgyCatalog))
     : undefined;
@@ -471,12 +465,12 @@ export async function cliComplete(
     ephemeral: true,
   };
   if (hasImages) {
-    if (provider === "claude-code" && input.images) spec.images = input.images;
+    if (def.inlineImages && input.images) spec.images = input.images;
     else {
       spec.imagePaths = await Promise.all(
         (input.images || []).map((img) => saveAttachment(cwd, img)),
       );
-      if (provider === "agy") spec.agyMode = s.cliAgyMode || "auto";
+      if (def.autoModeOnOneShotImage) spec.agyMode = s.cliAgyMode || "auto";
     }
   }
   let text = "";

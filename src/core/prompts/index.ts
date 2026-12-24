@@ -7,13 +7,8 @@ import { clip } from "../tools/common";
 import { assembleSystemPrompt } from "./sections";
 
 export {
-  ANNOTATION_RULES,
-  CLI_ENVIRONMENT_NOTE,
-  RESEARCH_PRINCIPLES,
   assembleSystemPrompt,
   buildCliSystemPrompt,
-  buildOutputAndToolsSection,
-  buildPaperContextSection,
   type PaperPromptContext,
   type SystemPromptInput,
 } from "./sections";

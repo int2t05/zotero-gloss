@@ -5,6 +5,7 @@ import {
   buildInvocation,
   cliModelEntries,
   formatAgyStreamTurn,
+  isFixedEffortModel,
   mapEffort,
   parseAgyModelsOutput,
   parseCliModelId,
@@ -56,6 +57,9 @@ test("effort mapping and agy model catalog discovery", () => {
   ]);
 
   // Fixed-effort models must never emit --effort (avoids agy "invalid model selection")
+  assert.equal(isFixedEffortModel("gemini-pro-orchestrator-neon"), true);
+  assert.equal(isFixedEffortModel("gemini-3.8-flash-medium"), true);
+  assert.equal(isFixedEffortModel("gemini-4-carbon"), false);
   assert.equal(mapEffort("agy", "medium", "gemini-pro-orchestrator-neon", catalog), undefined);
   assert.equal(mapEffort("agy", "medium", "gemini-pro-orchestrator-neon", []), undefined);
   assert.equal(mapEffort("agy", "high", "gemini-3.8-flash-medium", []), undefined);

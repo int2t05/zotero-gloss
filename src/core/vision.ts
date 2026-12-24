@@ -6,6 +6,7 @@ import type { ImageContent } from "@earendil-works/pi-ai";
 import { getSettings } from "./config";
 import { completeText, getModel, isCliModel, listModels } from "./llm";
 import { getPdfApp, getPageLabel, getSdtView, getViewerWindow, waive } from "./reader-utils";
+import { normalizeRect } from "./text";
 import type { SelectedRegion } from "./ui/region-select";
 
 export interface RenderedRegion {
@@ -23,14 +24,6 @@ export interface RenderedRegion {
   /** Captured directly from Zotero Reading Mode DOM rather than pdf.js */
   isSdtCapture?: boolean;
   selection?: import("./quick").Selection;
-}
-
-function norm(r: number[]): [number, number, number, number] {
-  const x1 = r[0] ?? 0;
-  const y1 = r[1] ?? 0;
-  const x2 = r[2] ?? 0;
-  const y2 = r[3] ?? 0;
-  return [Math.min(x1, x2), Math.min(y1, y2), Math.max(x1, x2), Math.max(y1, y2)];
 }
 
 /** Convert a top-left-origin fractional region {x,y,w,h} (0–1) to a PDF rect. */
@@ -76,8 +69,8 @@ export async function renderRegion(
     throw new Error(`页码超出范围（共 ${doc.numPages} 页）`);
   const page = waive(await doc.getPage(pageIndex + 1));
   const view = Array.from(page.view as number[]);
-  const rawRect = rect ? norm(rect) : norm(view);
-  const viewRect = norm(view);
+  const rawRect = rect ? normalizeRect(rect) : normalizeRect(view);
+  const viewRect = normalizeRect(view);
   const r: [number, number, number, number] = [
     Math.max(rawRect[0], viewRect[0]),
     Math.max(rawRect[1], viewRect[1]),
@@ -91,7 +84,7 @@ export async function renderRegion(
 
   const full = waive(page.getViewport(Cu.cloneInto({ scale }, win)));
   const vr = Array.from(full.convertToViewportRectangle(Cu.cloneInto(r, win)) as number[]);
-  const [vx1, vy1, vx2, vy2] = norm(vr);
+  const [vx1, vy1, vx2, vy2] = normalizeRect(vr);
   const viewport = waive(
     page.getViewport(Cu.cloneInto({ scale, offsetX: -vx1, offsetY: -vy1 }, win)),
   );

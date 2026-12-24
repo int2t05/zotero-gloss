@@ -151,6 +151,33 @@ export function getModel(id?: string): Model<Api> {
   return model;
 }
 
+function nearestThinkingLevel(
+  levels: string[],
+  level: string,
+  preferLower: boolean,
+): string | undefined {
+  const idx = EFFORT_ORDER.indexOf(level as (typeof EFFORT_ORDER)[number]);
+  if (idx === -1) return undefined;
+  if (preferLower) {
+    for (let j = idx - 1; j >= 0; j--) {
+      const e = EFFORT_ORDER[j];
+      if (e && levels.includes(e)) return e;
+    }
+    for (let j = idx + 1; j < EFFORT_ORDER.length; j++) {
+      const e = EFFORT_ORDER[j];
+      if (e && levels.includes(e)) return e;
+    }
+    return undefined;
+  }
+  for (let d = 1; d < EFFORT_ORDER.length; d++) {
+    for (const j of [idx + d, idx - d]) {
+      const e = EFFORT_ORDER[j];
+      if (e && levels.includes(e)) return e;
+    }
+  }
+  return undefined;
+}
+
 export function clampThinking(model: Model<Api>, level: string): string {
   const levels = thinkingLevelsOf(model);
   // Fixed-effort CLI models have no adjustable thinking level
@@ -161,14 +188,7 @@ export function clampThinking(model: Model<Api>, level: string): string {
   if (levels.includes(level)) return level;
   if (level === "off") return "off";
   // pick the closest supported level
-  const idx = EFFORT_ORDER.indexOf(level as (typeof EFFORT_ORDER)[number]);
-  for (let d = 1; d < EFFORT_ORDER.length; d++) {
-    for (const j of [idx + d, idx - d]) {
-      const e = EFFORT_ORDER[j];
-      if (e && levels.includes(e)) return e;
-    }
-  }
-  return levels[levels.length - 1] ?? "off";
+  return nearestThinkingLevel(levels, level, false) ?? levels[levels.length - 1] ?? "off";
 }
 
 function requireApiKey(): string {
@@ -180,30 +200,48 @@ function requireApiKey(): string {
   return key;
 }
 
-/** streamFn for pi Agent instances: injects the API key on every request. */
-export const streamFn: StreamFn = (model, context, options) =>
-  models.streamSimple(model, context as any, { ...options, apiKey: requireApiKey() });
+interface TextCallOpts {
+  model?: string;
+  reasoning?: string;
+  signal?: AbortSignal;
+  maxTokens?: number;
+}
 
-export async function completeText(
-  context: Context,
-  opts: { model?: string; reasoning?: string; signal?: AbortSignal; maxTokens?: number } = {},
-): Promise<string> {
+function prepareCall(context: Context, opts: TextCallOpts) {
   const model = getModel(opts.model || getSettings().quickModel);
   const reasoning =
     opts.reasoning && opts.reasoning !== "off" ? clampThinking(model, opts.reasoning) : undefined;
   if (isCliModel(model.id)) {
-    return cliComplete(model.id, {
-      ...contextToPrompt(context),
-      ...(reasoning !== undefined ? { reasoning } : {}),
-      ...(opts.signal ? { signal: opts.signal } : {}),
-    });
+    return {
+      kind: "cli" as const,
+      modelId: model.id,
+      input: {
+        ...contextToPrompt(context),
+        ...(reasoning !== undefined ? { reasoning } : {}),
+        ...(opts.signal ? { signal: opts.signal } : {}),
+      },
+    };
   }
-  const msg: AssistantMessage = await models.completeSimple(model, context, {
-    apiKey: requireApiKey(),
-    ...(reasoning !== undefined ? { reasoning: reasoning as any } : {}),
-    ...(opts.signal ? { signal: opts.signal } : {}),
-    ...(opts.maxTokens !== undefined ? { maxTokens: opts.maxTokens } : {}),
-  });
+  return {
+    kind: "api" as const,
+    model,
+    options: {
+      apiKey: requireApiKey(),
+      ...(reasoning !== undefined ? { reasoning: reasoning as any } : {}),
+      ...(opts.signal ? { signal: opts.signal } : {}),
+      ...(opts.maxTokens !== undefined ? { maxTokens: opts.maxTokens } : {}),
+    },
+  };
+}
+
+/** streamFn for pi Agent instances: injects the API key on every request. */
+export const streamFn: StreamFn = (model, context, options) =>
+  models.streamSimple(model, context as any, { ...options, apiKey: requireApiKey() });
+
+export async function completeText(context: Context, opts: TextCallOpts = {}): Promise<string> {
+  const call = prepareCall(context, opts);
+  if (call.kind === "cli") return cliComplete(call.modelId, call.input);
+  const msg: AssistantMessage = await models.completeSimple(call.model, context, call.options);
   if (msg.stopReason === "error" || msg.stopReason === "aborted") {
     throw new Error(msg.errorMessage || `请求失败 (${msg.stopReason})`);
   }
@@ -221,44 +259,18 @@ export function pickThinking(model: Model<Api>, level: string): string | undefin
   if (!level || level === "off") return undefined;
   const levels = thinkingLevelsOf(model);
   if (levels.includes(level)) return level;
-  const idx = EFFORT_ORDER.indexOf(level as (typeof EFFORT_ORDER)[number]);
-  for (let j = idx - 1; j >= 0; j--) {
-    const e = EFFORT_ORDER[j];
-    if (e && levels.includes(e)) return e;
-  }
-  for (let j = idx + 1; j < EFFORT_ORDER.length; j++) {
-    const e = EFFORT_ORDER[j];
-    if (e && levels.includes(e)) return e;
-  }
-  return undefined;
+  return nearestThinkingLevel(levels, level, true);
 }
 
 /** Stream a completion; `onEvent` sees thinking / text progress. Returns the full text. */
 export async function streamText(
   context: Context,
-  opts: { model?: string; reasoning?: string; signal?: AbortSignal; maxTokens?: number },
+  opts: TextCallOpts,
   onEvent: (e: { type: "thinking" | "text"; text: string; thinking: string }) => void,
 ): Promise<string> {
-  const model = getModel(opts.model || getSettings().quickModel);
-  const reasoning =
-    opts.reasoning && opts.reasoning !== "off" ? clampThinking(model, opts.reasoning) : undefined;
-  if (isCliModel(model.id)) {
-    return cliComplete(
-      model.id,
-      {
-        ...contextToPrompt(context),
-        ...(reasoning !== undefined ? { reasoning } : {}),
-        ...(opts.signal ? { signal: opts.signal } : {}),
-      },
-      onEvent,
-    );
-  }
-  const stream = models.streamSimple(model, context, {
-    apiKey: requireApiKey(),
-    ...(reasoning !== undefined ? { reasoning: reasoning as any } : {}),
-    ...(opts.signal ? { signal: opts.signal } : {}),
-    ...(opts.maxTokens !== undefined ? { maxTokens: opts.maxTokens } : {}),
-  });
+  const call = prepareCall(context, opts);
+  if (call.kind === "cli") return cliComplete(call.modelId, call.input, onEvent);
+  const stream = models.streamSimple(call.model, context, call.options);
   let text = "";
   let thinking = "";
   for await (const ev of stream as any) {

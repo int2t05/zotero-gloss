@@ -15,7 +15,9 @@ export function webTools(ctx: ToolContext): Tool[] {
     description: webSearchDescription(getSettings().searchEngine),
     parameters: Type.Object({
       query: Type.String({ description: "Search query, max 128 chars" }),
-      max_results: Type.Optional(Type.Number({ description: "Default 8, max 20" })),
+      max_results: Type.Optional(
+        Type.Integer({ minimum: 1, maximum: 20, description: "Default 8, max 20" }),
+      ),
     }),
     async execute(_id, p, signal) {
       const r = await webSearch(
@@ -41,7 +43,10 @@ export function webTools(ctx: ToolContext): Tool[] {
     label: "读取网页",
     description:
       "Fetch a web page and return its main content as markdown text (truncated; use offset to continue).",
-    parameters: Type.Object({ url: Type.String(), offset: Type.Optional(Type.Number()) }),
+    parameters: Type.Object({
+      url: Type.String(),
+      offset: Type.Optional(Type.Integer({ minimum: 0 })),
+    }),
     async execute(_id, p, signal) {
       let page = pageCache.get(p.url);
       if (!page) {
@@ -71,7 +76,9 @@ export function webTools(ctx: ToolContext): Tool[] {
       "Search arXiv. Plain keywords search all fields; arXiv syntax also works (ti:, au:, abs:, cat:cs.CL, AND/OR/ANDNOT). Returns ids, titles, authors, dates and abstracts.",
     parameters: Type.Object({
       query: Type.String(),
-      max_results: Type.Optional(Type.Number({ description: "Default 8, max 30" })),
+      max_results: Type.Optional(
+        Type.Integer({ minimum: 1, maximum: 30, description: "Default 8, max 30" }),
+      ),
       sort_by: Type.Optional(
         Type.Union([
           Type.Literal("relevance"),
@@ -105,7 +112,7 @@ export function webTools(ctx: ToolContext): Tool[] {
       section: Type.Optional(
         Type.String({ description: "Section index (from the list) or title" }),
       ),
-      offset: Type.Optional(Type.Number()),
+      offset: Type.Optional(Type.Integer({ minimum: 0 })),
     }),
     async execute(_id, p, signal) {
       const id = normalizeArxivId(p.id);
@@ -159,7 +166,7 @@ export function webTools(ctx: ToolContext): Tool[] {
       "Search Google Scholar for papers (titles, authors/venue, snippets, citation counts). Falls back to Semantic Scholar if Scholar blocks the request.",
     parameters: Type.Object({
       query: Type.String(),
-      max_results: Type.Optional(Type.Number({ description: "Default 10" })),
+      max_results: Type.Optional(Type.Integer({ minimum: 1, description: "Default 10" })),
       year_from: Type.Optional(Type.Number()),
       year_to: Type.Optional(Type.Number()),
     }),

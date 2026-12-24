@@ -108,7 +108,7 @@ test("normalizeInputSchema strips non-JSON keys and forces an object root", () =
   assert.deepEqual(normalizeInputSchema({ type: "object" }), { type: "object", properties: {} });
 });
 
-test("tools/call uses hasTool fast path and forwards _meta toolUseId without calling listTools", async () => {
+test("tools/call uses hasTool fast path and forwards _meta without provider-specific keys", async () => {
   let listCount = 0;
   let capturedMeta: any = null;
   const impl: McpServerImpl = {
@@ -141,7 +141,26 @@ test("tools/call uses hasTool fast path and forwards _meta toolUseId without cal
   );
   assert.equal(okRes.status, 200);
   assert.equal(listCount, 0);
-  assert.deepEqual(capturedMeta, { requestId: 9, toolUseId: "tu_123" });
+  assert.deepEqual(capturedMeta, {
+    requestId: 9,
+    rawMeta: { "claudecode/toolUseId": "tu_123" },
+  });
+
+  const callIdRes = await handleMcpPost(
+    {
+      jsonrpc: "2.0",
+      id: 11,
+      method: "tools/call",
+      params: { name: "paper_read", arguments: {}, _meta: { callId: "call_456" } },
+    },
+    impl,
+  );
+  assert.equal(callIdRes.status, 200);
+  assert.deepEqual(capturedMeta, {
+    requestId: 11,
+    toolUseId: "call_456",
+    rawMeta: { callId: "call_456" },
+  });
 
   const missRes = await handleMcpPost(
     { jsonrpc: "2.0", id: 10, method: "tools/call", params: { name: "missing_tool" } },
