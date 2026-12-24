@@ -1,4 +1,4 @@
-/* Gloss 统一设计 Token（唯一真源）。
+/* Gloss 基础设计 Token。
  * 作用域限定于独立页面（:root.gl-tokens）与宿主注入容器，避免污染 Zotero 主窗口全局 :root。
  */
 :root.gl-tokens {
@@ -9,7 +9,6 @@
 .gl-root,
 .glo-root,
 .glo-sidebar-host,
-.gl-sel-wrap,
 .glo-lb-hover,
 .glo-lb-overlay {
   /* 基础色板（优先继承 Zotero 原生语义变量） */
@@ -31,13 +30,6 @@
   --gl-icon-bg: var(--fill-quinary, rgba(0, 0, 0, 0.08));
   --gl-icon-bg-hover: var(--fill-quaternary, rgba(0, 0, 0, 0.12));
   --gl-icon-bg-active: var(--fill-quaternary, rgba(0, 0, 0, 0.14));
-
-  --gl-toolbar-size: 28px;
-  --gl-toolbar-font: 12px;
-  --gl-toolbar-radius: var(--gl-r-sm);
-  --gl-toolbar-gap: 4px;
-  --gl-toolbar-padding: 6px;
-  --gl-toolbar-hover: var(--gl-icon-bg-hover);
 
   /* 语义色 */
   --gl-success: #2e7d32;
@@ -89,7 +81,6 @@
   .gl-root,
   .glo-root,
   .glo-sidebar-host,
-  .gl-sel-wrap,
   .glo-lb-hover,
   .glo-lb-overlay {
     --gl-bg: var(--gl-d-bg);
@@ -127,7 +118,6 @@
 :root[data-dark] .gl-root,
 :root[data-dark] .glo-root,
 :root[data-dark] .glo-sidebar-host,
-:root[data-dark] .gl-sel-wrap,
 :root[data-dark] .glo-lb-hover,
 :root[data-dark] .glo-lb-overlay {
   --gl-bg: var(--gl-d-bg);

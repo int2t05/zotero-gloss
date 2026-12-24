@@ -1,3 +1,13 @@
+// 划词浮条可独立于侧栏加载，变量仅挂在各自的插件容器上。
+export const TOOLBAR_STYLE = `
+  --gl-toolbar-size: 28px;
+  --gl-toolbar-font: 12px;
+  --gl-toolbar-radius: var(--gl-r-sm, 6px);
+  --gl-toolbar-gap: 4px;
+  --gl-toolbar-padding: 6px;
+  --gl-toolbar-hover: var(--fill-quaternary, rgba(127, 127, 127, 0.16));
+`;
+
 export interface QuickAction {
   id: string;
   label: string;
@@ -27,7 +37,11 @@ export const DEFAULT_QUICK_ACTIONS: QuickAction[] = [
 export function normalizeQuickActions(list: unknown): QuickAction[] {
   if (Array.isArray(list) && list.length) {
     return list
-      .filter((a) => a?.label && (a.mode === "translate" || a.prompt))
+      .filter(
+        (a) =>
+          String(a?.label || "").trim() &&
+          (a.mode === "translate" || String(a.prompt || "").trim()),
+      )
       .map((a, i) => ({
         id: String(a.id || `custom${i}`),
         label: String(a.label),

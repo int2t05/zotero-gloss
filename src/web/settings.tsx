@@ -139,7 +139,10 @@ function App() {
     const serialized = JSON.stringify(target);
     if (!forceFeedback && serialized === lastSavedRef.current) return true;
     try {
-      api.saveSettings(clone(target));
+      const patch = clone(target);
+      // 过滤后为空代表仅显示固定按钮，写回原始 [] 会触发默认操作。
+      if (patch.quickActions.length === 0) delete patch.quickActions;
+      api.saveSettings(patch);
       lastSavedRef.current = serialized;
       if (!silent) showStatus({ ok: true, text: "已保存" }, 2500);
       return true;

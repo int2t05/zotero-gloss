@@ -1,4 +1,4 @@
-import { selectionToolbar } from "../../shared/selection-toolbar";
+import { selectionToolbar, TOOLBAR_STYLE } from "../../shared/selection-toolbar";
 import { SIDEBAR_ICON_SVG } from "./outline/native-sidebar";
 import { buildOrthogonalTags, readingColors, colorRoles } from "../../shared/reading-colors";
 import { saveSelectionAsHighlight } from "../annotate";
@@ -17,12 +17,7 @@ function ensureSelectionPopupStyle(doc: Document): void {
   if (doc.getElementById(SEL_POPUP_STYLE_ID)) return;
   const style = doc.createElement("style");
   style.id = SEL_POPUP_STYLE_ID;
-  // 未挂载脉络侧栏的阅读器也需要工具栏样式。
-  const version = typeof __BUILD_ID__ !== "undefined" ? __BUILD_ID__ : "dev";
-  const tokens = doc.getElementById("gloss-tokens-css")
-    ? ""
-    : `@import url("chrome://gloss/content/tokens.css?v=${version}");`;
-  style.textContent = `${tokens}
+  style.textContent = `
 .gl-sel-wrap {
   width: 100%;
   box-sizing: border-box;
@@ -42,9 +37,9 @@ function ensureSelectionPopupStyle(doc: Document): void {
 .gl-sel-btn {
   appearance: none;
   box-sizing: border-box;
-  border: 1px solid var(--gl-border);
+  border: 1px solid var(--material-border, var(--color-border50, rgba(127, 127, 127, 0.2)));
   background: transparent;
-  color: var(--gl-muted);
+  color: var(--fill-secondary, var(--color-text-secondary, inherit));
   border-radius: var(--gl-toolbar-radius);
   height: var(--gl-toolbar-size);
   padding: 0 var(--gl-toolbar-padding);
@@ -61,7 +56,7 @@ function ensureSelectionPopupStyle(doc: Document): void {
 }
 .gl-sel-btn:hover {
   background: var(--gl-toolbar-hover);
-  color: var(--gl-icon);
+  color: var(--fill-primary, var(--color-text, inherit));
 }
 `.trim();
   (doc.head || doc.documentElement)?.append(style);
@@ -120,6 +115,7 @@ export function registerReaderHooks(host: ReaderHookHost): void {
       ensureSelectionPopupStyle(doc);
       const wrap = doc.createElement("div");
       wrap.className = "gl-sel-wrap";
+      wrap.style.cssText = TOOLBAR_STYLE;
       const makeBtn = (text: string, title: string, fn: () => void) => {
         const b = doc.createElement("button");
         b.className = "gl-sel-btn";

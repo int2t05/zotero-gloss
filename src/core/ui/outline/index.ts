@@ -4,6 +4,7 @@
  * 本模块仅负责生命周期编排、原生侧栏/悬浮布局、头部与菜单交互及事件接线。
  */
 import { AI_ASSIST_TAG } from "../../../shared/reading-colors";
+import { TOOLBAR_STYLE } from "../../../shared/selection-toolbar";
 import { getPref, getSettings, saveSettings, setPref } from "../../config";
 import type { ContextTracker, PaperContext } from "../../context";
 import { globalEvents } from "../../events";
@@ -847,7 +848,7 @@ export class OutlineGutter {
     dockSide: string,
     inSidebar: boolean,
   ): HTMLElement {
-    const head = h(doc, "div", { class: "glo-head" }, [
+    const head = h(doc, "div", { class: "glo-head", style: TOOLBAR_STYLE }, [
       h(doc, "span", { class: "glo-logo" }, [logoMark(doc, 11)]),
       h(doc, "span", { class: "glo-heading", text: "脉络" }),
     ]);
