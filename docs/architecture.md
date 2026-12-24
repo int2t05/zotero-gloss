@@ -25,7 +25,7 @@ flowchart LR
     prompts["prompts/* (分层系统提示词)"]
     llm["llm.ts (pi-ai / CLI)"]
     agents["agents/* + mcp/*"]
-    tools["tools/* (paper / annotation / library / web / academic)"]
+    tools["tools/* (paper / vision / annotation / library / web)"]
     reader["outline*.ts + ui/outline/* + ui/sdt-*.ts"]
   end
   Web -->|"GlossApi (Zotero.Gloss)"| Core
@@ -48,7 +48,7 @@ flowchart LR
 - **API 引擎（pi Agent）**：通过 `@earendil-works/pi-agent-core` 与 `@earendil-works/pi-ai` 调用 DeepSeek API，工具直接进程内执行。
 - **CLI 引擎（Claude Code / Codex / Antigravity）**：`CliAgentEngine`（`src/core/agents/engine.ts`）实现 `AgentEngine` 接口，拉起本机 CLI 子进程并经 `src/core/mcp/bridge.ts`（`127.0.0.1:23119/gloss/mcp/<token>`）暴露工具集。
 - **状态与快照**：`extractEngineSnapshot()` 与 `filterVisibleMessages()` 为纯函数，已由 `test/agent-engine.test.ts` 覆盖。
-- **中途切换 / 延迟建会话 / 附件锁定**：保持零行为变更。
+- **中途切换 / 延迟建会话 / 附件锁定**：支持运行中切换引擎、仅在首条请求时创建会话，并将每轮工具调用锁定在当前附件。
 
 ## 3. 阅读模式与文章脉络
 

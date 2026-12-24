@@ -87,7 +87,7 @@ export function normalizeTag(raw: string): string {
 
 /**
  * 组装去重、无 `#` 前缀的三轴正交标签（章节 / 证据来源 / 可选动作）。
- * 不再自动附加颜色同义标签或 `脉络`。
+ * 仅输出正交标签，不包含颜色同义标签。
  */
 export function buildOrthogonalTags(input: {
   section?: string;

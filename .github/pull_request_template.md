@@ -12,6 +12,7 @@ Closes #
 自动验证：
 - [ ] `npm run check`
 - [ ] `npm run lint`
+- [ ] `npm run format:check`
 - [ ] `npm run typecheck`
 - [ ] `npm run typecheck:test`
 - [ ] `npm test`
