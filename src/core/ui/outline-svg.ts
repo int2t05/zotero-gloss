@@ -1,7 +1,7 @@
 /**
  * 文章脉络 SVG 叠加层纯工具：统一命名空间节点构造与引导线贝塞尔路径计算。
  */
-export const SVG_NS = "http://www.w3.org/2000/svg";
+const SVG_NS = "http://www.w3.org/2000/svg";
 
 export function makeSvgEl(
   doc: Document,

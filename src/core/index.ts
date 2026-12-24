@@ -21,7 +21,6 @@ import { detectCli, disposeCliProcesses } from "./agents/runner";
 import { CLI_PRESET_MODELS, type CliProviderId } from "./agents/providers";
 import * as workspaces from "./agents/workspace";
 import { getItem, getMainAttachment, resolveAnnotation, type PaperRef } from "./paper";
-import { saveImageAnnotation, saveSelectionAsHighlight } from "./annotate";
 import { IMAGE_ACTIONS, QuickService, type Selection } from "./quick";
 import { ensureReader, navigateToPage, selectReaderTab } from "./reader-utils";
 import { SessionManager } from "./sessions";
@@ -39,8 +38,8 @@ import { registerDevEndpoint, unregisterDevEndpoint } from "./dev";
 import { registerMcpEndpoint, unregisterMcpEndpoint } from "./mcp/bridge";
 import { cancelRegionSelect, selectRegion, type SelectedRegion } from "./ui/region-select";
 import { BRAND, BRAND_ZH } from "./ui/mark";
-import { getPageView, captureSdtRegion, renderRegion, type RenderedRegion } from "./vision";
-import { getPageLabel, findReader } from "./reader-utils";
+import { captureSdtRegion, renderRegion, type RenderedRegion } from "./vision";
+import { findReader } from "./reader-utils";
 import type { GlossApi } from "../shared/protocol";
 
 class GlossAddon implements GlossApi {
@@ -289,65 +288,6 @@ class GlossAddon implements GlossApi {
   private currentReader(): any {
     const ctx = this.context.get();
     return ctx?.attachmentID ? findReader(ctx.attachmentID) : null;
-  }
-
-  /** 阅读模式直接保存原生批注，无需截图、模型或提问卡。 */
-  async annotateRegion(reader: any): Promise<void> {
-    const win = this.win;
-    if (!win) return;
-    this.card?.close();
-    let count = 0;
-    try {
-      const sel = await selectRegion(win, reader, true);
-      if (sel?.mode !== "sdt") return;
-      const att = Zotero.Items.get(reader.itemID);
-      if (!att?.isEditable() || !att.isPDFAttachment()) throw new Error("当前 PDF 不允许批注");
-      if (sel.rect.length === 4) {
-        const pageView = await getPageView(reader, sel.pageIndex);
-        const pageLabel = await getPageLabel(reader, sel.pageIndex);
-        await saveImageAnnotation(att, { ...sel, pageLabel, pageView }, "");
-        count++;
-      } else {
-        const passages = sel.passages || [];
-        if (!passages.length) {
-          if (
-            win.confirm(
-              "选区无法准确对应原文，未写入批注。请分开框选正文和图表。要保留本次选区用于复制、保存或提问吗？",
-            )
-          ) {
-            await this.openRegion(reader, sel);
-          }
-          return;
-        }
-        const pages = [...new Set(passages.map((p) => p.position.pageIndex + 1))];
-        if (
-          passages.length > 1 &&
-          !win.confirm(
-            "将在 PDF 第 " +
-              pages.join("、") +
-              " 页分别高亮 " +
-              passages.length +
-              " 段原文。继续？",
-          )
-        )
-          return;
-        for (const passage of passages) {
-          await saveSelectionAsHighlight(att, passage, "", undefined, {
-            type: "highlight",
-            tags: [],
-          });
-          count++;
-        }
-      }
-      const notice = new Zotero.ProgressWindow({ closeOnClick: true });
-      notice.changeHeadline(
-        sel.rect.length ? "已保存局部图片批注" : "已保存 " + count + " 条文字高亮",
-      );
-      notice.show();
-      notice.startCloseTimer(1600);
-    } catch (e) {
-      win.alert((count ? "已保存 " + count + " 条。 " : "") + String(e));
-    }
   }
 
   async startRegionAsk(reader?: any): Promise<void> {

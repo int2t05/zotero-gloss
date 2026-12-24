@@ -100,11 +100,6 @@ export class ReaderViewAdapter {
   syncViewMode(reader: any): boolean {
     const sdt = reader ? getSdtView(reader) : null;
     this.sdtNavPatch.sync(reader, sdt);
-    const mark = reader?._iframeWindow?.document?.querySelector?.(
-      ".gl-region-mark",
-    ) as HTMLElement | null;
-    const display = sdt ? "inline-flex" : "none";
-    if (mark && mark.style.display !== display) mark.style.display = display;
     const nextMode: ViewMode = sdt ? "sdt" : "pdf";
     if (nextMode === this._viewMode && sdt === this._activeSdt) return false;
     this._viewMode = nextMode;

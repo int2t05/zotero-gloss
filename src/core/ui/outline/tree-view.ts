@@ -362,7 +362,7 @@ export class OutlineTreeView {
     if (depth === 0) {
       el.style.setProperty("--sec", this.lookupColor(SECTION_COLORS[section], "var(--glo-accent)"));
     } else if (section === "abstract" && depth === 1) {
-      el.style.setProperty("--role", this.lookupColor(ROLE_COLORS[n.title], "#8a8f98"));
+      el.style.setProperty("--role", this.lookupColor(ROLE_COLORS[n.title], "var(--glo-faint)"));
     }
     const row = el.firstElementChild as HTMLElement;
     const setText = (sel: string, v: string) => {

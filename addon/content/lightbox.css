@@ -8,11 +8,11 @@
   gap: 2px;
   padding: 2px;
   border-radius: 7px;
-  background: rgba(255, 255, 255, 0.88);
-  border: 1px solid rgba(15, 23, 42, 0.1);
-  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.08);
+  background: color-mix(in srgb, var(--gl-bg-solid, #fff) 88%, transparent);
+  border: 1px solid var(--gl-border, rgba(15, 23, 42, 0.1));
+  box-shadow: var(--gl-shadow-sm, 0 2px 10px rgba(15, 23, 42, 0.08));
   backdrop-filter: blur(10px);
-  color: #374151;
+  color: var(--gl-muted, #374151);
 }
 .glo-lb-hover[hidden] {
   display: none !important;
@@ -33,28 +33,13 @@
   transition: background 0.12s ease, color 0.12s ease;
 }
 .glo-lb-hbtn:hover {
-  background: rgba(15, 23, 42, 0.07);
-  color: #111827;
+  background: var(--gl-icon-bg-hover, rgba(15, 23, 42, 0.07));
+  color: var(--gl-fg, #111827);
 }
 .glo-lb-hsep {
   width: 1px;
   height: 12px;
-  background: rgba(15, 23, 42, 0.1);
-}
-@media (prefers-color-scheme: dark) {
-  .glo-lb-hover {
-    background: rgba(36, 38, 43, 0.88);
-    border-color: rgba(255, 255, 255, 0.12);
-    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
-    color: #d1d5db;
-  }
-  .glo-lb-hbtn:hover {
-    background: rgba(255, 255, 255, 0.12);
-    color: #fff;
-  }
-  .glo-lb-hsep {
-    background: rgba(255, 255, 255, 0.12);
-  }
+  background: var(--gl-border, rgba(15, 23, 42, 0.1));
 }
 
 .glo-lb-overlay {

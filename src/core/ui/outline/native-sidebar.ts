@@ -10,6 +10,7 @@
  * - 若宿主版本不提供兼容的原生侧栏结构（无 `_state.sidebarOpen` 且无 `#sidebarContainer`），返回 unsupported 以走兼容回退。
  */
 import { ensureStylesheet } from "../dom.ts";
+import { waive } from "../../reader-utils.ts";
 
 export const SIDEBAR_TAB_ID = "viewGlossOutline";
 export const SIDEBAR_PANEL_ID = "glossOutlineView";
@@ -58,7 +59,7 @@ const SIDEBAR_CSS = `
   color: var(--fill-secondary, inherit);
 }
 #sidebarContainer[${SIDEBAR_ACTIVE_ATTR}="true"] #${SIDEBAR_TAB_ID} {
-  background-color: var(--fill-quarternary, var(--fill-quinary, rgba(127, 127, 127, 0.16)));
+  background-color: var(--fill-quaternary, var(--fill-quinary, rgba(127, 127, 127, 0.16)));
   color: var(--fill-primary, inherit);
 }
 #${SIDEBAR_TAB_ID}:not(.active) {
@@ -95,10 +96,6 @@ function getReaderDoc(reader: any): Document | null {
   }
 }
 
-function waiveObj(x: any): any {
-  return x?.wrappedJSObject ? x.wrappedJSObject : x;
-}
-
 function ensureSidebarStyle(doc: Document): void {
   ensureStylesheet(doc, "gloss-outline-css", "chrome://gloss/content/outline.css");
   if (doc.getElementById(SIDEBAR_STYLE_ID)) return;
@@ -111,8 +108,8 @@ function ensureSidebarStyle(doc: Document): void {
 /** 获取阅读器原生左侧边栏的展开状态；未知返回 null。 */
 export function getNativeSidebarOpenState(reader: any): boolean | null {
   try {
-    const ir = waiveObj(reader?._internalReader);
-    const state = waiveObj(ir?._state);
+    const ir = waive(reader?._internalReader);
+    const state = waive(ir?._state);
     if (typeof state?.sidebarOpen === "boolean") return state.sidebarOpen;
   } catch {
     // ignore cross-frame errors
@@ -140,7 +137,7 @@ export function setNativeSidebarOpen(reader: any, open: boolean): boolean {
       button.click();
       return true;
     }
-    const ir = waiveObj(reader?._internalReader);
+    const ir = waive(reader?._internalReader);
     if (typeof ir?.toggleSidebar !== "function") return false;
     ir.toggleSidebar(open);
     return true;
