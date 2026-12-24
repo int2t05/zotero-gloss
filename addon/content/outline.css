@@ -308,6 +308,157 @@
   padding: 0 5px;
   line-height: 15px;
 }
+.glo-sec-ref {
+  flex: 0 0 auto;
+  font-size: 9.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--glo-muted);
+  background: color-mix(in srgb, var(--glo-line) 55%, transparent);
+  border: 1px solid var(--glo-line);
+  border-radius: 5px;
+  padding: 0 4px;
+  line-height: 14px;
+}
+.glo-evidence {
+  flex: 0 0 auto;
+  font-size: 9.5px;
+  color: var(--glo-accent);
+  background: var(--glo-accent-soft);
+  border-radius: 7px;
+  padding: 0 5px;
+  line-height: 15px;
+  white-space: nowrap;
+}
+
+/* methodology / audit / reading list collapsible cards */
+.glo-meta-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 10px 2px 0;
+}
+.glo-meta-cards:empty {
+  display: none;
+}
+.glo-meta-card {
+  border: 1px solid var(--glo-line);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--glo-bg-solid) 68%, transparent);
+  overflow: hidden;
+}
+.glo-meta-head {
+  width: 100%;
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--glo-fg);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 8px;
+  text-align: left;
+  cursor: pointer;
+}
+.glo-meta-head:hover {
+  background: var(--glo-hover);
+}
+.glo-meta-chevron {
+  flex: 0 0 auto;
+  width: 10px;
+  text-align: center;
+  color: var(--glo-faint);
+  font-size: 12px;
+  transition: transform 0.15s ease;
+}
+.glo-meta-open .glo-meta-chevron {
+  transform: rotate(90deg);
+}
+.glo-meta-body {
+  display: none;
+  padding: 2px 8px 7px;
+  border-top: 1px solid var(--glo-line);
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--glo-muted);
+}
+.glo-meta-open .glo-meta-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.glo-meta-kv {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.glo-meta-label {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--glo-faint);
+}
+.glo-meta-value {
+  color: var(--glo-fg);
+  word-break: break-word;
+}
+.glo-meta-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.glo-meta-item {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.glo-meta-item-head {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  min-width: 0;
+}
+.glo-meta-cite {
+  color: var(--glo-fg);
+  font-weight: 500;
+  word-break: break-word;
+}
+.glo-meta-reason {
+  color: var(--glo-muted);
+  font-size: 10.5px;
+}
+.glo-priority {
+  flex: 0 0 auto;
+  font-size: 9px;
+  line-height: 14px;
+  padding: 0 4px;
+  border-radius: 4px;
+  text-transform: uppercase;
+  font-weight: 600;
+  border: 1px solid var(--glo-line);
+  color: var(--glo-muted);
+}
+.glo-priority-high {
+  color: var(--gl-error);
+  border-color: color-mix(in srgb, var(--gl-error) 35%, var(--glo-line));
+  background: color-mix(in srgb, var(--gl-error) 10%, transparent);
+}
+.glo-priority-medium {
+  color: var(--glo-accent);
+  border-color: color-mix(in srgb, var(--glo-accent) 35%, var(--glo-line));
+  background: var(--glo-accent-soft);
+}
+.glo-meta-questions {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 2px;
+}
+.glo-meta-q {
+  color: var(--glo-fg);
+  font-size: 10.5px;
+}
 .glo-sum {
   margin-top: 1px;
   color: var(--glo-muted);

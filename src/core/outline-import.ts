@@ -1,10 +1,21 @@
-import { markdownToComment } from "../shared/note-format";
+import { COMMENT_LIMIT, markdownToComment } from "../shared/note-format";
 import { getSettings } from "./config";
 import { charsText, saveRegionHighlight } from "./annotate";
 import { getPageData, getPageLabel } from "./reader-utils";
-import { flattenOutline, type PaperOutline } from "./outline-schema";
+import { flattenOutline, sectionDefs, type PaperOutline } from "./outline-schema";
 import { buildCharIndex, findUniqueMatch, getRangeRects, normalizeForMatch } from "./text";
-import { colorRoles, readingColors, ROLE_COLORS, SECTION_COLORS } from "../shared/reading-colors";
+import {
+  buildOrthogonalTags,
+  readingColors,
+  ROLE_COLORS,
+  SECTION_COLORS,
+} from "../shared/reading-colors";
+
+const AI_ASSIST_TAG = "AI辅助";
+
+function hasAiTag(ann: { getTags?: () => Array<{ tag?: string }> }): boolean {
+  return ann.getTags?.().some((t) => t.tag === AI_ASSIST_TAG) ?? false;
+}
 
 type Highlight = Parameters<typeof saveRegionHighlight>[1] & {
   color: string;
@@ -23,6 +34,7 @@ export async function prepareImport(reader: any, outline: PaperOutline) {
   if (!attachment?.isPDFAttachment() || !attachment.isEditable())
     throw new Error("当前 PDF 不允许添加批注");
   const colors = readingColors(getSettings().readingColors);
+  const sectionTitles = new Map(sectionDefs(outline.kind).map((def) => [def.key, def.title]));
   const existingKeys = new Map<string, any>();
   for (const ann of attachment.getAnnotations()) {
     if (ann.annotationType !== "highlight") continue;
@@ -95,7 +107,7 @@ export async function prepareImport(reader: any, outline: PaperOutline) {
       const key = positionKey(pageIndex, rects);
       const comment = (anchor.comment?.trim() || node.summary?.trim() || node.title || "").slice(
         0,
-        240,
+        COMMENT_LIMIT,
       );
       const old = existingKeys.get(key);
       if (
@@ -104,18 +116,25 @@ export async function prepareImport(reader: any, outline: PaperOutline) {
           old.annotationComment?.trim() ||
           old.annotationIsExternal ||
           !old.isEditable?.() ||
-          !old.getTags().some((t: any) => t.tag === "脉络"))
+          !hasAiTag(old))
       ) {
         existing++;
         continue;
       }
+      const sectionLabel = node.sectionRef || sectionTitles.get(section) || section;
+      const tags = buildOrthogonalTags({
+        ...(sectionLabel ? { section: sectionLabel } : {}),
+        ...(node.evidenceType ? { evidence: node.evidenceType } : {}),
+        actions: [AI_ASSIST_TAG],
+      });
       const prior = items.get(key);
-      const tag = colorRoles[role];
       if (prior) {
-        if (!prior.tags.includes(tag)) prior.tags.push(tag);
+        for (const tag of tags) {
+          if (!prior.tags.includes(tag)) prior.tags.push(tag);
+        }
         if (comment && !prior.comment.split("\n").includes(comment)) {
           const combined = [prior.comment, comment].filter(Boolean).join("\n");
-          if (combined.length <= 300) prior.comment = combined;
+          if (combined.length <= COMMENT_LIMIT) prior.comment = combined;
         }
         merged++;
         continue;
@@ -135,7 +154,7 @@ export async function prepareImport(reader: any, outline: PaperOutline) {
         comment,
         ...(old?.key ? { existingKey: old.key } : {}),
         color: colors[role] ?? colors["blue"] ?? "#a28ae5",
-        tags: ["脉络", tag],
+        tags,
       });
     }
   }
@@ -156,7 +175,7 @@ export async function saveImport(plan: Awaited<ReturnType<typeof prepareImport>>
           ann.annotationIsExternal ||
           !ann.isEditable() ||
           ann.annotationComment?.trim() ||
-          !ann.getTags().some((t: any) => t.tag === "脉络")
+          !hasAiTag(ann)
         ) {
           failed++;
           continue;

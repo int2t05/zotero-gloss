@@ -48,7 +48,7 @@ const ANY_RATCHET = new Map([
   ["src/core/llm.ts", 13],
   ["src/core/mcp/bridge.ts", 10],
   ["src/core/mcp/protocol.ts", 14],
-  ["src/core/outline-import.ts", 4],
+  ["src/core/outline-import.ts", 2],
   ["src/core/outline-schema.ts", 12],
   ["src/core/outline-sdt-geometry.ts", 15],
   ["src/core/outline.ts", 7],
