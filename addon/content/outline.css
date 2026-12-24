@@ -1,4 +1,4 @@
-/* 文章脉络: outline inside Zotero native left sidebar (with fallback overlay) + translucent jump guide. */
+/* 文章脉络: outline inside Zotero native left sidebar (with fallback overlay) + key-sentence underlines. */
 .glo-root,
 .glo-sidebar-host {
   --glo-fg: var(--gl-fg);
@@ -10,12 +10,6 @@
   --glo-accent: var(--gl-accent);
   --glo-hover: var(--gl-hover);
   --glo-accent-soft: var(--gl-accent-bg);
-  --glo-timeline-dot: #e56eee;
-  --glo-rel-evolves: #4f9a9c;
-  --glo-rel-combines: #c49a1f;
-  --glo-rel-complements: #4a8fd4;
-  --glo-rel-tradeoffs: #d0695f;
-  --glo-rel-addresses: #7fa070;
   font: message-box;
   font-size: 12px;
   color: var(--glo-fg);
@@ -298,8 +292,8 @@
 .glo-period {
   flex: 0 0 auto;
   font-size: 10px;
-  color: var(--glo-accent);
-  background: var(--glo-accent-soft);
+  color: var(--glo-muted);
+  background: var(--glo-hover);
   border-radius: 7px;
   padding: 0 5px;
   line-height: 15px;
@@ -318,8 +312,8 @@
 .glo-evidence {
   flex: 0 0 auto;
   font-size: 9.5px;
-  color: var(--glo-accent);
-  background: var(--glo-accent-soft);
+  color: var(--glo-muted);
+  background: var(--glo-hover);
   border-radius: 7px;
   padding: 0 5px;
   line-height: 15px;
@@ -435,16 +429,6 @@
   border: 1px solid var(--glo-line);
   color: var(--glo-muted);
 }
-.glo-priority-high {
-  color: var(--gl-error);
-  border-color: color-mix(in srgb, var(--gl-error) 35%, var(--glo-line));
-  background: color-mix(in srgb, var(--gl-error) 10%, transparent);
-}
-.glo-priority-medium {
-  color: var(--glo-accent);
-  border-color: color-mix(in srgb, var(--glo-accent) 35%, var(--glo-line));
-  background: var(--glo-accent-soft);
-}
 .glo-meta-questions {
   display: flex;
   flex-direction: column;
@@ -487,8 +471,8 @@
   width: 15px;
   height: 15px;
   border-radius: 50%;
-  background: color-mix(in srgb, var(--sec) 22%, transparent);
-  color: color-mix(in srgb, var(--sec) 70%, var(--glo-fg));
+  background: var(--glo-hover);
+  color: var(--glo-muted);
   font-weight: 600;
   font-size: 9.5px;
   display: inline-flex;
@@ -504,11 +488,8 @@
   width: 3px;
   height: 14px;
   border-radius: 2px;
-  background: var(--sec);
+  background: var(--glo-accent);
   opacity: 0.7;
-}
-.glo-node[data-section="gap"].glo-d0 > .glo-row .glo-sum {
-  color: color-mix(in srgb, var(--sec) 70%, var(--glo-fg));
 }
 
 /* children: thin guide line */
@@ -521,9 +502,6 @@
 .glo-open > .glo-children {
   display: block;
 }
-.glo-d0 > .glo-children {
-  border-left-color: color-mix(in srgb, var(--sec) 40%, transparent);
-}
 .glo-d1 > .glo-row .glo-title,
 .glo-d2 > .glo-row .glo-title {
   font-size: 12px;
@@ -532,16 +510,15 @@
   font-size: 11px;
 }
 
-/* abstract breakdown: role-coloured titles with a dot */
+/* abstract breakdown: titles with a dot */
 .glo-node[data-section="abstract"].glo-d1 > .glo-row .glo-title-text {
-  color: color-mix(in srgb, var(--role) 68%, var(--glo-fg));
   font-weight: 600;
 }
 .glo-node[data-section="abstract"].glo-d1 > .glo-row .glo-num {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--role);
+  background: var(--glo-faint);
   color: transparent;
   font-size: 0;
   align-self: center;
@@ -561,7 +538,7 @@
   height: 7px;
   border-radius: 50%;
   background: var(--glo-bg-solid);
-  border: 1.5px solid var(--glo-timeline-dot);
+  border: 1.5px solid var(--glo-faint);
   box-sizing: border-box;
 }
 
@@ -571,7 +548,7 @@
 }
 .glo-related > .glo-row {
   background: var(--glo-hover);
-  outline: 1px dashed color-mix(in srgb, var(--glo-accent) 45%, transparent);
+  outline: 1px dashed var(--glo-faint);
   outline-offset: -1px;
 }
 .glo-flash > .glo-row {
@@ -611,7 +588,7 @@
   animation: glo-grow-row 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) 0.08s both;
 }
 .glo-d0.glo-grow > .glo-row .glo-num {
-  animation: glo-pop 0.5s cubic-bezier(0.3, 1.6, 0.5, 1) 0.05s both;
+  animation: glo-unfold 0.5s cubic-bezier(0.3, 1.6, 0.5, 1) 0.05s both;
 }
 .glo-grow > .glo-children {
   animation: glo-line-down 0.6s ease-out 0.2s both;
@@ -633,7 +610,7 @@
     clip-path: inset(0 0 0 0);
   }
 }
-@keyframes glo-pop {
+@keyframes glo-unfold {
   from { transform: scale(0); }
 }
 @keyframes glo-line-down {
@@ -751,18 +728,6 @@
   background: var(--glo-accent-soft);
 }
 
-/* relation colours (chips, arcs) */
-.glo-rel-evolves { --rel: var(--glo-rel-evolves); }
-.glo-rel-improves { --rel: var(--glo-accent); }
-.glo-rel-combines { --rel: var(--glo-rel-combines); }
-.glo-rel-complements { --rel: var(--glo-rel-complements); }
-.glo-rel-tradeoffs { --rel: var(--glo-rel-tradeoffs); }
-.glo-rel-addresses { --rel: var(--glo-rel-addresses); }
-.glo-rel {
-  color: color-mix(in srgb, var(--rel) 80%, var(--glo-fg));
-  background: color-mix(in srgb, var(--rel) 10%, transparent);
-}
-
 .glo-arcs {
   position: absolute;
   left: 2px;
@@ -772,13 +737,13 @@
 }
 .glo-arc {
   fill: none;
-  stroke: var(--rel);
+  stroke: var(--glo-muted);
   stroke-width: 1.2;
   opacity: 0.32;
   transition: opacity 0.15s ease;
 }
 .glo-arc-dot {
-  fill: var(--rel);
+  fill: var(--glo-muted);
   opacity: 0.4;
 }
 .glo-arcs.glo-focus .glo-arc,
@@ -876,148 +841,24 @@
   100% { background-position: -100% 0; }
 }
 
-/* ---------------------------------------------------------------- key-sentence actions */
-.glo-pop[hidden] {
-  display: none !important;
-}
-.glo-pop {
-  position: fixed;
-  pointer-events: auto;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 3px 4px;
-  border-radius: var(--gl-r-md);
-  background: var(--glo-bg-solid);
-  border: 1px solid var(--glo-line);
-  box-shadow: var(--gl-shadow-sm);
-  white-space: nowrap;
-  animation: glo-pop-in 0.12s ease-out;
-}
-@keyframes glo-pop-in {
-  from { opacity: 0; transform: translateY(-3px); }
-}
-.glo-pop-logo {
-  width: 15px;
-  height: 15px;
-  margin: 0 3px 0 2px;
-  border-radius: 4px;
-  background: var(--gl-icon-bg);
-  color: var(--gl-icon);
-  font-weight: 700;
-  font-size: 9.5px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-.glo-pop-btn {
-  appearance: none;
-  border: none;
-  background: transparent;
-  color: var(--glo-fg);
-  font: inherit;
-  font-size: 12px;
-  line-height: 22px;
-  padding: 0 8px;
-  border-radius: 5px;
-  cursor: pointer;
-}
-.glo-pop-btn:hover:not([disabled]) {
-  background: var(--glo-accent-soft);
-  color: var(--glo-accent);
-}
-.glo-pop-btn[disabled] {
-  color: var(--glo-muted);
-  cursor: default;
-}
-.glo-pop-mark::before {
-  content: "";
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  margin-right: 5px;
-  border-radius: 2px;
-  background: var(--glo-mark, var(--glo-accent));
-  vertical-align: 0;
-}
-.glo-pop-mark {
-  border-left: 1px solid var(--glo-line);
-  border-radius: 0 5px 5px 0;
-  margin-left: 2px;
-}
-
-@keyframes glo-pulse {
-  50% { opacity: 0.35; }
-}
-
-/* ---------------------------------------------------------------- guide */
-/* All key passages: light block background + tinted, underlined key sentence */
-.glo-marks {
-  position: fixed;
-  left: 0;
-  top: 0;
-  width: 100vw;
-  height: 100vh;
-  overflow: visible;
-  pointer-events: none;
-}
-.glo-mark-block {
-  fill: var(--glo-guide, var(--glo-accent));
-  fill-opacity: 0.09;
-}
-.glo-mark-focus {
-  fill: var(--glo-guide, var(--glo-accent));
-  fill-opacity: 0.24;
-}
-.glo-mark-line {
-  stroke: color-mix(in srgb, var(--glo-guide, var(--glo-accent)) 85%, #333);
-  stroke-opacity: 0.6;
-  stroke-width: 1.5;
-  stroke-linecap: round;
-}
-
+/* Key-sentence underlines */
+.glo-marks,
 .glo-guide {
   position: fixed;
-  left: 0;
-  top: 0;
+  inset: 0;
   width: 100vw;
   height: 100vh;
   overflow: visible;
   pointer-events: none;
 }
-/* Marks take the clicked node's representative colour (--glo-guide), accent as fallback */
-.glo-guide-box {
-  fill: var(--glo-guide, var(--glo-accent));
-  fill-opacity: 0.06;
-  stroke: color-mix(in srgb, var(--glo-guide, var(--glo-accent)) 80%, #555);
-  stroke-opacity: 0.5;
-  stroke-width: 1.4;
-}
-/* The key sentence: clearly marked (tint + underline), the rest of the box stays soft */
-.glo-guide-focus {
-  fill: var(--glo-guide, var(--glo-accent));
-  fill-opacity: 0.3;
-}
+.glo-mark-line,
 .glo-guide-mark {
-  stroke: color-mix(in srgb, var(--glo-guide, var(--glo-accent)) 85%, #333);
-  stroke-opacity: 0.8;
-  stroke-width: 2;
+  stroke: color-mix(in srgb, var(--glo-muted) 80%, var(--glo-accent));
+  stroke-width: 1;
   stroke-linecap: round;
 }
-.glo-guide-line {
-  fill: none;
-  stroke: var(--glo-guide, var(--glo-accent));
-  stroke-opacity: 0.5;
-  stroke-width: 1.4;
-  stroke-linecap: round;
-}
-.glo-guide-dot {
-  fill: var(--glo-guide, var(--glo-accent));
-  fill-opacity: 0.55;
-}
-.glo-guide-start {
-  fill: var(--glo-guide, var(--glo-accent));
-  fill-opacity: 0.45;
+.glo-mark-line {
+  stroke-opacity: 0.55;
 }
 
 /* ---------------------------------------------------------------- model & effort bar */
