@@ -4,8 +4,10 @@
  * 输入抽页与 Prompt 构建见 ./outline-prompt.ts；锚点校验见 ./outline-anchor.ts。
  */
 // .ts extension: this module is also loaded directly by node --test
+import { EVIDENCE_TAGS } from "../shared/reading-colors.ts";
 
 export type PaperKind = "research" | "survey";
+export type EvidenceTag = (typeof EVIDENCE_TAGS)[number];
 
 /** Where a node lives in the paper. `page` is 1-based. */
 export interface OutlineAnchor {
@@ -26,6 +28,10 @@ export interface OutlineNode {
   summary: string;
   /** Survey timeline stages: year or period ("2017", "2019–2021"). */
   period?: string;
+  /** 原文章节编号映射（如 "IV.A" / "3.2"）。 */
+  sectionRef?: string;
+  /** 节点论据的证据来源标签（复用三轴正交标签词表）。 */
+  evidenceType?: EvidenceTag;
   anchors: OutlineAnchor[];
   children: OutlineNode[];
 }
@@ -34,7 +40,8 @@ export interface OutlineSection extends OutlineNode {
   key: string;
 }
 
-export type RelationType = "evolves" | "improves" | "combines" | "contrasts" | "addresses";
+export type RelationType =
+  "evolves" | "improves" | "combines" | "complements" | "tradeoffs" | "addresses";
 
 export interface OutlineRelation {
   from: string;
@@ -43,12 +50,47 @@ export interface OutlineRelation {
   label?: string;
 }
 
+/** 综述顶层方法学核查（对齐 08-综述阅读通用方法论）。 */
+export interface SurveyAudit {
+  reviewType: "narrative" | "systematic";
+  searchScope: string;
+  biasNote: string;
+}
+
+/** 综述必读原文献条目（3–8 篇，规范化上限为 8）。 */
+export interface ReadingListItem {
+  citation: string;
+  reason: string;
+  priority: "high" | "medium" | "low";
+}
+
+/** 研究论文 5C 核查要素。 */
+export interface FiveCCheck {
+  category?: string;
+  context?: string;
+  correctness?: string;
+  contributions?: string;
+  clarity?: string;
+}
+
+/** 研究论文顶层精读核查（对齐 02-文献检索三遍精读与选题）。 */
+export interface ReadingCheck {
+  fiveC: FiveCCheck;
+  sixQuestions: string[];
+}
+
 export interface PaperOutline {
   version: 1;
   kind: PaperKind;
   oneLine: string;
   sections: OutlineSection[];
   relations: OutlineRelation[];
+  /** 综述方法学核查（仅 survey）。 */
+  surveyAudit?: SurveyAudit;
+  /** 综述必读原文献清单（仅 survey，上限 8 条）。 */
+  readingList?: ReadingListItem[];
+  /** 研究论文精读核查（仅 research）。 */
+  readingCheck?: ReadingCheck;
   model: string;
   created: number;
 }
@@ -139,9 +181,15 @@ export const RELATION_LABELS: Record<RelationType, string> = {
   evolves: "演进",
   improves: "改进",
   combines: "融合",
-  contrasts: "对立",
-  addresses: "解决",
+  complements: "互补",
+  tradeoffs: "权衡",
+  addresses: "应对",
 };
+
+const RELATION_TYPES = Object.keys(RELATION_LABELS) as RelationType[];
+const FIVE_C_KEYS = ["category", "context", "correctness", "contributions", "clarity"] as const;
+const REVIEW_TYPES = ["narrative", "systematic"] as const;
+const READING_PRIORITIES = ["high", "medium", "low"] as const;
 
 // ---------------------------------------------------------------------------
 // Parsing & normalization
@@ -152,6 +200,92 @@ const SUMMARY_MAX = 140;
 const MAX_CHILDREN = 8;
 const MAX_DEPTH = 3;
 const MAX_ANCHORS = 3;
+const SECTION_REF_MAX = 24;
+const MAX_READING_LIST = 8;
+const MAX_SIX_QUESTIONS = 6;
+const AUDIT_TEXT_MAX = 160;
+const READING_CITATION_MAX = 140;
+const READING_REASON_MAX = 120;
+const FIVE_C_TEXT_MAX = 160;
+const QUESTION_TEXT_MAX = 180;
+
+function isEvidenceTag(value: unknown): value is EvidenceTag {
+  return typeof value === "string" && (EVIDENCE_TAGS as readonly string[]).includes(value);
+}
+
+function normSurveyAudit(raw: unknown): SurveyAudit | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const obj = raw as Record<string, unknown>;
+  const reviewType = obj["reviewType"];
+  if (typeof reviewType !== "string" || !(REVIEW_TYPES as readonly string[]).includes(reviewType)) {
+    return undefined;
+  }
+  const searchScope =
+    typeof obj["searchScope"] === "string" ? clipText(obj["searchScope"], AUDIT_TEXT_MAX) : "";
+  const biasNote =
+    typeof obj["biasNote"] === "string" ? clipText(obj["biasNote"], AUDIT_TEXT_MAX) : "";
+  if (!searchScope && !biasNote) return undefined;
+  return {
+    reviewType: reviewType as SurveyAudit["reviewType"],
+    searchScope,
+    biasNote,
+  };
+}
+
+function normReadingList(raw: unknown): ReadingListItem[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const out: ReadingListItem[] = [];
+  for (const item of raw) {
+    if (out.length >= MAX_READING_LIST) break;
+    if (!item || typeof item !== "object") continue;
+    const obj = item as Record<string, unknown>;
+    const citation =
+      typeof obj["citation"] === "string" ? clipText(obj["citation"], READING_CITATION_MAX) : "";
+    const reason =
+      typeof obj["reason"] === "string" ? clipText(obj["reason"], READING_REASON_MAX) : "";
+    const priority = obj["priority"];
+    if (
+      !citation ||
+      !reason ||
+      typeof priority !== "string" ||
+      !(READING_PRIORITIES as readonly string[]).includes(priority)
+    ) {
+      continue;
+    }
+    out.push({
+      citation,
+      reason,
+      priority: priority as ReadingListItem["priority"],
+    });
+  }
+  return out.length ? out : undefined;
+}
+
+function normReadingCheck(raw: unknown): ReadingCheck | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const obj = raw as Record<string, unknown>;
+  const fiveC: FiveCCheck = {};
+  const rawFiveC = obj["fiveC"];
+  if (rawFiveC && typeof rawFiveC === "object") {
+    const fc = rawFiveC as Record<string, unknown>;
+    for (const key of FIVE_C_KEYS) {
+      const value = fc[key];
+      if (typeof value === "string") {
+        const cleaned = clipText(value, FIVE_C_TEXT_MAX);
+        if (cleaned) fiveC[key] = cleaned;
+      }
+    }
+  }
+  const sixQuestions = Array.isArray(obj["sixQuestions"])
+    ? obj["sixQuestions"]
+        .filter((q): q is string => typeof q === "string")
+        .map((q) => clipText(q, QUESTION_TEXT_MAX))
+        .filter(Boolean)
+        .slice(0, MAX_SIX_QUESTIONS)
+    : [];
+  if (!Object.keys(fiveC).length && !sixQuestions.length) return undefined;
+  return { fiveC, sixQuestions };
+}
 
 export function extractJson(text: string): any {
   let s = String(text || "").trim();
@@ -313,6 +447,14 @@ export function normalizeOutline(
       children,
     };
     if (n.period) out.period = clipText(n.period, 16);
+    if (typeof n.sectionRef === "string") {
+      const ref = clipText(n.sectionRef, SECTION_REF_MAX);
+      if (ref) out.sectionRef = ref;
+    }
+    if (typeof n.evidenceType === "string") {
+      const tag = n.evidenceType.trim();
+      if (isEvidenceTag(tag)) out.evidenceType = tag;
+    }
     return out;
   };
 
@@ -334,21 +476,24 @@ export function normalizeOutline(
     n.children.forEach(walk);
   };
   sections.forEach(walk);
-  const types: RelationType[] = ["evolves", "improves", "combines", "contrasts", "addresses"];
   const relations: OutlineRelation[] = (Array.isArray(raw.relations) ? raw.relations : [])
     .filter(
       (r: any) =>
-        r && ids.has(String(r.from)) && ids.has(String(r.to)) && String(r.from) !== String(r.to),
+        r &&
+        ids.has(String(r.from)) &&
+        ids.has(String(r.to)) &&
+        String(r.from) !== String(r.to) &&
+        RELATION_TYPES.includes(r.type),
     )
     .map((r: any) => ({
       from: String(r.from),
       to: String(r.to),
-      type: types.includes(r.type) ? r.type : "evolves",
+      type: r.type as RelationType,
       ...(r.label ? { label: clipText(r.label, 12) } : {}),
     }))
     .slice(0, 20);
 
-  return {
+  const outline: PaperOutline = {
     version: 1,
     kind,
     oneLine: clipText(raw.one_line ?? raw.oneLine, 120),
@@ -357,6 +502,16 @@ export function normalizeOutline(
     model,
     created: Date.now(),
   };
+  if (kind === "survey") {
+    const audit = normSurveyAudit(raw.surveyAudit);
+    if (audit) outline.surveyAudit = audit;
+    const list = normReadingList(raw.readingList);
+    if (list) outline.readingList = list;
+  } else {
+    const check = normReadingCheck(raw.readingCheck);
+    if (check) outline.readingCheck = check;
+  }
+  return outline;
 }
 
 /** All nodes in display order with their depth (for search / navigation). */
@@ -388,7 +543,9 @@ export function outlineToMarkdown(
     const pages = [...new Set(n.anchors.map((a) => a.page).filter(Boolean))]
       .map((p) => `p.${p}`)
       .join(", ");
-    const head = `${"  ".repeat(depth)}- ${num} ${n.title}${n.period ? ` (${n.period})` : ""}`;
+    const sectionTag = n.sectionRef ? ` §${n.sectionRef}` : "";
+    const evidenceTag = n.evidenceType ? ` [${n.evidenceType}]` : "";
+    const head = `${"  ".repeat(depth)}- ${num} ${n.title}${n.period ? ` (${n.period})` : ""}${sectionTag}${evidenceTag}`;
     lines.push(`${head}: ${n.summary}${pages ? ` [${pages}]` : ""}`);
     included.add(n.id);
     if (includeSources) {
@@ -410,6 +567,38 @@ export function outlineToMarkdown(
     outline.sections.forEach((s, i) => {
       walk(s, 0, String(i + 1));
     });
+    if (outline.surveyAudit) {
+      const { reviewType, searchScope, biasNote } = outline.surveyAudit;
+      lines.push("", "方法学核查：");
+      lines.push(`- 类型：${reviewType}`);
+      if (searchScope) lines.push(`- 检索范围：${searchScope}`);
+      if (biasNote) lines.push(`- 偏倚说明：${biasNote}`);
+    }
+    if (outline.readingCheck) {
+      const { fiveC, sixQuestions } = outline.readingCheck;
+      lines.push("", "精读核查：");
+      const fiveCLabels: Record<keyof FiveCCheck, string> = {
+        category: "Category",
+        context: "Context",
+        correctness: "Correctness",
+        contributions: "Contributions",
+        clarity: "Clarity",
+      };
+      for (const key of FIVE_C_KEYS) {
+        const val = fiveC[key];
+        if (val) lines.push(`- ${fiveCLabels[key]}：${val}`);
+      }
+      if (sixQuestions.length) {
+        lines.push("- 六问核查：");
+        for (const q of sixQuestions) lines.push(`  - ${q}`);
+      }
+    }
+    if (outline.readingList?.length) {
+      lines.push("", "必读原文献：");
+      for (const item of outline.readingList) {
+        lines.push(`- [${item.priority}] ${item.citation} — ${item.reason}`);
+      }
+    }
   }
   const relations = outline.relations.filter((r) => included.has(r.from) && included.has(r.to));
   if (relations.length) {

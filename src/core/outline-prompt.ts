@@ -4,6 +4,7 @@
  */
 // .ts extension: this module is also loaded directly by node --test
 import type { Heading } from "./text.ts";
+import { EVIDENCE_TAGS } from "../shared/reading-colors.ts";
 import { RESEARCH_SECTIONS, SURVEY_SECTIONS, type SectionDef } from "./outline-schema.ts";
 
 // 保守默认 70_000 字符，为提示词、摘要、思考链与输出预留上下文余量；作为脉络输入预算的单一来源。
@@ -135,9 +136,23 @@ ${sec(RESEARCH_SECTIONS)}
 survey:
 ${sec(SURVEY_SECTIONS)}
 
-## Step 3 — survey only: relations
-Between taxonomy branches / sub-branches (and evolution stages), list the important relations:
-type ∈ "evolves" (A develops into B), "improves" (B fixes a weakness of A), "combines" (B merges A with something), "contrasts" (competing paradigms), "addresses" (A tackles a challenge B). 3–12 relations, each with a ≤8-character label.
+## Step 3 — methodology checks & relations
+For every node (sections and children when applicable):
+- Set optional "sectionRef" to the original section numbering (e.g. "IV.A", "3.2").
+- Set optional "evidenceType" strictly to one of: ${EVIDENCE_TAGS.join(" / ")}.
+
+If kind == "survey":
+- Apply **5C** (Category, Context, Correctness, Contributions, Clarity), **Fernandez 3 stages** (distinguish true synthesis/taxonomy from stamp-collecting / "集邮" paper listing), and **Pautasso critical checks** (including **Rule 9** on self-citation / perspective bias).
+- Fill top-level "surveyAudit": {"reviewType": "narrative" | "systematic", "searchScope": "years, databases, inclusion/exclusion scope", "biasNote": "Rule 9 self-citation or selection bias check"}.
+- Fill top-level "readingList": 3–8 must-read primary papers cited in the survey: [{"citation": "Author Year — Title", "reason": "why it is foundational/must-read", "priority": "high" | "medium" | "low"}].
+- Between taxonomy branches / sub-branches (and evolution stages), list the important relations:
+  type ∈ "evolves" (A develops into B), "improves" (B fixes a weakness of A), "combines" (B merges A with something), "complements" (A and B are complementary paradigms/directions), "tradeoffs" (A and B trade off along an explicit dimension such as granularity or static vs. dynamic), "addresses" (A tackles a challenge B). 3–12 relations.
+  Each relation "label" (≤8 characters) must state the driving factor or trade-off dimension; do NOT repeat the target node's title.
+
+If kind == "research":
+- Apply **5C** and **6-question critique** (02-文献检索三遍精读与选题).
+- Fill top-level "readingCheck": {"fiveC": {"category": "...", "context": "...", "correctness": "...", "contributions": "...", "clarity": "..."}, "sixQuestions": ["critical question 1", "..."]} (up to 6 concise critique questions on assumptions, baselines, ablations, generalization, reproducibility, and limits).
+- Set "relations" to [].
 
 ## Style — keep it SHORT (it is a sidebar, not a summary)
 - Write in ${opts.language}. Keep technical terms / method names in their original form.
@@ -153,7 +168,7 @@ Split the paper's abstract (as printed in the PDF) sentence by sentence into tho
 
 ## Anchors — every node needs 1–3 anchors pointing into the paper
 - {"page": N, "quote": "...", "comment": "..."} — N is the page number from the <<<PAGE N>>> markers; quote is copied VERBATIM from that page (8–25 consecutive words or 15–60 CJK characters, one coherent clause, no ellipsis, not translated, no LaTeX).
-- {"page": N, "figure": "Figure 3", "caption": "Figure 3: first words of the caption"} — for figures / tables that illustrate the node (method overview figure, main results table…). caption must be copied verbatim from the caption text.
+- {"page": N, "figure": "Figure 3", "caption": "Figure 3: full verbatim caption"} — for figures / tables that illustrate the node (method overview figure, main results table…). Do not truncate figure captions; copy the caption text verbatim.
 - Every quote requires a standalone comment in the requested language, 1–2 short sentences (up to 90 Chinese characters or 45 words). Explain why this specific passage matters. Do not copy the quote or repeat the node title or summary.
 - For concepts explain a distinction. For methods explain the mechanism and trade-off. For equations anchor the adjacent prose and explain the variables. For findings state the comparison and scope. For limitations distinguish future work from verified results.
 - Choose body text, not headers, affiliations or bibliography entries. Include a nearby prose anchor for important figures when supported. Never join disjoint text or span pages.
@@ -163,11 +178,15 @@ Split the paper's abstract (as printed in the PDF) sentence by sentence into tho
   "kind": "research" | "survey",
   "one_line": "the paper in one sentence (≤ 50 CJK chars)",
   "sections": [
-    {"key": "background", "summary": "...", "anchors": [{"page": 1, "quote": "...", "comment": "..."}],
-     "children": [{"id": "n1", "title": "...", "summary": "...", "period": "2017–2019 (survey evolution only)", "anchors": [...], "children": [...]}]}
+    {"key": "background", "summary": "...", "sectionRef": "I", "evidenceType": "作者原文", "anchors": [{"page": 1, "quote": "...", "comment": "..."}],
+     "children": [{"id": "n1", "title": "...", "summary": "...", "period": "2017–2019 (survey evolution only)", "sectionRef": "I.A", "evidenceType": "实验事实", "anchors": [...], "children": [...]}]}
   ],
-  "relations": [{"from": "b1", "to": "b2", "type": "improves", "label": "..."}]
+  "relations": [{"from": "b1", "to": "b2", "type": "improves", "label": "..."}],
+  "surveyAudit": {"reviewType": "narrative", "searchScope": "...", "biasNote": "..."},
+  "readingList": [{"citation": "...", "reason": "...", "priority": "high"}],
+  "readingCheck": {"fiveC": {"category": "...", "context": "...", "correctness": "...", "contributions": "...", "clarity": "..."}, "sixQuestions": ["..."]}
 }
+Include "surveyAudit" and "readingList" only for survey papers; include "readingCheck" only for research papers.
 Give every child a short unique id (e.g. "b1", "b1.2", "s3"); relations refer to these ids. "relations" is [] for research papers.
 
 ## Paper text

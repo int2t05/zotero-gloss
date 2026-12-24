@@ -213,7 +213,7 @@ export class OutlineTreeView {
         "data-from": r.from,
         "data-to": r.to,
       };
-      if (r.type === "contrasts") attrs["stroke-dasharray"] = "3 3";
+      if (r.type === "tradeoffs") attrs["stroke-dasharray"] = "3 3";
       arcs.append(makeSvgEl(this.doc, "path", attrs));
       arcs.append(
         makeSvgEl(this.doc, "circle", {
