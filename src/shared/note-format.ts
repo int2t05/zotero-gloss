@@ -407,7 +407,8 @@ export function markdownToComment(md: string): string {
 export const COMMENT_LIMIT = 80;
 export const COMMENT_TARGET_LENGTH = 50;
 export const COMMENT_FORMAT_TEMPLATE = "[前缀] 一句话人话";
-export const COMMENT_MATH_RULE = "inline $…$ only";
+export const COMMENT_MATH_ALLOWANCE = "inline $…$";
+export const COMMENT_MATH_RULE = `${COMMENT_MATH_ALLOWANCE} only`;
 export const COMMENT_PROCESS_LOG_WORDS = ["合并", "锚点", "重述"] as const;
 export const NOTE_LIMIT = 3000;
 

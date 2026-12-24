@@ -164,11 +164,11 @@ export async function prepareImport(reader: any, outline: PaperOutline) {
     }
   }
   const updates = [...items.values()].filter((item) => item.existingKey).length;
-  return { attachment, items: [...items.values()], updates, skipped, existing, merged };
+  return { attachment, items: [...items.values()], tag, updates, skipped, existing, merged };
 }
 
 export async function saveImport(plan: Awaited<ReturnType<typeof prepareImport>>): Promise<number> {
-  const tag = aiTag();
+  const tag = plan.tag;
   let failed = 0;
   for (const item of plan.items) {
     try {

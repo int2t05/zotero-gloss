@@ -72,7 +72,7 @@ describe("Ticket #119 空保护与已删除批注过滤", () => {
     }
   });
 
-  it("search_annotations SQL 排除 deletedItems 中的已删除批注及父附件", async () => {
+  it("search_annotations SQL 排除 deletedItems 中的已删除批注、父附件及顶层父论文", async () => {
     const queries: Array<{ sql: string; params: any[] }> = [];
     const prevZotero = (globalThis as any).Zotero;
     (globalThis as any).Zotero = {
@@ -113,11 +113,19 @@ describe("Ticket #119 空保护与已删除批注过滤", () => {
       assert.ok(first !== undefined);
       assert.match(
         first.sql,
+        /LEFT\s+JOIN\s+itemAttachments\s+ATT\s+ON\s+ATT\.itemID\s*=\s*IA\.parentItemID/i,
+      );
+      assert.match(
+        first.sql,
         /I\.itemID\s+NOT\s+IN\s*\(\s*SELECT\s+itemID\s+FROM\s+deletedItems\s*\)/i,
       );
       assert.match(
         first.sql,
         /IA\.parentItemID\s+NOT\s+IN\s*\(\s*SELECT\s+itemID\s+FROM\s+deletedItems\s*\)/i,
+      );
+      assert.match(
+        first.sql,
+        /ATT\.parentItemID\s+IS\s+NULL\s+OR\s+ATT\.parentItemID\s+NOT\s+IN\s*\(\s*SELECT\s+itemID\s+FROM\s+deletedItems\s*\)/i,
       );
     } finally {
       (globalThis as any).Zotero = prevZotero;

@@ -6,7 +6,7 @@ import { ensureReader, navigateToPage, selectReaderTab } from "../reader-utils";
 import {
   COMMENT_FORMAT_TEMPLATE,
   COMMENT_LIMIT,
-  COMMENT_MATH_RULE,
+  COMMENT_MATH_ALLOWANCE,
   COMMENT_PROCESS_LOG_WORDS,
   COMMENT_TARGET_LENGTH,
   commentProblems,
@@ -14,7 +14,7 @@ import {
 import { formatColorRoleGuide } from "../../shared/reading-colors";
 import { itemKeyParam, ok, resolvePaperItem, tool, type Tool, type ToolContext } from "./common";
 
-const COMMENT_STYLE = `Format: "${COMMENT_FORMAT_TEMPLATE}" (target ≤ ${COMMENT_TARGET_LENGTH} chars, hard limit ≤ ${COMMENT_LIMIT} characters). Avoid process-log wording (${COMMENT_PROCESS_LOG_WORDS.map((w) => `"${w}"`).join("/")}). **bold**, *italic* and ${COMMENT_MATH_RULE.replace(" only", "")} math are allowed (shown as Unicode); no headings, tables, code blocks, display math or nested lists. Put longer explanations in the chat reply instead.`;
+const COMMENT_STYLE = `Format: "${COMMENT_FORMAT_TEMPLATE}" (target ≤ ${COMMENT_TARGET_LENGTH} chars, hard limit ≤ ${COMMENT_LIMIT} characters). Avoid process-log wording (${COMMENT_PROCESS_LOG_WORDS.map((w) => `"${w}"`).join("/")}). **bold**, *italic* and ${COMMENT_MATH_ALLOWANCE} math are allowed (shown as Unicode); no headings, tables, code blocks, display math or nested lists. Put longer explanations in the chat reply instead.`;
 
 /** Reject comments that are too long / structured, with a message telling the agent how to fix it. */
 function checkComment(comment: string | undefined): void {

@@ -492,7 +492,7 @@ export class OutlineGutter {
           });
         }
       },
-      onEnd: () => {
+      onEnd: (ev) => {
         if (raf) {
           this.win.cancelAnimationFrame(raf);
           raf = 0;
@@ -500,7 +500,7 @@ export class OutlineGutter {
         this.dragging = false;
         this.root.classList.remove("glo-resizing");
         this.layout();
-        saveSettings({ outlineWidth: Math.round(this.width) });
+        if (ev.type === "pointerup") saveSettings({ outlineWidth: Math.round(this.width) });
       },
     });
   }

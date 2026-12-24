@@ -3,7 +3,7 @@
  * 1. 禁止旧命名空间与品牌硬编码紫色回流；
  * 2. 禁止过程性文档进入 docs/，拦截已退役标识与 Markdown 相对死链；
  * 3. 对 src/ 下的 TypeScript 文件执行显式 any 棘轮上限（只降不升）；
- * 4. 禁止 src/web/ 回流 window.alert()，并禁止 chat.tsx / quick.tsx 回流原生 <select> / <details>。
+ * 4. 禁止 src/web/ 回流 alert() / window.alert() / globalThis.alert()，并禁止 chat.tsx / quick.tsx 回流原生 <select> / <details>。
  */
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
