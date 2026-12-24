@@ -4,11 +4,15 @@ import path from "node:path";
 import * as esbuild from "esbuild";
 import {
   assertEditablePaperAnnotation,
+  checkAnnotationSemantics,
   findOverlappingAnnotations,
+  formatAnnotationSummaryHeader,
   formatOverlapWarning,
+  formatSemanticWarning,
   parseAnnotationViewport,
   parsePositionRects,
   rectsOverlap,
+  summarizeAnnotations,
 } from "../src/core/tools/annotation-guard.ts";
 
 const root = path.resolve(import.meta.dirname, "..");
@@ -709,5 +713,118 @@ describe("resolveAnnotationEvent live refresh contract", () => {
       resolveAnnotationEvent({ type: "note-created", libraryID: 1, itemKey: "PAPER001" }, paper),
       null,
     );
+  });
+});
+
+describe("checkAnnotationSemantics and formatSemanticWarning", () => {
+  it("flags common semantic conflicts without blocking valid combinations", () => {
+    const taxonomyYellow = checkAnnotationSemantics({
+      color: "yellow",
+      style: "highlight",
+      comment: "[分类] 三大方法范式",
+    });
+    assert.equal(taxonomyYellow.length, 1);
+    assert.match(formatSemanticWarning(taxonomyYellow), /purple/);
+
+    const mechUnderline = checkAnnotationSemantics({
+      color: "purple",
+      style: "underline",
+      comment: "[机制] 门控注意力路由",
+    });
+    assert.equal(mechUnderline.length, 1);
+    assert.match(formatSemanticWarning(mechUnderline), /highlight/);
+
+    const verifyAuthor = checkAnnotationSemantics({
+      color: "red",
+      tags: ["作者原文"],
+      comment: "[核查] 引用编号似乎与参考文献不符",
+    });
+    assert.equal(verifyAuthor.length, 1);
+    assert.match(formatSemanticWarning(verifyAuthor), /待核实/);
+
+    const expNoClue = checkAnnotationSemantics({
+      color: "green",
+      tags: ["实验事实"],
+      comment: "[结果] 这里可能存在某种优势",
+    });
+    assert.equal(expNoClue.length, 1);
+    assert.match(formatSemanticWarning(expNoClue), /实验事实/);
+
+    // 支持 hex 颜色反查
+    assert.equal(
+      checkAnnotationSemantics({ color: "#ffd400", comment: "[分类] 框架总览" }).length,
+      1,
+    );
+
+    // 合规组合应返回空告警
+    assert.deepEqual(
+      checkAnnotationSemantics({
+        color: "purple",
+        style: "highlight",
+        tags: ["方法", "作者原文"],
+        comment: "[分类] 按训练目标分为三类",
+      }),
+      [],
+    );
+    assert.deepEqual(
+      checkAnnotationSemantics({
+        color: "green",
+        style: "highlight",
+        tags: ["实验", "实验事实"],
+        comment: "[结果] Table 2 中准确率提升 4.2%",
+      }),
+      [],
+    );
+    assert.equal(formatSemanticWarning([]), "");
+  });
+});
+
+describe("summarizeAnnotations and formatAnnotationSummaryHeader", () => {
+  it("computes deterministic counts, comment length, non-standard tags and duplicate quotes", () => {
+    const longComment = "长".repeat(55);
+    const summary = summarizeAnnotations([
+      {
+        type: "highlight",
+        color: "#ffd400",
+        text: "Same Quote  Here",
+        comment: longComment,
+        tags: ["方法", "#实验事实", "脉络"],
+      },
+      {
+        type: "underline",
+        color: "#2ea8e5",
+        text: "same quote here",
+        comment: "<b>短</b>",
+        tags: ["核心结论", "AI辅助"],
+      },
+      {
+        type: "highlight",
+        color: "#123456",
+        text: "Unique text",
+        comment: "",
+        tags: ["作者原文"],
+      },
+    ]);
+
+    assert.equal(summary.total, 3);
+    assert.equal(summary.colors.yellow, 1);
+    assert.equal(summary.colors.blue, 1);
+    assert.equal(summary.colors.unknown, 1);
+    assert.equal(summary.styles["highlight"], 2);
+    assert.equal(summary.styles["underline"], 1);
+    assert.equal(summary.maxCommentLength, 55);
+    assert.equal(summary.overTarget50, 1);
+    assert.deepEqual(summary.nonStandardTags, ["#实验事实", "脉络", "核心结论"]);
+    assert.equal(summary.duplicateQuotes.length, 1);
+    assert.equal(summary.duplicateQuotes[0]?.count, 2);
+
+    const header = formatAnnotationSummaryHeader(summary);
+    assert.match(header, /total=3/);
+    assert.match(header, /yellow=1/);
+    assert.match(header, /unknown=1/);
+    assert.match(header, /max=55, over50=1/);
+    assert.match(header, /#实验事实/);
+    assert.match(header, /脉络/);
+    assert.match(header, /x2/);
   });
 });

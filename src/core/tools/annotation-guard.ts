@@ -1,6 +1,13 @@
 /**
- * 批注操作作用域校验纯函数：确保仅修改或软删除当前论文的可编辑批注。
+ * 批注操作作用域校验、重叠检测、语义提醒与审计汇总纯函数。
  */
+import { COMMENT_TARGET_LENGTH, visibleLength } from "../../shared/note-format.ts";
+import {
+  colorRoles,
+  normalizeTag,
+  ZOTERO_COLORS,
+  type ColorKey,
+} from "../../shared/reading-colors.ts";
 
 export interface AnnotationLike {
   deleted?: boolean;
@@ -206,4 +213,174 @@ export function formatOverlapWarning(
   return context === "create"
     ? `警告：该位置与已有同页批注重叠，请核对是否重复创建：${list}`
     : `警告：同页仍存在重叠批注，请核对后再决定是否继续删除：${list}`;
+}
+
+const COLOR_HEX_TO_KEY = new Map<string, ColorKey>(
+  Object.entries(ZOTERO_COLORS).map(([k, v]) => [v.toLowerCase(), k as ColorKey]),
+);
+
+const COLOR_SYNONYM_TAGS = new Set<string>([
+  ...Object.keys(colorRoles).map((k) => k.toLowerCase()),
+  ...Object.values(colorRoles),
+]);
+
+function resolveColorKey(raw: string | undefined): ColorKey | "unknown" {
+  const c = String(raw ?? "")
+    .trim()
+    .toLowerCase();
+  if (!c) return "unknown";
+  if (Object.hasOwn(colorRoles, c)) return c as ColorKey;
+  return COLOR_HEX_TO_KEY.get(c) ?? "unknown";
+}
+
+const EXPERIMENT_CLUE_RE =
+  /(\d|%|表|图|实验|数据|指标|基线|提升|下降|涨|降|倍|精度|准确率|召回|延迟|吞吐|开销|成本|评分|得分|p\s*=|acc|f1|bleu|rouge|loss|epoch|dataset|benchmark|table|fig|eq|ablation|sota)/i;
+const SPECULATIVE_RE = /(推断|可能|猜测|大概|似乎|或许|未见数据|未给出实验|缺乏实验|推测)/;
+
+export interface AnnotationSemanticInput {
+  color?: string;
+  style?: string;
+  tags?: readonly string[];
+  comment?: string;
+}
+
+/**
+ * 检测颜色、样式、标签与评论之间的高频语义冲突（非阻塞提醒，不阻断写入）。
+ */
+export function checkAnnotationSemantics(input: AnnotationSemanticInput): string[] {
+  const warnings: string[] = [];
+  const colorKey = resolveColorKey(input.color);
+  const style = (input.style || "highlight").trim().toLowerCase();
+  const tags = (input.tags ?? []).map((t) => normalizeTag(t)).filter(Boolean);
+  const comment = String(input.comment ?? "").trim();
+
+  if (/^\s*\[分类\]/.test(comment) && colorKey === "yellow") {
+    warnings.push("分类框架批注建议使用 purple（方法与机制），而非 yellow（核心结论）");
+  }
+  if (/^\s*\[机制\]/.test(comment) && style === "underline") {
+    warnings.push("关键机制建议优先使用 highlight；underline 适用于术语、定义与引用");
+  }
+  if (/^\s*\[核查\]/.test(comment) && tags.includes("作者原文")) {
+    warnings.push("核查/存疑类批注不宜标为「作者原文」，建议改用「待核实」或「我的推断」");
+  }
+  if (tags.includes("实验事实") && comment) {
+    if (SPECULATIVE_RE.test(comment) || !EXPERIMENT_CLUE_RE.test(comment)) {
+      warnings.push(
+        "标注为「实验事实」但评论缺乏明显实验/数据线索，请确认是否应改用「我的推断」或「作者原文」",
+      );
+    }
+  }
+  return warnings;
+}
+
+/** 格式化非阻塞语义提醒文案；无冲突返回空字符串。 */
+export function formatSemanticWarning(warnings: readonly string[]): string {
+  if (!warnings.length) return "";
+  return `语义提醒（非阻塞）：${warnings.join("；")}`;
+}
+
+export interface AnnotationAuditItem {
+  type: string;
+  color: string;
+  text: string;
+  comment: string;
+  tags: readonly string[];
+}
+
+export interface AnnotationAuditSummary {
+  total: number;
+  colors: Record<ColorKey | "unknown", number>;
+  styles: Record<string, number>;
+  maxCommentLength: number;
+  overTarget50: number;
+  nonStandardTags: string[];
+  duplicateQuotes: { quote: string; count: number }[];
+}
+
+/** 判断单个标签是否属于非标准标签（含 `#` 前缀、旧「脉络」标签或颜色同义词）。 */
+function isNonStandardTag(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith("#")) return true;
+  if (trimmed === "脉络") return true;
+  return COLOR_SYNONYM_TAGS.has(trimmed.toLowerCase());
+}
+
+/** 基于完整未删除批注集合生成确定性审计汇总。 */
+export function summarizeAnnotations(anns: readonly AnnotationAuditItem[]): AnnotationAuditSummary {
+  const colors: Record<ColorKey | "unknown", number> = {
+    yellow: 0,
+    blue: 0,
+    purple: 0,
+    green: 0,
+    red: 0,
+    unknown: 0,
+  };
+  const styles: Record<string, number> = {};
+  let maxCommentLength = 0;
+  let overTarget50 = 0;
+  const nonStandardSet = new Set<string>();
+  const quoteCounts = new Map<string, { sample: string; count: number }>();
+
+  for (const a of anns) {
+    const ck = resolveColorKey(a.color);
+    colors[ck] += 1;
+
+    const st = (a.type || "unknown").trim().toLowerCase() || "unknown";
+    styles[st] = (styles[st] ?? 0) + 1;
+
+    const len = visibleLength(a.comment || "");
+    if (len > maxCommentLength) maxCommentLength = len;
+    if (len > COMMENT_TARGET_LENGTH) overTarget50 += 1;
+
+    for (const tag of a.tags || []) {
+      if (isNonStandardTag(tag)) nonStandardSet.add(tag);
+    }
+
+    const normQuote = String(a.text || "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .toLowerCase();
+    if (normQuote) {
+      const existing = quoteCounts.get(normQuote);
+      if (existing) existing.count += 1;
+      else {
+        quoteCounts.set(normQuote, {
+          sample: summarizeText(a.text, 60),
+          count: 1,
+        });
+      }
+    }
+  }
+
+  const duplicateQuotes: { quote: string; count: number }[] = [];
+  for (const entry of quoteCounts.values()) {
+    if (entry.count >= 2) {
+      duplicateQuotes.push({ quote: entry.sample, count: entry.count });
+    }
+  }
+
+  return {
+    total: anns.length,
+    colors,
+    styles,
+    maxCommentLength,
+    overTarget50,
+    nonStandardTags: [...nonStandardSet],
+    duplicateQuotes,
+  };
+}
+
+/** 将确定性审计汇总格式化为 `get_annotations` 顶部文本块。 */
+export function formatAnnotationSummaryHeader(summary: AnnotationAuditSummary): string {
+  const colorParts = [
+    ...Object.keys(colorRoles).map((k) => `${k}=${summary.colors[k as ColorKey]}`),
+    ...(summary.colors.unknown ? [`unknown=${summary.colors.unknown}`] : []),
+  ];
+  const styleParts = Object.entries(summary.styles).map(([k, v]) => `${k}=${v}`);
+  const lines = [
+    `[Annotation Summary (all non-deleted)] total=${summary.total} | colors: ${colorParts.join(", ")} | styles: ${styleParts.join(", ") || "none"}`,
+    `commentLength: max=${summary.maxCommentLength}, over${COMMENT_TARGET_LENGTH}=${summary.overTarget50} | nonStandardTags: ${summary.nonStandardTags.length ? summary.nonStandardTags.join(", ") : "none"} | duplicateQuotes: ${summary.duplicateQuotes.length ? summary.duplicateQuotes.map((d) => `"${d.quote}" (x${d.count})`).join("; ") : "none"}`,
+  ];
+  return lines.join("\n");
 }

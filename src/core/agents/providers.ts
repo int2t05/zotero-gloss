@@ -73,7 +73,7 @@ export const CLI_PROVIDERS: Record<CliProviderId, CliProviderDef> = {
     label: "Antigravity",
     bin: "agy",
     thinkingLevels: ["low", "medium", "high", "xhigh", "max"],
-    supportsImages: false,
+    supportsImages: true,
     instructionsInWorkspace: false,
     supportsNewSessionId: false,
     inlineImages: false,

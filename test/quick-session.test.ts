@@ -95,8 +95,13 @@ async function loadSessionManager() {
       `
       const kv = new Map();
       let seq = 0;
+      const sessions = [];
       export const newSessionID = () => "s_new_" + (++seq);
-      export const createSession = async (meta) => ({ ...meta, created: 1, updated: 1, messageCount: 0 });
+      export const createSession = async (meta) => {
+        const created = { ...meta, created: 1, updated: 1, messageCount: 0 };
+        sessions.unshift(created);
+        return created;
+      };
       export const kvSet = async (k, v) => { kv.set(k, v); };
       export const kvGet = async (k) => kv.get(k) ?? null;
       export const kvDelete = async (k) => { kv.delete(k); };
@@ -110,8 +115,8 @@ async function loadSessionManager() {
         if (patch.title) kv.set("titleLocked:" + id, "auto");
         if (patch.conclusion) kv.set("conclusionSource:" + id, "auto");
       };
-      export const getSession = async (id) => ({ id, libraryID: 1, itemKey: "PAPER1" });
-      export const listSessionsForPaper = async () => [];
+      export const getSession = async (id) => sessions.find((s) => s.id === id) ?? { id, libraryID: 1, itemKey: "PAPER1" };
+      export const listSessionsForPaper = async (lib, key) => sessions.filter((s) => s.libraryID === lib && s.itemKey === key);
       export const loadMessages = async () => [];
       export const saveMessages = async () => {};
       export const updateSession = async () => {};
@@ -281,10 +286,22 @@ test("SessionManager.create 在 activate: false 时不覆盖活跃会话指针",
   assert.equal(first.id, "s_new_1");
   assert.equal(await mgr.activeSessionId(ref, false), "s_new_1");
 
+  // 重复默认新建：复用已有空会话 first，不创建第 2 个
+  const reused = await mgr.create(ref);
+  assert.equal(reused.id, "s_new_1");
+  assert.equal(await mgr.activeSessionId(ref, false), "s_new_1");
+  assert.equal((await mgr.list(ref)).length, 1);
+
   // 后台新建独立会话（不覆盖活跃指针）
   const second = await mgr.create(ref, { activate: false });
   assert.equal(second.id, "s_new_2");
   assert.equal(await mgr.activeSessionId(ref, false), "s_new_1");
+
+  // 将所有已有会话标记为非空后，默认新建允许产生新的空会话
+  for (const s of await mgr.list(ref)) s.messageCount = 2;
+  const third = await mgr.create(ref);
+  assert.equal(third.id, "s_new_3");
+  assert.equal(await mgr.activeSessionId(ref, false), "s_new_3");
 });
 
 test("QuickService.saveAsAnnotation 在附件缺失或已删除时抛出明确错误", async () => {

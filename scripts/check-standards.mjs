@@ -66,7 +66,7 @@ const ANY_RATCHET = new Map([
   ["src/core/sessions.ts", 16],
   ["src/core/store.ts", 8],
   ["src/core/tools/common.ts", 9],
-  ["src/core/tools/library-tools.ts", 4],
+  ["src/core/tools/library-tools.ts", 2],
   ["src/core/tools/vision-tools.ts", 1],
   ["src/core/ui/mark.ts", 2],
   ["src/core/ui/outline/dom-helpers.ts", 2],

@@ -491,7 +491,7 @@ export class SessionRuntime {
       if (ctrl.signal.aborted) return;
       const parsed = parseConclusionResponse(out);
       const patch: Partial<Pick<store.SessionMeta, "title" | "conclusion">> = {};
-      // 防止异步生成期间 save_conclusion 刚写入，复核持久化后的来源与结论正文
+      // 防止异步生成期间并发写入新结论，复核持久化后的来源与结论正文
       const [rawLatestSource, latestMeta] = await Promise.all([
         store.getConclusionSource(this.meta.id),
         store.getSession(this.meta.id),
@@ -550,6 +550,16 @@ export class SessionManager {
   }
 
   async create(ref: PaperRef, opts?: { activate?: boolean }): Promise<store.SessionMeta> {
+    if (opts?.activate !== false) {
+      const existing = await this.list(ref);
+      const empty = existing.find(
+        (s) => s.messageCount === 0 && !this.runtimes.get(s.id)?.agent.state.isStreaming,
+      );
+      if (empty) {
+        await this.setActive(ref, empty.id);
+        return empty;
+      }
+    }
     const item = getItem(ref);
     const meta = await store.createSession({
       id: store.newSessionID(),

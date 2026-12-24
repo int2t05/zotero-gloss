@@ -410,12 +410,11 @@ export const COMMENT_FORMAT_TEMPLATE = "[前缀] 一句话人话";
 export const COMMENT_MATH_ALLOWANCE = "inline $…$";
 export const COMMENT_MATH_RULE = `${COMMENT_MATH_ALLOWANCE} only`;
 export const COMMENT_PROCESS_LOG_WORDS = ["合并", "锚点", "重述"] as const;
-export const NOTE_LIMIT = 3000;
 
 const PROCESS_LOG_RE = /(?:合并(?:自|了|到|为)|锚点|重述)/;
 
 /** Visible length: CJK characters count double-ish relative to Latin words, so measure raw characters. */
-function visibleLength(s: string): number {
+export function visibleLength(s: string): number {
   return s
     .replace(/<\/?(b|i|sub|sup)>/g, "")
     .replace(/\s+/g, " ")
@@ -443,38 +442,4 @@ export function commentProblems(md: string): string[] {
   if (bullets > 5) p.push(`at most 5 bullet points (got ${bullets})`);
   if (/^\s{2,}([-*+]|\d+[.)])\s+/m.test(text)) p.push("no nested lists");
   return p;
-}
-
-/** Problems with an agent-written child note (empty = OK). */
-export function noteProblems(md: string): string[] {
-  const p: string[] = [];
-  const text = String(md ?? "");
-  const len = text.replace(/\s+/g, " ").trim().length;
-  if (len > NOTE_LIMIT)
-    p.push(`too long (${len} characters, limit ${NOTE_LIMIT}) — keep only the key points`);
-  if (/```\s*mermaid/i.test(text))
-    p.push(
-      "mermaid diagrams are not rendered in Zotero notes — describe the structure in a short list instead",
-    );
-  if (/<\/?[a-z][^>]*>/i.test(text.replace(/```[\s\S]*?```/g, "").replace(/`[^`]*`/g, "")))
-    p.push("no raw HTML");
-  if (/^#{4,6}\s/m.test(text)) p.push("use at most 3 heading levels (#, ##, ###)");
-  if (/^(\s{4,}|\t{2,})([-*+]|\d+[.)])\s+/m.test(text)) p.push("lists nested at most 2 levels");
-  const tables = (text.match(/^\s*\|?\s*:?-{3,}:?\s*\|/gm) || []).length;
-  if (tables > 2) p.push(`at most 2 tables (got ${tables})`);
-  const display = (text.match(/\$\$|\\\[/g) || []).length / 2;
-  if (display > 6) p.push(`at most 6 display equations (got ${Math.floor(display)})`);
-  return p;
-}
-
-/** Fix common slips in agent markdown before rendering a note. */
-export function normalizeNoteMarkdown(md: string): string {
-  return (
-    String(md ?? "")
-      .replace(/\r\n?/g, "\n")
-      // Double-escaped LaTeX commands from JSON tool arguments (\\frac → \frac); keep \\ line breaks
-      .replace(/\\\\(?=[A-Za-z]{2,})/g, "\\")
-      .replace(/\n{3,}/g, "\n\n")
-      .trim()
-  );
 }

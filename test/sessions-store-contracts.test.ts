@@ -240,87 +240,34 @@ test("SessionRuntime.send 使用注入的 getContext 而非直接依赖全局 Zo
   }
 });
 
-test("create_zotero_note 在 ctx.paper 指向附件时解包到顶层条目", async () => {
-  const createdNotes: any[] = [];
-  const topPaper = { id: 100, key: "TOP1", libraryID: 1, isAttachment: () => false };
-  const attItem = {
-    id: 101,
-    key: "ATT1",
-    libraryID: 1,
-    isAttachment: () => true,
-    parentItem: topPaper,
-  };
-
-  const prevZotero = (globalThis as any).Zotero;
-  (globalThis as any).Zotero = {
-    Item: class {
-      libraryID = 0;
-      parentID = 0;
-      key = "NOTE1";
-      html = "";
-      itemType: string;
-      constructor(itemType: string) {
-        this.itemType = itemType;
-      }
-      setNote(html: string) {
-        this.html = html;
-      }
-      async saveTx() {
-        createdNotes.push(this);
-      }
-    },
-  };
-
-  try {
-    const { libraryTools } = await bundleAndImport(
-      "src/core/tools/library-tools.ts",
-      new Map([
-        [
-          "../paper",
-          `
-          export const creatorsString = () => "";
-          export const getItem = () => globalThis.__attItem;
-          export const paperTitle = (it) => it.key;
-          export const topLevelItem = (it) => it?.parentItem || it;
-          `,
-        ],
-        [
-          "../store",
-          `
-          export const countSessionsForPapers = async () => new Map();
-          export const listSessionsForPaper = async () => [];
-          export const searchSessions = async () => [];
-          export const getSession = async () => null;
-          export const loadMessages = async () => [];
-          export const saveSessionConclusion = async () => {};
-          `,
-        ],
-        [
-          "./common",
-          `
-          export const ok = (text, details = {}) => ({ content: [{ type: "text", text }], details });
-          export const clip = (s, n) => String(s ?? "").slice(0, n);
-          export const itemKeyParam = undefined;
-          export const tool = (def) => def;
-          export const resolvePaperItem = () => globalThis.__attItem;
+test("libraryTools 仅暴露 library_search 与 search_annotations（已下线 4 个旧工具）", async () => {
+  const { libraryTools } = await bundleAndImport(
+    "src/core/tools/library-tools.ts",
+    new Map([
+      [
+        "../paper",
+        `
+        export const creatorsString = () => "";
+        export const getItem = () => null;
+        export const paperTitle = (it) => it.key;
+        export const topLevelItem = (it) => it?.parentItem || it;
         `,
-        ],
-      ]),
-    );
-    (globalThis as any).__attItem = attItem;
-    const tools = libraryTools({
-      paper: { libraryID: 1, itemKey: "ATT1" },
-      sessionId: "s1",
-      notify: () => {},
-    });
-    const createNote = tools.find((t: any) => t.name === "create_zotero_note");
-    assert.ok(createNote);
-    await createNote.execute("call1", { markdown: "## 标题\n内容", title: "测试笔记" });
-    assert.equal(createdNotes.length, 1);
-    assert.equal(createdNotes[0].parentID, 100);
-    assert.equal(createdNotes[0].libraryID, 1);
-  } finally {
-    delete (globalThis as any).__attItem;
-    (globalThis as any).Zotero = prevZotero;
-  }
+      ],
+      [
+        "./common",
+        `
+        export const ok = (text, details = {}) => ({ content: [{ type: "text", text }], details });
+        export const clip = (s, n) => String(s ?? "").slice(0, n);
+        export const tool = (def) => def;
+        `,
+      ],
+    ]),
+  );
+  const tools = libraryTools({
+    paper: { libraryID: 1, itemKey: "PAPER1" },
+    sessionId: "s1",
+    notify: () => {},
+  });
+  const names = tools.map((t: any) => t.name).sort();
+  assert.deepEqual(names, ["library_search", "search_annotations"]);
 });

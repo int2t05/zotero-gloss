@@ -63,11 +63,12 @@ describe("prompts layered assembly", () => {
     assert.match(prompt, /Cite only URLs\/arXiv IDs actually returned by tools\./);
     assert.match(
       prompt,
-      /list_sessions \(omit item_key for other papers, pass item_key for this paper\)/,
+      /start with paper_overview and paper_search to locate candidate passages/i,
     );
-    assert.match(prompt, /Call save_conclusion only when/);
-    assert.match(prompt, /autoConclusion/);
-    assert.match(prompt, /"- " bullet items/);
+    assert.match(prompt, /Distinguish PDF total pages, actually read pages, and body coverage/);
+    assert.match(prompt, /default ≤300 Chinese characters/);
+    assert.match(prompt, /Never attribute independent inferences to the authors/);
+    assert.doesNotMatch(prompt, /list_sessions|read_session|save_conclusion|create_zotero_note/);
 
     // 论文上下文与自定义指令
     assert.match(prompt, /Zotero item_key: ABCD1234/);
