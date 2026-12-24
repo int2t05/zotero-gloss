@@ -290,6 +290,7 @@ export class OutlineTreeView {
     ]);
     const text = h(doc, "div", { class: "glo-text" }, [
       title,
+      h(doc, "div", { class: "glo-badges" }),
       h(doc, "div", { class: "glo-sum", hidden: "true" }),
       h(doc, "div", { class: "glo-anchors" }),
       h(doc, "div", { class: "glo-rels" }),
@@ -342,13 +343,13 @@ export class OutlineTreeView {
     setText(".glo-twisty", hasKids ? "›" : "");
     setText(".glo-num", depth < 2 ? num : "·");
     setText(".glo-title-text", n.title);
-    const title = row.querySelector(".glo-title") as HTMLElement;
+    const badges = row.querySelector(".glo-badges") as HTMLElement;
     const syncBadge = (cls: string, value: string | undefined) => {
-      let badge = title.querySelector(`.${cls}`) as HTMLElement | null;
+      let badge = badges.querySelector(`.${cls}`) as HTMLElement | null;
       if (value) {
         if (!badge) {
           badge = h(doc, "span", { class: cls });
-          title.append(badge);
+          badges.append(badge);
         }
         if (badge.textContent !== value) badge.textContent = value;
       } else badge?.remove();

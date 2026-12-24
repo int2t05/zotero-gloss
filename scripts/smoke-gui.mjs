@@ -742,6 +742,15 @@ async function main() {
         const tabOrder = tabBtn ? reader._iframeWindow.getComputedStyle(tabBtn).order : "";
         const gutterHeight = gutter ? Math.round(gutter.getBoundingClientRect().height) : 0;
 
+        const child = gutter?.querySelector(".glo-d1 > .glo-row");
+        const title = child?.querySelector(".glo-title-text");
+        const badges = child?.querySelector(".glo-badges");
+        if (!title?.clientWidth || badges?.children.length !== 3 ||
+            badges.getBoundingClientRect().top < title.getBoundingClientRect().bottom ||
+            child.scrollWidth > child.clientWidth ||
+            [title, badges].some(el => el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight))
+          throw new Error("脉络二级节点标题或标签缺失、重叠或截断");
+
         // 统计 1s 内（跨越多次 300ms tick）的 DOM mutation 数量，验证无 60Hz 自激死循环
         let mutations = 0;
         const mo = new reader._iframeWindow.MutationObserver((recs) => { mutations += recs.length; });

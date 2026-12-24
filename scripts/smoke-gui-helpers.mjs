@@ -209,7 +209,10 @@ export function buildSampleOutline(now = Date.now()) {
         children: [
           {
             id: "s-abstract-goal",
-            title: "方法",
+            title: "PLM 时代的预训练语言模型与下游任务微调方法",
+            period: "ChatGPT/LLM 之前",
+            sectionRef: "III.A.1",
+            evidenceType: "作者原文",
             summary: "用固定文本验证脉络节点锚定与阅读器联动。",
             anchors: [
               {

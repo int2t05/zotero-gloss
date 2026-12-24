@@ -270,39 +270,28 @@
 }
 .glo-title-text {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
-.glo-period {
-  flex: 0 0 auto;
+.glo-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 5px;
+  margin-top: 3px;
   font-size: 10px;
-  color: var(--glo-muted);
-  background: var(--glo-hover);
-  border-radius: 7px;
-  padding: 0 5px;
   line-height: 15px;
-}
-.glo-sec-ref {
-  flex: 0 0 auto;
-  font-size: 9.5px;
+  color: var(--glo-muted);
   font-variant-numeric: tabular-nums;
-  color: var(--glo-muted);
-  background: color-mix(in srgb, var(--glo-line) 55%, transparent);
-  border: 1px solid var(--glo-line);
-  border-radius: 5px;
-  padding: 0 4px;
-  line-height: 14px;
 }
-.glo-evidence {
-  flex: 0 0 auto;
-  font-size: 9.5px;
-  color: var(--glo-muted);
+.glo-badges:empty {
+  display: none;
+}
+.glo-badges > span {
   background: var(--glo-hover);
   border-radius: 7px;
   padding: 0 5px;
-  line-height: 15px;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /* methodology / audit / reading list collapsible cards */
