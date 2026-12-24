@@ -1,32 +1,12 @@
+import {
+  DEFAULT_QUICK_ACTIONS,
+  normalizeQuickActions,
+  type QuickAction,
+} from "../shared/selection-toolbar";
+export { DEFAULT_QUICK_ACTIONS, type QuickAction };
 import { AI_ASSIST_TAG } from "../shared/reading-colors";
 
 const PREFIX = "extensions.gloss.";
-
-export interface QuickAction {
-  id: string;
-  label: string;
-  /** Prompt template; {text} is replaced with the selected text. */
-  prompt: string;
-  /** "translate" runs a fast tool-less call; "agent" runs in the paper session. */
-  mode: "translate" | "agent";
-}
-
-export const DEFAULT_QUICK_ACTIONS: QuickAction[] = [
-  {
-    id: "explain",
-    label: "解释",
-    mode: "agent",
-    prompt:
-      "请结合论文上下文解释下面这段内容（必要时查阅论文其他部分），说明其含义、作用以及涉及的关键概念：\n\n{text}",
-  },
-  { id: "translate", label: "翻译", mode: "translate", prompt: "" },
-  {
-    id: "summarize",
-    label: "总结",
-    mode: "agent",
-    prompt: "请用简洁的要点总结下面这段内容的核心意思：\n\n{text}",
-  },
-];
 
 export interface Settings {
   apiKey: string;
@@ -184,16 +164,7 @@ function parseQuickActions(raw: string | undefined): QuickAction[] {
   if (!raw) return DEFAULT_QUICK_ACTIONS;
   try {
     const list = JSON.parse(raw);
-    if (Array.isArray(list) && list.length) {
-      return list
-        .filter((a) => a?.label && (a.mode === "translate" || a.prompt))
-        .map((a, i) => ({
-          id: String(a.id || `custom${i}`),
-          label: String(a.label),
-          prompt: String(a.prompt || ""),
-          mode: a.mode === "translate" ? "translate" : "agent",
-        }));
-    }
+    return normalizeQuickActions(list);
   } catch {
     // fall through
   }

@@ -1,3 +1,4 @@
+import { selectionToolbar } from "../../shared/selection-toolbar";
 import { SIDEBAR_ICON_SVG } from "./outline/native-sidebar";
 import { buildOrthogonalTags, readingColors, colorRoles } from "../../shared/reading-colors";
 import { saveSelectionAsHighlight } from "../annotate";
@@ -16,7 +17,12 @@ function ensureSelectionPopupStyle(doc: Document): void {
   if (doc.getElementById(SEL_POPUP_STYLE_ID)) return;
   const style = doc.createElement("style");
   style.id = SEL_POPUP_STYLE_ID;
-  style.textContent = `
+  // 未挂载脉络侧栏的阅读器也需要工具栏样式。
+  const version = typeof __BUILD_ID__ !== "undefined" ? __BUILD_ID__ : "dev";
+  const tokens = doc.getElementById("gloss-tokens-css")
+    ? ""
+    : `@import url("chrome://gloss/content/tokens.css?v=${version}");`;
+  style.textContent = `${tokens}
 .gl-sel-wrap {
   width: 100%;
   box-sizing: border-box;
@@ -25,66 +31,37 @@ function ensureSelectionPopupStyle(doc: Document): void {
   border-top: 1px solid var(--color-border50, rgba(127, 127, 127, 0.2));
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--gl-toolbar-gap);
 }
 .gl-sel-wrap [hidden] { display:none !important; }
 .gl-sel-grid {
   display: grid;
-  gap: 4px;
+  gap: var(--gl-toolbar-gap);
   width: 100%;
 }
 .gl-sel-btn {
   appearance: none;
-  border: 1px solid var(--color-border, rgba(127, 127, 127, 0.22));
-  background: var(--color-button, rgba(127, 127, 127, 0.06));
-  color: var(--fill-primary, inherit);
-  border-radius: 5px;
-  height: 24px;
-  padding: 0 6px;
-  font-size: 11.5px;
-  line-height: 22px;
+  box-sizing: border-box;
+  border: 1px solid var(--gl-border);
+  background: transparent;
+  color: var(--gl-muted);
+  border-radius: var(--gl-toolbar-radius);
+  height: var(--gl-toolbar-size);
+  padding: 0 var(--gl-toolbar-padding);
+  font-size: var(--gl-toolbar-font);
+  line-height: normal;
   font-family: inherit;
   font-weight: 500;
   cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
   min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   box-shadow: none;
-  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
 }
 .gl-sel-btn:hover {
-  background: color-mix(in srgb, var(--accent-blue, AccentColor, #2563eb) 12%, transparent);
-  border-color: color-mix(in srgb, var(--accent-blue, AccentColor, #2563eb) 45%, transparent);
-  color: var(--accent-blue, AccentColor, #2563eb);
-}
-:root[data-color-scheme="dark"] .gl-sel-btn:hover {
-  background: color-mix(in srgb, var(--accent-blue, AccentColor, #58a6ff) 16%, transparent);
-  border-color: color-mix(in srgb, var(--accent-blue, AccentColor, #58a6ff) 50%, transparent);
-  color: var(--accent-blue, AccentColor, #58a6ff);
-}
-.gl-sel-btn.gl-sel-primary {
-  background: color-mix(in srgb, var(--accent-blue, AccentColor, #2563eb) 10%, transparent);
-  border-color: color-mix(in srgb, var(--accent-blue, AccentColor, #2563eb) 35%, transparent);
-  color: var(--accent-blue, AccentColor, #2563eb);
-}
-:root[data-color-scheme="dark"] .gl-sel-btn.gl-sel-primary {
-  background: color-mix(in srgb, var(--accent-blue, AccentColor, #58a6ff) 15%, transparent);
-  border-color: color-mix(in srgb, var(--accent-blue, AccentColor, #58a6ff) 40%, transparent);
-  color: var(--accent-blue, AccentColor, #58a6ff);
-}
-.gl-sel-btn.gl-sel-primary:hover {
-  background: color-mix(in srgb, var(--accent-blue, AccentColor, #2563eb) 18%, transparent);
-  border-color: color-mix(in srgb, var(--accent-blue, AccentColor, #2563eb) 60%, transparent);
-}
-.gl-sel-logo {
-  display: inline-flex;
-  align-items: center;
-  flex: 0 0 auto;
+  background: var(--gl-toolbar-hover);
+  color: var(--gl-icon);
 }
 `.trim();
   (doc.head || doc.documentElement)?.append(style);
@@ -143,27 +120,14 @@ export function registerReaderHooks(host: ReaderHookHost): void {
       ensureSelectionPopupStyle(doc);
       const wrap = doc.createElement("div");
       wrap.className = "gl-sel-wrap";
-      const makeBtn = (
-        text: string,
-        title: string,
-        fn: () => void,
-        opts?: { primary?: boolean; withLogo?: boolean },
-      ) => {
+      const makeBtn = (text: string, title: string, fn: () => void) => {
         const b = doc.createElement("button");
-        b.className = `gl-sel-btn${opts?.primary ? " gl-sel-primary" : ""}`;
+        b.className = "gl-sel-btn";
         b.type = "button";
         b.title = title;
         // 鼠标按下时保留阅读器原选区，避免弹窗先于 click 关闭。
         b.addEventListener("mousedown", (e: MouseEvent) => e.preventDefault());
-        if (opts?.withLogo) {
-          const icon = doc.createElement("span");
-          icon.className = "gl-sel-logo";
-          icon.append(logoMark(doc, 12));
-          b.append(icon);
-        }
-        const span = doc.createElement("span");
-        span.textContent = text;
-        b.append(span);
+        b.textContent = text;
         b.addEventListener("click", (e: Event) => {
           e.preventDefault();
           e.stopPropagation();
@@ -173,35 +137,14 @@ export function registerReaderHooks(host: ReaderHookHost): void {
       };
 
       const settings = getSettings();
-      const actions = settings.quickActions;
-      const translate = actions.find((a) => a.mode === "translate");
+      const layout = selectionToolbar(settings.quickActions);
       const bar = doc.createElement("div");
       bar.className = "gl-sel-grid";
-      bar.style.gridTemplateColumns = translate
-        ? "repeat(4, minmax(0,1fr))"
-        : "repeat(3, minmax(0,1fr))";
+      bar.style.gridTemplateColumns = `repeat(${layout.primary.length}, minmax(0,1fr))`;
       const more = doc.createElement("div");
       more.className = "gl-sel-grid";
       more.style.gridTemplateColumns = "repeat(4, minmax(0,1fr))";
       more.hidden = true;
-      const run = (action: QuickAction) =>
-        host.runQuickAction(reader, action, sel, anchorRect(reader, wrap));
-      if (translate)
-        bar.append(
-          makeBtn(translate.label, "翻译选中文字", () => run(translate), { primary: true }),
-        );
-      bar.append(
-        makeBtn("问 AI", "针对选中文字提问", () =>
-          host.runQuickAction(reader, "ask", sel, anchorRect(reader, wrap)),
-        ),
-      );
-      for (const action of actions) {
-        if (action !== translate)
-          more.append(makeBtn(action.label, action.prompt.slice(0, 80), () => run(action)));
-      }
-      more.append(
-        makeBtn("引用", "引用到 AI 对话栏", () => host.runQuickAction(reader, "quote", sel, null)),
-      );
       const editor = doc.createElement("div");
       editor.hidden = true;
       const tags: HTMLInputElement = doc.createElement("input");
@@ -280,27 +223,46 @@ export function registerReaderHooks(host: ReaderHookHost): void {
           );
         }
       };
-      const annotate = makeBtn("批注", "高亮、下划线、评论与标签", () => {
-        more.hidden = true;
-        toggleEditor();
-        syncButtons();
-      });
-      // 用同一行切换操作，避免靠近视口下沿时二级菜单被原生弹窗裁掉。
-      const options = makeBtn("更多", "更多操作", () => {
-        editor.hidden = true;
-        bar.hidden = true;
-        more.hidden = false;
-        syncButtons();
-        more.querySelector("button")?.focus({ preventScroll: true });
-      });
-      more.append(
-        makeBtn("返回", "返回常用操作", () => {
+      let annotate: HTMLButtonElement;
+      let options: HTMLButtonElement;
+      const commands = {
+        ask: () => host.runQuickAction(reader, "ask", sel, anchorRect(reader, wrap)),
+        quote: () => host.runQuickAction(reader, "quote", sel, null),
+        annotate: () => {
+          more.hidden = true;
+          toggleEditor();
+          syncButtons();
+        },
+        // 原位切换，避免靠近视口下沿时二级菜单被原生弹窗裁掉。
+        more: () => {
+          editor.hidden = true;
+          bar.hidden = true;
+          more.hidden = false;
+          syncButtons();
+          more.querySelector("button")?.focus({ preventScroll: true });
+        },
+        back: () => {
           more.hidden = true;
           bar.hidden = false;
           syncButtons();
           options.focus({ preventScroll: true });
-        }),
-      );
+        },
+      };
+      for (const [row, buttons] of [
+        [bar, layout.primary],
+        [more, layout.more],
+      ] as const) {
+        for (const { label, title, action } of buttons) {
+          const run =
+            typeof action === "string"
+              ? commands[action]
+              : () => host.runQuickAction(reader, action, sel, anchorRect(reader, wrap));
+          const button = makeBtn(label, title, run);
+          if (action === "annotate") annotate = button;
+          if (action === "more") options = button;
+          row.append(button);
+        }
+      }
       const syncButtons = () => {
         annotate.setAttribute("aria-expanded", String(!editor.hidden));
         options.setAttribute("aria-expanded", String(!more.hidden));
@@ -320,7 +282,6 @@ export function registerReaderHooks(host: ReaderHookHost): void {
         true,
       );
       syncButtons();
-      bar.append(annotate, options);
       wrap.append(bar, more, editor);
       append(wrap);
     },

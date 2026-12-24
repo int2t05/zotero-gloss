@@ -44,8 +44,8 @@
 }
 .glo-sidebar-host .glo-head {
   cursor: default;
-  padding: 0 6px;
-  min-height: var(--toolbar-height, 32px);
+  padding: 0 8px;
+  min-height: 40px;
 }
 .glo-sidebar-host .glo-btn {
   opacity: 0.72;
@@ -128,7 +128,7 @@
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--gl-toolbar-gap);
   min-width: 0;
   padding: 7px 6px 5px 10px;
   user-select: none;
@@ -166,12 +166,14 @@
   border: none;
   background: transparent;
   color: var(--glo-faint);
-  width: 20px;
-  height: 20px;
-  border-radius: 5px;
+  box-sizing: border-box;
+  width: var(--gl-toolbar-size);
+  height: var(--gl-toolbar-size);
+  border-radius: var(--gl-toolbar-radius);
   padding: 0;
-  font-size: 12px;
-  line-height: 20px;
+  font-size: var(--gl-toolbar-font);
+  line-height: normal;
+  font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
   opacity: 0;
@@ -182,14 +184,10 @@
 }
 .glo-btn.glo-btn-text {
   width: auto;
-  padding: 0 6px;
-  font-size: 11px;
+  padding: 0 var(--gl-toolbar-padding);
   opacity: 1;
   color: var(--glo-muted);
   border: 1px solid var(--glo-line);
-  height: 18px;
-  line-height: 16px;
-  border-radius: 9px;
 }
 .glo-btn.glo-btn-text[data-on="true"] {
   color: var(--gl-icon);
@@ -206,8 +204,8 @@
   margin-right: 4px;
   vertical-align: 1px;
 }
-.glo-btn:hover {
-  background: var(--gl-icon-bg-hover);
+.glo-head .glo-btn:hover {
+  background: var(--gl-toolbar-hover);
   color: var(--gl-icon);
 }
 .glo-one {

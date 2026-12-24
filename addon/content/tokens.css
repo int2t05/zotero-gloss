@@ -9,6 +9,7 @@
 .gl-root,
 .glo-root,
 .glo-sidebar-host,
+.gl-sel-wrap,
 .glo-lb-hover,
 .glo-lb-overlay {
   /* 基础色板（优先继承 Zotero 原生语义变量） */
@@ -19,7 +20,7 @@
   --gl-muted: var(--fill-secondary, #6b7280);
   --gl-faint: var(--fill-tertiary, #9aa1ab);
   --gl-border: var(--material-border, rgba(0, 0, 0, 0.12));
-  --gl-accent: var(--accent-blue, AccentColor, #2563eb);
+  --gl-accent: var(--accent-blue, #2563eb);
   --gl-accent-bg: color-mix(in srgb, var(--gl-accent) 11%, transparent);
   --gl-hover: color-mix(in srgb, var(--gl-accent) 9%, transparent);
   --gl-user-bg: color-mix(in srgb, var(--gl-accent) 9%, var(--gl-bg));
@@ -30,6 +31,13 @@
   --gl-icon-bg: var(--fill-quinary, rgba(0, 0, 0, 0.08));
   --gl-icon-bg-hover: var(--fill-quaternary, rgba(0, 0, 0, 0.12));
   --gl-icon-bg-active: var(--fill-quaternary, rgba(0, 0, 0, 0.14));
+
+  --gl-toolbar-size: 28px;
+  --gl-toolbar-font: 12px;
+  --gl-toolbar-radius: var(--gl-r-sm);
+  --gl-toolbar-gap: 4px;
+  --gl-toolbar-padding: 6px;
+  --gl-toolbar-hover: var(--gl-icon-bg-hover);
 
   /* 语义色 */
   --gl-success: #2e7d32;
@@ -57,7 +65,7 @@
   --gl-d-muted: var(--fill-secondary, #9aa0a6);
   --gl-d-faint: var(--fill-tertiary, #767c85);
   --gl-d-border: var(--material-border, rgba(255, 255, 255, 0.12));
-  --gl-d-accent: var(--accent-blue, AccentColor, #58a6ff);
+  --gl-d-accent: var(--accent-blue, #58a6ff);
   --gl-d-accent-bg: color-mix(in srgb, var(--gl-d-accent) 14%, transparent);
   --gl-d-hover: color-mix(in srgb, var(--gl-d-accent) 12%, transparent);
   --gl-d-user-bg: color-mix(in srgb, var(--gl-d-accent) 13%, var(--gl-d-bg));
@@ -81,6 +89,7 @@
   .gl-root,
   .glo-root,
   .glo-sidebar-host,
+  .gl-sel-wrap,
   .glo-lb-hover,
   .glo-lb-overlay {
     --gl-bg: var(--gl-d-bg);
@@ -118,6 +127,7 @@
 :root[data-dark] .gl-root,
 :root[data-dark] .glo-root,
 :root[data-dark] .glo-sidebar-host,
+:root[data-dark] .gl-sel-wrap,
 :root[data-dark] .glo-lb-hover,
 :root[data-dark] .glo-lb-overlay {
   --gl-bg: var(--gl-d-bg);
