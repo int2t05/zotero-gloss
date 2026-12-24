@@ -300,8 +300,9 @@ test("create_zotero_note 在 ctx.paper 指向附件时解包到顶层条目", as
           `
           export const ok = (text, details = {}) => ({ content: [{ type: "text", text }], details });
           export const clip = (s, n) => String(s ?? "").slice(0, n);
+          export const itemKeyParam = undefined;
           export const tool = (def) => def;
-          export const resolvePaperItem = () => null;
+          export const resolvePaperItem = () => globalThis.__attItem;
         `,
         ],
       ]),

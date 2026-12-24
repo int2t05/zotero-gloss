@@ -398,13 +398,10 @@ export class SessionRuntime {
       return;
     }
     this.agent.state.model = model;
-    if (thinkingLevel)
-      this.agent.state.thinkingLevel = clampThinking(model, thinkingLevel) as ThinkingLevel;
-    else
-      this.agent.state.thinkingLevel = clampThinking(
-        model,
-        this.agent.state.thinkingLevel,
-      ) as ThinkingLevel;
+    this.agent.state.thinkingLevel = clampThinking(
+      model,
+      thinkingLevel || this.agent.state.thinkingLevel,
+    ) as ThinkingLevel;
     this.meta.model = modelId;
     void store.updateSession(this.meta.id, { model: modelId }).catch((err) => Zotero.logError(err));
     this.scheduleEmit();

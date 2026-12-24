@@ -6,8 +6,8 @@
  * plugin's tools.
  */
 
-export const SUPPORTED_PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
-export const LATEST_PROTOCOL_VERSION = SUPPORTED_PROTOCOL_VERSIONS[0];
+const SUPPORTED_PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
+const LATEST_PROTOCOL_VERSION = SUPPORTED_PROTOCOL_VERSIONS[0];
 /** 插件自有 MCP 服务名唯一真相源，供 bridge、CLI parser、provider、workspace 与系统提示词共用。 */
 export const MCP_SERVER_NAME = "zotero";
 
@@ -29,6 +29,8 @@ export interface McpCallResult {
 export interface McpCallMeta {
   requestId: string | number;
   toolUseId?: string;
+  /** 透传客户端 `_meta`，由适配器层自行解析私有字段。 */
+  rawMeta?: Record<string, unknown>;
 }
 
 export interface McpServerImpl {
@@ -114,11 +116,14 @@ async function handleOne(msg: any, impl: McpServerImpl): Promise<any | null> {
           req.params?.arguments && typeof req.params.arguments === "object"
             ? req.params.arguments
             : {};
-        const rawToolUseId =
-          req.params?._meta?.["claudecode/toolUseId"] || req.params?._meta?.callId;
-        const meta: McpCallMeta = rawToolUseId
-          ? { requestId: id, toolUseId: String(rawToolUseId) }
-          : { requestId: id };
+        const rawMeta =
+          req.params?._meta && typeof req.params._meta === "object" ? req.params._meta : undefined;
+        const rawToolUseId = rawMeta?.callId;
+        const meta: McpCallMeta = {
+          requestId: id,
+          ...(rawToolUseId ? { toolUseId: String(rawToolUseId) } : {}),
+          ...(rawMeta ? { rawMeta } : {}),
+        };
         try {
           return rpcResult(id, await impl.callTool(name, args, meta));
         } catch (e: any) {

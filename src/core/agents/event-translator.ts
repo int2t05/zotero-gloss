@@ -129,7 +129,7 @@ export class CliEventTranslator {
     ];
     const calls = cur.content.filter((c: any) => c.type === "toolCall");
     if (calls.length && calls.every((c: any) => this.results.has(c.id))) {
-      out.push(...this.flush(false));
+      out.push(...this.flush());
     } else {
       out.push({ type: "message_update", message: cur } as AgentEvent);
     }
@@ -162,23 +162,14 @@ export class CliEventTranslator {
     if (aborted || error) {
       // 保留部分文本到失败消息中；若有未提交的工具调用则先独立落盘。
       if (cur.content.some((c: any) => c.type === "toolCall")) {
-        out.push(...this.flush(false));
+        out.push(...this.flush());
       }
       this.cur.stopReason = aborted ? "aborted" : "error";
       if (error) this.cur.errorMessage = error;
     }
 
     if (this.cur.content.length || this.cur.stopReason !== "stop") {
-      const final = this.cur;
-      out.push({ type: "message_end", message: final } as AgentEvent);
-      for (const c of final.content.filter((x: any) => x.type === "toolCall")) {
-        const r = this.results.get(c.id);
-        if (r) {
-          out.push({ type: "message_end", message: r } as AgentEvent);
-          this.results.delete(c.id);
-        }
-      }
-      out.push({ type: "turn_end", message: final, toolResults: [] } as AgentEvent);
+      out.push(...this.emitMessageEndWithResults(this.cur));
     }
 
     this.cur = null;
@@ -195,7 +186,7 @@ export class CliEventTranslator {
     if (!delta) return [];
     const out: AgentEvent[] = [];
     if (this.ensureCur().content.some((c: any) => c.type === "toolCall")) {
-      out.push(...this.flush(false));
+      out.push(...this.flush());
     }
     const cur = this.ensureCur();
     // 新消息不保留解析器插在两段消息之间的前导空白。
@@ -214,25 +205,32 @@ export class CliEventTranslator {
     return out;
   }
 
+  private emitMessageEndWithResults(message: {
+    content: Array<{ type: string; id?: string }>;
+  }): AgentEvent[] {
+    const out: AgentEvent[] = [{ type: "message_end", message } as unknown as AgentEvent];
+    for (const c of message.content.filter((x) => x.type === "toolCall")) {
+      if (!c.id) continue;
+      const r = this.results.get(c.id);
+      if (r) {
+        out.push({ type: "message_end", message: r } as AgentEvent);
+        this.results.delete(c.id);
+      }
+    }
+    out.push({ type: "turn_end", message, toolResults: [] } as unknown as AgentEvent);
+    return out;
+  }
+
   /** 提交当前 assistant 消息及已完成的工具结果，并开启下一条消息。 */
-  private flush(final: boolean): AgentEvent[] {
+  private flush(): AgentEvent[] {
     const out: AgentEvent[] = [];
     const cur = this.ensureCur();
-    const calls = cur.content.filter((c: any) => c.type === "toolCall");
     if (cur.content.length) {
-      if (calls.length) cur.stopReason = "toolUse";
-      out.push({ type: "message_end", message: cur } as AgentEvent);
-      for (const c of calls) {
-        const r = this.results.get(c.id);
-        if (r) {
-          out.push({ type: "message_end", message: r } as AgentEvent);
-          this.results.delete(c.id);
-        }
-      }
-      out.push({ type: "turn_end", message: cur, toolResults: [] } as AgentEvent);
+      if (cur.content.some((c: any) => c.type === "toolCall")) cur.stopReason = "toolUse";
+      out.push(...this.emitMessageEndWithResults(cur));
     }
-    this.cur = final ? null : this.newAssistant();
-    if (!final) out.push({ type: "message_start", message: this.cur } as AgentEvent);
+    this.cur = this.newAssistant();
+    out.push({ type: "message_start", message: this.cur } as AgentEvent);
     return out;
   }
 }

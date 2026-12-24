@@ -5,6 +5,7 @@ import {
   buildOrthogonalTags,
   colorRoles,
   EVIDENCE_TAGS,
+  formatColorRoleGuide,
   normalizeTag,
   readingColors,
   ROLE_COLORS,
@@ -64,6 +65,17 @@ describe("five-color locked palette", () => {
     assert.equal(SECTION_COLORS["method"], "purple");
     assert.equal(SECTION_COLORS["background"], "blue");
     assert.equal(SECTION_COLORS["gap"], "red");
+  });
+
+  it("formats the 5-color role guide consistently for prompts and tool schemas", () => {
+    assert.equal(
+      formatColorRoleGuide(", "),
+      "yellow 核心结论, blue 背景与定义, purple 方法与机制, green 证据与结果, red 缺口与局限",
+    );
+    assert.equal(
+      formatColorRoleGuide(" | ", (c, r) => `${c} (${r})`),
+      "yellow (核心结论) | blue (背景与定义) | purple (方法与机制) | green (证据与结果) | red (缺口与局限)",
+    );
   });
 });
 

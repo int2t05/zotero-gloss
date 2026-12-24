@@ -61,11 +61,11 @@ function papersDir(): string {
   return PathUtils.join(workspaceRoot(), "papers");
 }
 
-export function paperDirName(ref: PaperRef): string {
+function paperDirName(ref: PaperRef): string {
   return `${ref.libraryID}_${String(ref.itemKey).replace(/[^A-Za-z0-9]/g, "")}`;
 }
 
-export function paperWorkspaceDir(ref: PaperRef): string {
+function paperWorkspaceDir(ref: PaperRef): string {
   return PathUtils.join(papersDir(), paperDirName(ref));
 }
 

@@ -95,7 +95,7 @@ describe("Ticket #119 空保护与已删除批注过滤", () => {
       ],
       [
         "./common",
-        `export const clip = (s) => s; export const ok = (t, d) => ({ content: [{ type: "text", text: t }], details: d }); export const resolvePaperItem = () => null; export const tool = (t) => t;`,
+        `export const clip = (s) => s; export const itemKeyParam = undefined; export const ok = (t, d) => ({ content: [{ type: "text", text: t }], details: d }); export const resolvePaperItem = () => null; export const tool = (t) => t;`,
       ],
     ]);
     try {

@@ -10,7 +10,7 @@ import {
   toImageContent,
 } from "../vision";
 import { parseAnnotationViewport } from "./annotation-guard";
-import { ok, resolvePaperItem, tool, type Tool, type ToolContext } from "./common";
+import { itemKeyParam, ok, resolvePaperItem, tool, type Tool, type ToolContext } from "./common";
 
 export function visionTools(ctx: ToolContext): Tool[] {
   const view = tool({
@@ -20,7 +20,10 @@ export function visionTools(ctx: ToolContext): Tool[] {
       "Look at a rendered image of a PDF page or part of it — use it for figures, tables, equations, diagrams or layout that plain text cannot convey. Find the page first (e.g. paper_search 'Figure 3'). Optionally crop with `region` (fractions of the page, origin top-left), or view an image annotation by `annotation_key` (from get_annotations, type image). `question` says what to look for.",
     parameters: Type.Object({
       page: Type.Optional(
-        Type.Number({ description: "1-based page number (not needed with annotation_key)" }),
+        Type.Integer({
+          minimum: 1,
+          description: "1-based page number (not needed with annotation_key)",
+        }),
       ),
       region: Type.Optional(
         Type.Object(
@@ -39,9 +42,7 @@ export function visionTools(ctx: ToolContext): Tool[] {
       question: Type.Optional(
         Type.String({ description: "What you want to find out from the image" }),
       ),
-      item_key: Type.Optional(
-        Type.String({ description: "Other paper's item key; omit for current paper" }),
-      ),
+      item_key: itemKeyParam,
     }),
     executionMode: "sequential",
     async execute(_id, p, signal) {

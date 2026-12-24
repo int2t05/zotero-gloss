@@ -51,7 +51,7 @@ function randomToken(): string {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-export function serverPort(): number {
+function serverPort(): number {
   return Number(Zotero.Prefs.get("httpServer.port")) || 23119;
 }
 
@@ -106,8 +106,7 @@ function toMcpResult(r: AgentToolResult<any>, isError: boolean): McpCallResult {
   };
 }
 
-/** MCP server for one run; exported for tests. */
-export function serverFor(run: RunState | null): McpServerImpl {
+function serverFor(run: RunState | null): McpServerImpl {
   return {
     name: MCP_SERVER_NAME,
     version: String(__PLUGIN_VERSION__),
@@ -120,7 +119,8 @@ export function serverFor(run: RunState | null): McpServerImpl {
       if (!run) throw new Error("No active Gloss session for this agent.");
       const tool = run.tools.find((t) => t.name === name);
       if (!tool) throw new Error(`Unknown tool: ${name}`);
-      const id = String(meta.toolUseId || `mcp_${Date.now().toString(36)}_${++run.seq}`);
+      const toolUseId = meta.toolUseId || meta.rawMeta?.["claudecode/toolUseId"];
+      const id = String(toolUseId || `mcp_${Date.now().toString(36)}_${++run.seq}`);
       const call: ToolCallInfo = { id, name, args };
       const exec = async (): Promise<McpCallResult> => {
         run.onToolStart?.(call);

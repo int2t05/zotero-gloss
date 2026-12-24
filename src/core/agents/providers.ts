@@ -20,6 +20,18 @@ export interface CliProviderDef {
   thinkingLevels: string[];
   /** Tool results with images reach the model (else images are described by a vision model). */
   supportsImages: boolean;
+  /** True when instructions are read from workspace AGENTS.md rather than inlined. */
+  instructionsInWorkspace: boolean;
+  /** True when new sessions accept a caller-supplied session id. */
+  supportsNewSessionId: boolean;
+  /** True when user images are sent inline via stream-json stdin rather than saved as files. */
+  inlineImages: boolean;
+  /** True when CLI flags disable tools natively (else one-shot calls need a prompt guard). */
+  hasNativeNoToolsFlag: boolean;
+  /** True when one-shot image requests need the CLI's permission/mode flag. */
+  autoModeOnOneShotImage: boolean;
+  /** Settings key storing an explicit executable path override. */
+  pathPref: "cliClaudePath" | "cliCodexPath" | "cliAgyPath";
   parser(): CliParser;
   install: string;
 }
@@ -31,6 +43,12 @@ export const CLI_PROVIDERS: Record<CliProviderId, CliProviderDef> = {
     bin: "claude",
     thinkingLevels: ["low", "medium", "high", "xhigh", "max"],
     supportsImages: true,
+    instructionsInWorkspace: false,
+    supportsNewSessionId: true,
+    inlineImages: true,
+    hasNativeNoToolsFlag: true,
+    autoModeOnOneShotImage: false,
+    pathPref: "cliClaudePath",
     parser: claudeParser,
     install:
       "npm i -g @anthropic-ai/claude-code（或 brew install claude-code），然后运行一次 claude 登录",
@@ -41,6 +59,12 @@ export const CLI_PROVIDERS: Record<CliProviderId, CliProviderDef> = {
     bin: "codex",
     thinkingLevels: ["low", "medium", "high", "xhigh"],
     supportsImages: true,
+    instructionsInWorkspace: true,
+    supportsNewSessionId: false,
+    inlineImages: false,
+    hasNativeNoToolsFlag: false,
+    autoModeOnOneShotImage: false,
+    pathPref: "cliCodexPath",
     parser: codexParser,
     install: "npm i -g @openai/codex（或 brew install codex），然后运行 codex login",
   },
@@ -50,6 +74,12 @@ export const CLI_PROVIDERS: Record<CliProviderId, CliProviderDef> = {
     bin: "agy",
     thinkingLevels: ["low", "medium", "high", "xhigh", "max"],
     supportsImages: false,
+    instructionsInWorkspace: false,
+    supportsNewSessionId: false,
+    inlineImages: false,
+    hasNativeNoToolsFlag: false,
+    autoModeOnOneShotImage: true,
+    pathPref: "cliAgyPath",
     parser: agyParser,
     install: "安装 Antigravity CLI（agy）并登录，然后在本页安装 Zotero 工具插件",
   },
@@ -59,6 +89,11 @@ export const CLI_PROVIDER_IDS = Object.keys(CLI_PROVIDERS) as CliProviderId[];
 
 export const EFFORT_ORDER = ["minimal", "low", "medium", "high", "xhigh", "max"] as const;
 const BAKED_EFFORT_RE = /^(.+)-(minimal|low|medium|high|xhigh|max)$/i;
+
+/** 模型名本身已固化思考档位（或为 orchestrator）时禁止再传 `--effort`。 */
+export function isFixedEffortModel(modelName: string): boolean {
+  return BAKED_EFFORT_RE.test(modelName) || /orchestrator/i.test(modelName);
+}
 
 export interface DiscoveredCliModel {
   /** Model id passed to CLI --model (without "<provider>:" prefix). */
@@ -181,7 +216,7 @@ export function cliModelEfforts(
   if (provider === "agy") {
     const found = agyCatalog.find((c) => c.id === m);
     if (found) return found.efforts;
-    if (BAKED_EFFORT_RE.test(m) || /orchestrator/i.test(m)) return [];
+    if (isFixedEffortModel(m)) return [];
     return CLI_PROVIDERS.agy.thinkingLevels;
   }
   const preset = CLI_PRESET_MODELS[provider].find((c) => c.id === m);
@@ -325,8 +360,7 @@ export function buildAgyStreamArgs(
   if (spec.agyMode === "auto") args.push("--dangerously-skip-permissions");
   else if (spec.agyMode) args.push("--mode", spec.agyMode);
   if (spec.model) args.push("--model", spec.model);
-  const allowEffort =
-    !spec.model || (!BAKED_EFFORT_RE.test(spec.model) && !/orchestrator/i.test(spec.model));
+  const allowEffort = !spec.model || !isFixedEffortModel(spec.model);
   if (spec.effort && allowEffort) args.push("--effort", spec.effort);
   return args;
 }

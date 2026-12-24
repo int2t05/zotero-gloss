@@ -1,6 +1,12 @@
 import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
-import type { TSchema } from "@earendil-works/pi-ai";
+import { Type, type TSchema } from "@earendil-works/pi-ai";
 import { getItem, resolveItemKey, type PaperRef } from "../paper";
+
+export const itemKeyParam = Type.Optional(
+  Type.String({
+    description: "Zotero item key of another library paper. Omit for the current paper.",
+  }),
+);
 
 export interface ToolContext {
   /** The paper this session belongs to. */

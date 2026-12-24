@@ -20,6 +20,16 @@ export const colorRoles = {
 
 export type ColorKey = keyof typeof colorRoles;
 
+/** 按给定分隔符格式化 5 色语义说明，供提示词与工具描述共用。 */
+export function formatColorRoleGuide(
+  entrySep = ", ",
+  format: (color: string, role: string) => string = (color, role) => `${color} ${role}`,
+): string {
+  return Object.entries(colorRoles)
+    .map(([color, role]) => format(color, role))
+    .join(entrySep);
+}
+
 export function readingColors(raw: string): Record<string, string> {
   const colors: Record<string, string> = { ...ZOTERO_COLORS };
   try {

@@ -3,10 +3,18 @@ import { createHighlight, deleteAnnotation, updateAnnotationComment } from "../a
 import { assertEditablePaperAnnotation, formatOverlapWarning } from "./annotation-guard";
 import { getMainAttachment } from "../paper";
 import { ensureReader, navigateToPage, selectReaderTab } from "../reader-utils";
-import { commentProblems, COMMENT_LIMIT } from "../../shared/note-format";
-import { ok, resolvePaperItem, tool, type Tool, type ToolContext } from "./common";
+import {
+  COMMENT_FORMAT_TEMPLATE,
+  COMMENT_LIMIT,
+  COMMENT_MATH_RULE,
+  COMMENT_PROCESS_LOG_WORDS,
+  COMMENT_TARGET_LENGTH,
+  commentProblems,
+} from "../../shared/note-format";
+import { formatColorRoleGuide } from "../../shared/reading-colors";
+import { itemKeyParam, ok, resolvePaperItem, tool, type Tool, type ToolContext } from "./common";
 
-const COMMENT_STYLE = `Format: "[前缀] 一句话人话" (target ≤ 50 chars, hard limit ≤ ${COMMENT_LIMIT} characters). Avoid process-log wording ("合并"/"锚点"/"重述"). **bold**, *italic* and inline $…$ math are allowed (shown as Unicode); no headings, tables, code blocks, display math or nested lists. Put longer explanations in the chat reply instead.`;
+const COMMENT_STYLE = `Format: "${COMMENT_FORMAT_TEMPLATE}" (target ≤ ${COMMENT_TARGET_LENGTH} chars, hard limit ≤ ${COMMENT_LIMIT} characters). Avoid process-log wording (${COMMENT_PROCESS_LOG_WORDS.map((w) => `"${w}"`).join("/")}). **bold**, *italic* and ${COMMENT_MATH_RULE.replace(" only", "")} math are allowed (shown as Unicode); no headings, tables, code blocks, display math or nested lists. Put longer explanations in the chat reply instead.`;
 
 /** Reject comments that are too long / structured, with a message telling the agent how to fix it. */
 function checkComment(comment: string | undefined): void {
@@ -20,8 +28,7 @@ function checkComment(comment: string | undefined): void {
 }
 const colorParam = Type.Optional(
   Type.String({
-    description:
-      "yellow (核心结论) | blue (背景与定义) | purple (方法与机制) | green (证据与结果) | red (缺口与局限), or #rrggbb. Default: AI color.",
+    description: `${formatColorRoleGuide(" | ", (c, r) => `${c} (${r})`)}, or #rrggbb. Default: AI color.`,
   }),
 );
 const tagsParam = Type.Optional(
@@ -39,7 +46,9 @@ export function annotationTools(ctx: ToolContext): Tool[] {
       "Highlight (or underline) a passage in the paper's PDF and optionally attach a comment. `quote` must be copied VERBATIM from paper_read/paper_search output and lie within one page (one to a few sentences). Give the 1-based page if known.",
     parameters: Type.Object({
       quote: Type.String({ description: "Exact text from the paper" }),
-      page: Type.Optional(Type.Number({ description: "1-based page number where the quote is" })),
+      page: Type.Optional(
+        Type.Integer({ minimum: 1, description: "1-based page number where the quote is" }),
+      ),
       comment: Type.Optional(
         Type.String({ description: `Comment attached to the highlight. ${COMMENT_STYLE}` }),
       ),
@@ -51,9 +60,7 @@ export function annotationTools(ctx: ToolContext): Tool[] {
             "highlight: key conclusions, mechanisms, evidence, and gaps; underline: terms, definitions, citations, and secondary pointers.",
         }),
       ),
-      item_key: Type.Optional(
-        Type.String({ description: "Other paper's item key; omit for current paper" }),
-      ),
+      item_key: itemKeyParam,
     }),
     executionMode: "sequential",
     async execute(_id, p) {
@@ -159,7 +166,7 @@ export function annotationTools(ctx: ToolContext): Tool[] {
     name: "go_to_page",
     label: "跳转页面",
     description: "Scroll the PDF reader of the current paper to a page so the user can see it.",
-    parameters: Type.Object({ page: Type.Number({ description: "1-based page" }) }),
+    parameters: Type.Object({ page: Type.Integer({ minimum: 1, description: "1-based page" }) }),
     async execute(_id, p) {
       const att = await getMainAttachment(resolvePaperItem(ctx));
       if (!att) throw new Error("没有可打开的附件");

@@ -39,8 +39,8 @@ export function getItem(ref: PaperRef): any {
   return Zotero.Items.getByLibraryAndKey(ref.libraryID, ref.itemKey) || null;
 }
 
-export function resolveItemKey(itemKey: string, defaultLibraryID: number): any {
-  const key = itemKey.trim().replace(/^.*\//, "");
+function findByKeyAcrossLibraries(rawKey: string, defaultLibraryID: number) {
+  const key = rawKey.trim().replace(/^.*\//, "");
   let item = Zotero.Items.getByLibraryAndKey(defaultLibraryID, key);
   if (!item) {
     for (const lib of Zotero.Libraries.getAll()) {
@@ -48,18 +48,16 @@ export function resolveItemKey(itemKey: string, defaultLibraryID: number): any {
       if (item) break;
     }
   }
+  return item || null;
+}
+
+export function resolveItemKey(itemKey: string, defaultLibraryID: number): any {
+  const item = findByKeyAcrossLibraries(itemKey, defaultLibraryID);
   return item ? topLevelItem(item) : null;
 }
 
 export function resolveAnnotation(annotationKey: string, defaultLibraryID: number): any {
-  const key = annotationKey.trim().replace(/^.*\//, "");
-  let item = Zotero.Items.getByLibraryAndKey(defaultLibraryID, key);
-  if (!item) {
-    for (const lib of Zotero.Libraries.getAll()) {
-      item = Zotero.Items.getByLibraryAndKey(lib.libraryID, key);
-      if (item) break;
-    }
-  }
+  const item = findByKeyAcrossLibraries(annotationKey, defaultLibraryID);
   return item?.isAnnotation?.() ? item : null;
 }
 

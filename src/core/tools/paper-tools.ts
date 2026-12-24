@@ -12,6 +12,7 @@ import { outlineToMarkdown } from "../outline-schema";
 import { searchPages, sliceWithHint } from "../text";
 import {
   clip,
+  itemKeyParam,
   ok,
   parsePages,
   resolvePaperItem,
@@ -20,12 +21,6 @@ import {
   type ToolContext,
 } from "./common";
 import { PAPER_OVERVIEW_DESCRIPTION } from "./tool-descriptions";
-
-const itemKeyParam = Type.Optional(
-  Type.String({
-    description: "Zotero item key of another library paper. Omit for the current paper.",
-  }),
-);
 
 export function paperTools(ctx: ToolContext): Tool[] {
   const overview = tool({
@@ -103,7 +98,9 @@ export function paperTools(ctx: ToolContext): Tool[] {
       section: Type.Optional(
         Type.String({ description: "Section title (or part of it) to read, e.g. 'Method'" }),
       ),
-      offset: Type.Optional(Type.Number({ description: "Character offset to continue from" })),
+      offset: Type.Optional(
+        Type.Integer({ minimum: 0, description: "Character offset to continue from" }),
+      ),
     }),
     async execute(_id, p) {
       const item = resolvePaperItem(ctx, p.item_key);
@@ -116,19 +113,16 @@ export function paperTools(ctx: ToolContext): Tool[] {
         const q = p.section.toLowerCase().trim();
         const hs = text.headings;
         const i = hs.findIndex((h) => h.title.toLowerCase().includes(q));
-        if (i === -1) {
+        const h = i >= 0 ? hs[i] : undefined;
+        if (!h) {
           throw new Error(
             `没有找到标题包含 "${p.section}" 的章节。可用章节：${
               hs
-                .map((h) => h.title)
+                .map((item) => item.title)
                 .slice(0, 40)
                 .join(" | ") || "（无）"
             }`,
           );
-        }
-        const h = hs[i];
-        if (!h) {
-          throw new Error(`没有找到标题包含 "${p.section}" 的章节。`);
         }
         const next = hs[i + 1];
         const chunks: string[] = [];
@@ -167,7 +161,9 @@ export function paperTools(ctx: ToolContext): Tool[] {
     parameters: Type.Object({
       query: Type.String({ description: "Phrase or keywords" }),
       item_key: itemKeyParam,
-      max_results: Type.Optional(Type.Number({ description: "Default 8, max 20" })),
+      max_results: Type.Optional(
+        Type.Integer({ minimum: 1, maximum: 20, description: "Default 8, max 20" }),
+      ),
     }),
     async execute(_id, p) {
       const item = resolvePaperItem(ctx, p.item_key);

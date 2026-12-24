@@ -22,7 +22,7 @@ import { CLI_PRESET_MODELS, type CliProviderId } from "./agents/providers";
 import * as workspaces from "./agents/workspace";
 import { getItem, getMainAttachment, resolveAnnotation, type PaperRef } from "./paper";
 import { IMAGE_ACTIONS, QuickService, type Selection } from "./quick";
-import { ensureReader, navigateToPage, selectReaderTab } from "./reader-utils";
+import { ensureReader, findReader, navigateToPage, selectReaderTab } from "./reader-utils";
 import { SessionManager } from "./sessions";
 import { closeStore, openStore } from "./store";
 import { ChatPanel } from "./ui/panel";
@@ -39,8 +39,15 @@ import { registerMcpEndpoint, unregisterMcpEndpoint } from "./mcp/bridge";
 import { cancelRegionSelect, selectRegion, type SelectedRegion } from "./ui/region-select";
 import { BRAND, BRAND_ZH } from "./ui/mark";
 import { captureSdtRegion, renderRegion, type RenderedRegion } from "./vision";
-import { findReader } from "./reader-utils";
 import type { GlossApi } from "../shared/protocol";
+
+function showNotice(headline: string, description?: string, closeMs = 1600): void {
+  const pw = new (Zotero as any).ProgressWindow({ closeOnClick: true });
+  pw.changeHeadline(headline);
+  if (description) pw.addDescription(description);
+  pw.show();
+  pw.startCloseTimer(closeMs);
+}
 
 class GlossAddon implements GlossApi {
   readonly pluginID = __PLUGIN_ID__;
@@ -301,11 +308,7 @@ class GlossAddon implements GlossApi {
     } catch (e: any) {
       Zotero.logError(e);
       try {
-        const pw = new (Zotero as any).ProgressWindow({ closeOnClick: true });
-        pw.changeHeadline(`框图提问 · ${BRAND_ZH}`);
-        pw.addDescription(String(e?.message || e || "截图失败"));
-        pw.show();
-        pw.startCloseTimer(3500);
+        showNotice(`框图提问 · ${BRAND_ZH}`, String(e?.message || e || "截图失败"), 3500);
       } catch {
         // ignore notification errors
       }

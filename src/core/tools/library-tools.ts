@@ -5,9 +5,17 @@
 import { Type } from "@earendil-works/pi-ai";
 import { createMarkdown, zoteroNoteMath } from "../../shared/markdown";
 import { NOTE_LIMIT, normalizeNoteMarkdown, noteProblems } from "../../shared/note-format";
-import { creatorsString, getItem, paperTitle, topLevelItem } from "../paper";
+import { creatorsString, paperTitle, topLevelItem } from "../paper";
 import * as store from "../store";
-import { clip, ok, resolvePaperItem, tool, type Tool, type ToolContext } from "./common";
+import {
+  clip,
+  itemKeyParam,
+  ok,
+  resolvePaperItem,
+  tool,
+  type Tool,
+  type ToolContext,
+} from "./common";
 
 const noteMd = createMarkdown(zoteroNoteMath);
 
@@ -41,7 +49,9 @@ export function libraryTools(ctx: ToolContext): Tool[] {
           Type.Literal("everything"),
         ]),
       ),
-      limit: Type.Optional(Type.Number({ description: "Default 15, max 50" })),
+      limit: Type.Optional(
+        Type.Integer({ minimum: 1, maximum: 50, description: "Default 15, max 50" }),
+      ),
     }),
     async execute(_id, p) {
       const limit = Math.min(p.limit || 15, 50);
@@ -82,9 +92,9 @@ export function libraryTools(ctx: ToolContext): Tool[] {
     description:
       "List past AI chat sessions with their conclusions. With item_key: sessions about that paper. Otherwise: recent sessions about OTHER papers, optionally filtered by query (matches titles, conclusions and message text).",
     parameters: Type.Object({
-      item_key: Type.Optional(Type.String()),
+      item_key: itemKeyParam,
       query: Type.Optional(Type.String()),
-      limit: Type.Optional(Type.Number({ description: "Default 15" })),
+      limit: Type.Optional(Type.Integer({ minimum: 1, description: "Default 15" })),
     }),
     async execute(_id, p) {
       let sessions: store.SessionMeta[];
@@ -114,7 +124,10 @@ export function libraryTools(ctx: ToolContext): Tool[] {
     label: "阅读历史会话",
     description:
       "Read the user/assistant messages of a past session (from list_sessions). Output is truncated; use offset to continue.",
-    parameters: Type.Object({ session_id: Type.String(), offset: Type.Optional(Type.Number()) }),
+    parameters: Type.Object({
+      session_id: Type.String(),
+      offset: Type.Optional(Type.Integer({ minimum: 0 })),
+    }),
     async execute(_id, p) {
       const meta = await store.getSession(p.session_id);
       if (!meta) throw new Error(`会话 ${p.session_id} 不存在`);
@@ -140,7 +153,7 @@ export function libraryTools(ctx: ToolContext): Tool[] {
     description: "Search annotation text and comments across ALL papers in the library.",
     parameters: Type.Object({
       query: Type.String(),
-      limit: Type.Optional(Type.Number({ description: "Default 30" })),
+      limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 100, description: "Default 30" })),
     }),
     async execute(_id, p) {
       const like = `%${p.query.replace(/[%_]/g, "")}%`;
@@ -189,11 +202,10 @@ export function libraryTools(ctx: ToolContext): Tool[] {
     parameters: Type.Object({
       markdown: Type.String({ description: "Note body in markdown" }),
       title: Type.Optional(Type.String()),
-      item_key: Type.Optional(Type.String()),
+      item_key: itemKeyParam,
     }),
     async execute(_id, p) {
-      const rawParent = p.item_key ? resolvePaperItem(ctx, p.item_key) : getItem(ctx.paper);
-      const parent = rawParent ? topLevelItem(rawParent) : null;
+      const parent = topLevelItem(resolvePaperItem(ctx, p.item_key));
       if (!parent || parent.isAttachment()) throw new Error("无法在该条目下创建子笔记");
       const markdown = normalizeNoteMarkdown(p.markdown);
       const problems = noteProblems(markdown);
