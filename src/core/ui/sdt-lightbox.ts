@@ -268,6 +268,8 @@ export class SdtLightbox {
     this.win.removeEventListener("keydown", this.onKeyDown, true);
     this.hoverBar.remove();
     this.overlay.remove();
+    // #gloss-lightbox-css 仅由本窗口 SdtLightbox 实例注入，销毁时同步移除；#gloss-tokens-css 为共享样式表不移除
+    this.doc.getElementById("gloss-lightbox-css")?.remove();
   }
 
   // ------------------------------------------------------------------ SDT events

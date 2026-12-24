@@ -10,6 +10,12 @@
   --glo-accent: var(--gl-accent);
   --glo-hover: var(--gl-hover);
   --glo-accent-soft: var(--gl-accent-bg);
+  --glo-timeline-dot: #e56eee;
+  --glo-rel-evolves: #4f9a9c;
+  --glo-rel-combines: #c49a1f;
+  --glo-rel-complements: #4a8fd4;
+  --glo-rel-tradeoffs: #d0695f;
+  --glo-rel-addresses: #7fa070;
   font: message-box;
   font-size: 12px;
   color: var(--glo-fg);
@@ -158,16 +164,6 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.glo-kind {
-  flex: 0 0 auto;
-  font-size: 10px;
-  color: var(--glo-accent);
-  background: var(--glo-accent-soft);
-  border-radius: 8px;
-  padding: 0 6px;
-  line-height: 16px;
-  white-space: nowrap;
 }
 .glo-spacer {
   flex: 1 1 auto;
@@ -565,7 +561,7 @@
   height: 7px;
   border-radius: 50%;
   background: var(--glo-bg-solid);
-  border: 1.5px solid #e56eee;
+  border: 1.5px solid var(--glo-timeline-dot);
   box-sizing: border-box;
 }
 
@@ -756,12 +752,12 @@
 }
 
 /* relation colours (chips, arcs) */
-.glo-rel-evolves { --rel: #4f9a9c; }
+.glo-rel-evolves { --rel: var(--glo-rel-evolves); }
 .glo-rel-improves { --rel: var(--glo-accent); }
-.glo-rel-combines { --rel: #c49a1f; }
-.glo-rel-complements { --rel: #4a8fd4; }
-.glo-rel-tradeoffs { --rel: #d0695f; }
-.glo-rel-addresses { --rel: #7fa070; }
+.glo-rel-combines { --rel: var(--glo-rel-combines); }
+.glo-rel-complements { --rel: var(--glo-rel-complements); }
+.glo-rel-tradeoffs { --rel: var(--glo-rel-tradeoffs); }
+.glo-rel-addresses { --rel: var(--glo-rel-addresses); }
 .glo-rel {
   color: color-mix(in srgb, var(--rel) 80%, var(--glo-fg));
   background: color-mix(in srgb, var(--rel) 10%, transparent);

@@ -2,7 +2,7 @@
  * 宿主浮动面板 / 快捷卡片共用的指针拖拽与 8 向缩放辅助。
  * 统一监听 pointerup / pointercancel / lostpointercapture，避免指针捕获异常丢失时残留 gl-dragging 状态。
  */
-const HTML_NS = "http://www.w3.org/1999/xhtml";
+import { HTML_NS } from "./dom.ts";
 
 export const RESIZE_DIRS = ["n", "s", "e", "w", "ne", "nw", "se", "sw"] as const;
 

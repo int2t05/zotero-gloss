@@ -101,7 +101,6 @@ export interface ReaderHookHost {
   togglePanel(): void;
   toggleOutline(): void;
   startRegionAsk(reader: any): void;
-  annotateRegion(reader: any): void;
   askImageAnnotation(reader: any, key: string): void;
 }
 
