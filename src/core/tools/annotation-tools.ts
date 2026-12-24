@@ -5,7 +5,7 @@ import {
   deleteAnnotation,
   updateAnnotationComment,
 } from "../annotate";
-import { assertEditablePaperAnnotation } from "./annotation-guard";
+import { assertEditablePaperAnnotation, formatOverlapWarning } from "./annotation-guard";
 import { getMainAttachment } from "../paper";
 import { ensureReader, navigateToPage, selectReaderTab } from "../reader-utils";
 import { commentProblems, COMMENT_LIMIT } from "../../shared/note-format";
@@ -75,13 +75,15 @@ export function annotationTools(ctx: ToolContext): Tool[] {
         libraryID: item.libraryID,
         itemKey: (item.parentItem || item).key,
       });
-      return ok(
-        `Created ${p.style || "highlight"} [${r.key}] on page ${r.pageLabel}: "${r.text.slice(0, 120)}"`,
-        {
-          key: r.key,
-          page: r.pageLabel,
-        },
-      );
+      const warning = formatOverlapWarning(r.overlaps ?? [], "create");
+      const msg = `Created ${p.style || "highlight"} [${r.key}] on page ${r.pageLabel}: "${r.text.slice(0, 120)}"`;
+      return ok(warning ? `${msg}\n${warning}` : msg, {
+        key: r.key,
+        page: r.pageLabel,
+        pageLabel: r.pageLabel,
+        pageNumber: r.pageIndex + 1,
+        overlaps: r.overlaps ?? [],
+      });
     },
   });
 
@@ -122,6 +124,8 @@ export function annotationTools(ctx: ToolContext): Tool[] {
       return ok(`Created note annotation [${r.key}] on page ${r.pageLabel}.`, {
         key: r.key,
         page: r.pageLabel,
+        pageLabel: r.pageLabel,
+        pageNumber: r.pageIndex + 1,
       });
     },
   });
@@ -170,15 +174,23 @@ export function annotationTools(ctx: ToolContext): Tool[] {
       const target = resolvePaperItem(ctx);
       const ann = Zotero.Items.getByLibraryAndKey(ctx.paper.libraryID, p.annotation_key);
       assertEditablePaperAnnotation(ann, target, "删除");
-      await deleteAnnotation(ctx.paper.libraryID, p.annotation_key);
+      const r = await deleteAnnotation(ctx.paper.libraryID, p.annotation_key);
       ctx.notify({
         type: "annotation-deleted",
         key: p.annotation_key,
+        page: r.pageLabel,
         libraryID: ctx.paper.libraryID,
         itemKey: (target.parentItem || target).key,
       });
-      return ok(`Soft-deleted annotation ${p.annotation_key} (moved to Trash).`, {
-        key: p.annotation_key,
+      const warning = formatOverlapWarning(r.overlaps, "delete");
+      const pagePart = r.pageLabel ? ` (page ${r.pageLabel})` : "";
+      const textPart = r.text ? `: "${r.text}"` : "";
+      const msg = `Soft-deleted annotation ${r.key}${pagePart}${textPart} (moved to Trash).`;
+      return ok(warning ? `${msg}\n${warning}` : msg, {
+        key: r.key,
+        pageLabel: r.pageLabel,
+        text: r.text,
+        overlaps: r.overlaps,
       });
     },
   });

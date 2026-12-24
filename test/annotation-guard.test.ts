@@ -1,9 +1,17 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import path from "node:path";
+import * as esbuild from "esbuild";
 import {
   assertEditablePaperAnnotation,
+  findOverlappingAnnotations,
+  formatOverlapWarning,
   parseAnnotationViewport,
+  parsePositionRects,
+  rectsOverlap,
 } from "../src/core/tools/annotation-guard.ts";
+
+const root = path.resolve(import.meta.dirname, "..");
 
 function makeAnnotation(overrides: Record<string, unknown> = {}) {
   return {
@@ -189,5 +197,349 @@ describe("parseAnnotationViewport", () => {
         ),
       /缺少有效页码/,
     );
+  });
+});
+
+describe("overlap detection helpers", () => {
+  it("parses valid position rects and rejects malformed input", () => {
+    assert.deepEqual(
+      parsePositionRects(JSON.stringify({ pageIndex: 1, rects: [[10, 20, 50, 40]] })),
+      {
+        pageIndex: 1,
+        rects: [[10, 20, 50, 40]],
+      },
+    );
+    assert.deepEqual(parsePositionRects({ pageIndex: 0, rects: [[50, 40, 10, 20]] }), {
+      pageIndex: 0,
+      rects: [[10, 20, 50, 40]],
+    });
+    assert.equal(parsePositionRects("{broken"), null);
+    assert.equal(
+      parsePositionRects(JSON.stringify({ pageIndex: -1, rects: [[1, 2, 3, 4]] })),
+      null,
+    );
+    assert.equal(parsePositionRects(JSON.stringify({ pageIndex: 0, rects: [] })), null);
+    assert.equal(parsePositionRects(null), null);
+    assert.equal(parsePositionRects(undefined), null);
+  });
+
+  it("detects strict axis-aligned rectangle overlap", () => {
+    assert.equal(rectsOverlap([10, 10, 50, 30], [40, 20, 80, 40]), true);
+    assert.equal(rectsOverlap([10, 10, 50, 30], [50, 10, 90, 30]), false);
+    assert.equal(rectsOverlap([10, 10, 50, 30], [60, 40, 90, 60]), false);
+  });
+
+  it("finds only non-deleted same-page overlapping annotations and skips malformed positions", () => {
+    const existing = [
+      {
+        key: "OVERLAP1",
+        deleted: false,
+        annotationText: "A".repeat(120),
+        annotationPageLabel: "iv",
+        annotationPosition: JSON.stringify({ pageIndex: 2, rects: [[10, 10, 60, 25]] }),
+        isAnnotation: () => true,
+      },
+      {
+        key: "SAME_SKIP",
+        deleted: false,
+        annotationText: "self",
+        annotationPageLabel: "iv",
+        annotationPosition: JSON.stringify({ pageIndex: 2, rects: [[10, 10, 60, 25]] }),
+        isAnnotation: () => true,
+      },
+      {
+        key: "DIFF_PAGE",
+        deleted: false,
+        annotationText: "other page",
+        annotationPageLabel: "v",
+        annotationPosition: JSON.stringify({ pageIndex: 3, rects: [[10, 10, 60, 25]] }),
+        isAnnotation: () => true,
+      },
+      {
+        key: "DELETED",
+        deleted: true,
+        annotationText: "deleted",
+        annotationPageLabel: "iv",
+        annotationPosition: JSON.stringify({ pageIndex: 2, rects: [[10, 10, 60, 25]] }),
+        isAnnotation: () => true,
+      },
+      {
+        key: "NON_OVERLAP",
+        deleted: false,
+        annotationText: "below",
+        annotationPageLabel: "iv",
+        annotationPosition: JSON.stringify({ pageIndex: 2, rects: [[10, 40, 60, 55]] }),
+        isAnnotation: () => true,
+      },
+      {
+        key: "MALFORMED",
+        deleted: false,
+        annotationText: "bad json",
+        annotationPageLabel: "iv",
+        annotationPosition: "{bad",
+        isAnnotation: () => true,
+      },
+      {
+        key: "NOT_ANN",
+        deleted: false,
+        annotationText: "note",
+        annotationPageLabel: "iv",
+        annotationPosition: JSON.stringify({ pageIndex: 2, rects: [[10, 10, 60, 25]] }),
+        isAnnotation: () => false,
+      },
+    ];
+
+    const hits = findOverlappingAnnotations(
+      { pageIndex: 2, rects: [[20, 12, 80, 22]] },
+      existing,
+      "SAME_SKIP",
+    );
+    assert.equal(hits.length, 1);
+    assert.equal(hits[0]?.key, "OVERLAP1");
+    assert.equal(hits[0]?.pageLabel, "iv");
+    assert.ok((hits[0]?.text.length ?? 0) <= 81);
+  });
+
+  it("formats clear overlap warnings for create and delete contexts", () => {
+    assert.equal(formatOverlapWarning([], "create"), "");
+    assert.equal(formatOverlapWarning([], "delete"), "");
+
+    const overlaps = [{ key: "ABCD1234", pageLabel: "3", text: "exact quote" }];
+    const createMsg = formatOverlapWarning(overlaps, "create");
+    assert.match(createMsg, /ABCD1234/);
+    assert.match(createMsg, /重叠/);
+
+    const deleteMsg = formatOverlapWarning(overlaps, "delete");
+    assert.match(deleteMsg, /ABCD1234/);
+    assert.match(deleteMsg, /同页/);
+    assert.match(deleteMsg, /重叠/);
+  });
+});
+
+function makePageChars(text: string, y = 100) {
+  return [...text].map((ch, idx) => ({
+    u: ch,
+    rect: [10 + idx * 5, y, 15 + idx * 5, y + 12],
+    spaceAfter: false,
+    lineBreakAfter: idx === text.length - 1,
+  }));
+}
+
+async function loadAnnotateHarness(
+  pages: string[],
+  pageLabels: string[],
+  existingAnnotations: Record<string, unknown>[],
+  saved: Record<string, unknown>[],
+) {
+  const stubs = new Map<string, string>([
+    [
+      "./config",
+      `export const getSettings = () => ({ annotationColor: "#a28ae5", annotationTag: "AI", readingColors: {} });`,
+    ],
+    [
+      "./paper",
+      `
+      export const getMainAttachment = async (item) => item;
+      export const resolveAnnotation = (key) => globalThis.__testAnns.find((a) => a.key === key) || null;
+      `,
+    ],
+    [
+      "./reader-utils",
+      `
+      export const ensureReader = async () => ({ id: 1 });
+      export const getPageCount = async () => globalThis.__testPages.length;
+      export const getPageData = async (_reader, pageIndex) => ({
+        chars: globalThis.__testPages[pageIndex] || [],
+        viewBox: [0, 0, 600, 800],
+      });
+      export const getPageLabel = async (_reader, pageIndex) => globalThis.__testLabels[pageIndex] || String(pageIndex + 1);
+      export const getCurrentPageIndex = () => 0;
+      `,
+    ],
+  ]);
+
+  const res = await esbuild.build({
+    stdin: {
+      contents: `export * from "./src/core/annotate.ts";`,
+      resolveDir: root,
+      loader: "ts",
+    },
+    bundle: true,
+    format: "esm",
+    platform: "node",
+    write: false,
+    plugins: [
+      {
+        name: "stub-annotate-test",
+        setup(build) {
+          build.onResolve({ filter: /^\.\/(config|paper|reader-utils)$/ }, (args) => {
+            if (stubs.has(args.path)) return { path: args.path, namespace: "stub" };
+            return null;
+          });
+          build.onLoad({ filter: /.*/, namespace: "stub" }, (args) => {
+            const contents = stubs.get(args.path);
+            if (contents === undefined) throw new Error(`Missing stub for ${args.path}`);
+            return { contents, loader: "js" };
+          });
+        },
+      },
+    ],
+  });
+
+  const out = res.outputFiles[0];
+  assert.ok(out !== undefined);
+
+  const g = globalThis as Record<string, unknown>;
+  g["__testPages"] = pages.map((p) => makePageChars(p));
+  g["__testLabels"] = pageLabels;
+  g["__testAnns"] = existingAnnotations;
+  g["Zotero"] = {
+    DataObjectUtilities: { generateKey: () => "NEWKEY01" },
+    Annotations: {
+      saveFromJSON: async (_att: unknown, json: Record<string, unknown>) => {
+        saved.push(json);
+      },
+    },
+  };
+
+  return import(
+    `data:text/javascript;base64,${Buffer.from(out.text).toString("base64")}`
+  ) as Promise<{
+    createHighlight: (
+      item: unknown,
+      opts: { quote: string; page?: number; comment?: string },
+    ) => Promise<{
+      key: string;
+      pageLabel: string;
+      pageIndex: number;
+      text: string;
+      overlaps?: { key: string; pageLabel: string; text: string }[];
+    }>;
+    createNoteAnnotation: (
+      item: unknown,
+      opts: { comment: string; page?: number; nearText?: string },
+    ) => Promise<{ key: string; pageLabel: string; pageIndex: number }>;
+    deleteAnnotation: (
+      libraryID: number,
+      key: string,
+    ) => Promise<{
+      key: string;
+      pageLabel: string;
+      text: string;
+      overlaps: { key: string; pageLabel: string; text: string }[];
+    }>;
+  }>;
+}
+
+describe("annotate explicit page guard and overlap reporting", () => {
+  it("refuses silent cross-page drift when explicit page misses and lists candidate pages", async () => {
+    const saved: Record<string, unknown>[] = [];
+    const mod = await loadAnnotateHarness(
+      ["alpha beta gamma", "unique target phrase", "another unique target phrase"],
+      ["1", "2", "3"],
+      [],
+      saved,
+    );
+    const att = { id: 10, isPDFAttachment: () => true, getAnnotations: () => [] };
+
+    await assert.rejects(
+      () => mod.createHighlight(att, { quote: "unique target phrase", page: 1 }),
+      (err: Error) => {
+        assert.match(err.message, /第 1 页/);
+        assert.match(err.message, /2/);
+        assert.match(err.message, /3/);
+        return true;
+      },
+    );
+    assert.equal(saved.length, 0);
+
+    await assert.rejects(
+      () =>
+        mod.createNoteAnnotation(att, {
+          comment: "note",
+          nearText: "unique target phrase",
+          page: 1,
+        }),
+      (err: Error) => {
+        assert.match(err.message, /第 1 页/);
+        assert.match(err.message, /2/);
+        return true;
+      },
+    );
+    assert.equal(saved.length, 0);
+  });
+
+  it("throws out-of-range error for invalid explicit page and reports missing quote when no candidates exist", async () => {
+    const saved: Record<string, unknown>[] = [];
+    const mod = await loadAnnotateHarness(["hello world"], ["1"], [], saved);
+    const att = { id: 10, isPDFAttachment: () => true, getAnnotations: () => [] };
+
+    await assert.rejects(
+      () => mod.createHighlight(att, { quote: "hello world", page: 5 }),
+      /超出范围/,
+    );
+    await assert.rejects(
+      () => mod.createHighlight(att, { quote: "nonexistent phrase", page: 1 }),
+      /第 1 页.*未找到/,
+    );
+    assert.equal(saved.length, 0);
+  });
+
+  it("returns overlapping annotation summaries when creating a highlight on an occupied region", async () => {
+    const saved: Record<string, unknown>[] = [];
+    const existing = [
+      {
+        key: "EXIST001",
+        deleted: false,
+        annotationText: "hello world",
+        annotationPageLabel: "1",
+        annotationPosition: JSON.stringify({ pageIndex: 0, rects: [[10, 100, 65, 112]] }),
+        isAnnotation: () => true,
+      },
+    ];
+    const mod = await loadAnnotateHarness(["hello world"], ["1"], existing, saved);
+    const att = { id: 10, isPDFAttachment: () => true, getAnnotations: () => existing };
+
+    const r = await mod.createHighlight(att, { quote: "hello world", page: 1 });
+    assert.equal(r.pageLabel, "1");
+    assert.equal(r.pageIndex, 0);
+    assert.equal(r.overlaps?.length, 1);
+    assert.equal(r.overlaps?.[0]?.key, "EXIST001");
+    assert.equal(saved.length, 1);
+  });
+
+  it("soft-deletes annotation and returns summary with remaining same-page overlaps", async () => {
+    const saved: Record<string, unknown>[] = [];
+    let saveTxCalled = false;
+    const other = {
+      key: "OTHER002",
+      deleted: false,
+      annotationText: "remaining highlight",
+      annotationPageLabel: "2",
+      annotationPosition: JSON.stringify({ pageIndex: 1, rects: [[10, 100, 60, 112]] }),
+      isAnnotation: () => true,
+    };
+    const target = {
+      key: "DEL00001",
+      deleted: false,
+      annotationText: "deleted highlight",
+      annotationPageLabel: "2",
+      annotationPosition: JSON.stringify({ pageIndex: 1, rects: [[10, 100, 60, 112]] }),
+      isAnnotation: () => true,
+      parentItem: { getAnnotations: () => [target, other] },
+      saveTx: async () => {
+        saveTxCalled = true;
+      },
+    };
+    const mod = await loadAnnotateHarness(["p1", "p2"], ["1", "2"], [target, other], saved);
+
+    const r = await mod.deleteAnnotation(1, "DEL00001");
+    assert.equal(saveTxCalled, true);
+    assert.equal(target.deleted, true);
+    assert.equal(r.key, "DEL00001");
+    assert.equal(r.pageLabel, "2");
+    assert.equal(r.text, "deleted highlight");
+    assert.equal(r.overlaps.length, 1);
+    assert.equal(r.overlaps[0]?.key, "OTHER002");
   });
 });

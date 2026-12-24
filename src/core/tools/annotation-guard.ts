@@ -87,3 +87,123 @@ export function parseAnnotationViewport(
   const rect = Array.isArray(rects) && Array.isArray(rects[0]) ? (rects[0] as number[]) : null;
   return { attachment, pageIndex, rect };
 }
+
+export type NormalizedRect = [number, number, number, number];
+
+export interface AnnotationOverlapSummary {
+  key: string;
+  pageLabel: string;
+  text: string;
+}
+
+export interface OverlapCandidateLike {
+  key?: string;
+  deleted?: boolean;
+  annotationType?: string;
+  annotationText?: string;
+  annotationPageLabel?: string;
+  annotationPosition?: string;
+  isAnnotation?(): boolean;
+}
+
+function toNormalizedRect(raw: unknown): NormalizedRect | null {
+  if (!Array.isArray(raw) || raw.length < 4) return null;
+  const [x1, y1, x2, y2] = raw;
+  if (
+    typeof x1 !== "number" ||
+    typeof y1 !== "number" ||
+    typeof x2 !== "number" ||
+    typeof y2 !== "number" ||
+    !Number.isFinite(x1) ||
+    !Number.isFinite(y1) ||
+    !Number.isFinite(x2) ||
+    !Number.isFinite(y2)
+  ) {
+    return null;
+  }
+  return [Math.min(x1, x2), Math.min(y1, y2), Math.max(x1, x2), Math.max(y1, y2)];
+}
+
+/** 安全解析批注位置 JSON 或对象中的页码与规范化矩形列表；无效时返回 null。 */
+export function parsePositionRects(
+  position: string | { pageIndex?: unknown; rects?: unknown } | null | undefined,
+): { pageIndex: number; rects: NormalizedRect[] } | null {
+  if (position === null || position === undefined) return null;
+  let parsed: unknown = position;
+  if (typeof position === "string") {
+    try {
+      parsed = JSON.parse(position);
+    } catch {
+      return null;
+    }
+  }
+  if (!parsed || typeof parsed !== "object") return null;
+  const pageIndex = (parsed as { pageIndex?: unknown }).pageIndex;
+  if (typeof pageIndex !== "number" || !Number.isInteger(pageIndex) || pageIndex < 0) return null;
+  const rawRects = (parsed as { rects?: unknown }).rects;
+  if (!Array.isArray(rawRects)) return null;
+  const rects: NormalizedRect[] = [];
+  for (const r of rawRects) {
+    const norm = toNormalizedRect(r);
+    if (norm) rects.push(norm);
+  }
+  return rects.length ? { pageIndex, rects } : null;
+}
+
+/** 判断两个轴对齐矩形是否严格重叠（仅边界相贴不算重叠）。 */
+export function rectsOverlap(a: NormalizedRect, b: NormalizedRect): boolean {
+  return Math.min(a[2], b[2]) > Math.max(a[0], b[0]) && Math.min(a[3], b[3]) > Math.max(a[1], b[1]);
+}
+
+function summarizeText(text: unknown, limit = 80): string {
+  const cleaned = String(text ?? "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return cleaned.length > limit ? `${cleaned.slice(0, limit)}…` : cleaned;
+}
+
+/** 查找同页中与目标矩形重叠的未删除批注摘要。 */
+export function findOverlappingAnnotations(
+  target: { pageIndex: number; rects: readonly (readonly number[])[] },
+  existing: readonly OverlapCandidateLike[],
+  excludeKey?: string,
+): AnnotationOverlapSummary[] {
+  const targetRects: NormalizedRect[] = [];
+  for (const r of target.rects) {
+    const norm = toNormalizedRect(r);
+    if (norm) targetRects.push(norm);
+  }
+  if (!targetRects.length) return [];
+
+  const overlaps: AnnotationOverlapSummary[] = [];
+  for (const ann of existing) {
+    if (!ann || ann.deleted) continue;
+    if (excludeKey && ann.key === excludeKey) continue;
+    if (ann.isAnnotation && !ann.isAnnotation()) continue;
+    const pos = parsePositionRects(ann.annotationPosition);
+    if (!pos || pos.pageIndex !== target.pageIndex) continue;
+    const hit = targetRects.some((tr) => pos.rects.some((er) => rectsOverlap(tr, er)));
+    if (hit) {
+      overlaps.push({
+        key: String(ann.key ?? ""),
+        pageLabel: ann.annotationPageLabel || String(pos.pageIndex + 1),
+        text: summarizeText(ann.annotationText),
+      });
+    }
+  }
+  return overlaps;
+}
+
+/** 生成创建或删除批注时的重叠提示文案。 */
+export function formatOverlapWarning(
+  overlaps: readonly AnnotationOverlapSummary[],
+  context: "create" | "delete",
+): string {
+  if (!overlaps.length) return "";
+  const list = overlaps
+    .map((o) => `[${o.key}] (p.${o.pageLabel})${o.text ? ` "${o.text}"` : ""}`)
+    .join("; ");
+  return context === "create"
+    ? `警告：该位置与已有同页批注重叠，请核对是否重复创建：${list}`
+    : `警告：同页仍存在重叠批注，请核对后再决定是否继续删除：${list}`;
+}

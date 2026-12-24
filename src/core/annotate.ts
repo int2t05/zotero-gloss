@@ -11,6 +11,11 @@ import {
   getPageLabel,
   getCurrentPageIndex,
 } from "./reader-utils";
+import {
+  findOverlappingAnnotations,
+  parsePositionRects,
+  type AnnotationOverlapSummary,
+} from "./tools/annotation-guard";
 import { buildCharIndex, findQuote, getRangeRects, pageOrder, type PdfChar } from "./text";
 import { COMMENT_LIMIT, markdownToComment } from "../shared/note-format";
 
@@ -64,7 +69,48 @@ async function locate(item: any, quote: string, page?: number): Promise<Located>
   const attachment = await pdfAttachmentOf(item);
   const reader = await ensureReader(attachment.id);
   const count = await getPageCount(reader);
-  const hint = typeof page === "number" ? page - 1 : getCurrentPageIndex(reader);
+  if (typeof page === "number") {
+    const targetPageIndex = page - 1;
+    if (!Number.isInteger(page) || targetPageIndex < 0 || targetPageIndex >= count) {
+      throw new Error(`指定页码 ${page} 超出范围（共 ${count} 页）。`);
+    }
+    const targetData = await getPageData(reader, targetPageIndex);
+    if (targetData.chars.length) {
+      const m = findQuote(targetData.chars, quote, buildCharIndex(targetData.chars));
+      if (m) {
+        return {
+          reader,
+          attachment,
+          pageIndex: targetPageIndex,
+          start: m[0],
+          end: m[1],
+          chars: targetData.chars,
+          rects: getRangeRects(targetData.chars, m[0], m[1]),
+          viewBox: targetData.viewBox,
+        };
+      }
+    }
+    // 显式指定页未命中时禁止跨页静默漂移，仅扫描其他页收集候选页提示。
+    const candidates: string[] = [];
+    for (let p = 0; p < count; p++) {
+      if (p === targetPageIndex) continue;
+      const data = await getPageData(reader, p);
+      if (!data.chars.length) continue;
+      if (findQuote(data.chars, quote, buildCharIndex(data.chars))) {
+        const label = await getPageLabel(reader, p);
+        candidates.push(label && label !== String(p + 1) ? `${p + 1} (${label})` : String(p + 1));
+      }
+    }
+    if (candidates.length) {
+      throw new Error(
+        `第 ${page} 页未找到这段原文，禁止跨页静默定位。候选命中页：${candidates.join("、")}。请核对页码后重试。`,
+      );
+    }
+    throw new Error(
+      `第 ${page} 页未找到这段原文，且全文未命中候选页。请使用 paper_read / paper_search 返回的原文逐字复制（单页内的一句或几句话），不要改写或翻译。`,
+    );
+  }
+  const hint = getCurrentPageIndex(reader);
   for (const pageIndex of pageOrder(count, hint)) {
     const data = await getPageData(reader, pageIndex);
     if (!data.chars.length) continue;
@@ -105,6 +151,14 @@ export interface CreatedAnnotation {
   pageIndex: number;
   text: string;
   attachmentID: number;
+  overlaps?: AnnotationOverlapSummary[];
+}
+
+export interface DeletedAnnotationSummary {
+  key: string;
+  pageLabel: string;
+  text: string;
+  overlaps: AnnotationOverlapSummary[];
 }
 
 export async function createHighlight(
@@ -123,6 +177,10 @@ export async function createHighlight(
   const pageHeight = (loc.viewBox[3] ?? 0) - (loc.viewBox[1] ?? 0);
   const text = charsText(loc.chars, loc.start, loc.end);
   const pageLabel = await getPageLabel(loc.reader, loc.pageIndex);
+  const overlaps = findOverlappingAnnotations(
+    { pageIndex: loc.pageIndex, rects: loc.rects },
+    loc.attachment.getAnnotations?.() || [],
+  );
   const json = {
     key: Zotero.DataObjectUtilities.generateKey(),
     type: opts.type === "underline" ? "underline" : "highlight",
@@ -141,6 +199,7 @@ export async function createHighlight(
     pageIndex: loc.pageIndex,
     text,
     attachmentID: loc.attachment.id,
+    overlaps,
   };
 }
 
@@ -317,10 +376,23 @@ export async function updateAnnotationComment(
   await ann.saveTx();
 }
 
-/** 软删除批注（移入 Zotero 回收站，可恢复）。 */
-export async function deleteAnnotation(libraryID: number, key: string): Promise<void> {
+/** 软删除批注（移入 Zotero 回收站，可恢复），并返回已删除批注摘要及同页剩余重叠批注。 */
+export async function deleteAnnotation(
+  libraryID: number,
+  key: string,
+): Promise<DeletedAnnotationSummary> {
   const ann = resolveAnnotation(key, libraryID);
   if (!ann) throw new Error(`找不到批注 ${key}`);
+  const pos = parsePositionRects(ann.annotationPosition);
+  const pageLabel = ann.annotationPageLabel || (pos ? String(pos.pageIndex + 1) : "");
+  const rawText = String(ann.annotationText ?? "")
+    .replace(/\s+/g, " ")
+    .trim();
+  const text = rawText.length > 80 ? `${rawText.slice(0, 80)}…` : rawText;
+  const overlaps = pos
+    ? findOverlappingAnnotations(pos, ann.parentItem?.getAnnotations?.() || [], key)
+    : [];
   ann.deleted = true;
   await ann.saveTx();
+  return { key, pageLabel, text, overlaps };
 }

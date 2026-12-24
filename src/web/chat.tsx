@@ -115,6 +115,7 @@ function PanelApp() {
   const [renaming, setRenaming] = useState(false);
   const [loading, setLoading] = useState(true);
   const [readingOpen, setReadingOpen] = useState(false);
+  const [annotationsVersion, setAnnotationsVersion] = useState(0);
   const appRef = useRef<HTMLDivElement>(null);
   const renameRef = useRef<HTMLInputElement>(null);
   const request = useRef(0);
@@ -179,10 +180,24 @@ function PanelApp() {
     if (e.type === "open-session") setActiveId(e.sessionId);
     if (e.type === "sessions-changed") void loadSessions(c, loading || !activeId);
     if (e.type === "annotation-created") {
+      setAnnotationsVersion((v) => v + 1);
       toast.success(`已创建批注（第 ${e.page} 页）`, {
         action: () => api.openAnnotation(e.libraryID, e.key),
         actionLabel: "点击查看",
       });
+    }
+    if (e.type === "annotation-updated") {
+      setAnnotationsVersion((v) => v + 1);
+      toast.success("已更新批注评论", {
+        action: () => api.openAnnotation(e.libraryID, e.key),
+        actionLabel: "点击查看",
+      });
+    }
+    if (e.type === "annotation-deleted") {
+      setAnnotationsVersion((v) => v + 1);
+      toast.success(
+        e.page ? `已删除第 ${e.page} 页批注（移入回收站）` : "已删除批注（移入回收站）",
+      );
     }
     if (e.type === "model-switched") {
       toast.show(`当前模型不能看图，已切换到 ${e.model}`);
@@ -347,6 +362,7 @@ function PanelApp() {
         <Reading
           key={[ctx.ref.libraryID, ctx.ref.itemKey, ctx.attachmentID].join("/")}
           libraryID={ctx.ref.libraryID}
+          annotationsVersion={annotationsVersion}
           quote={(text, pageLabel) => setQuote({ text, pageLabel })}
           conclusion={conclusion}
           conclusionSource={snap?.conclusionSource ?? null}
