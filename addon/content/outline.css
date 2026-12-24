@@ -287,7 +287,7 @@
   display: none;
 }
 .glo-badges > span {
-  background: var(--glo-hover);
+  background: color-mix(in srgb, var(--glo-muted) 10%, transparent);
   border-radius: 7px;
   padding: 0 5px;
   white-space: normal;
