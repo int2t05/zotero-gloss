@@ -11,7 +11,7 @@
   --glo-teal: #006e64;
   --glo-purple: #7141ad;
   --glo-contrast: #fff;
-  --glo-accent: var(--glo-blue);
+  --glo-accent: var(--gl-accent, var(--glo-blue));
   --glo-hover: color-mix(in srgb, var(--glo-accent) 7%, transparent);
   --glo-accent-soft: color-mix(in srgb, var(--glo-accent) 12%, transparent);
   font: message-box;
@@ -450,6 +450,7 @@
   --glo-accent: var(--glo-purple);
 }
 .glo-d0 {
+  --glo-accent: var(--glo-blue);
   --glo-accent-soft: color-mix(in srgb, var(--glo-accent) 12%, transparent);
   margin-top: 6px;
 }
@@ -849,7 +850,7 @@
 }
 .glo-mark-line,
 .glo-guide-mark {
-  color: var(--glo-accent);
+  color: var(--glo-blue);
   stroke: currentColor;
   stroke-width: 1;
   stroke-linecap: round;

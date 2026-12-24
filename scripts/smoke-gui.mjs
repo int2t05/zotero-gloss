@@ -768,6 +768,7 @@ async function main() {
               throw new Error("章节编号与标题颜色不一致：" + color);
             return color;
           });
+          if (styleOf(badges.firstElementChild).color !== colors[0]) throw new Error('二级标签未继承章节颜色');
           if (new Set(colors).size < 3 || colors.includes(styleOf(title).color))
             throw new Error("摘要、方法、结论和二级标题未分色：" + colors);
           return colors.join(" / ");
