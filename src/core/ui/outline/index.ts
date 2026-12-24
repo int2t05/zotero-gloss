@@ -3,12 +3,7 @@
  * 视图适配、SVG 叠加层与脉络树视图分别由 `reader-view.ts`、`overlay.ts`、`tree-view.ts` 承担；
  * 本模块仅负责生命周期编排、原生侧栏/悬浮布局、头部与菜单交互、快捷悬浮卡及事件接线。
  */
-import {
-  colorRoles,
-  readingColors,
-  ROLE_COLORS,
-  SECTION_COLORS,
-} from "../../../shared/reading-colors";
+import { buildOrthogonalTags, readingColors } from "../../../shared/reading-colors";
 import { saveRegionHighlight, sortIndex } from "../../annotate";
 import { getPref, getSettings, saveSettings, setPref, type QuickAction } from "../../config";
 import type { ContextTracker, PaperContext } from "../../context";
@@ -1425,11 +1420,11 @@ export class OutlineGutter {
       const attachment = Zotero.Items.get(this.reader.itemID);
       const id = gd.nodeId;
       const node = this.shell.treeView.getNode(id);
-      const section = this.shell.treeView.getNodeSection(id);
-      const role =
-        (section === "abstract" && node && ROLE_COLORS[node.title]) ||
-        SECTION_COLORS[section] ||
-        "blue";
+      const tags = buildOrthogonalTags({
+        ...(node?.sectionRef ? { section: node.sectionRef } : {}),
+        ...(node?.evidenceType ? { evidence: node.evidenceType } : {}),
+        actions: ["AI辅助"],
+      });
       const comment =
         node?.anchors.find((a) => a.page === region.pageIndex + 1 && a.quote === region.query)
           ?.comment ||
@@ -1446,7 +1441,7 @@ export class OutlineGutter {
           pageLabel: await getPageLabel(this.reader, region.pageIndex),
         },
         gd.color,
-        ["脉络", colorRoles[role]],
+        tags,
         comment,
       );
       btn.textContent = "✓ 已划重点";
