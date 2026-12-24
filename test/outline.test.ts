@@ -741,3 +741,248 @@ test("脉络提示词显式禁止在 title/quote 中使用 LaTeX", () => {
     ),
   );
 });
+
+test("normalizeOutline preserves sectionRef and validates evidenceType", () => {
+  const o = normalizeOutline(
+    {
+      kind: "research",
+      sections: [
+        {
+          key: "method",
+          summary: "核心机制",
+          sectionRef: "  IV.A  ",
+          evidenceType: "实验事实",
+          children: [
+            {
+              id: "m1",
+              title: "子模块",
+              summary: "说明",
+              sectionRef: "   ",
+              evidenceType: "无效标签",
+            },
+          ],
+        },
+      ],
+    },
+    3,
+  );
+  const sec = o.sections[0];
+  assert.ok(sec);
+  assert.equal(sec.sectionRef, "IV.A");
+  assert.equal(sec.evidenceType, "实验事实");
+  assert.equal(sec.children[0]?.sectionRef, undefined);
+  assert.equal(sec.children[0]?.evidenceType, undefined);
+});
+
+test("normalizeOutline accepts 6 methodology relations and rejects removed contrasts", () => {
+  const o = normalizeOutline(
+    {
+      kind: "survey",
+      sections: [
+        {
+          key: "taxonomy",
+          summary: "分类",
+          children: [
+            { id: "a", title: "A" },
+            { id: "b", title: "B" },
+            { id: "c", title: "C" },
+            { id: "d", title: "D" },
+          ],
+        },
+      ],
+      relations: [
+        { from: "a", to: "b", type: "evolves", label: "算力驱动" },
+        { from: "a", to: "c", type: "improves", label: "降低方差" },
+        { from: "b", to: "c", type: "combines", label: "联合建模" },
+        { from: "b", to: "d", type: "complements", label: "双向范式" },
+        { from: "c", to: "d", type: "tradeoffs", label: "静态与动态" },
+        { from: "d", to: "a", type: "addresses", label: "缓解冷启动" },
+        { from: "a", to: "d", type: "contrasts", label: "旧对立" },
+        { from: "b", to: "a", type: "unknown_rel", label: "非法" },
+      ],
+    },
+    3,
+  );
+  assert.deepEqual(
+    o.relations.map((r) => r.type),
+    ["evolves", "improves", "combines", "complements", "tradeoffs", "addresses"],
+  );
+  const md = outlineToMarkdown(o);
+  assert.match(md, /演进: 算力驱动/);
+  assert.match(md, /互补: 双向范式/);
+  assert.match(md, /权衡: 静态与动态/);
+  assert.match(md, /应对: 缓解冷启动/);
+  assert.doesNotMatch(md, /对立|旧对立|非法/);
+});
+
+test("normalizeOutline validates surveyAudit and caps readingList at 8", () => {
+  const o = normalizeOutline(
+    {
+      kind: "survey",
+      sections: [{ key: "scope", summary: "范围" }],
+      surveyAudit: {
+        reviewType: "systematic",
+        searchScope: " 2019-2025 IEEE/ACM ",
+        biasNote: " 作者自引比例偏高 ",
+      },
+      readingList: [
+        { citation: "Paper 1 (2020)", reason: "奠基", priority: "high" },
+        { citation: "   ", reason: "空引用", priority: "high" },
+        { citation: "Paper X", reason: "   ", priority: "low" },
+        { citation: "Paper Y", reason: "非法优先级", priority: "urgent" },
+        ...Array.from({ length: 10 }, (_, i) => ({
+          citation: `Paper ${i + 2}`,
+          reason: `理由 ${i + 2}`,
+          priority: i % 2 === 0 ? "medium" : "low",
+        })),
+      ],
+    },
+    3,
+  );
+  assert.deepEqual(o.surveyAudit, {
+    reviewType: "systematic",
+    searchScope: "2019-2025 IEEE/ACM",
+    biasNote: "作者自引比例偏高",
+  });
+  assert.equal(o.readingList?.length, 8);
+  assert.equal(o.readingList?.[0]?.citation, "Paper 1 (2020)");
+  assert.equal(o.readingList?.[7]?.citation, "Paper 8");
+
+  const badAudit = normalizeOutline(
+    {
+      kind: "survey",
+      sections: [{ key: "scope", summary: "范围" }],
+      surveyAudit: { reviewType: "casual", searchScope: "x", biasNote: "y" },
+      readingList: [],
+    },
+    3,
+  );
+  assert.equal(badAudit.surveyAudit, undefined);
+  assert.equal(badAudit.readingList, undefined);
+});
+
+test("normalizeOutline validates readingCheck for research papers only", () => {
+  const research = normalizeOutline(
+    {
+      kind: "research",
+      sections: [{ key: "method", summary: "方法" }],
+      readingCheck: {
+        fiveC: {
+          category: " 控制理论 ",
+          context: "   ",
+          correctness: "证明完整",
+          contributions: "",
+          clarity: "图表清晰",
+        },
+        sixQuestions: [" Q1? ", "", "Q2?", "Q3?", "Q4?", "Q5?", "Q6?", "Q7?"],
+      },
+      surveyAudit: { reviewType: "narrative", searchScope: "ignored", biasNote: "ignored" },
+    },
+    3,
+  );
+  assert.deepEqual(research.readingCheck, {
+    fiveC: { category: "控制理论", correctness: "证明完整", clarity: "图表清晰" },
+    sixQuestions: ["Q1?", "Q2?", "Q3?", "Q4?", "Q5?", "Q6?"],
+  });
+  assert.equal(research.surveyAudit, undefined);
+
+  const survey = normalizeOutline(
+    {
+      kind: "survey",
+      sections: [{ key: "scope", summary: "范围" }],
+      readingCheck: { fiveC: { category: "ignored" }, sixQuestions: ["ignored"] },
+    },
+    3,
+  );
+  assert.equal(survey.readingCheck, undefined);
+});
+
+test("outlineToMarkdown renders sectionRef, evidenceType, surveyAudit, readingList, readingCheck", () => {
+  const survey = normalizeOutline(
+    {
+      kind: "survey",
+      one_line: "综述概览",
+      sections: [
+        {
+          key: "scope",
+          summary: "边界界定",
+          sectionRef: "II.A",
+          evidenceType: "作者原文",
+          anchors: [{ page: 1 }],
+        },
+      ],
+      surveyAudit: {
+        reviewType: "systematic",
+        searchScope: "2020-2025",
+        biasNote: "自引较少",
+      },
+      readingList: [{ citation: "Vaswani 2017", reason: "基础架构", priority: "high" }],
+    },
+    3,
+  );
+  const surveyMd = outlineToMarkdown(survey);
+  assert.match(surveyMd, /§II\.A/);
+  assert.match(surveyMd, /\[作者原文\]/);
+  assert.match(surveyMd, /systematic/);
+  assert.match(surveyMd, /2020-2025/);
+  assert.match(surveyMd, /自引较少/);
+  assert.match(surveyMd, /Vaswani 2017/);
+  assert.match(surveyMd, /基础架构/);
+
+  const research = normalizeOutline(
+    {
+      kind: "research",
+      one_line: "研究概览",
+      sections: [
+        { key: "method", summary: "提出新算法", sectionRef: "III.B", evidenceType: "实验事实" },
+      ],
+      readingCheck: {
+        fiveC: { category: "强化学习", correctness: "基线充分" },
+        sixQuestions: ["假设是否成立？"],
+      },
+    },
+    3,
+  );
+  const researchMd = outlineToMarkdown(research);
+  assert.match(researchMd, /§III\.B/);
+  assert.match(researchMd, /\[实验事实\]/);
+  assert.match(researchMd, /强化学习/);
+  assert.match(researchMd, /基线充分/);
+  assert.match(researchMd, /假设是否成立？/);
+});
+
+test("buildOutlinePrompt includes methodology checks and removes contrasts", () => {
+  const prompt = buildOutlinePrompt({
+    title: "Survey Test",
+    language: "简体中文",
+    text: "<<<PAGE 1>>>\nBody",
+  });
+  assert.doesNotMatch(prompt, /"contrasts"|contrasts/);
+  for (const token of [
+    "evolves",
+    "improves",
+    "combines",
+    "complements",
+    "tradeoffs",
+    "addresses",
+    "5C",
+    "Fernandez",
+    "集邮",
+    "Pautasso",
+    "Rule 9",
+    "surveyAudit",
+    "readingList",
+    "readingCheck",
+    "sixQuestions",
+    "sectionRef",
+    "evidenceType",
+    "作者原文",
+    "实验事实",
+    "我的推断",
+    "待核实",
+  ]) {
+    assert.ok(prompt.includes(token), `prompt missing ${token}`);
+  }
+  assert.match(prompt, /Do not truncate figure captions/i);
+  assert.match(prompt, /Do not repeat an abstract quote in the body/i);
+});

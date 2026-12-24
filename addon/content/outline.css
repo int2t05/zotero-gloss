@@ -608,7 +608,8 @@
 .glo-rel-evolves { --rel: #4f9a9c; }
 .glo-rel-improves { --rel: var(--glo-accent); }
 .glo-rel-combines { --rel: #c49a1f; }
-.glo-rel-contrasts { --rel: #d0695f; }
+.glo-rel-complements { --rel: #4a8fd4; }
+.glo-rel-tradeoffs { --rel: #d0695f; }
 .glo-rel-addresses { --rel: #7fa070; }
 .glo-rel {
   color: color-mix(in srgb, var(--rel) 80%, var(--glo-fg));
