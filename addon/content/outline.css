@@ -7,12 +7,25 @@
   --glo-line: var(--gl-border);
   --glo-bg: color-mix(in srgb, var(--gl-bg) 82%, transparent);
   --glo-bg-solid: var(--gl-bg-solid);
-  --glo-accent: var(--gl-accent);
-  --glo-hover: var(--gl-hover);
-  --glo-accent-soft: var(--gl-accent-bg);
+  --glo-blue: #195bb6;
+  --glo-teal: #006e64;
+  --glo-purple: #7141ad;
+  --glo-contrast: #fff;
+  --glo-accent: var(--gl-accent, var(--glo-blue));
+  --glo-hover: color-mix(in srgb, var(--glo-accent) 7%, transparent);
+  --glo-accent-soft: color-mix(in srgb, var(--glo-accent) 12%, transparent);
   font: message-box;
   font-size: 12px;
   color: var(--glo-fg);
+}
+@media (prefers-color-scheme: dark) {
+  .glo-root,
+  .glo-sidebar-host {
+    --glo-blue: #8bbcff;
+    --glo-teal: #65d9c8;
+    --glo-purple: #c9a4ff;
+    --glo-contrast: #151922;
+  }
 }
 .glo-root {
   position: fixed;
@@ -430,7 +443,15 @@
 }
 
 /* sections */
+.glo-d0:nth-child(3n + 2) {
+  --glo-accent: var(--glo-teal);
+}
+.glo-d0:nth-child(3n) {
+  --glo-accent: var(--glo-purple);
+}
 .glo-d0 {
+  --glo-accent: var(--glo-blue);
+  --glo-accent-soft: color-mix(in srgb, var(--glo-accent) 12%, transparent);
   margin-top: 6px;
 }
 .glo-d0 > .glo-row {
@@ -518,6 +539,7 @@
 
 /* active / related / flash */
 .glo-active > .glo-row {
+  box-shadow: inset 3px 0 var(--glo-accent);
   background: var(--glo-accent-soft);
 }
 .glo-related > .glo-row {
@@ -686,8 +708,8 @@
   line-height: 15px;
   padding: 0 6px;
   border-radius: 8px;
-  color: var(--glo-muted);
-  background: rgba(127, 127, 127, 0.1);
+  color: var(--glo-accent);
+  background: var(--glo-accent-soft);
   cursor: pointer;
   white-space: nowrap;
   max-width: 100%;
@@ -696,8 +718,11 @@
 }
 .glo-chip:hover,
 .glo-rel:hover {
-  color: var(--glo-accent);
-  background: var(--glo-accent-soft);
+  outline: 1px solid currentColor;
+}
+.glo-chip[aria-current="location"] {
+  color: var(--glo-contrast);
+  background: var(--glo-accent);
 }
 
 .glo-arcs {
@@ -825,7 +850,7 @@
 }
 .glo-mark-line,
 .glo-guide-mark {
-  color: var(--glo-accent);
+  color: var(--glo-blue);
   stroke: currentColor;
   stroke-width: 1;
   stroke-linecap: round;

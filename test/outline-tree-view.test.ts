@@ -232,6 +232,41 @@ function makeCallbacks() {
   };
 }
 
+test("点击索引和标题只标出实际跳转的锚点", () => {
+  const { OutlineTreeView } = loadOutlineModule("tree-view");
+  const pages: number[] = [];
+  const view = new OutlineTreeView(new FakeDocument(), {
+    ...makeCallbacks(),
+    onSelect: (id: string) => view.applyActive(id),
+    onJump: ({ page }: { page: number }) => pages.push(page),
+  });
+  view.reconcile(
+    "paper",
+    {
+      relations: [],
+      sections: [
+        {
+          id: "a",
+          title: "摘要",
+          children: [],
+          anchors: [{ page: 1 }, { page: 2, quote: "原文" }],
+        },
+      ],
+    },
+    false,
+  );
+  const row = view.getRow("a").firstElementChild;
+  const [first, second] = view.getChipElements("a");
+  first.click();
+  assert.equal(first.getAttribute("aria-current"), "location");
+  row.click();
+  assert.equal(first.getAttribute("aria-current"), null);
+  assert.equal(second.getAttribute("aria-current"), "location");
+  assert.deepEqual(pages, [1, 2]);
+  view.applyActive(null);
+  assert.equal(second.getAttribute("aria-current"), null);
+});
+
 test("OutlineTreeView 原地渲染 sectionRef、evidenceType、surveyAudit 与 readingList", () => {
   const { OutlineTreeView } = loadOutlineModule("tree-view");
   const doc = new FakeDocument();

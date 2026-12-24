@@ -757,10 +757,32 @@ async function main() {
           throw new Error("脉络二级节点标题或标签缺失、重叠或截断");
 
         const styleOf = el => reader._iframeWindow.getComputedStyle(el);
-        const accent = styleOf(gutter.querySelector(".glo-d0 > .glo-row .glo-num")).color;
-        if (styleOf(gutter.querySelector(".glo-d0 > .glo-row .glo-title-text")).color !== accent ||
-            styleOf(badges.firstElementChild).color !== accent || styleOf(title).color === accent)
-          throw new Error("脉络标题、编号和标签配色异常：" + accent);
+        const checkSections = () => {
+          const rows = gutter.querySelectorAll(".glo-d0 > .glo-row");
+          const colors = Array.from(rows, row => {
+            const color = styleOf(row.querySelector(".glo-title-text")).color;
+            const rgb = color.match(/^rgb[(]([0-9]+), ([0-9]+), ([0-9]+)[)]$/);
+            if (rgb && rgb[1] === rgb[2] && rgb[2] === rgb[3])
+              throw new Error("章节标题退化为灰度：" + color);
+            if (styleOf(row.querySelector(".glo-num")).color !== color)
+              throw new Error("章节编号与标题颜色不一致：" + color);
+            return color;
+          });
+          if (styleOf(badges.firstElementChild).color !== colors[0]) throw new Error('二级标签未继承章节颜色');
+          if (new Set(colors).size < 3 || colors.includes(styleOf(title).color))
+            throw new Error("摘要、方法、结论和二级标题未分色：" + colors);
+          return colors.join(" / ");
+        };
+        const accent = checkSections();
+        const tokens = readerDoc.getElementById("gloss-tokens-css")?.sheet;
+        if (tokens && !tokens.disabled) {
+          tokens.disabled = true;
+          try {
+            checkSections();
+          } finally {
+            tokens.disabled = false;
+          }
+        }
         const gutterWidth = gutter.clientWidth;
         const titleLines = Math.round(title.clientHeight / parseFloat(styleOf(title).lineHeight));
 
@@ -860,9 +882,16 @@ async function main() {
         'return toggle.dataset.on === "false" && !visibleLine(".glo-mark-line");',
         "关闭重点",
       );
-      await inReader('doc.querySelector(".glo-node .glo-row").click();');
+      await inReader('doc.querySelector(".glo-d0 > .glo-row .glo-chip").click();');
       await untilReader('return visibleLine(".glo-guide-mark");', "跳转引导下划线");
       await inReader(`
+        const row = doc.querySelector(".glo-d0.glo-active > .glo-row");
+        const chip = row?.querySelector('.glo-chip[aria-current="location"]');
+        if (!chip?.clientHeight) throw new Error("选中的页码索引不可见");
+        const background = el => doc.defaultView.getComputedStyle(el).backgroundColor;
+        if ([row, chip].some(el => background(el) === "rgba(0, 0, 0, 0)") ||
+            background(chip) === background(doc.querySelector(".glo-d1 .glo-chip")))
+          throw new Error("页码索引或所在行未高亮：" + [background(row), background(chip)]);
         checkUnderline(".glo-guide-mark", 1);
         if (win.document.querySelector(".glo-guide g :is(rect, circle, path)"))
           throw new Error("跳转引导包含色块、圆点或曲线");

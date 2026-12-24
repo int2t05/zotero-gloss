@@ -39,6 +39,7 @@ export class OutlineTreeView {
   private rows = new Map<string, HTMLElement>();
   private nodeData = new Map<string, OutlineNode>();
   private openCards = new Set<string>();
+  private currentChip: { id: string; index: number } | null = null;
   private arcsRaf = 0;
 
   constructor(doc: Document, callbacks: TreeViewCallbacks) {
@@ -60,13 +61,14 @@ export class OutlineTreeView {
   }
 
   getChipElements(nodeId: string): NodeListOf<Element> | undefined {
-    return this.rows.get(nodeId)?.querySelectorAll(".glo-chip");
+    return this.rows.get(nodeId)?.firstElementChild?.querySelectorAll(".glo-chip");
   }
 
   /** 增量同步脉络树 DOM（流式追加新节点时触发增长动画）。 */
   reconcile(pk: string, o: PaperOutline, streaming: boolean): void {
     this.outline = o;
     if (this.treeKey !== pk || !this.tree) {
+      this.currentChip = null;
       this.rows.clear();
       this.openCards.clear();
       this._body = h(this.doc, "div", { class: "glo-body" });
@@ -96,6 +98,7 @@ export class OutlineTreeView {
   clear(): void {
     this.cancelArcsFrame();
     this.outline = null;
+    this.currentChip = null;
     this.rows.clear();
     this.nodeData.clear();
     this.openCards.clear();
@@ -107,6 +110,20 @@ export class OutlineTreeView {
   /** 同步高亮选中态。 */
   applyActive(activeId: string | null): void {
     for (const [id, el] of this.rows) el.classList.toggle("glo-active", id === activeId);
+    if (this.currentChip?.id !== activeId) this.setCurrentChip(null);
+    else
+      this.getChipElements(activeId)?.[this.currentChip.index]?.setAttribute(
+        "aria-current",
+        "location",
+      );
+  }
+
+  private setCurrentChip(next: { id: string; index: number } | null): void {
+    if (this.currentChip) {
+      const { id, index } = this.currentChip;
+      this.getChipElements(id)?.[index]?.removeAttribute("aria-current");
+    }
+    this.currentChip = next;
   }
 
   /** 更新当前阅读页码对应的章节高亮。 */
@@ -157,6 +174,7 @@ export class OutlineTreeView {
       p = p.parentElement;
     }
     this._body.querySelector(".glo-flash")?.classList.remove("glo-flash");
+    this.setCurrentChip(null);
     this.callbacks.onSelect(id);
     el.firstElementChild?.scrollIntoView({ block: "center", behavior: "smooth" });
     void el.offsetWidth;
@@ -213,6 +231,7 @@ export class OutlineTreeView {
 
   destroy(): void {
     this.cancelArcsFrame();
+    this.currentChip = null;
     this.rows.clear();
     this.nodeData.clear();
     this.openCards.clear();
@@ -311,10 +330,11 @@ export class OutlineTreeView {
     row.addEventListener("click", () => {
       const n = this.nodeData.get(id);
       if (!n) return;
-      this.callbacks.onSelect(id);
       if (n.children.length && !this.callbacks.getExpandedSet(this.treeKey).has(id))
         this.setOpen(id, true);
       const a = n.anchors.find((x) => x.quote || x.figure) || n.anchors[0];
+      this.setCurrentChip(a ? { id, index: n.anchors.indexOf(a) } : null);
+      this.callbacks.onSelect(id);
       if (a) this.callbacks.onJump(a);
     });
     row.addEventListener("mouseenter", () => this.hoverArcs(id, true));
@@ -379,7 +399,7 @@ export class OutlineTreeView {
     el.setAttribute("data-sig", sig);
     const chips = row.querySelector(".glo-anchors") as HTMLElement;
     chips.textContent = "";
-    for (const a of n.anchors) {
+    for (const [index, a] of n.anchors.entries()) {
       const chip = h(doc, "span", {
         class: "glo-chip",
         text: anchorLabel(a),
@@ -387,6 +407,7 @@ export class OutlineTreeView {
       });
       chip.addEventListener("click", (e) => {
         e.stopPropagation();
+        this.setCurrentChip({ id: n.id, index });
         this.callbacks.onSelect(n.id);
         this.callbacks.onJump(a);
       });
