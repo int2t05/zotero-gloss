@@ -22,7 +22,7 @@ import { clampThinking, completeText, getModel, isCliModel, streamFn } from "./l
 import { getItem, paperKey, paperTitle, type PaperRef } from "./paper";
 import { buildSystemPrompt } from "./prompts";
 import * as store from "./store";
-import { buildTools } from "./tools";
+import { buildTools, localTools } from "./tools";
 import { modelSupportsImages, visionModelId } from "./vision";
 import type { ImageContent } from "@earendil-works/pi-ai";
 
@@ -146,7 +146,7 @@ export class SessionRuntime {
             systemPrompt,
             model,
             thinkingLevel: thinkingLevel as ThinkingLevel,
-            tools: this.tools,
+            tools: [...this.tools, ...localTools()],
             messages,
           },
           streamFn,
@@ -378,6 +378,7 @@ export class SessionRuntime {
     }
     this.commit();
     this.scheduleEmit();
+    if (!this.isCli) this.agent.state.tools = [...this.tools, ...localTools()];
     await this.agent.continue().catch((err) => Zotero.logError(err));
   }
 

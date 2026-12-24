@@ -1029,6 +1029,41 @@ async function main() {
     });
 
     // 6. 打开独立设置窗口
+    await runScenario("06-local-tools", "本机工具默认关闭", async () => {
+      await zoteroEval(port, "addon.openSettings();");
+      try {
+        await waitFor(
+          () =>
+            zoteroEval(
+              port,
+              `
+          const doc=Services.wm.getMostRecentWindow("gloss:settings")?.document;
+          const tab=Array.from(doc?.querySelectorAll("nav button")||[]).find(el=>el.textContent==="高级");
+          if (!tab) return false;
+          if(tab.getAttribute("aria-pressed")!=="true"){tab.click();return false}
+          const box=doc.querySelector("#local-tools");
+          if(!box?.getBoundingClientRect().width)return false;
+          box.scrollIntoView({block:"center",behavior:"instant"});
+          return box.querySelector("input").checked===false && box.querySelector("textarea").value==="" && box.textContent.includes("发送给模型");
+        `,
+            ),
+          { timeoutMs: 15000, intervalMs: 300, label: "高级设置本机工具默认关闭及授权提示" },
+        );
+        await sleep(250);
+        const file = "06-local-tools.png";
+        const stats = captureWindow({
+          captureScript,
+          display: xvfb?.display,
+          pid: child.pid,
+          outPath: path.join(outDir, file),
+          titleContains: "Gloss 设置",
+        });
+        return { detail: "未启用，授权目录为空", screenshot: file, imageStats: stats };
+      } finally {
+        await zoteroEval(port, 'Services.wm.getMostRecentWindow("gloss:settings")?.close();');
+      }
+    });
+
     await runScenario("06-settings-window", "独立设置窗口", async () => {
       await zoteroEval(port, "addon.openSettings();");
       try {

@@ -85,7 +85,7 @@ async function loadSessionManager() {
       `export const getItem = () => ({ key: "P1" }); export const paperKey = (r) => r.libraryID + ":" + r.itemKey; export const paperTitle = () => "Paper 1";`,
     ],
     ["./prompts", `export const buildSystemPrompt = () => "";`],
-    ["./tools", `export const buildTools = () => [];`],
+    ["./tools", `export const buildTools = () => []; export const localTools = () => [];`],
     [
       "./vision",
       `export const modelSupportsImages = () => true; export const visionModelId = () => "v";`,
