@@ -641,7 +641,7 @@ async function main() {
           .find(rect => rect.width > 0 && rect.y > dy && rect.y < win.innerHeight);
         const checkUnderline = (selector, opacity) => {
           const style = win.getComputedStyle(win.document.querySelector(selector));
-          if (style.stroke !== style.color || Number(style.strokeOpacity) !== opacity || parseFloat(style.strokeWidth) !== 1)
+          if (style.stroke !== style.color || Number(style.strokeOpacity) !== opacity || parseFloat(style.strokeWidth) !== (selector === ".glo-guide-mark" ? 2.5 : 1))
             throw new Error("下划线颜色或粗细异常：" + [selector, style.stroke, style.color, style.strokeOpacity, style.strokeWidth]);
         };
         const checkBounds = el => {
@@ -874,6 +874,31 @@ async function main() {
     });
 
     const selectionLabels = {};
+    await runScenario("05-reverse", "点击下划线反查对应脉络", async () => {
+      await untilReader('return !visibleLine(".glo-guide-mark");', "跳转引导消退");
+      await inReader("toggle.click();");
+      await untilReader(
+        'return visibleLine(".glo-mark-item:nth-of-type(2) .glo-mark-line");',
+        "常驻细线",
+      );
+      await inReader(`
+        const line = visibleLine(".glo-mark-item:nth-of-type(2) .glo-mark-line");
+        const x = line.left + line.width / 2 - dx;
+        const y = line.top - dy;
+        mouse("mousedown", x, y);
+        mouse("mouseup", x, y);
+      `);
+      await untilReader(
+        `
+        const row = doc.querySelector(".glo-d1.glo-active.glo-flash > .glo-row");
+        return row && doc.defaultView.getComputedStyle(row).boxShadow !== "none" && !!visibleLine(".glo-guide-mark");
+      `,
+        "对应行和原文同步强调",
+      );
+      await sleep(350);
+      return readerShot("05-reverse.png");
+    });
+
     await runScenario("05a-selection", "重点下划线与划词浮条", async () => {
       await untilReader('return !visibleLine(".glo-guide-mark");', "跳转引导消退");
       await inReader('if (toggle.dataset.on !== "true") toggle.click();');

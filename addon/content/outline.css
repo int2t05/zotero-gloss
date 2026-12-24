@@ -526,15 +526,13 @@
   outline-offset: -1px;
 }
 .glo-flash > .glo-row {
-  animation: glo-flash 1.2s ease;
+  animation: glo-flash 2s ease;
 }
 @keyframes glo-flash {
   0%,
-  40% {
-    background: color-mix(in srgb, var(--glo-accent) 22%, transparent);
-  }
-  100% {
-    background: transparent;
+  65% {
+    box-shadow: inset 3px 0 var(--glo-accent);
+    background: color-mix(in srgb, var(--glo-accent) 24%, transparent);
   }
 }
 
@@ -831,6 +829,9 @@
   stroke: currentColor;
   stroke-width: 1;
   stroke-linecap: round;
+}
+.glo-guide-mark {
+  stroke-width: 2.5;
 }
 .glo-mark-line {
   stroke-opacity: 0.7;

@@ -42,6 +42,10 @@ class FakeElement {
   ownerDocument: FakeDocument;
   tagName: string;
   hidden = false;
+  scrolled?: ScrollIntoViewOptions;
+  scrollIntoView(options: ScrollIntoViewOptions) {
+    this.scrolled = options;
+  }
   classList = new FakeClassList();
   style = new FakeStyle();
   attrs = new Map<string, string>();
@@ -297,6 +301,13 @@ test("OutlineTreeView 原地渲染 sectionRef、evidenceType、surveyAudit 与 r
   assert.equal(scopeRow.querySelector(".glo-badges")?.textContent, "");
   assert.equal(scopeRow.querySelector(".glo-sec-ref"), null);
   assert.equal(scopeRow.querySelector(".glo-evidence"), null);
+
+  view.reveal("sec:taxonomy");
+  assert.equal(taxRow.firstElementChild?.scrolled?.block, "center");
+  assert.ok(taxRow.classList.contains("glo-flash"));
+  view.reveal("sec:scope");
+  assert.ok(!taxRow.classList.contains("glo-flash"));
+  assert.ok(scopeRow.classList.contains("glo-flash"));
 
   const auditCard = body.querySelector(".glo-meta-audit");
   assert.ok(auditCard);

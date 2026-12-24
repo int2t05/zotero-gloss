@@ -156,11 +156,11 @@ export class OutlineTreeView {
       if (pid) this.setOpen(pid, true);
       p = p.parentElement;
     }
-    el.scrollIntoView({ block: "nearest", behavior: "smooth" });
-    el.classList.remove("glo-flash");
+    this._body.querySelector(".glo-flash")?.classList.remove("glo-flash");
+    this.callbacks.onSelect(id);
+    el.firstElementChild?.scrollIntoView({ block: "center", behavior: "smooth" });
     void el.offsetWidth;
     el.classList.add("glo-flash");
-    this.callbacks.onSelect(id);
   }
 
   scheduleDrawArcs(): void {
