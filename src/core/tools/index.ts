@@ -1,6 +1,7 @@
 import { annotationTools } from "./annotation-tools";
 import type { Tool, ToolContext } from "./common";
 import { libraryTools } from "./library-tools";
+import { memoryTools } from "./memory-tools";
 import { paperTools } from "./paper-tools";
 import { visionTools } from "./vision-tools";
 import { webTools } from "./web-tools";
@@ -13,6 +14,7 @@ export function buildTools(ctx: ToolContext): Tool[] {
     ...visionTools(ctx),
     ...annotationTools(ctx),
     ...libraryTools(ctx),
+    ...memoryTools(ctx),
     ...webTools(ctx),
   ];
 }

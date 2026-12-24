@@ -399,3 +399,61 @@ describe("SessionManager / SessionRuntime 外部契约", () => {
     }
   });
 });
+it("发送时注入当前记忆，新建会话仅沉淀新增的完整文本轮次", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const h = createSessionHarness();
+  try {
+    Object.assign((globalThis as any).Zotero, {
+      Libraries: { userLibraryID: 1 },
+      File: { pathToFile: () => ({ exists: () => false }) },
+      DataDirectory: { dir: "data" },
+    });
+    Object.assign(globalThis, {
+      PathUtils: { join: (...parts: string[]) => parts.join("/") },
+      IOUtils: { exists: async () => true, readUTF8: async () => "已有记忆" },
+    });
+    const { SessionManager } = await bundleAndImport("src/core/sessions.ts", h.stubs);
+    const manager = new SessionManager(() => null);
+    const ref = { libraryID: 1, itemKey: "ABCDEFGH" };
+    const { id } = await manager.create(ref);
+    h.state.messagesBySession.set(id, makeTranscript());
+    const runtime = await manager.open(id);
+    h.state.setSettings({ autoConclusion: false });
+    const sent: string[] = [];
+    h.state.setCompleteText(async (input) => {
+      sent.push(input.messages[0].content);
+      return "[]";
+    });
+    await runtime.send("新增问题");
+    assert.match(runtime.agent.state.systemPrompt, /已有记忆/);
+    for (const message of [
+      { role: "user", content: "新增问题" },
+      { role: "toolResult", content: "工具正文" },
+      {
+        role: "assistant",
+        stopReason: "stop",
+        content: [
+          { type: "thinking", thinking: "秘密" },
+          { type: "text", text: "新增答案" },
+        ],
+      },
+    ]) {
+      runtime.agent.state.messages.push(message);
+      h.state.emitAgentEvent({ type: "message_end", message });
+    }
+    h.state.emitAgentEvent({ type: "agent_end" });
+    t.mock.timers.tick(3000);
+    assert.equal(sent.length, 0);
+    await manager.create(ref);
+    t.mock.timers.tick(3000);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(sent.length, 1);
+    assert.match(sent[0] ?? "", /新增答案/);
+    assert.doesNotMatch(sent[0] ?? "", /核心贡献|秘密|工具正文/);
+    await manager.dispose();
+  } finally {
+    h.cleanup();
+    Reflect.deleteProperty(globalThis, "PathUtils");
+    Reflect.deleteProperty(globalThis, "IOUtils");
+  }
+});

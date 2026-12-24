@@ -1303,6 +1303,49 @@ async function main() {
       }
     });
 
+    await runScenario("08a-memory", "会话菜单可沉淀空记忆", async () => {
+      if (!createdItem) throw new Error("前置样例 PDF 未创建");
+      const menu = `
+        const doc = Zotero.getMainWindow().document.querySelector("#gloss-root iframe.gl-frame")?.contentDocument;
+        const button = doc?.querySelector('button[aria-label="会话操作"]');
+        const entry = [...(doc?.querySelectorAll('[role="menuitem"]') || [])].find(el => el.textContent.trim() === "沉淀记忆");
+      `;
+      await waitFor(
+        () =>
+          zoteroEval(
+            port,
+            menu +
+              `
+        if (!entry) {button?.click();return false;}
+        return !entry.disabled && entry.getBoundingClientRect().width>0;
+      `,
+          ),
+        { timeoutMs: 10000, intervalMs: 250, label: "memory menu" },
+      );
+      const file = "08a-memory.png";
+      const stats = captureWindow({
+        captureScript,
+        display: xvfb?.display,
+        pid: child.pid,
+        outPath: path.join(outDir, file),
+        titleContains: "Zotero",
+      });
+      await zoteroEval(
+        port,
+        menu +
+          `
+        entry.click();
+        const ref={libraryID:${JSON.stringify(createdItem.libraryID)},itemKey:${JSON.stringify(createdItem.itemKey)}};
+        const rt=await addon.sessions.open(await addon.sessions.activeSessionId(ref,false));
+        const read=rt.agent.state.tools.find(t=>t.name==="memory_read");
+        const result=await read.execute("smoke",{});
+        if(result.content[0].text!=="")throw new Error("样例论文记忆应为空");
+        return true;
+      `,
+      );
+      return { detail: "菜单入口可用，样例论文记忆为空", screenshot: file, imageStats: stats };
+    });
+
     // 9. 暗色主题切换（系统 prefers-color-scheme + data-dark）并验收阅读器、脉络面板与聊天侧栏
     await runScenario("09-theme-dark", "暗色主题切换与对比度", async () => {
       if (!createdItem) throw new Error("前置样例 PDF 未创建");

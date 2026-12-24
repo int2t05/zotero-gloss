@@ -14,6 +14,7 @@ import type { AgentEvent } from "@earendil-works/pi-agent-core";
 import type { ImageContent } from "@earendil-works/pi-ai";
 import { getSettings } from "../config";
 import type { BridgeRun } from "../mcp/bridge";
+import { readPromptMemory } from "../memory";
 import type { PaperRef } from "../paper";
 import { buildCliSystemPrompt } from "../prompts";
 import type { Tool } from "../tools/common";
@@ -214,10 +215,14 @@ export class CliAgentEngine implements AgentEngine {
         parseAgyCatalogJson(settings.cliAgyCatalog),
       );
       const def = CLI_PROVIDERS[provider];
+      // 工作区可由用户重定向，动态记忆仅随本次请求传递。续聊时部分 CLI 忽略系统提示。
+      const memory = await readPromptMemory(this.paper);
+      const inlineMemory = def.instructionsInWorkspace || (provider === "agy" && !!resume);
+      if (inlineMemory && memory) prompt = memory.trim() + "\n\n" + prompt;
       const newSessionId = def.supportsNewSessionId && !resume ? crypto.randomUUID() : undefined;
       const spec: CliTurnSpec = {
         prompt,
-        systemPrompt: cliSystemPrompt,
+        systemPrompt: inlineMemory ? cliSystemPrompt : cliSystemPrompt + memory,
         instructionsInWorkspace: def.instructionsInWorkspace,
         model,
         ...(effort !== undefined ? { effort } : {}),

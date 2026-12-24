@@ -97,6 +97,7 @@ class GlossAddon implements GlossApi {
     this.context.start();
     this.unsubs.push(
       this.context.changes.on((ctx) => {
+        this.sessions.paperChanged(ctx?.ref ?? null);
         cancelRegionSelect();
         this.quick.cancel();
         this.panel?.setTitle(ctx ? ctx.title : BRAND);
