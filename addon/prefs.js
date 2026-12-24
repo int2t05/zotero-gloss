@@ -14,7 +14,7 @@ pref("extensions.gloss.tavilyKey", "");
 pref("extensions.gloss.braveKey", "");
 pref("extensions.gloss.searxngUrl", "");
 pref("extensions.gloss.annotationColor", "#a28ae5");
-pref("extensions.gloss.annotationTag", "AI");
+pref("extensions.gloss.annotationTag", "AI辅助");
 pref("extensions.gloss.autoConclusion", true);
 pref("extensions.gloss.outlineModel", "");
 pref("extensions.gloss.outlineThinking", "medium");

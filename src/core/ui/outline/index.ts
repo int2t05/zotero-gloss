@@ -27,6 +27,7 @@ import {
 } from "../../reader-utils";
 import { ensureStylesheet, h } from "../dom";
 import { logoMark } from "../mark";
+import { bindPointerDrag } from "../pointer-drag";
 import { saveReadingFile } from "../save-file";
 import { SdtLightbox } from "../sdt-lightbox";
 import { isInsideBox } from "./geometry-helpers";
@@ -449,31 +450,26 @@ export class OutlineGutter {
     if (!g) return;
     const handle = e.currentTarget as HTMLElement;
     const card = this.gutter.getBoundingClientRect();
-    const move = (ev: PointerEvent) => {
-      if (!this.moving && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < 5) return;
-      this.moving = {
-        x: Math.round(card.left - g.hostLeft + ev.clientX - e.clientX),
-        y: Math.round(card.top - g.view.top + ev.clientY - e.clientY),
-      };
-      this.layout();
-    };
-    const finish = (ev: PointerEvent) => {
-      handle.removeEventListener("pointermove", move);
-      handle.removeEventListener("pointerup", finish);
-      handle.removeEventListener("lostpointercapture", finish);
-      if (!this.moving) return;
-      const { x, y } = this.moving;
-      this.moving = null;
-      if (ev.type === "pointerup") {
-        const side = x <= 14 ? "left" : x + card.width >= g.hostWidth - 14 ? "right" : "floating";
-        saveSettings({ outlineSide: side, outlineX: x, outlineY: y });
-      }
-      this.layout();
-    };
-    handle.setPointerCapture(e.pointerId);
-    handle.addEventListener("pointermove", move);
-    handle.addEventListener("pointerup", finish);
-    handle.addEventListener("lostpointercapture", finish);
+    bindPointerDrag(handle, e, {
+      onMove: (ev) => {
+        if (!this.moving && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < 5) return;
+        this.moving = {
+          x: Math.round(card.left - g.hostLeft + ev.clientX - e.clientX),
+          y: Math.round(card.top - g.view.top + ev.clientY - e.clientY),
+        };
+        this.layout();
+      },
+      onEnd: (ev) => {
+        if (!this.moving) return;
+        const { x, y } = this.moving;
+        this.moving = null;
+        if (ev.type === "pointerup") {
+          const side = x <= 14 ? "left" : x + card.width >= g.hostWidth - 14 ? "right" : "floating";
+          saveSettings({ outlineSide: side, outlineX: x, outlineY: y });
+        }
+        this.layout();
+      },
+    });
   }
 
   private startResize(e: PointerEvent): void {
@@ -483,31 +479,30 @@ export class OutlineGutter {
     const startX = e.clientX;
     const startW = this.width;
     const direction = getSettings().outlineSide === "right" ? -1 : 1;
-    el.setPointerCapture(e.pointerId);
     this.dragging = true;
     this.root.classList.add("glo-resizing");
     let raf = 0;
-    const move = (ev: PointerEvent) => {
-      this.width = startW + direction * (ev.clientX - startX);
-      if (!raf) {
-        raf = this.win.requestAnimationFrame(() => {
+    bindPointerDrag(el, e, {
+      onMove: (ev) => {
+        this.width = startW + direction * (ev.clientX - startX);
+        if (!raf) {
+          raf = this.win.requestAnimationFrame(() => {
+            raf = 0;
+            this.layout();
+          });
+        }
+      },
+      onEnd: () => {
+        if (raf) {
+          this.win.cancelAnimationFrame(raf);
           raf = 0;
-          this.layout();
-        });
-      }
-    };
-    const up = () => {
-      el.removeEventListener("pointermove", move);
-      el.removeEventListener("pointerup", up);
-      el.removeEventListener("pointercancel", up);
-      this.dragging = false;
-      this.root.classList.remove("glo-resizing");
-      this.layout();
-      saveSettings({ outlineWidth: Math.round(this.width) });
-    };
-    el.addEventListener("pointermove", move);
-    el.addEventListener("pointerup", up);
-    el.addEventListener("pointercancel", up);
+        }
+        this.dragging = false;
+        this.root.classList.remove("glo-resizing");
+        this.layout();
+        saveSettings({ outlineWidth: Math.round(this.width) });
+      },
+    });
   }
 
   private tick(): void {

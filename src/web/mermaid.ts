@@ -175,7 +175,8 @@ export function hydrateMermaid(root: HTMLElement, live: boolean): void {
 /** Open the diagram in a separate resizable window with zoom / pan. */
 function openViewer(src: string, code: string): void {
   const w: any = window;
-  const opener = w.openDialog ? w : w.top;
+  const opener = typeof w.openDialog === "function" ? w : w.top;
+  if (typeof opener?.openDialog !== "function") return;
   opener.openDialog(
     "chrome://gloss/content/diagram.html",
     "",

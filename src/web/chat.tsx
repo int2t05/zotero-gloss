@@ -108,6 +108,11 @@ const SUGGESTIONS: ReadonlyArray<readonly [string, string]> = [
 // ---------------------------------------------------------------- panel
 
 function PanelApp() {
+  if (!api) return <div class="empty">插件核心未加载</div>;
+  return <PanelAppInner />;
+}
+
+function PanelAppInner() {
   const [ctx, setCtx] = useState<any>(() => clone(api.context.get()));
   const [sessions, setSessions] = useState<any[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -266,7 +271,6 @@ function PanelApp() {
     }
   };
 
-  if (!api) return <div class="empty">插件核心未加载</div>;
   if (!ctx) {
     return (
       <div class="app">

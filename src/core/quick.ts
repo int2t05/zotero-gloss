@@ -291,6 +291,7 @@ export class QuickService {
     const job = this.job;
     if (!job || (expectedId !== undefined && job.id !== expectedId)) return null;
     const att = Zotero.Items.get(job.attachmentID);
+    if (!att || att.deleted) throw new Error("原附件不存在或已被删除");
     if (job.kind === "image" && job.image) {
       if (job.annotationKey) {
         const ann = Zotero.Items.getByLibraryAndKey(att.libraryID, job.annotationKey);

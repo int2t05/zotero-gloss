@@ -56,9 +56,14 @@ document.getElementById("one").onclick = () => centerAt(1);
 document.getElementById("plus").onclick = () => zoomCenter(scale * 1.25);
 document.getElementById("minus").onclick = () => zoomCenter(scale / 1.25);
 document.getElementById("copy").onclick = async (e) => {
-  await navigator.clipboard.writeText(arg.code || "");
-  e.target.textContent = "已复制";
-  setTimeout(() => (e.target.textContent = "复制源码"), 1500);
+  const btn = e.currentTarget;
+  try {
+    await navigator.clipboard.writeText(arg.code || "");
+    btn.textContent = "已复制";
+  } catch {
+    btn.textContent = "复制失败";
+  }
+  setTimeout(() => (btn.textContent = "复制源码"), 1500);
 };
 
 stage.addEventListener(

@@ -58,11 +58,8 @@ export class ReadingAccess {
     ) {
       throw new Error("选择包含已变化或不可编辑的批注，请刷新");
     }
-    if (
-      !Zotero.getMainWindow().confirm(
-        "永久删除当前附件选中的 " + items.length + " 条批注及评论？此操作无法撤销。",
-      )
-    )
+    const win = Zotero.getMainWindow();
+    if (!win?.confirm("永久删除当前附件选中的 " + items.length + " 条批注及评论？此操作无法撤销。"))
       return false;
     if ((await this.target()).attachment.id !== attachment.id) throw new Error("当前论文已变化");
     await Zotero.DB.executeTransaction(async () => {

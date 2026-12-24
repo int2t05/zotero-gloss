@@ -140,3 +140,83 @@ test("脉络导入只接受唯一引文，合并标签，保留已有批注", as
   assert.match(existing[0].annotationComment, /说明工作原理/);
   assert.equal((await prepareImport(reader, outline)).items.length, 0);
 });
+
+test("脉络导入读取用户配置的 annotationTag，空白时回退 AI辅助", async () => {
+  const existing: any[] = [];
+  const attachment = {
+    isPDFAttachment: () => true,
+    isEditable: () => true,
+    getAnnotations: () => existing,
+  };
+  let configuredTag = "#自定义AI ";
+  const Zotero = {
+    Items: { get: () => attachment, getByLibraryAndKey: () => existing[0] },
+    Prefs: {
+      get: (key: string) => (key.endsWith(".annotationTag") ? configuredTag : undefined),
+    },
+  };
+  const pdfDocument = {
+    getPageLabels: () => ["1"],
+    getPageData: () => ({
+      viewBox: [0, 0, 100, 100],
+      chars: Array.from("唯一原文", (u, i) => ({ u, rect: [i, 0, i + 1, 1] })),
+    }),
+  };
+  const reader = {
+    _internalReader: { _primaryView: { _iframeWindow: { PDFViewerApplication: { pdfDocument } } } },
+  };
+  const { outputFiles } = buildSync({
+    entryPoints: ["src/core/outline-import.ts"],
+    bundle: true,
+    format: "cjs",
+    write: false,
+  });
+  const outFile = outputFiles[0];
+  assert.ok(outFile !== undefined);
+  const { prepareImport } = new Function(
+    "module",
+    "Zotero",
+    "Components",
+    outFile.text + "\nreturn module.exports",
+  )({}, Zotero, { utils: { cloneInto: (value: unknown) => value } });
+  const outline = {
+    version: 1,
+    kind: "research",
+    oneLine: "测试摘要",
+    relations: [],
+    model: "test",
+    created: 0,
+    sections: [
+      {
+        id: "sec:method",
+        key: "method",
+        title: "本文方法",
+        summary: "方法摘要",
+        children: [],
+        anchors: [{ page: 1, quote: "唯一原文", comment: "说明" }],
+      },
+    ],
+  };
+
+  const customPlan = await prepareImport(reader, outline);
+  assert.deepEqual(customPlan.items[0].tags, ["本文方法", "自定义AI"]);
+
+  // 已有仅含旧 AI辅助 标签的批注，在用户改用 自定义AI 后视为非同源 AI 批注跳过
+  existing.push({
+    key: "OLD",
+    annotationType: "highlight",
+    annotationPosition: JSON.stringify({ pageIndex: 0, rects: [[0, 0, 4, 1]] }),
+    annotationComment: "",
+    annotationIsExternal: false,
+    isEditable: () => true,
+    getTags: () => [{ tag: "AI辅助" }],
+  });
+  const skipOld = await prepareImport(reader, outline);
+  assert.deepEqual([skipOld.items.length, skipOld.updates, skipOld.existing], [0, 0, 1]);
+
+  // 空白配置回退默认 AI辅助
+  configuredTag = "   ";
+  const fallbackPlan = await prepareImport(reader, outline);
+  assert.equal(fallbackPlan.updates, 1);
+  assert.deepEqual(fallbackPlan.items[0].tags, ["本文方法", "AI辅助"]);
+});

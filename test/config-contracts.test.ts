@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, it, mock } from "node:test";
+import { AI_ASSIST_TAG } from "../src/shared/reading-colors.ts";
 import { bundleAndImport } from "./helpers/stub-bundle.ts";
 
 const bundleConfigModule = (entry: string, stubs: Map<string, string>) =>
@@ -107,6 +110,13 @@ describe("config.ts 默认值与无效值回退契约", () => {
     } finally {
       fake.restore();
     }
+  });
+
+  it("addon/prefs.js 中 annotationTag 默认值与 AI_ASSIST_TAG 保持一致", () => {
+    const prefsText = readFileSync(path.resolve(import.meta.dirname, "../addon/prefs.js"), "utf8");
+    const match = prefsText.match(/pref\("extensions\.gloss\.annotationTag",\s*"([^"]*)"\);/);
+    assert.ok(match, "未在 addon/prefs.js 中找到 extensions.gloss.annotationTag");
+    assert.equal(match[1], AI_ASSIST_TAG);
   });
 });
 
