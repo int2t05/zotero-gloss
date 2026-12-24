@@ -74,8 +74,11 @@ export const ROLE_COLORS: Record<string, ColorKey> = {
 /** 三轴正交标签：证据来源词表（不与颜色语义重叠）。 */
 export const EVIDENCE_TAGS = ["作者原文", "实验事实", "我的推断", "待核实"] as const;
 
+/** 三轴正交标签：默认 AI 辅助标识（单一来源）。 */
+export const AI_ASSIST_TAG = "AI辅助" as const;
+
 /** 三轴正交标签：可选动作出口词表（含默认 AI 标识）。 */
-export const ACTION_TAGS = ["追原文献", "术语", "可复用", "AI辅助"] as const;
+export const ACTION_TAGS = ["追原文献", "术语", "可复用", AI_ASSIST_TAG] as const;
 
 /** 规范化单个标签：去除首尾空白与前导 `#`。 */
 export function normalizeTag(raw: string): string {

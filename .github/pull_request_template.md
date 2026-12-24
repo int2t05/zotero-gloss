@@ -33,6 +33,7 @@ GUI Smoke Check（主平台：Linux 服务器 `Xvfb`，未在真实 GUI 验证�
 ## Code Review（PR 前必审）
 
 - [ ] Standards 轴（对照 [CODING_STANDARDS.md](../CODING_STANDARDS.md)）
+- [ ] 纯净审计（对照 [CODING_STANDARDS.md](../CODING_STANDARDS.md) 第 4 节 A–E；无溯源/冗余/死内容/裂隙/混用残留）
 - [ ] Spec 轴（对照关联 Issue）
 - [ ] ADR / 长期文档同步（若涉及架构/契约/持久化/发布/测试基建决策或术语变化，已提议并同步 `docs/adr/`、`GLOSSARY.md` 或 `docs/architecture.md`；否则注明「不涉及」）
 - 跳过任何必需审查或 GUI 检查时，标记 `needs-human`，禁止自动合入。注明跳过项及原因：

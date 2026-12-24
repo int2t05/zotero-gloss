@@ -21,7 +21,7 @@ Zotero 论文精读辅助插件（TypeScript + Preact + esbuild，Zotero 7–10�
 | **A. 需求 / 提 Spec** | 主 agent | 边界未决时 `grilling` / `grill-with-docs` → `domain-modeling` → UI、状态或宿主行为不确定时可用 `prototype` → `to-spec` | 冻结前对齐术语，查重并合并/新建 GitHub Spec，确认标签与测试 seam；长期决策标「待提 ADR」。 |
 | **B. 架构 / 拆 Ticket** | 主 agent | `codebase-design` → `to-tickets` | Tickets（含阻塞边与父子关系）确认后再发布；对新决策起草 `docs/adr/` 或 `GLOSSARY.md` 提案，确认后再写入。 |
 | **C. 实现与单测** | 开发 agent（`Codex CLI -s workspace-write` 优先，其次 `self` 子代理） | `codebase-design` → `tdd`（修 Bug 用 `diagnosing-bugs`） | 隔离 worktree 临时分支；最小改动 + 穿过窄接口的行为单测。 |
-| **D. 独立双轴审查** | 独立审查子代理 | `code-review` | Standards 轴读 [CODING_STANDARDS.md](./CODING_STANDARDS.md)，Spec 轴读关联 Issue；输出 Blocking / Non-blocking / 结论。 |
+| **D. 独立双轴审查** | 独立审查子代理 | `code-review` | Standards 轴读 [CODING_STANDARDS.md](./CODING_STANDARDS.md)（含第 4 节纯净审计 A–E），Spec 轴读关联 Issue；输出 Blocking / Non-blocking / 结论。 |
 | **E. 验证与 PR 交付** | 主 agent / 测试代理 | `pr` | `npm run verify` + CI 全绿；UI/阅读器改动完成 Linux `Xvfb` 冒烟并逐图验收；回写 PR `Code Review`、`ADR/文档同步` 与 `Closes #<id>`。 |
 | **F. 复盘** | 主 agent | `retro` | 重复犯错、CI 失败、人工纠正或高成本任务触发；将教训转为确定性检查或删减冗余规则。 |
 
@@ -45,7 +45,7 @@ Zotero 论文精读辅助插件（TypeScript + Preact + esbuild，Zotero 7–10�
   3. 独立双轴 `code-review` 无阻塞项，未跳过任何必需审查或 GUI 检查；
   4. `Door: two-way` 且 `Blast Radius` 低且可控。权限、向模型传递数据、批注清理、宿主注入的变更即使不破坏接口也属高风险，须人工合入；
   5. 无插件 ID / 配置前缀 / 数据迁移 / 对外接口破坏性变更，且涉及长期决策时已同步 ADR/文档提案。
-- **合入后清理**：`gh pr merge --squash --delete-branch` → 清理子代理/worktree → `git worktree prune` → `git fetch --prune origin` → 删本地临时分支 → `git pull --ff-only origin main` → 删 `build/smoke*`（保留最新 `build/zotero-gloss-<version>.xpi`）。
+- **合入后清理**：若分支挂在 worktree 中，先断 `node_modules` 联接 → `git worktree remove` → `git branch -D`（再 `gh pr merge --squash`）；否则直接 `gh pr merge --squash --delete-branch` → `git worktree prune` → `git fetch --prune origin` → `git pull --ff-only origin main` → 删 `build/smoke*`（保留最新 `build/zotero-gloss-<version>.xpi`）。
 
 ## 硬边界与索引
 
