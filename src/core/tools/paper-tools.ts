@@ -20,9 +20,27 @@ import {
   type Tool,
   type ToolContext,
 } from "./common";
+import { formatAnnotationSummaryHeader, summarizeAnnotations } from "./annotation-guard";
 import { PAPER_OVERVIEW_DESCRIPTION } from "./tool-descriptions";
 
+const READ_WITHOUT_SEARCH_THRESHOLD = 4;
+
+interface ReadProgressState {
+  searched: boolean;
+  pages: Set<number>;
+}
+
 export function paperTools(ctx: ToolContext): Tool[] {
+  const progressByPaper = new Map<string, ReadProgressState>();
+  const progressFor = (item: { libraryID?: number; key?: string }): ReadProgressState => {
+    const id = `${item.libraryID ?? ctx.paper.libraryID}:${item.key ?? ctx.paper.itemKey}`;
+    let st = progressByPaper.get(id);
+    if (!st) {
+      st = { searched: false, pages: new Set<number>() };
+      progressByPaper.set(id, st);
+    }
+    return st;
+  };
   const overview = tool({
     name: "paper_overview",
     label: "论文概览",
@@ -107,6 +125,7 @@ export function paperTools(ctx: ToolContext): Tool[] {
       const text = await getPaperText(item);
       if (!text.pages.length) throw new Error("该文献没有可读取的全文（没有 PDF 附件或尚未索引）");
       const max = getSettings().maxReadChars;
+      const progress = progressFor(item);
       let body = "";
       let label = "";
       if (p.section) {
@@ -129,6 +148,7 @@ export function paperTools(ctx: ToolContext): Tool[] {
         for (let pg = h.page; pg < text.pages.length; pg++) {
           const pageText = text.pages[pg];
           if (pageText === undefined) continue;
+          progress.pages.add(pg);
           const startOff = pg === h.page ? h.offset : 0;
           const endOff = next && next.page === pg ? next.offset : pageText.length;
           chunks.push(`[Page ${pg + 1}]\n${pageText.slice(startOff, endOff)}`);
@@ -139,6 +159,7 @@ export function paperTools(ctx: ToolContext): Tool[] {
       } else {
         const idx = p.pages ? parsePages(p.pages, text.pages.length) : [0];
         if (!idx.length) throw new Error(`页码无效，论文共 ${text.pages.length} 页`);
+        for (const i of idx) progress.pages.add(i);
         body = idx.map((i) => `[Page ${i + 1}]\n${text.pages[i]}`).join("\n\n");
         label = `pages ${p.pages || "1"}`;
       }
@@ -147,7 +168,11 @@ export function paperTools(ctx: ToolContext): Tool[] {
         s.nextOffset !== null
           ? `\n\n[Truncated: showing chars ${p.offset || 0}-${s.nextOffset} of ${s.total}. Call paper_read again with the same arguments and offset=${s.nextOffset} to continue.]`
           : "";
-      return ok(`(${label} of ${text.totalPages} pages)\n\n${s.text}${tail}`, {
+      const reminder =
+        !progress.searched && progress.pages.size >= READ_WITHOUT_SEARCH_THRESHOLD
+          ? `\n\n[提示：当前会话已读取 ${progress.pages.size} 个不同物理页且尚未调用 paper_search。建议先用 paper_search 定位候选段落，再按需 paper_read，避免逐页盲读。]`
+          : "";
+      return ok(`(${label} of ${text.totalPages} pages)\n\n${s.text}${tail}${reminder}`, {
         chars: s.text.length,
       });
     },
@@ -167,6 +192,7 @@ export function paperTools(ctx: ToolContext): Tool[] {
     }),
     async execute(_id, p) {
       const item = resolvePaperItem(ctx, p.item_key);
+      progressFor(item).searched = true;
       const text = await getPaperText(item);
       if (!text.pages.length) throw new Error("该文献没有可搜索的全文");
       const hits = searchPages(text.pages, p.query, Math.min(p.max_results || 8, 20));
@@ -194,7 +220,11 @@ export function paperTools(ctx: ToolContext): Tool[] {
     }),
     async execute(_id, p) {
       const item = resolvePaperItem(ctx, p.item_key);
-      let anns = await getAnnotations(item);
+      const allAnns = await getAnnotations(item);
+      if (!allAnns.length) return ok("No annotations.", { count: 0 });
+      const summary = summarizeAnnotations(allAnns);
+      const header = formatAnnotationSummaryHeader(summary);
+      let anns = allAnns;
       const page = p.page;
       if (page) anns = anns.filter((a) => a.pageIndex === page - 1);
       if (p.tag) {
@@ -211,10 +241,14 @@ export function paperTools(ctx: ToolContext): Tool[] {
           [a.text, a.comment, a.color, ...a.tags].join(" ").toLowerCase().includes(f),
         );
       }
-      if (!anns.length) return ok("No annotations.", { count: 0 });
+      if (!anns.length) return ok(`${header}\nMatches: 0`, { count: 0, summary });
       const start = p.offset || 0;
       const end = Math.min(start + (p.limit || 30), anns.length);
-      if (start >= anns.length) return ok("No more annotations.", { count: anns.length });
+      if (start >= anns.length)
+        return ok(`${header}\nNo more annotations. (Matches: ${anns.length})`, {
+          count: anns.length,
+          summary,
+        });
       const formatField = (label: string, value: string) => {
         if (!value) return "";
         const body =
@@ -234,7 +268,8 @@ export function paperTools(ctx: ToolContext): Tool[] {
       lines.unshift(
         "Matches: " + anns.length + (end < anns.length ? ". Continue with offset=" + end : ""),
       );
-      return ok(lines.join("\n"), { count: anns.length });
+      lines.unshift(header);
+      return ok(lines.join("\n"), { count: anns.length, summary });
     },
   });
 

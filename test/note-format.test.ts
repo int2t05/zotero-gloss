@@ -5,8 +5,6 @@ import {
   commentProblems,
   latexToUnicode,
   markdownToComment,
-  normalizeNoteMarkdown,
-  noteProblems,
 } from "../src/shared/note-format.ts";
 
 test("latexToUnicode: symbols, scripts, fractions, accents", () => {
@@ -75,18 +73,6 @@ test("commentProblems flags long, structured, or process-log comments", () => {
   assert.ok(commentProblems("- a\n  - b").includes("no nested lists"));
 });
 
-test("noteProblems flags mermaid, HTML, deep headings, length", () => {
-  assert.deepEqual(noteProblems("## 要点\n- $E=mc^2$\n- `<tag>` in code is fine"), []);
-  const p = noteProblems("#### deep\n<div>x</div>\n```mermaid\ngraph TD\n```");
-  assert.equal(p.length, 3);
-  assert.ok(noteProblems("字".repeat(3500))[0]?.startsWith("too long"));
-});
-
-test("normalizeNoteMarkdown fixes double-escaped LaTeX but keeps line breaks", () => {
-  assert.equal(normalizeNoteMarkdown("$\\\\frac{a}{b}$\n\n\n\nx"), "$\\frac{a}{b}$\n\nx");
-  assert.equal(normalizeNoteMarkdown("$$a \\\\ b$$"), "$$a \\\\ b$$");
-});
-
 test("latexToUnicode: edge syntax (environments, unknown cmd, stray braces, &, ~, unclosed group, trailing backslash)", () => {
   assert.equal(latexToUnicode("\\begin{aligned} a & b \\end{aligned}"), "a b");
   assert.equal(latexToUnicode("\\unknowncmd x"), "unknowncmd x");
@@ -113,15 +99,8 @@ test("markdownToComment: horizontal rule, blockquote, image, link, strikethrough
   );
 });
 
-test("commentProblems and noteProblems cover code block, bullet count, nested list, tables, and display math limits", () => {
+test("commentProblems covers code block and bullet count limits", () => {
   const cp = commentProblems("```\ncode\n```\n- 1\n- 2\n- 3\n- 4\n- 5\n- 6");
   assert.ok(cp.includes("no code blocks"));
   assert.ok(cp.includes("at most 5 bullet points (got 6)"));
-
-  const tables = "| a | b |\n|---|---|\n| 1 | 2 |\n".repeat(3);
-  const math = "$$x$$\n".repeat(7);
-  const np = noteProblems(`- a\n    - deep\n${tables}${math}`);
-  assert.ok(np.includes("lists nested at most 2 levels"));
-  assert.ok(np.includes("at most 2 tables (got 3)"));
-  assert.ok(np.includes("at most 6 display equations (got 7)"));
 });

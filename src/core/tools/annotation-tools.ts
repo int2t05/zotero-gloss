@@ -1,6 +1,11 @@
 import { Type } from "@earendil-works/pi-ai";
 import { createHighlight, deleteAnnotation, updateAnnotationComment } from "../annotate";
-import { assertEditablePaperAnnotation, formatOverlapWarning } from "./annotation-guard";
+import {
+  assertEditablePaperAnnotation,
+  checkAnnotationSemantics,
+  formatOverlapWarning,
+  formatSemanticWarning,
+} from "./annotation-guard";
 import { getMainAttachment } from "../paper";
 import { ensureReader, navigateToPage, selectReaderTab } from "../reader-utils";
 import {
@@ -84,15 +89,24 @@ export function annotationTools(ctx: ToolContext): Tool[] {
       });
       const pageNum = r.pageIndex + 1;
       const labelPart = r.pageLabel && r.pageLabel !== String(pageNum) ? ` (${r.pageLabel})` : "";
-      const warning = formatOverlapWarning(r.overlaps ?? [], "create");
+      const overlapWarning = formatOverlapWarning(r.overlaps ?? [], "create");
+      const semanticWarnings = checkAnnotationSemantics({
+        ...(p.color !== undefined ? { color: p.color } : {}),
+        ...(p.style !== undefined ? { style: p.style } : {}),
+        ...(p.tags !== undefined ? { tags: p.tags } : {}),
+        ...(p.comment !== undefined ? { comment: p.comment } : {}),
+      });
+      const semanticWarning = formatSemanticWarning(semanticWarnings);
       const msg = `Created ${p.style || "highlight"} [${r.key}] on page ${pageNum}${labelPart} (pageCount=${r.pageCount}, totalCount=${r.totalCount}): "${r.text.slice(0, 120)}"`;
-      return ok(warning ? `${msg}\n${warning}` : msg, {
+      const parts = [msg, overlapWarning, semanticWarning].filter(Boolean);
+      return ok(parts.join("\n"), {
         key: r.key,
         page: pageNum,
         pageLabel: r.pageLabel,
         pageCount: r.pageCount,
         totalCount: r.totalCount,
         overlaps: r.overlaps ?? [],
+        semanticWarnings,
       });
     },
   });

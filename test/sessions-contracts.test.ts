@@ -243,7 +243,9 @@ describe("SessionManager / SessionRuntime 外部契约", () => {
       assert.equal(firstA, firstB);
       assert.equal((await mgr.list(p1)).length, 1);
 
+      // 默认再次创建会复用已有空会话，不会产生重复空会话
       const s1 = await mgr.create(p1, { activate: true });
+      assert.equal(s1.id, firstA);
       const s2 = await mgr.create(p1, { activate: false });
       assert.equal(await mgr.activeSessionId(p1, false), s1.id);
 
@@ -257,8 +259,8 @@ describe("SessionManager / SessionRuntime 外部契约", () => {
       // 删除当前活跃会话后回退到剩余会话
       await mgr.remove(s2.id);
       const fallback = await mgr.activeSessionId(p1, false);
-      assert.ok(fallback === s1.id || fallback === firstA);
-      assert.equal((await mgr.list(p1)).length, 2);
+      assert.equal(fallback, s1.id);
+      assert.equal((await mgr.list(p1)).length, 1);
 
       await mgr.dispose();
     } finally {
@@ -297,7 +299,7 @@ describe("SessionManager / SessionRuntime 外部契约", () => {
       }
       assert.equal(calls, 1);
 
-      // 在旧请求返回前，外部（agent save_conclusion）写入新结论与来源标记
+      // 在旧请求返回前，外部并发写入新结论与来源标记
       const stored = h.state.sessions.get(meta.id);
       assert.ok(stored);
       stored.conclusion = "Agent 最新结论";
