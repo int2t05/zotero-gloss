@@ -407,7 +407,7 @@ export function markdownToComment(md: string): string {
 export const COMMENT_LIMIT = 80;
 export const NOTE_LIMIT = 3000;
 
-const PROCESS_LOG_RE = /(?:合并(?:自|了|到|为)?|锚点|重述)/;
+const PROCESS_LOG_RE = /(?:合并(?:自|了|到|为)|锚点|重述)/;
 
 /** Visible length: CJK characters count double-ish relative to Latin words, so measure raw characters. */
 function visibleLength(s: string): number {

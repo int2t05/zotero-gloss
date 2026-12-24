@@ -52,17 +52,18 @@ test("markdownToComment flattens tables and code fences", () => {
 test("commentProblems flags long, structured, or process-log comments", () => {
   assert.equal(COMMENT_LIMIT, 80);
   assert.deepEqual(commentProblems("[结论] 简短解释，含 $x^2$。"), []);
+  assert.deepEqual(commentProblems("[方法] 合并两阶段训练"), [], "allows legit academic 合并");
   assert.ok(commentProblems("长".repeat(81))[0]?.startsWith("too long"));
   assert.ok(
-    commentProblems("[方法] 合并自第 2 节").some((x) => x.includes("process-log")),
-    "rejects 合并",
+    commentProblems("[方法] 合并自第 3 页").some((x) => x.includes("process-log")),
+    "rejects 合并自",
   );
   assert.ok(
-    commentProblems("[定位] 锚点在此句").some((x) => x.includes("process-log")),
+    commentProblems("[定位] 定位锚点").some((x) => x.includes("process-log")),
     "rejects 锚点",
   );
   assert.ok(
-    commentProblems("[笔记] 重述作者观点").some((x) => x.includes("process-log")),
+    commentProblems("[笔记] 原句重述").some((x) => x.includes("process-log")),
     "rejects 重述",
   );
   const p = commentProblems("# Title\n| a | b |\n$$x$$");
