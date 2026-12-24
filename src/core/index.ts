@@ -134,11 +134,7 @@ class GlossAddon implements GlossApi {
         this.card?.close();
       },
     );
-    this.gutter = new OutlineGutter(win, this.outline, this.context, {
-      runQuickAction: (reader, action, sel, anchor) =>
-        this.runQuickAction(reader, action, sel, anchor),
-      askInPanel: (text, pageLabel) => this.quoteInPanel(text, pageLabel),
-    });
+    this.gutter = new OutlineGutter(win, this.outline, this.context);
     this.addMenu(win);
     win.addEventListener("keydown", this.onKey, true);
   }

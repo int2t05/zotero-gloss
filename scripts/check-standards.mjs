@@ -75,7 +75,7 @@ const ANY_RATCHET = new Map([
   ["src/core/ui/outline/native-sidebar.ts", 13],
   ["src/core/ui/outline/overlay.ts", 6],
   ["src/core/ui/outline/reader-view.ts", 20],
-  ["src/core/ui/outline/types.ts", 4],
+  ["src/core/ui/outline/types.ts", 3],
   ["src/core/ui/panel.ts", 2],
   ["src/core/ui/quickcard.ts", 2],
   ["src/core/ui/reader-hooks.ts", 15],

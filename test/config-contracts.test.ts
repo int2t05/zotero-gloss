@@ -354,6 +354,10 @@ describe("Settings 自动保存契约", () => {
       mock.timers.tick(50);
       assert.equal(ctx.harness.saved.length, 1);
       assert.equal(ctx.harness.saved[0].readingSize, 21);
+      assert.ok(
+        !("quickActions" in ctx.harness.saved[0]),
+        "无关设置不能把过滤后的空列表写回为默认操作",
+      );
     } finally {
       ctx.harness.unmount();
       ctx.restore();

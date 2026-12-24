@@ -25,7 +25,6 @@ export interface ViewerOffset {
 export interface OverlayBoxes {
   box: Box | null;
   focus: Box[];
-  exact: boolean;
 }
 
 function regionKey(region: AnchorRegion): string {
@@ -335,7 +334,7 @@ export class ReaderViewAdapter {
   resolveOverlayBoxes(reader: any, g: Geometry, region: AnchorRegion): OverlayBoxes {
     if (g.viewMode === "sdt" && g.sdt) {
       const target = this.resolveSdtTarget(reader, g.sdt, region);
-      if (!target) return { box: null, focus: [], exact: false };
+      if (!target) return { box: null, focus: [] };
       const sx = this._vo.sx || 1;
       const sy = this._vo.sy || 1;
       let focus: Box[] = [];
@@ -383,13 +382,13 @@ export class ReaderViewAdapter {
           );
         }
       }
-      return { box, focus, exact: !target.pageFallback };
+      return { box, focus };
     }
     const box = this.regionBox(g, region, region.box);
     const focus = region.focus
       .map((r) => this.regionBox(g, region, r))
       .filter((b): b is Box => !!b);
-    return { box, focus, exact: !!region.box };
+    return { box, focus };
   }
 
   /** 将 PDF 坐标矩形换算为主窗口坐标矩形（对应页未排版时返回 null）。 */

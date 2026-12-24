@@ -612,6 +612,44 @@ async function main() {
     });
 
     // 5. 注入确定性脉络数据并打开文章脉络面板
+    const readerShot = (screenshot) => ({
+      screenshot,
+      imageStats: captureWindow({
+        captureScript,
+        display: xvfb?.display,
+        pid: child.pid,
+        outPath: path.join(outDir, screenshot),
+        titleContains: "Zotero",
+      }),
+    });
+    const inReader = (code) =>
+      zoteroEval(
+        port,
+        `
+        const win = Zotero.getMainWindow();
+        const reader = Zotero.Reader.getByTabID(win.Zotero_Tabs.selectedID);
+        const doc = reader._iframeWindow.document;
+        const pdf = reader._internalReader._primaryView._iframeWindow;
+        const dx = pdf.mozInnerScreenX - win.mozInnerScreenX;
+        const dy = pdf.mozInnerScreenY - win.mozInnerScreenY;
+        const mouse = (type, x, y) => win.windowUtils.sendMouseEvent(type, x + dx, y + dy, 0, 1, 0);
+        const toggle = doc.querySelector(".glo-marks-toggle");
+        const selectionButtons = () => Array.from(doc.querySelectorAll(".gl-sel-btn"))
+          .filter(el => el.getBoundingClientRect().width > 0);
+        const visibleLine = selector => Array.from(win.document.querySelectorAll(selector))
+          .map(line => line.getBoundingClientRect())
+          .find(rect => rect.width > 0 && rect.y > dy && rect.y < win.innerHeight);
+        const checkBounds = el => {
+          const rect = el.getBoundingClientRect();
+          const view = el.ownerDocument.defaultView;
+          if (rect.left < 0 || rect.top < 0 || rect.right > view.innerWidth || rect.bottom > view.innerHeight ||
+              el.scrollWidth > el.clientWidth + 1) throw new Error("控件超出可见区域：" + el.className);
+        };
+        ${code}
+    `,
+      );
+    const untilReader = (code, label) =>
+      waitFor(() => inReader(code), { label, intervalMs: 100, timeoutMs: 5000 });
     await runScenario("05-outline-gutter", "文章脉络面板渲染", async () => {
       if (!createdItem) throw new Error("前置样例 PDF 未创建");
       const sampleOutline = buildSampleOutline();
@@ -780,56 +818,199 @@ async function main() {
           `检测到阅读器 MutationObserver 高频自激（疑似卡顿死循环）：${JSON.stringify(sidebarHealth)}`,
         );
       }
-      const file = "05-outline-gutter.png";
-      const stats = captureWindow({
-        captureScript,
-        display: xvfb?.display,
-        pid: child.pid,
-        outPath: path.join(outDir, file),
-        titleContains: "Zotero",
-      });
+      await inReader(`
+        if (toggle.dataset.on !== "true") toggle.click();
+      `);
+      await untilReader('return visibleLine(".glo-mark-line");', "首页重点句下划线");
+      await inReader(`
+        if (win.document.querySelector(".glo-marks g :is(rect, circle, path)"))
+          throw new Error("常驻重点包含色块、圆点或曲线");
+        const line = visibleLine(".glo-mark-line");
+        mouse("mousemove", line.left + line.width / 2 - dx, line.top - 4 - dy);
+      `);
+      await sleep(600);
+      await inReader(`
+        if (win.document.querySelector(".glo-pop:not([hidden])")) throw new Error("悬停重点出现浮卡");
+        toggle.click();
+      `);
+      await untilReader(
+        'return toggle.dataset.on === "false" && !visibleLine(".glo-mark-line");',
+        "关闭重点",
+      );
+      await inReader('doc.querySelector(".glo-node .glo-row").click();');
+      await untilReader('return visibleLine(".glo-guide-mark");', "跳转引导下划线");
+      await inReader(`
+        if (win.document.querySelector(".glo-guide g :is(rect, circle, path)"))
+          throw new Error("跳转引导包含色块、圆点或曲线");
+      `);
       return {
         detail: `注入 ${outlineInfo.sections} 个章节 · DOM 文本 ${domInfo.textLen} 字 · h=${sidebarHealth.gutterHeight}px · order=${sidebarHealth.tabOrder} · mo=${sidebarHealth.mutations}/s · 原生和脉络按钮开关通过`,
-        screenshot: file,
-        imageStats: stats,
+        ...readerShot("05-outline-gutter.png"),
       };
+    });
+
+    const selectionLabels = {};
+    await runScenario("05a-selection", "重点下划线与划词浮条", async () => {
+      await untilReader('return !visibleLine(".glo-guide-mark");', "跳转引导消退");
+      await inReader('if (toggle.dataset.on !== "true") toggle.click();');
+      await untilReader('return visibleLine(".glo-mark-line");', "恢复首页重点句下划线");
+
+      // 从 PDF 文本层定位样例标题，经 Gecko 实际拖选，触发 Zotero 原生划词浮条。
+      await inReader(`
+        const line = Array.from(pdf.document.querySelectorAll(".textLayer span"))
+          .find(el => el.textContent.includes("Introduction"));
+        if (!line) throw new Error("样例 PDF 缺少 Introduction 标题");
+        const rect = line.getBoundingClientRect();
+        const y = rect.y + rect.height / 2;
+        mouse("mousedown", rect.left + 2, y);
+        mouse("mousemove", rect.right - 2, y);
+        mouse("mouseup", rect.right - 2, y);
+      `);
+      await untilReader(
+        'return doc.querySelector(".gl-sel-btn")?.getBoundingClientRect().width;',
+        "划词浮条展开",
+      );
+      const shot = readerShot("05a-selection.png");
+      selectionLabels.primary = await inReader(`
+        return selectionButtons().map(el => el.textContent.trim());
+      `);
+      await inReader(`
+        const head = doc.querySelector(".glo-head");
+        const selection = selectionButtons();
+        if (!selection.length) throw new Error("划词浮条没有可见按钮");
+        checkBounds(head);
+        const native = doc.querySelector("#sidebarContainer .sidebar-toolbar");
+        const dimensions = el => {
+          const style = doc.defaultView.getComputedStyle(el);
+          return [el.getBoundingClientRect().height, parseFloat(style.paddingLeft), parseFloat(style.paddingRight)];
+        };
+        const target = dimensions(native);
+        const current = dimensions(head);
+        if (!current.every((v, i) => Math.abs(v - target[i]) < 0.5))
+          throw new Error("顶栏高度或左右内边距不一致，原生 " + target + "，脉络 " + current);
+        const top = toggle.getBoundingClientRect().top;
+        for (const button of head.querySelectorAll("button")) {
+          checkBounds(button);
+          const rect = button.getBoundingClientRect();
+          if (Math.abs(rect.top - top) > 1 || rect.right > head.getBoundingClientRect().right + 1)
+            throw new Error("顶栏换行或按钮溢出：" + button.title);
+        }
+        const metrics = el => {
+          const style = doc.defaultView.getComputedStyle(el);
+          return [el.getBoundingClientRect().height, parseFloat(style.fontSize), parseFloat(style.borderRadius),
+            parseFloat(doc.defaultView.getComputedStyle(el.parentElement).columnGap)];
+        };
+        const expected = metrics(toggle);
+        for (const button of selection) {
+          const actual = metrics(button);
+          if (!actual.every((v, i) => Math.abs(v - expected[i]) < 0.5))
+            throw new Error("按钮高度、字号、圆角、间距不一致，重点 " + expected + "，划词 " + actual);
+          checkBounds(button);
+        }
+      `);
+      return { detail: selectionLabels.primary.join(" / "), ...shot };
+    });
+
+    await runScenario("05a-more", "划词更多操作", async () => {
+      selectionLabels.more = await inReader(`
+        selectionButtons().find(el => el.textContent.trim() === "更多")?.click();
+        const buttons = selectionButtons();
+        if (!buttons.some(el => el.textContent.trim() === "返回")) throw new Error("划词更多操作未展开");
+        buttons.forEach(checkBounds);
+        return buttons.map(el => el.textContent.trim());
+      `);
+      return { detail: selectionLabels.more.join(" / "), ...readerShot("05a-more.png") };
+    });
+
+    await runScenario("05b-outline-menu", "脉络更多菜单", async () => {
+      await inReader(`
+        mouse("mousedown", 10, 10);
+        mouse("mouseup", 10, 10);
+        doc.querySelector('.glo-head [aria-label="脉络操作"]').click();
+      `);
+      await untilReader(
+        `
+        const menu = win.document.querySelector(".glo-menu:not([hidden])");
+        return !!menu?.getBoundingClientRect().width && !doc.querySelector(".gl-sel-wrap");
+      `,
+        "脉络更多菜单展开",
+      );
+      const shot = readerShot("05b-outline-menu.png");
+      await inReader(`
+        const menu = win.document.querySelector(".glo-menu:not([hidden])");
+        checkBounds(menu);
+        const model = menu.querySelector(".glo-model-btn");
+        const effort = menu.querySelector(".glo-effort-btn, .glo-effort-fixed");
+        if (!model?.getBoundingClientRect().width || !effort?.getBoundingClientRect().width)
+          throw new Error("更多菜单缺少模型或思考档位");
+        checkBounds(model);
+        checkBounds(effort);
+        doc.querySelector('.glo-head [aria-label="脉络操作"]').click();
+      `);
+      return shot;
     });
 
     // 6. 打开独立设置窗口
     await runScenario("06-settings-window", "独立设置窗口", async () => {
       await zoteroEval(port, "addon.openSettings();");
-      const settingsInfo = await waitFor(
-        () =>
-          zoteroEval(
-            port,
-            `
+      try {
+        const settingsInfo = await waitFor(
+          () =>
+            zoteroEval(
+              port,
+              `
             const w = Services.wm.getMostRecentWindow("gloss:settings");
             if (!w) return null;
             const app = w.document.getElementById("app");
             if (!app || app.children.length === 0) return null;
-            const sections = app.querySelectorAll("section").length;
-            return { title: w.document.title, sections };
+            const tab = Array.from(app.querySelectorAll("nav button")).find(el => el.textContent === "划词与批注");
+            if (!tab) return null;
+            if (tab.getAttribute("aria-pressed") !== "true") {
+              tab.click();
+              return null;
+            }
+            const preview = app.querySelector(".gl-selection-preview");
+            if (!preview?.getBoundingClientRect().width) return null;
+            preview.scrollIntoView({block: "center", behavior: "instant"});
+            const labels = group => Array.from(preview.querySelectorAll('[data-group="' + group + '"] button'))
+              .filter(el => el.getBoundingClientRect().width > 0).map(el => el.textContent.trim());
+            const style = w.getComputedStyle(tab);
+            return {
+              color: style.color, background: style.backgroundColor,
+              title: w.document.title, sections: app.querySelectorAll("section").length,
+              primary: labels("primary"), more: labels("more"),
+            };
           `,
-          ),
-        { timeoutMs: 15_000, intervalMs: 300, label: "gloss:settings window mounted" },
-      );
+            ),
+          { timeoutMs: 15_000, intervalMs: 300, label: "设置页划词操作预览" },
+        );
+        await sleep(250);
+        const file = "06-settings-window.png";
+        const stats = captureWindow({
+          captureScript,
+          display: xvfb?.display,
+          pid: child.pid,
+          outPath: path.join(outDir, file),
+          titleContains: "Gloss 设置",
+        });
 
-      await sleep(600);
-      const file = "06-settings-window.png";
-      const stats = captureWindow({
-        captureScript,
-        display: xvfb?.display,
-        pid: child.pid,
-        outPath: path.join(outDir, file),
-        titleContains: "Gloss 设置",
-      });
-
-      await zoteroEval(port, `Services.wm.getMostRecentWindow("gloss:settings")?.close();`);
-      return {
-        detail: `"${settingsInfo.title}" · ${settingsInfo.sections} 个设置分区`,
-        screenshot: file,
-        imageStats: stats,
-      };
+        const { color, background } = settingsInfo;
+        if (background === "rgba(0, 0, 0, 0)" || color === background)
+          throw new Error(`划词与批注分组激活态不可辨识，文字 ${color}，背景 ${background}`);
+        for (const group of ["primary", "more"]) {
+          if (JSON.stringify(settingsInfo[group]) !== JSON.stringify(selectionLabels[group]))
+            throw new Error(
+              `划词按钮不一致（${group}），设置页 ${settingsInfo[group]}，浮条 ${selectionLabels[group]}`,
+            );
+        }
+        return {
+          detail: `"${settingsInfo.title}" · ${settingsInfo.sections} 个设置分区`,
+          screenshot: file,
+          imageStats: stats,
+        };
+      } finally {
+        await zoteroEval(port, `Services.wm.getMostRecentWindow("gloss:settings")?.close();`);
+      }
     });
 
     // 7. 聊天面板「结论」抽屉长文本独立滚动与展开/还原

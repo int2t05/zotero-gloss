@@ -1,4 +1,4 @@
-/* Gloss 统一设计 Token（唯一真源）。
+/* Gloss 基础设计 Token。
  * 作用域限定于独立页面（:root.gl-tokens）与宿主注入容器，避免污染 Zotero 主窗口全局 :root。
  */
 :root.gl-tokens {
@@ -19,7 +19,7 @@
   --gl-muted: var(--fill-secondary, #6b7280);
   --gl-faint: var(--fill-tertiary, #9aa1ab);
   --gl-border: var(--material-border, rgba(0, 0, 0, 0.12));
-  --gl-accent: var(--accent-blue, AccentColor, #2563eb);
+  --gl-accent: var(--accent-blue, #2563eb);
   --gl-accent-bg: color-mix(in srgb, var(--gl-accent) 11%, transparent);
   --gl-hover: color-mix(in srgb, var(--gl-accent) 9%, transparent);
   --gl-user-bg: color-mix(in srgb, var(--gl-accent) 9%, var(--gl-bg));
@@ -57,7 +57,7 @@
   --gl-d-muted: var(--fill-secondary, #9aa0a6);
   --gl-d-faint: var(--fill-tertiary, #767c85);
   --gl-d-border: var(--material-border, rgba(255, 255, 255, 0.12));
-  --gl-d-accent: var(--accent-blue, AccentColor, #58a6ff);
+  --gl-d-accent: var(--accent-blue, #58a6ff);
   --gl-d-accent-bg: color-mix(in srgb, var(--gl-d-accent) 14%, transparent);
   --gl-d-hover: color-mix(in srgb, var(--gl-d-accent) 12%, transparent);
   --gl-d-user-bg: color-mix(in srgb, var(--gl-d-accent) 13%, var(--gl-d-bg));

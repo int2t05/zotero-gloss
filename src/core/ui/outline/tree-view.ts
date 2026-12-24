@@ -3,7 +3,6 @@
  * 跨 Gecko docgroup 重建时直接销毁旧实例并在目标文档新建，
  * 从结构上消除逐字段手工清空引用的脆弱逻辑。
  */
-import { ROLE_COLORS, SECTION_COLORS } from "../../../shared/reading-colors";
 import {
   flattenOutline,
   outlineToMarkdown,
@@ -23,7 +22,7 @@ export interface TreeViewCallbacks {
   getSeenSet(paperKey: string): Set<string>;
   getActiveId(): string | null;
   onSelect(id: string): void;
-  onJump(anchor: OutlineAnchor, rowEl: HTMLElement, color: string): void;
+  onJump(anchor: OutlineAnchor): void;
   onCopy(button: HTMLElement, text: string): void;
   scheduleFrame(cb: () => void): number;
   cancelFrame(id: number): void;
@@ -37,7 +36,6 @@ export class OutlineTreeView {
   private metaBox: HTMLElement | null = null;
   private treeKey = "";
   private outline: PaperOutline | null = null;
-  private colors: Record<string, string> = {};
   private rows = new Map<string, HTMLElement>();
   private nodeData = new Map<string, OutlineNode>();
   private openCards = new Set<string>();
@@ -57,40 +55,17 @@ export class OutlineTreeView {
     return this.tree !== null;
   }
 
-  getNode(id: string): OutlineNode | undefined {
-    return this.nodeData.get(id);
-  }
-
   getRow(id: string): HTMLElement | undefined {
     return this.rows.get(id);
-  }
-
-  getNodeSection(id: string): string {
-    return this.rows.get(id)?.getAttribute("data-section") || "";
   }
 
   getChipElements(nodeId: string): NodeListOf<Element> | undefined {
     return this.rows.get(nodeId)?.querySelectorAll(".glo-chip");
   }
 
-  /** 按颜色角色键读取当前调色板颜色，缺失时回退默认值。 */
-  private lookupColor(key: string | undefined, fallback: string): string {
-    return (key ? this.colors[key] : undefined) || fallback;
-  }
-
-  /** 计算节点代表色：摘要角色按角色着色，其余按章节着色。 */
-  colorOf(id: string): string {
-    const section = this.getNodeSection(id);
-    const n = this.nodeData.get(id);
-    const roleKey = section === "abstract" && n ? ROLE_COLORS[n.title] : undefined;
-    const purple = this.colors["purple"] || "";
-    return this.lookupColor(roleKey ?? SECTION_COLORS[section], purple);
-  }
-
   /** 增量同步脉络树 DOM（流式追加新节点时触发增长动画）。 */
-  reconcile(pk: string, o: PaperOutline, colors: Record<string, string>, streaming: boolean): void {
+  reconcile(pk: string, o: PaperOutline, streaming: boolean): void {
     this.outline = o;
-    this.colors = colors;
     if (this.treeKey !== pk || !this.tree) {
       this.rows.clear();
       this.openCards.clear();
@@ -217,7 +192,7 @@ export class OutlineTreeView {
       const d = Math.min(18, 6 + span / 40 + lane * 3);
       const attrs: Record<string, string> = {
         d: `M 21 ${y1} C ${21 - d} ${y1}, ${21 - d} ${y2}, 21 ${y2}`,
-        class: `glo-arc glo-rel-${r.type}`,
+        class: "glo-arc",
         "data-from": r.from,
         "data-to": r.to,
       };
@@ -228,7 +203,7 @@ export class OutlineTreeView {
           cx: "21",
           cy: String(y2),
           r: "2",
-          class: `glo-arc-dot glo-rel-${r.type}`,
+          class: "glo-arc-dot",
           "data-from": r.from,
           "data-to": r.to,
         }),
@@ -283,7 +258,7 @@ export class OutlineTreeView {
         this.rows.set(n.id, el);
       }
       if (container.children[i] !== el) container.insertBefore(el, container.children[i] || null);
-      this.updateNode(el, n, depth, num, section, expanded);
+      this.updateNode(el, n, depth, num, expanded);
       const kids = el.querySelector(":scope > .glo-children") as HTMLElement;
       this.reconcileList(pk, kids, n.children, depth + 1, num, section, animate);
     });
@@ -339,7 +314,7 @@ export class OutlineTreeView {
       if (n.children.length && !this.callbacks.getExpandedSet(this.treeKey).has(id))
         this.setOpen(id, true);
       const a = n.anchors.find((x) => x.quote || x.figure) || n.anchors[0];
-      if (a) this.callbacks.onJump(a, row, this.colorOf(id));
+      if (a) this.callbacks.onJump(a);
     });
     row.addEventListener("mouseenter", () => this.hoverArcs(id, true));
     row.addEventListener("mouseleave", () => this.hoverArcs(id, false));
@@ -352,18 +327,12 @@ export class OutlineTreeView {
     n: OutlineNode,
     depth: number,
     num: string,
-    section: string,
     expanded: Set<string>,
   ): void {
     const doc = this.doc;
     const hasKids = n.children.length > 0;
     el.classList.toggle("glo-has-kids", hasKids);
     el.classList.toggle("glo-open", expanded.has(n.id));
-    if (depth === 0) {
-      el.style.setProperty("--sec", this.lookupColor(SECTION_COLORS[section], "var(--glo-accent)"));
-    } else if (section === "abstract" && depth === 1) {
-      el.style.setProperty("--role", this.lookupColor(ROLE_COLORS[n.title], "var(--glo-faint)"));
-    }
     const row = el.firstElementChild as HTMLElement;
     const setText = (sel: string, v: string) => {
       const x = row.querySelector(sel) as HTMLElement;
@@ -418,7 +387,7 @@ export class OutlineTreeView {
       chip.addEventListener("click", (e) => {
         e.stopPropagation();
         this.callbacks.onSelect(n.id);
-        this.callbacks.onJump(a, row, this.colorOf(n.id));
+        this.callbacks.onJump(a);
       });
       chips.append(chip);
     }
@@ -426,7 +395,7 @@ export class OutlineTreeView {
     box.textContent = "";
     for (const r of rels) {
       const chip = h(doc, "span", {
-        class: `glo-rel glo-rel-${r.type}`,
+        class: "glo-rel",
         text: `${r.dir === "out" ? "→" : "←"} ${RELATION_LABELS[r.type]} · ${r.partner.title}`,
         title: r.label || "",
       });
@@ -504,7 +473,7 @@ export class OutlineTreeView {
           h(doc, "div", { class: "glo-meta-item" }, [
             h(doc, "div", { class: "glo-meta-item-head" }, [
               h(doc, "span", {
-                class: `glo-priority glo-priority-${item.priority}`,
+                class: "glo-priority",
                 text: priorityLabels[item.priority],
               }),
               h(doc, "span", { class: "glo-meta-cite", text: item.citation }),

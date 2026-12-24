@@ -3,6 +3,11 @@
  */
 import type { GlossApi } from "../../shared/protocol";
 import { colorRoles } from "../../shared/reading-colors";
+import {
+  normalizeQuickActions,
+  selectionToolbar,
+  TOOLBAR_STYLE,
+} from "../../shared/selection-toolbar";
 import { Dropdown } from "../ui";
 import { Field, Toggle } from "./controls";
 
@@ -27,6 +32,7 @@ export function ReadingSection({
   setAction,
   reset,
 }: ReadingSectionProps) {
+  const toolbar = selectionToolbar(actions.length ? normalizeQuickActions(actions) : []);
   const moveAction = (index: number, delta: -1 | 1) => {
     const nextIndex = index + delta;
     if (nextIndex < 0 || nextIndex >= actions.length) return;
@@ -263,6 +269,23 @@ export function ReadingSection({
         <div class="hint top">
           对话操作可用 {"{text}"} 引用选区。翻译操作可指定术语、语气或格式，留空使用学术翻译。
         </div>
+        <div class="gl-selection-preview" style={TOOLBAR_STYLE}>
+          {(["primary", "more"] as const).map((group) => (
+            <div class="row" key={group} data-group={group}>
+              <span>{group === "primary" ? "常用" : "更多"}</span>
+              {toolbar[group].map(({ label, title }, i) => (
+                <button type="button" key={i} title={title} disabled>
+                  {label}
+                </button>
+              ))}
+            </div>
+          ))}
+        </div>
+        <div class="hint">
+          {actions.length
+            ? "首个有效操作显示在常用，其余收入更多。名称为空或缺少对话提示词的操作将被忽略。"
+            : "当前仅显示固定按钮。可添加操作或恢复默认操作。"}
+        </div>
         {actions.map((a, i) => (
           <div class="action" key={a.id}>
             <input
@@ -313,13 +336,15 @@ export function ReadingSection({
               <button
                 type="button"
                 onClick={() =>
-                  set(
-                    "quickActions",
-                    actions.filter((_, j) => j !== i),
-                  )
+                  actions.length === 1
+                    ? reset("actions")
+                    : set(
+                        "quickActions",
+                        actions.filter((_, j) => j !== i),
+                      )
                 }
               >
-                删除
+                {actions.length === 1 ? "恢复默认" : "删除"}
               </button>
             </div>
           </div>
