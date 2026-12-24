@@ -264,7 +264,7 @@
 }
 .glo-num {
   flex: 0 0 auto;
-  color: var(--glo-faint);
+  color: var(--glo-accent);
   font-variant-numeric: tabular-nums;
   font-size: 10.5px;
 }
@@ -280,14 +280,14 @@
   margin-top: 3px;
   font-size: 10px;
   line-height: 15px;
-  color: var(--glo-muted);
+  color: var(--glo-accent);
   font-variant-numeric: tabular-nums;
 }
 .glo-badges:empty {
   display: none;
 }
 .glo-badges > span {
-  background: color-mix(in srgb, var(--glo-muted) 10%, transparent);
+  background: var(--glo-accent-soft);
   border-radius: 7px;
   padding: 0 5px;
   white-space: normal;
@@ -438,6 +438,7 @@
   padding-bottom: 4px;
 }
 .glo-d0 > .glo-row .glo-title {
+  color: var(--glo-accent);
   font-weight: 600;
   font-size: 12.5px;
 }
@@ -445,8 +446,7 @@
   width: 15px;
   height: 15px;
   border-radius: 50%;
-  background: var(--glo-hover);
-  color: var(--glo-muted);
+  background: var(--glo-accent-soft);
   font-weight: 600;
   font-size: 9.5px;
   display: inline-flex;
@@ -492,7 +492,7 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--glo-faint);
+  background: var(--glo-accent);
   color: transparent;
   font-size: 0;
   align-self: center;
@@ -827,12 +827,13 @@
 }
 .glo-mark-line,
 .glo-guide-mark {
-  stroke: color-mix(in srgb, var(--glo-muted) 80%, var(--glo-accent));
+  color: var(--glo-accent);
+  stroke: currentColor;
   stroke-width: 1;
   stroke-linecap: round;
 }
 .glo-mark-line {
-  stroke-opacity: 0.55;
+  stroke-opacity: 0.7;
 }
 
 /* ---------------------------------------------------------------- menu */
