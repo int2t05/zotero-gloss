@@ -290,7 +290,7 @@ function createSettingsAppHarness(initial: Record<string, any>) {
       "./api",
       `export const clone = (x) => JSON.parse(JSON.stringify(x)); export const getApi = () => globalThis.__glossSettingsHarness.api;`,
     ],
-    ["./ui", `export const Dropdown = () => null;`],
+    ["./ui", `export const Dropdown = () => null; export const Collapsible = () => null;`],
     [
       "./settings/controls",
       `

@@ -3,7 +3,7 @@ import { colorRoles } from "../shared/reading-colors";
 import { clone, getApi, subscribe } from "./api";
 import { ActivityBar, AutoScroll, Composer, MessageList, Thumb, textOf } from "./components";
 import { Markdown } from "./markdown";
-import { useLinkHandler, useSession } from "./session-hooks";
+import { useBindLinkHandler, useSession } from "./session-hooks";
 import { Button, Chip, Dropdown, Notice, Toast, useNotice } from "./ui";
 
 const api = getApi();
@@ -15,13 +15,7 @@ export function QuickApp() {
   const jobRef = useRef(job);
   jobRef.current = job;
   const appRef = useRef<HTMLDivElement>(null);
-  const onLink = useLinkHandler(() => jobRef.current?.paper);
-  useEffect(() => {
-    const el = appRef.current;
-    if (!el) return;
-    el.addEventListener("click", onLink);
-    return () => el.removeEventListener("click", onLink);
-  }, [onLink, job]);
+  useBindLinkHandler(appRef, () => jobRef.current?.paper, job);
   const [saved, setSaved] = useState<string | null>(null);
   const [role, setRole] = useState("");
   const [labels, setLabels] = useState("");

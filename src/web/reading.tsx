@@ -37,6 +37,9 @@ export function Reading({
   const [query, setQuery] = useState("");
   const [message, setMessage] = useState("");
   const [busyConclusion, setBusyConclusion] = useState(false);
+  const [editingKey, setEditingKey] = useState<string | null>(null);
+  const [draftComment, setDraftComment] = useState("");
+  const [savingEdit, setSavingEdit] = useState(false);
   const seq = useRef(0);
   const lastAnnotationsVersion = useRef(annotationsVersion);
 
@@ -57,6 +60,7 @@ export function Reading({
     setView(next);
     if (!silent) {
       setSelected([]);
+      setEditingKey(null);
       setMessage(next && next !== "结论" ? "正在读取…" : "");
       setItems([]);
       setPage(null);
@@ -82,14 +86,31 @@ export function Reading({
     }
   }
 
-  async function edit(item: AnnotationInfo) {
-    const value = window.prompt("编辑批注评论", item.comment);
-    if (value === null || value === item.comment) return;
+  function startEdit(item: AnnotationInfo) {
+    setEditingKey(item.key);
+    setDraftComment(item.comment);
+  }
+
+  function cancelEdit() {
+    setEditingKey(null);
+    setDraftComment("");
+  }
+
+  async function saveEdit(item: AnnotationInfo) {
+    if (savingEdit) return;
+    if (draftComment === item.comment) {
+      cancelEdit();
+      return;
+    }
+    setSavingEdit(true);
     try {
-      await api.reading.edit(item.key, item.comment, value);
+      await api.reading.edit(item.key, item.comment, draftComment);
+      cancelEdit();
       await load("批注", undefined, true);
     } catch (e) {
       setMessage(String(e));
+    } finally {
+      setSavingEdit(false);
     }
   }
 
@@ -323,8 +344,12 @@ export function Reading({
                           <span class="reading-tags">{a.tags.join(" · ")}</span>
                         )}
                         <span class="reading-card-actions">
-                          <button type="button" class="reading-meta-btn" onClick={() => edit(a)}>
-                            编辑
+                          <button
+                            type="button"
+                            class="reading-meta-btn"
+                            onClick={() => (editingKey === a.key ? cancelEdit() : startEdit(a))}
+                          >
+                            {editingKey === a.key ? "取消" : "编辑"}
                           </button>
                           {(a.text || a.comment) && (
                             <button
@@ -343,7 +368,46 @@ export function Reading({
                         </span>
                       </div>
                       {a.text && <div class="reading-quote">{a.text}</div>}
-                      {a.comment && <div class="reading-comment">{a.comment}</div>}
+                      {editingKey === a.key ? (
+                        <div class="reading-edit">
+                          <textarea
+                            class="reading-edit-input"
+                            aria-label="编辑批注评论"
+                            rows={3}
+                            value={draftComment}
+                            onInput={(e) => setDraftComment(e.currentTarget.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Escape") {
+                                e.preventDefault();
+                                cancelEdit();
+                              } else if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+                                e.preventDefault();
+                                void saveEdit(a);
+                              }
+                            }}
+                          />
+                          <div class="reading-edit-actions">
+                            <button
+                              type="button"
+                              class="reading-btn"
+                              disabled={savingEdit}
+                              onClick={cancelEdit}
+                            >
+                              取消
+                            </button>
+                            <button
+                              type="button"
+                              class="reading-btn accent"
+                              disabled={savingEdit}
+                              onClick={() => void saveEdit(a)}
+                            >
+                              {savingEdit ? "保存中…" : "保存"}
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        a.comment && <div class="reading-comment">{a.comment}</div>
+                      )}
                     </article>
                   ))}
                 </div>

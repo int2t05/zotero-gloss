@@ -17,9 +17,18 @@ async function loadUseLinkHandlerHarness() {
       `
       const refSlots = [];
       const cbSlots = [];
+      const effectSlots = [];
       let refIdx = 0;
       let cbIdx = 0;
-      export function __resetRender() { refIdx = 0; cbIdx = 0; }
+      let effectIdx = 0;
+      export function __resetRender() { refIdx = 0; cbIdx = 0; effectIdx = 0; }
+      export function __unmountEffects() {
+        for (const slot of effectSlots) {
+          if (slot?.cleanup) slot.cleanup();
+          if (slot) slot.cleanup = undefined;
+        }
+        effectSlots.length = 0;
+      }
       export function useRef(init) {
         const i = refIdx++;
         if (!refSlots[i]) refSlots[i] = { current: init };
@@ -35,7 +44,17 @@ async function loadUseLinkHandlerHarness() {
         cbSlots[i] = { fn, deps };
         return fn;
       }
-      export function useEffect() {}
+      export function useEffect(fn, deps) {
+        const i = effectIdx++;
+        const prev = effectSlots[i];
+        const same = prev && deps && prev.deps &&
+          deps.length === prev.deps.length &&
+          deps.every((d, k) => Object.is(d, prev.deps[k]));
+        if (same) return;
+        if (prev?.cleanup) prev.cleanup();
+        const cleanup = fn();
+        effectSlots[i] = { deps, cleanup: typeof cleanup === "function" ? cleanup : undefined };
+      }
       export function useState(init) {
         return [typeof init === "function" ? init() : init, () => {}];
       }
@@ -62,10 +81,10 @@ async function loadUseLinkHandlerHarness() {
   const res = await esbuild.build({
     stdin: {
       contents: `
-        import { useLinkHandler } from "./src/web/session-hooks.ts";
-        import { __resetRender } from "preact/hooks";
+        import { useBindLinkHandler, useLinkHandler } from "./src/web/session-hooks.ts";
+        import { __resetRender, __unmountEffects } from "preact/hooks";
         import { __calls } from "./api";
-        export { useLinkHandler, __resetRender, __calls };
+        export { useBindLinkHandler, useLinkHandler, __resetRender, __unmountEffects, __calls };
       `,
       resolveDir: root,
       loader: "ts",
@@ -97,8 +116,14 @@ async function loadUseLinkHandlerHarness() {
   return import(
     `data:text/javascript;base64,${Buffer.from(out.text).toString("base64")}`
   ) as Promise<{
+    useBindLinkHandler: (
+      containerRef: { current: unknown },
+      paperRef: () => unknown,
+      dep?: unknown,
+    ) => void;
     useLinkHandler: (paperRef: () => unknown) => (e: unknown) => void;
     __resetRender: () => void;
+    __unmountEffects: () => void;
     __calls: FakeCall[];
   }>;
 }
@@ -160,5 +185,64 @@ describe("useLinkHandler", () => {
     handler1(plainEvent);
     assert.equal(plainEvent.prevented, false);
     assert.equal(__calls.length, 0);
+  });
+});
+
+describe("useBindLinkHandler", () => {
+  it("binds and cleans up click listener when container mounts or dep changes", async () => {
+    const { useBindLinkHandler, __resetRender, __unmountEffects, __calls } =
+      await loadUseLinkHandlerHarness();
+
+    const makeFakeEl = () => {
+      const listeners = new Map<string, Set<(e: unknown) => void>>();
+      return {
+        listeners,
+        addEventListener(type: string, fn: (e: unknown) => void) {
+          let set = listeners.get(type);
+          if (!set) {
+            set = new Set();
+            listeners.set(type, set);
+          }
+          set.add(fn);
+        },
+        removeEventListener(type: string, fn: (e: unknown) => void) {
+          listeners.get(type)?.delete(fn);
+        },
+        dispatchClick(e: unknown) {
+          for (const fn of listeners.get("click") ?? []) fn(e);
+        },
+      };
+    };
+
+    const ref: { current: ReturnType<typeof makeFakeEl> | null } = { current: null };
+    const paper1 = { libraryID: 1, itemKey: "P1" };
+    const paper2 = { libraryID: 2, itemKey: "P2" };
+
+    // 容器未挂载时不抛错
+    __resetRender();
+    useBindLinkHandler(ref, () => null, null);
+
+    // 挂载并切换 dep 时重新绑定，且读取最新 paperRef
+    const el1 = makeFakeEl();
+    ref.current = el1;
+    __resetRender();
+    useBindLinkHandler(ref, () => paper1, paper1);
+    assert.equal(el1.listeners.get("click")?.size, 1);
+
+    el1.dispatchClick(makeClickEvent("page: 3"));
+    assert.deepEqual(__calls.pop(), { kind: "openPage", args: [paper1, 3] });
+
+    const el2 = makeFakeEl();
+    ref.current = el2;
+    __resetRender();
+    useBindLinkHandler(ref, () => paper2, paper2);
+    assert.equal(el1.listeners.get("click")?.size, 0);
+    assert.equal(el2.listeners.get("click")?.size, 1);
+
+    el2.dispatchClick(makeClickEvent("page: 9"));
+    assert.deepEqual(__calls.pop(), { kind: "openPage", args: [paper2, 9] });
+
+    __unmountEffects();
+    assert.equal(el2.listeners.get("click")?.size, 0);
   });
 });

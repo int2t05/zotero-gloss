@@ -2,7 +2,7 @@ import { readingColors } from "../shared/reading-colors";
 import { render } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { clone, getApi } from "./api";
-import { Dropdown } from "./ui";
+import { Collapsible, Dropdown } from "./ui";
 import {
   Field,
   Toggle,
@@ -17,6 +17,16 @@ import { SOURCES, sourceOf, type SourceDef, type SourceId } from "./settings/sou
 import { WorkspaceSection } from "./settings/WorkspaceSection";
 
 const api = getApi();
+
+function FixedThinkingDropdown() {
+  return (
+    <Dropdown
+      value="fixed"
+      onChange={() => undefined}
+      options={[{ value: "fixed", label: "模型自带固定档位", disabled: true }]}
+    />
+  );
+}
 
 function App() {
   const [s, setS] = useState<any>(() => clone(api.getSettings()));
@@ -466,8 +476,7 @@ function App() {
                   />
                 </Field>
               )}
-              <details open={!!query}>
-                <summary>CLI 路径与检测</summary>
+              <Collapsible summary="CLI 路径与检测" open={!!query}>
                 <Field
                   label="可执行文件"
                   hint={
@@ -497,7 +506,7 @@ function App() {
                     </button>
                   </div>
                 </Field>
-              </details>
+              </Collapsible>
               {def.id === "agy" ? (
                 <Field
                   label="可用模型列表"
@@ -704,11 +713,7 @@ function App() {
           }
         >
           {chatFixedThinking ? (
-            <Dropdown
-              value="fixed"
-              onChange={() => undefined}
-              options={[{ value: "fixed", label: "模型自带固定档位", disabled: true }]}
-            />
+            <FixedThinkingDropdown />
           ) : (
             <Dropdown
               value={s.thinkingLevel}
@@ -752,11 +757,7 @@ function App() {
           }
         >
           {outlineFixedThinking ? (
-            <Dropdown
-              value="fixed"
-              onChange={() => undefined}
-              options={[{ value: "fixed", label: "模型自带固定档位", disabled: true }]}
-            />
+            <FixedThinkingDropdown />
           ) : (
             <Dropdown
               value={s.outlineThinking}

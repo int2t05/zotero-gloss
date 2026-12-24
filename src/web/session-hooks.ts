@@ -143,3 +143,18 @@ export function useLinkHandler(paperRef: () => any) {
     api.launchURL(href);
   }, []);
 }
+
+/** 将 Markdown 链接点击委托绑定到容器元素；dep 变化时在节点重挂载后重新绑定。 */
+export function useBindLinkHandler(
+  containerRef: { current: HTMLElement | null },
+  paperRef: () => { libraryID: number; itemKey: string } | null | undefined,
+  dep?: unknown,
+) {
+  const onLink = useLinkHandler(paperRef);
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    el.addEventListener("click", onLink);
+    return () => el.removeEventListener("click", onLink);
+  }, [onLink, dep]);
+}

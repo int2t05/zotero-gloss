@@ -4,6 +4,7 @@
 export { Button, IconButton } from "./Button";
 export type { ButtonSize, ButtonVariant, IconButtonSize } from "./Button";
 export { Chip } from "./Chip";
+export { Collapsible } from "./Collapsible";
 export { Dropdown } from "./Dropdown";
 export type { DropdownOption } from "./Dropdown";
 export { Icon } from "./Icon";

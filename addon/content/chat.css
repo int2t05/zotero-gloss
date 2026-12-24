@@ -503,6 +503,34 @@ button { font: inherit; color: inherit; }
   line-height: 1.5;
   white-space: pre-wrap;
 }
+.reading-edit {
+  margin-top: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.reading-edit-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 5px 8px;
+  border: 1px solid var(--gl-border);
+  border-radius: var(--gl-r-sm);
+  background: var(--gl-bg);
+  color: var(--gl-fg);
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.45;
+  resize: vertical;
+}
+.reading-edit-input:focus {
+  outline: none;
+  border-color: var(--gl-accent);
+}
+.reading-edit-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
 .reading-info {
   padding: 6px 10px;
   font-size: 12px;
