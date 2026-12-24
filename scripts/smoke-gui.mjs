@@ -639,6 +639,11 @@ async function main() {
         const visibleLine = selector => Array.from(win.document.querySelectorAll(selector))
           .map(line => line.getBoundingClientRect())
           .find(rect => rect.width > 0 && rect.y > dy && rect.y < win.innerHeight);
+        const checkUnderline = (selector, opacity) => {
+          const style = win.getComputedStyle(win.document.querySelector(selector));
+          if (style.stroke !== style.color || Number(style.strokeOpacity) !== opacity || parseFloat(style.strokeWidth) !== (selector === ".glo-guide-mark" ? 2.5 : 1))
+            throw new Error("下划线颜色或粗细异常：" + [selector, style.stroke, style.color, style.strokeOpacity, style.strokeWidth]);
+        };
         const checkBounds = el => {
           const rect = el.getBoundingClientRect();
           const view = el.ownerDocument.defaultView;
@@ -742,6 +747,23 @@ async function main() {
         const tabOrder = tabBtn ? reader._iframeWindow.getComputedStyle(tabBtn).order : "";
         const gutterHeight = gutter ? Math.round(gutter.getBoundingClientRect().height) : 0;
 
+        const child = gutter?.querySelector(".glo-d1 > .glo-row");
+        const title = child?.querySelector(".glo-title-text");
+        const badges = child?.querySelector(".glo-badges");
+        if (!title?.clientWidth || badges?.children.length !== 3 ||
+            badges.getBoundingClientRect().top < title.getBoundingClientRect().bottom ||
+            child.scrollWidth > child.clientWidth ||
+            [title, badges].some(el => el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight))
+          throw new Error("脉络二级节点标题或标签缺失、重叠或截断");
+
+        const styleOf = el => reader._iframeWindow.getComputedStyle(el);
+        const accent = styleOf(gutter.querySelector(".glo-d0 > .glo-row .glo-num")).color;
+        if (styleOf(gutter.querySelector(".glo-d0 > .glo-row .glo-title-text")).color !== accent ||
+            styleOf(badges.firstElementChild).color !== accent || styleOf(title).color === accent)
+          throw new Error("脉络标题、编号和标签配色异常：" + accent);
+        const gutterWidth = gutter.clientWidth;
+        const titleLines = Math.round(title.clientHeight / parseFloat(styleOf(title).lineHeight));
+
         // 统计 1s 内（跨越多次 300ms tick）的 DOM mutation 数量，验证无 60Hz 自激死循环
         let mutations = 0;
         const mo = new reader._iframeWindow.MutationObserver((recs) => { mutations += recs.length; });
@@ -804,7 +826,7 @@ async function main() {
         await toggle(gloss, true);
         await toggle(gloss, false);
         await toggle(native, true);
-        return { tabOrder, gutterHeight, mutations };
+        return { tabOrder, gutterHeight, gutterWidth, titleLines, accent, mutations };
       `,
       );
       if (sidebarHealth.tabOrder !== "999") {
@@ -825,6 +847,7 @@ async function main() {
       await inReader(`
         if (win.document.querySelector(".glo-marks g :is(rect, circle, path)"))
           throw new Error("常驻重点包含色块、圆点或曲线");
+        checkUnderline(".glo-mark-line", 0.7);
         const line = visibleLine(".glo-mark-line");
         mouse("mousemove", line.left + line.width / 2 - dx, line.top - 4 - dy);
       `);
@@ -840,16 +863,42 @@ async function main() {
       await inReader('doc.querySelector(".glo-node .glo-row").click();');
       await untilReader('return visibleLine(".glo-guide-mark");', "跳转引导下划线");
       await inReader(`
+        checkUnderline(".glo-guide-mark", 1);
         if (win.document.querySelector(".glo-guide g :is(rect, circle, path)"))
           throw new Error("跳转引导包含色块、圆点或曲线");
       `);
       return {
-        detail: `注入 ${outlineInfo.sections} 个章节 · DOM 文本 ${domInfo.textLen} 字 · h=${sidebarHealth.gutterHeight}px · order=${sidebarHealth.tabOrder} · mo=${sidebarHealth.mutations}/s · 原生和脉络按钮开关通过`,
+        detail: `注入 ${outlineInfo.sections} 个章节 · DOM 文本 ${domInfo.textLen} 字 · ${sidebarHealth.gutterWidth}×${sidebarHealth.gutterHeight}px · 标题 ${sidebarHealth.titleLines} 行 · ${sidebarHealth.accent} · order=${sidebarHealth.tabOrder} · mo=${sidebarHealth.mutations}/s · 原生和脉络按钮开关通过`,
         ...readerShot("05-outline-gutter.png"),
       };
     });
 
     const selectionLabels = {};
+    await runScenario("05-reverse", "点击下划线反查对应脉络", async () => {
+      await untilReader('return !visibleLine(".glo-guide-mark");', "跳转引导消退");
+      await inReader("toggle.click();");
+      await untilReader(
+        'return visibleLine(".glo-mark-item:nth-of-type(2) .glo-mark-line");',
+        "常驻细线",
+      );
+      await inReader(`
+        const line = visibleLine(".glo-mark-item:nth-of-type(2) .glo-mark-line");
+        const x = line.left + line.width / 2 - dx;
+        const y = line.top - dy;
+        mouse("mousedown", x, y);
+        mouse("mouseup", x, y);
+      `);
+      await untilReader(
+        `
+        const row = doc.querySelector(".glo-d1.glo-active.glo-flash > .glo-row");
+        return row && doc.defaultView.getComputedStyle(row).boxShadow !== "none" && !!visibleLine(".glo-guide-mark");
+      `,
+        "对应行和原文同步强调",
+      );
+      await sleep(350);
+      return readerShot("05-reverse.png");
+    });
+
     await runScenario("05a-selection", "重点下划线与划词浮条", async () => {
       await untilReader('return !visibleLine(".glo-guide-mark");', "跳转引导消退");
       await inReader('if (toggle.dataset.on !== "true") toggle.click();');

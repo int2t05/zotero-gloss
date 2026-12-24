@@ -264,45 +264,34 @@
 }
 .glo-num {
   flex: 0 0 auto;
-  color: var(--glo-faint);
+  color: var(--glo-accent);
   font-variant-numeric: tabular-nums;
   font-size: 10.5px;
 }
 .glo-title-text {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
-.glo-period {
-  flex: 0 0 auto;
+.glo-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 5px;
+  margin-top: 3px;
   font-size: 10px;
-  color: var(--glo-muted);
-  background: var(--glo-hover);
-  border-radius: 7px;
-  padding: 0 5px;
   line-height: 15px;
-}
-.glo-sec-ref {
-  flex: 0 0 auto;
-  font-size: 9.5px;
+  color: var(--glo-accent);
   font-variant-numeric: tabular-nums;
-  color: var(--glo-muted);
-  background: color-mix(in srgb, var(--glo-line) 55%, transparent);
-  border: 1px solid var(--glo-line);
-  border-radius: 5px;
-  padding: 0 4px;
-  line-height: 14px;
 }
-.glo-evidence {
-  flex: 0 0 auto;
-  font-size: 9.5px;
-  color: var(--glo-muted);
-  background: var(--glo-hover);
+.glo-badges:empty {
+  display: none;
+}
+.glo-badges > span {
+  background: var(--glo-accent-soft);
   border-radius: 7px;
   padding: 0 5px;
-  line-height: 15px;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /* methodology / audit / reading list collapsible cards */
@@ -449,6 +438,7 @@
   padding-bottom: 4px;
 }
 .glo-d0 > .glo-row .glo-title {
+  color: var(--glo-accent);
   font-weight: 600;
   font-size: 12.5px;
 }
@@ -456,8 +446,7 @@
   width: 15px;
   height: 15px;
   border-radius: 50%;
-  background: var(--glo-hover);
-  color: var(--glo-muted);
+  background: var(--glo-accent-soft);
   font-weight: 600;
   font-size: 9.5px;
   display: inline-flex;
@@ -503,7 +492,7 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--glo-faint);
+  background: var(--glo-accent);
   color: transparent;
   font-size: 0;
   align-self: center;
@@ -537,15 +526,13 @@
   outline-offset: -1px;
 }
 .glo-flash > .glo-row {
-  animation: glo-flash 1.2s ease;
+  animation: glo-flash 2s ease;
 }
 @keyframes glo-flash {
   0%,
-  40% {
-    background: color-mix(in srgb, var(--glo-accent) 22%, transparent);
-  }
-  100% {
-    background: transparent;
+  65% {
+    box-shadow: inset 3px 0 var(--glo-accent);
+    background: color-mix(in srgb, var(--glo-accent) 24%, transparent);
   }
 }
 
@@ -838,12 +825,16 @@
 }
 .glo-mark-line,
 .glo-guide-mark {
-  stroke: color-mix(in srgb, var(--glo-muted) 80%, var(--glo-accent));
+  color: var(--glo-accent);
+  stroke: currentColor;
   stroke-width: 1;
   stroke-linecap: round;
 }
+.glo-guide-mark {
+  stroke-width: 2.5;
+}
 .glo-mark-line {
-  stroke-opacity: 0.55;
+  stroke-opacity: 0.7;
 }
 
 /* ---------------------------------------------------------------- menu */

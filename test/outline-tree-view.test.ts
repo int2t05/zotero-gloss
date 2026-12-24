@@ -42,6 +42,10 @@ class FakeElement {
   ownerDocument: FakeDocument;
   tagName: string;
   hidden = false;
+  scrolled?: ScrollIntoViewOptions;
+  scrollIntoView(options: ScrollIntoViewOptions) {
+    this.scrolled = options;
+  }
   classList = new FakeClassList();
   style = new FakeStyle();
   attrs = new Map<string, string>();
@@ -245,6 +249,7 @@ test("OutlineTreeView 原地渲染 sectionRef、evidenceType、surveyAudit 与 r
         key: "taxonomy",
         title: "研究分支",
         summary: "主线分类",
+        period: "ChatGPT/LLM 之前",
         sectionRef: "IV.A",
         evidenceType: "实验事实",
         anchors: [{ page: 2, quote: "taxonomy quote" }],
@@ -285,12 +290,24 @@ test("OutlineTreeView 原地渲染 sectionRef、evidenceType、surveyAudit 与 r
 
   const taxRow = view.getRow("sec:taxonomy") as unknown as FakeElement;
   assert.equal(taxRow.style.getPropertyValue("--sec"), "");
-  assert.equal(taxRow.querySelector(".glo-sec-ref")?.textContent, "IV.A");
+  const title = taxRow.querySelector(".glo-title");
+  assert.ok(title);
+  assert.ok(title.querySelector(".glo-copy-branch"));
+  assert.doesNotMatch(title.textContent, /ChatGPT|IV\.A|实验事实/);
+  assert.equal(taxRow.querySelector(".glo-badges")?.textContent, "ChatGPT/LLM 之前IV.A实验事实");
   assert.equal(taxRow.querySelector(".glo-evidence")?.textContent, "实验事实");
 
   const scopeRow = view.getRow("sec:scope") as unknown as FakeElement;
+  assert.equal(scopeRow.querySelector(".glo-badges")?.textContent, "");
   assert.equal(scopeRow.querySelector(".glo-sec-ref"), null);
   assert.equal(scopeRow.querySelector(".glo-evidence"), null);
+
+  view.reveal("sec:taxonomy");
+  assert.equal(taxRow.firstElementChild?.scrolled?.block, "center");
+  assert.ok(taxRow.classList.contains("glo-flash"));
+  view.reveal("sec:scope");
+  assert.ok(!taxRow.classList.contains("glo-flash"));
+  assert.ok(scopeRow.classList.contains("glo-flash"));
 
   const auditCard = body.querySelector(".glo-meta-audit");
   assert.ok(auditCard);

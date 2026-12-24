@@ -1127,12 +1127,21 @@ export class OutlineGutter {
     const x = vo.ox + e.clientX * vo.sx;
     const y = vo.oy + e.clientY * vo.sy;
     const hits = this.overlay.marksItems.filter((it) =>
-      it.focus.some((b) => isInsideBox(b, x, y, 2)),
+      it.focus.some(
+        (b) =>
+          isInsideBox(b, x, y, 2) ||
+          (x >= b.left && x <= b.right && y >= b.bottom && y <= b.bottom + 4),
+      ),
     );
     if (hits.length) {
       const ids = [...new Set(hits.map((it) => it.nodeId))];
       const nextId = ids[(ids.indexOf(this.activeId || "") + 1) % ids.length];
-      if (nextId !== undefined) this.shell.treeView.reveal(nextId);
+      const target = hits.find((item) => item.nodeId === nextId);
+      if (target) {
+        this.shell.treeView.reveal(target.nodeId);
+        this.overlay.showGuide(this.reader, target.region);
+        return;
+      }
     }
     const gd = this.overlay.activeGuide;
     if (gd && !isInsideBox(gd.box, x, y, 4)) this.overlay.cancelGuide();
