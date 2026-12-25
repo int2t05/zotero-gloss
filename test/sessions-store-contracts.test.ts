@@ -162,7 +162,7 @@ test("SessionRuntime.send 使用注入的 getContext 而非直接依赖全局 Zo
       `export class Agent { constructor() { this.state = { model: { id: "m" }, thinkingLevel: "low", messages: [], isStreaming: false }; } subscribe() { return () => {}; } abort() {} async prompt() {} followUp() {} }`,
     ],
     [
-      "./agents/engine",
+      "./engine",
       `export class CliAgentEngine { constructor() { this.state = { model: { id: "m" }, thinkingLevel: "low", messages: [], isStreaming: false }; } subscribe() { return () => {}; } abort() {} async prompt() {} followUp() {} }`,
     ],
     [
@@ -175,7 +175,11 @@ test("SessionRuntime.send 使用注入的 getContext 而非直接依赖全局 Zo
     ],
     [
       "./llm",
-      `export const clampThinking = (_, l) => l; export const completeText = async () => "{}"; export const getModel = (id) => ({ id }); export const isCliModel = () => false; export const streamFn = async () => {};`,
+      `export const clampThinking = (_, l) => l; export const completeText = async () => "{}"; export const getModel = (id) => ({ id });`,
+    ],
+    [
+      "../llm",
+      `export const clampThinking = (_, l) => l; export const isCliModel = () => false; export const streamFn = async () => {};`,
     ],
     [
       "./paper",
@@ -183,10 +187,8 @@ test("SessionRuntime.send 使用注入的 getContext 而非直接依赖全局 Zo
     ],
     ["./prompts", `export const buildSystemPrompt = () => "";`],
     ["./tools", `export const buildTools = () => [];`],
-    [
-      "./vision",
-      `export const modelSupportsImages = () => true; export const visionModelId = () => "v";`,
-    ],
+    ["./vision", `export const visionModelId = () => "v";`],
+    ["../vision", `export const modelSupportsImages = () => true;`],
     [
       "./store",
       `
