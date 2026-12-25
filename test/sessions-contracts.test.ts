@@ -403,7 +403,7 @@ describe("SessionManager / SessionRuntime 外部契约", () => {
     }
   });
 });
-it("发送时注入当前记忆，新建会话仅沉淀新增的完整文本轮次", async (t) => {
+it("新建会话仅用当前记忆和新增的完整文本轮次沉淀", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const h = createSessionHarness();
   try {
@@ -429,7 +429,6 @@ it("发送时注入当前记忆，新建会话仅沉淀新增的完整文本轮�
       return "[]";
     });
     await runtime.send("新增问题");
-    assert.match(runtime.agent.state.systemPrompt, /已有记忆/);
     for (const message of [
       { role: "user", content: "新增问题" },
       { role: "toolResult", content: "工具正文" },
@@ -452,6 +451,7 @@ it("发送时注入当前记忆，新建会话仅沉淀新增的完整文本轮�
     t.mock.timers.tick(3000);
     await new Promise((resolve) => setImmediate(resolve));
     assert.equal(sent.length, 1);
+    assert.match(sent[0] ?? "", /已有记忆/);
     assert.match(sent[0] ?? "", /新增答案/);
     assert.doesNotMatch(sent[0] ?? "", /核心贡献|秘密|工具正文/);
     await manager.dispose();

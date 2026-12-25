@@ -20,7 +20,7 @@ import { getSettings } from "./config";
 import { Emitter, globalEvents } from "./events";
 import { clampThinking, completeText, getModel } from "./llm";
 import { getItem, paperKey, paperTitle, type PaperRef } from "./paper";
-import { MemoryDistiller, readPromptMemory } from "./memory";
+import { MemoryDistiller } from "./memory";
 import { buildSystemPrompt } from "./prompts";
 import * as store from "./store";
 import { buildTools } from "./tools";
@@ -295,8 +295,6 @@ export class SessionRuntime {
     if (this.disposed) throw new Error("会话已关闭");
     const content = text.trim();
     if (!content && !images.length) return -1;
-    const memory = this.isStreaming || this.isCli ? "" : await readPromptMemory(this.ref);
-    if (this.disposed) throw new Error("会话已关闭");
     // 每轮锁定附件，切换标签页不会改变正在执行的工具目标。
     const ctx = this.getContext();
     const target =
@@ -337,7 +335,6 @@ export class SessionRuntime {
       return this.committed.length;
     }
     const index = this.visibleMessages().length;
-    this.agent.state.systemPrompt = buildSystemPrompt(this.ref) + memory;
     this.lastUser = content;
     if (!this.meta.title || this.meta.title === DEFAULT_TITLE) {
       const cleaned = content
@@ -374,9 +371,6 @@ export class SessionRuntime {
   /** Retry after an error / abort: drop the failed assistant message and continue. */
   async retry(): Promise<void> {
     if (this.disposed || this.isStreaming) return;
-    const memory = this.isCli ? "" : await readPromptMemory(this.ref);
-    if (this.disposed || this.isStreaming) return;
-    this.agent.state.systemPrompt = buildSystemPrompt(this.ref) + memory;
     const msgs = this.agent.state.messages;
     this.turnModel = this.agent.state.model.id;
     this.turnQuestion = this.lastUser = userText(
