@@ -69,7 +69,7 @@ function transcriptForContext(messages: any[], maxChars = 16000): string {
 }
 
 export class CliAgentEngine implements AgentEngine {
-  readonly state: AgentEngineState;
+  readonly state: AgentEngineState & { pendingToolCalls: Set<string> };
   private listeners = new Set<Listener>();
   private queue: any[] = [];
   private ctrl: AbortController | null = null;
@@ -80,7 +80,7 @@ export class CliAgentEngine implements AgentEngine {
     private readonly paper: PaperRef,
     init: {
       systemPrompt: string;
-      model: any;
+      model: AgentEngineState["model"];
       thinkingLevel: string;
       tools: Tool[];
       messages: any[];
