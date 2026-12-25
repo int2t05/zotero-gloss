@@ -1,9 +1,4 @@
-/**
- * Web search and page fetching.
- * Default: DeepSeek's own Search / Fetch APIs (api.deepseek.com/v1/tools/*),
- * which work with any DeepSeek model. Free fallbacks: DuckDuckGo / Bing HTML
- * and direct fetch + local HTML → text. Tavily / Brave / SearXNG optional.
- */
+/** 默认免费搜索与本地抓取，允许用户单独配置联网供应商。 */
 import { getSettings } from "./config";
 
 export interface SearchResult {
