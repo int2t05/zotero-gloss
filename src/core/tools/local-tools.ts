@@ -1,80 +1,52 @@
+import { localScript } from "./local-process";
+import { localCommands } from "../../shared/local-commands";
 import { Type } from "@earendil-works/pi-ai";
 import { getSettings } from "../config";
 import { ok, tool, type Tool } from "./common";
 
-// Gecko 的 Windows nsIFile.isSymlink() 恒为 false。直接拒绝所有重解析点（含 junction）。
-function windowsAttributes(path: string): number {
-  const { ctypes } = ChromeUtils.importESModule("resource://gre/modules/ctypes.sys.mjs");
-  const kernel = ctypes.open("kernel32.dll");
-  try {
-    const attributes = kernel.declare(
-      "GetFileAttributesW",
-      ctypes.winapi_abi,
-      ctypes.uint32_t,
-      ctypes.char16_t.ptr,
-    );
-    const attrs = attributes(path);
-    if (attrs === 0xffffffff && ctypes.winLastError !== 2) throw new Error("无法检查文件属性");
-    return attrs;
-  } finally {
-    kernel.close();
-  }
-}
+const python = "/usr/bin/python3";
 
 function absolute(path: string): string {
-  const win = Zotero.isWin;
-  const p = win ? path.replaceAll("/", "\\") : path;
-  const parts = p.slice(win ? 3 : 1).split(win ? "\\" : "/");
   if (
-    !(win ? /^[A-Za-z]:\\/.test(p) : p.startsWith("/")) ||
-    /[\p{Cc}\p{Cf}]/u.test(p) ||
-    parts.some(
-      (s) =>
-        !s ||
-        s === "." ||
-        s === ".." ||
-        s.trim() !== s ||
-        (win &&
-          (/[<>:"|?*]|\.$/.test(s) ||
-            /^(con|nul|aux|prn|com[0-9¹²³]|lpt[0-9¹²³]) *(?:\.|$)/i.test(s))),
-    )
+    !path.startsWith("/") ||
+    /[\p{Cc}\p{Cf}\p{Cs}]/u.test(path) ||
+    path
+      .slice(1)
+      .split("/")
+      .some((p) => !p || p === "." || p === ".." || p.trim() !== p)
   )
     throw new Error("需要无歧义的本机绝对路径");
-  return p;
+  return path;
 }
 
+function hostFile(path: string) {
+  const file = Components.classes["@mozilla.org/file/local;1"].createInstance(
+    Components.interfaces.nsIFile,
+  );
+  file.initWithPath(path);
+  return file;
+}
+
+// 此处只为注册和确认提供预检。实际访问由隔离进程基于目录句柄完成。
 function checkPath(path: string, kind: "directory" | "read" | "edit"): boolean {
-  const win = Zotero.isWin;
-  const sep = win ? "\\" : "/";
-  let prefix = path.slice(0, win ? 2 : 0);
-  for (const part of path.slice(prefix.length + 1).split(sep)) {
-    prefix += sep + part;
-    const file = Components.classes["@mozilla.org/file/local;1"].createInstance(
-      Components.interfaces.nsIFile,
-    );
-    file.initWithPath(prefix);
+  let prefix = "";
+  for (const part of path.slice(1).split("/")) {
+    prefix += "/" + part;
+    const file = hostFile(prefix);
     const creating = prefix === path && kind === "edit" && !file.exists();
-    if (win) {
-      const attrs = windowsAttributes(prefix);
-      if (attrs === 0xffffffff && creating) return false;
-      if (!Number.isInteger(attrs) || attrs === 0xffffffff || attrs & 0x400)
-        throw new Error("拒绝重解析点或不可访问的路径");
-    } else {
-      // exists 会跟随链接，缺失目标也要用 lstat 区分悬空链接和新文件。
-      try {
-        if (file.isSymlink() !== false) throw new Error("拒绝符号链接");
-      } catch (error) {
-        if (
-          creating &&
-          typeof error === "object" &&
-          error !== null &&
-          "result" in error &&
-          typeof error.result === "number" &&
-          error.result === Components.results.NS_ERROR_FILE_NOT_FOUND
-        )
-          return false;
-        throw error;
-      }
+    try {
+      if (file.isSymlink() !== false) throw new Error("拒绝符号链接");
+    } catch (error) {
+      if (
+        creating &&
+        typeof error === "object" &&
+        error !== null &&
+        "result" in error &&
+        typeof error.result === "number" &&
+        error.result === Components.results.NS_ERROR_FILE_NOT_FOUND
+      )
+        return false;
+      throw error;
     }
     if (prefix !== path || kind === "directory") {
       if (!file.isDirectory()) throw new Error("目录不可用");
@@ -87,6 +59,7 @@ function roots(): string[] {
   const { localToolsEnabled, localToolRoots } = getSettings();
   if (localToolsEnabled !== true || typeof localToolRoots !== "string") return [];
   try {
+    if (Services.appinfo.OS !== "Linux" || !hostFile(python).isExecutable()) return [];
     return localToolRoots
       .split(/\r?\n/)
       .filter(Boolean)
@@ -120,42 +93,40 @@ function confirmOnce(detail: string): void {
     throw new Error("未获本次授权");
 }
 
-const commands = new Map([
-  ["ls", "dir /b"],
-  ["ls -la", "dir /a"],
-  ["pwd", "cd"],
-  ["date", "date /t"],
-]);
-
+type Request = { path: string } & (
+  | { kind: "read" }
+  | { kind: "edit"; content: string; exists: boolean }
+  | { kind: "directory"; args: string[] }
+);
 interface Process {
   stdout: { readString(): Promise<string> };
-  stdin: { close(): Promise<void> };
+  stdin: { write(data: string): Promise<void>; close(): Promise<void> };
   wait(): Promise<{ exitCode: number }>;
   kill(delay: number): void;
 }
 
-// 只运行固定系统程序，不查找用户 PATH，也不将模型参数拼入解释器。
-async function runCommand(command: string, cwd: string, signal?: AbortSignal): Promise<string> {
-  const win = Zotero.isWin;
-  const [binary, ...args] = command.split(" ");
+async function runLocal(
+  request: Request,
+  recheck: () => void,
+  signal?: AbortSignal,
+): Promise<string> {
+  const limit = request.kind === "read" ? 65550 : 16384;
   const { Subprocess } = ChromeUtils.importESModule("resource://gre/modules/Subprocess.sys.mjs");
   let child: Process | undefined;
   let stopped = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let abort: (() => void) | undefined;
   const interrupted = new Promise<never>((_, reject) => {
-    abort = () => reject(new Error("命令已取消"));
+    abort = () => reject(new Error("本机操作已取消"));
     signal?.addEventListener("abort", abort, { once: true });
-    timer = setTimeout(() => reject(new Error("命令超时")), 10000);
+    timer = setTimeout(() => reject(new Error("本机操作超时")), 10000);
   });
   const run = async () => {
     const proc: Process = await Subprocess.call({
-      command: win
-        ? PathUtils.join(Services.dirsvc.get("SysD", Components.interfaces.nsIFile).path, "cmd.exe")
-        : "/bin/" + binary,
-      arguments: win ? ["/d", "/c", ...String(commands.get(command)).split(" ")] : args,
-      workdir: cwd,
-      environment: {},
+      command: python,
+      arguments: ["-I", "-S", "-B", "-c", localScript],
+      workdir: "/",
+      environment: { LC_ALL: "C.UTF-8" },
       environmentAppend: false,
       stderr: "stdout",
     });
@@ -164,21 +135,18 @@ async function runCommand(command: string, cwd: string, signal?: AbortSignal): P
       return "";
     }
     child = proc;
+    recheck();
+    await proc.stdin.write(JSON.stringify(request));
     await proc.stdin.close();
     let output = "";
     for (;;) {
       const chunk = await proc.stdout.readString();
       if (!chunk) break;
-      output = (output + chunk).slice(0, 16385);
+      output = (output + chunk).slice(0, limit + 1);
     }
     const { exitCode } = await proc.wait();
-    return (
-      "退出码 " +
-      exitCode +
-      "\n" +
-      output.slice(0, 16384) +
-      (output.length > 16384 ? "\n[已截断]" : "")
-    );
+    if (exitCode !== 0) throw new Error("本机操作失败，路径或文件可能已变化");
+    return output.length > limit ? output.slice(0, limit) + "\n[已截断]" : output;
   };
   try {
     return await Promise.race([run(), interrupted]);
@@ -202,9 +170,7 @@ export function localTools(): Tool[] {
     if (
       signal?.aborted ||
       !allowed.some(
-        (root) =>
-          current.includes(root) &&
-          (root === path || path.startsWith(root + (Zotero.isWin ? "\\" : "/"))),
+        (root) => current.includes(root) && (root === path || path.startsWith(root + "/")),
       )
     )
       throw new Error("路径未授权或请求已取消");
@@ -218,14 +184,10 @@ export function localTools(): Tool[] {
       parameters: Type.Object({ path: Type.String() }),
       async execute(_, params, signal) {
         const { path } = check(params.path, "read", signal);
-        const bytes: Uint8Array = await IOUtils.read(path, { maxBytes: 65537 });
-        check(path, "read", signal);
-        const more = bytes.length > 65536;
-        return ok(
-          new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(0, 65536), {
-            stream: more,
-          }) + (more ? "\n[已截断]" : ""),
-        );
+        const recheck = () => check(path, "read", signal);
+        const text = await runLocal({ kind: "read", path }, recheck, signal);
+        recheck();
+        return ok(text);
       },
     }),
     tool({
@@ -248,13 +210,11 @@ export function localTools(): Tool[] {
             JSON.stringify(content.slice(0, 500)) +
             (content.length > 500 ? "…" : ""),
         );
-        if (check(path, "edit", signal).exists !== exists) throw new Error("目标已变化");
-        // 同目录替换，避免原地改写硬链接指向的其他文件。
-        await IOUtils.writeUTF8(
-          path,
-          content,
-          exists ? { tmpPath: path + "." + crypto.randomUUID() + ".tmp" } : { mode: "create" },
-        );
+        const recheck = () => {
+          if (check(path, "edit", signal).exists !== exists) throw new Error("目标已变化");
+        };
+        recheck();
+        await runLocal({ kind: "edit", path, content, exists }, recheck, signal);
         return ok("已写入");
       },
     }),
@@ -263,21 +223,22 @@ export function localTools(): Tool[] {
       label: "执行本机命令",
       description:
         "Run only these exact read-only commands after confirmation: " +
-        [...commands.keys()].join(", ") +
+        localCommands.join(", ") +
         scope,
       parameters: Type.Object({ cwd: Type.String(), command: Type.String() }),
       async execute(_, params, signal) {
         const { path } = check(params.cwd, "directory", signal);
         const command = params.command;
-        if (!commands.has(command)) throw new Error("只允许预设的只读命令");
+        if (!localCommands.some((c) => c === command)) throw new Error("只允许预设的只读命令");
         confirmOnce(
-          "以当前用户权限执行只读命令，输出将发送给模型。\n工作目录 " +
-            path +
-            "\n命令 " +
-            (Zotero.isWin ? commands.get(command) : command),
+          "以当前用户权限执行只读命令，输出将发送给模型。\n工作目录 " + path + "\n命令 " + command,
         );
         check(path, "directory", signal);
-        const result = await runCommand(command, path, signal);
+        const result = await runLocal(
+          { kind: "directory", path, args: command.split(" ") },
+          () => check(path, "directory", signal),
+          signal,
+        );
         check(path, "directory", signal);
         return ok(result);
       },

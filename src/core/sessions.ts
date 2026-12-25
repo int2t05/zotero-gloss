@@ -22,7 +22,7 @@ import { clampThinking, completeText, getModel, isCliModel, streamFn } from "./l
 import { getItem, paperKey, paperTitle, type PaperRef } from "./paper";
 import { buildSystemPrompt } from "./prompts";
 import * as store from "./store";
-import { buildTools, localTools } from "./tools";
+import { buildTools, localTools, type ToolContext } from "./tools";
 import { modelSupportsImages, visionModelId } from "./vision";
 import type { ImageContent } from "@earendil-works/pi-ai";
 
@@ -75,7 +75,7 @@ export class SessionRuntime {
   agent: AgentEngine;
   private isCliEngine = false;
   private readonly ref: PaperRef;
-  private readonly tools: ReturnType<typeof buildTools>;
+  private readonly toolContext: ToolContext;
   private unsubscribe: () => void = () => {};
   meta: store.SessionMeta;
   private conclusionSource: ConclusionSource | null = null;
@@ -109,7 +109,7 @@ export class SessionRuntime {
     const settings = getSettings();
     const model = getModel(meta.model || settings.model);
     this.lastUser = userText([...messages].reverse().find((m) => m.role === "user"));
-    this.tools = buildTools({
+    this.toolContext = {
       paper: ref,
       currentAttachment: () => this.attachment(this.attachmentID),
       sessionId: meta.id,
@@ -124,7 +124,7 @@ export class SessionRuntime {
         });
         if (ev.type === "session-updated") void this.reloadMeta();
       },
-    });
+    };
     this.agent = this.createEngine(model, clampThinking(model, settings.thinkingLevel), messages);
     this.committed = clone(this.visibleMessages());
   }
@@ -138,7 +138,7 @@ export class SessionRuntime {
           systemPrompt,
           model,
           thinkingLevel,
-          tools: this.tools,
+          tools: buildTools(this.toolContext),
           messages,
         })
       : (new Agent({
@@ -146,7 +146,7 @@ export class SessionRuntime {
             systemPrompt,
             model,
             thinkingLevel: thinkingLevel as ThinkingLevel,
-            tools: [...this.tools, ...localTools()],
+            tools: buildTools(this.toolContext, [localTools]),
             messages,
           },
           streamFn,
@@ -378,7 +378,7 @@ export class SessionRuntime {
     }
     this.commit();
     this.scheduleEmit();
-    if (!this.isCli) this.agent.state.tools = [...this.tools, ...localTools()];
+    if (!this.isCli) this.agent.state.tools = buildTools(this.toolContext, [localTools]);
     await this.agent.continue().catch((err) => Zotero.logError(err));
   }
 

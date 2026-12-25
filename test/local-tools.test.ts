@@ -10,6 +10,7 @@ Object.assign(globalThis, {
   settings,
   Zotero: { isWin: false, getMainWindow: () => ({}) },
   Services: {
+    appinfo: { OS: "Linux" },
     prompt: {
       STD_YES_NO_BUTTONS: 1,
       BUTTON_POS_1_DEFAULT: 2,
@@ -27,10 +28,10 @@ Object.assign(globalThis, {
             this.path = path;
           },
           exists() {
-            return this.isDirectory() || files.has(this.path);
+            return this.isDirectory() || this.isFile();
           },
           isDirectory() {
-            return ["/papers", "/papers/sub", "C:\\papers"].includes(this.path);
+            return ["/papers", "/papers/sub", "C:\\papers", "/usr", "/usr/bin"].includes(this.path);
           },
           isSymlink() {
             if (!this.exists() && !links.has(this.path))
@@ -38,7 +39,10 @@ Object.assign(globalThis, {
             return links.has(this.path);
           },
           isFile() {
-            return files.has(this.path);
+            return this.path === "/usr/bin/python3" || files.has(this.path);
+          },
+          isExecutable() {
+            return this.path === "/usr/bin/python3";
           },
           isSpecial() {
             return false;
@@ -47,9 +51,33 @@ Object.assign(globalThis, {
       },
     },
   },
-  IOUtils: {
-    read: async (path: string) => new TextEncoder().encode(files.get(path)),
-    writeUTF8: async (path: string, s: string) => files.set(path, s),
+  ChromeUtils: {
+    importESModule: () => ({
+      Subprocess: {
+        call: async () => {
+          let output = "";
+          return {
+            stdin: {
+              async write(data: string) {
+                const r = JSON.parse(data);
+                if (r.kind === "edit") files.set(r.path, r.content);
+                else output = files.get(r.path) ?? "";
+              },
+              async close() {},
+            },
+            stdout: {
+              async readString() {
+                const text = output;
+                output = "";
+                return text;
+              },
+            },
+            wait: async () => ({ exitCode: 0 }),
+            kill() {},
+          };
+        },
+      },
+    }),
   },
 });
 const { localTools } = await bundleAndImport(
@@ -133,8 +161,8 @@ it("命令限制工作目录与操作，逐次确认、限长并杀死超时进�
         Subprocess: {
           call: async ({ command, workdir }: { command: string; workdir: string }) => {
             calls++;
-            assert.equal(command, "/bin/ls");
-            assert.equal(workdir, "/papers/sub");
+            assert.equal(command, "/usr/bin/python3");
+            assert.equal(workdir, "/");
             let data = "x".repeat(18000);
             return {
               stdout: {
@@ -144,7 +172,16 @@ it("命令限制工作目录与操作，逐次确认、限长并杀死超时进�
                   return s;
                 },
               },
-              stdin: { close: async () => {} },
+              stdin: {
+                write: async (data: string) => {
+                  assert.deepEqual(JSON.parse(data), {
+                    kind: "directory",
+                    path: "/papers/sub",
+                    args: ["ls"],
+                  });
+                },
+                close: async () => {},
+              },
               wait: () => (hang ? new Promise(() => {}) : Promise.resolve({ exitCode: 0 })),
               kill: () => {
                 kills++;
@@ -174,34 +211,17 @@ it("命令限制工作目录与操作，逐次确认、限长并杀死超时进�
   assert.equal(kills, 1);
 });
 
-it("Windows 拒绝重解析点、设备路径、数据流及不可用的原生校验", async () => {
+it("不支持安全访问的平台不注册，即使存在有效授权目录", () => {
   settings.localToolsEnabled = true;
-  settings.localToolRoots = "C:\\papers";
-  Zotero.isWin = true;
-  Object.assign(globalThis, {
-    ChromeUtils: {
-      importESModule: () => ({
-        ctypes: {
-          open: () => ({
-            declare: () => (path: string) => (path === "C:\\papers\\link" ? 1024 : 16),
-            close() {},
-          }),
-          char16_t: {},
-        },
-      }),
-    },
-  });
-  const read = localTools()[0];
-  assert.ok(read);
-  for (const path of [
-    "C:\\papers\\link\\a",
-    "C:\\papers\\NUL",
-    "C:\\papers\\a:ads",
-    "C:\\papers\\.. \\a",
-    "\\\\server\\share\\a",
-  ]) {
-    await assert.rejects(read.execute("id", { path }));
+  settings.localToolRoots = "/papers";
+  for (const os of ["WINNT", "Darwin", "unknown"]) {
+    Services.appinfo.OS = os;
+    assert.deepEqual(localTools(), []);
   }
+  Services.appinfo.OS = "Linux";
+});
+it("进程启动失败时拒绝操作", async () => {
+  const read = invoke("read");
   Object.assign(globalThis, { ChromeUtils: {} });
-  assert.deepEqual(localTools(), []);
+  await assert.rejects(read({ path: "/papers/a" }));
 });

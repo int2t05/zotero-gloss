@@ -2,6 +2,7 @@
  * 设置页「CLI 工作区」管理区块。
  */
 import { useState } from "preact/hooks";
+import { localCommands } from "../../shared/local-commands";
 import type { GlossApi } from "../../shared/protocol";
 import { clone } from "../api";
 import { Collapsible } from "../ui";
@@ -58,7 +59,11 @@ export function WorkspaceSection({
         </Field>
         <Field
           label="允许本机访问"
-          hint="默认关闭。开启且目录有效时，模型可直接读取目录内文本。路径、文件内容及命令输出会发送给模型。每次新建、覆盖或执行命令均需确认。bash 仅支持 pwd、ls、ls -la、date。"
+          hint={
+            "默认关闭，仅 Linux 系统安装 /usr/bin/python3 时可用。开启且目录有效时，模型可直接读取目录内文本。路径、文件内容及命令输出会发送给模型。每次新建、覆盖或执行命令均需确认。bash 仅支持 " +
+            localCommands.join("、") +
+            "。"
+          }
         >
           <Toggle
             checked={s.localToolsEnabled === true}
