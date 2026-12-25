@@ -37,8 +37,8 @@ const PROCESS_DOC_PATTERN = /(^|[-_.])(plan|spec|ticket|todo|wip|notes)([-_.]|\.
 // 显式 any 棘轮上限（减少后请同步下调）
 const ANY_RATCHET = new Map([
   ["src/core/academic.ts", 3],
-  ["src/core/agents/engine-types.ts", 4],
-  ["src/core/agents/engine.ts", 14],
+  ["src/core/agents/engine-types.ts", 3],
+  ["src/core/agents/engine.ts", 13],
   ["src/core/agents/event-translator.ts", 13],
   ["src/core/agents/parsers.ts", 6],
   ["src/core/agents/proc.ts", 4],
@@ -63,7 +63,7 @@ const ANY_RATCHET = new Map([
   ["src/core/reader-utils.ts", 25],
   ["src/core/reading-access.ts", 3],
   ["src/core/reading-role.ts", 1],
-  ["src/core/sessions.ts", 16],
+  ["src/core/sessions.ts", 14],
   ["src/core/store.ts", 8],
   ["src/core/tools/common.ts", 9],
   ["src/core/tools/library-tools.ts", 2],

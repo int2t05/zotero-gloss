@@ -30,6 +30,7 @@ it("默认禁用，认证配置独立保存，拒绝危险配置和损坏的偏�
   for (const patch of [
     { url: "http://remote.test" },
     { url: "https://user:pass@example.com" },
+    { url: "https://mcp.test/?token=private" },
     { url: "file:///a" },
     { headerName: "Cookie" },
     { headerValue: "Bearer x\nInjected: x" },
@@ -182,10 +183,19 @@ it("旧 SSE 拒绝跨源地址后直接免费抓取", async () => {
   assert.deepEqual(requests, [server.url, server.url, url]);
 });
 
-for (const mode of ["disabled", "protocol", "timeout", "echo"]) {
+for (const mode of ["default", "disabled", "protocol", "timeout", "echo"]) {
   it("仅走免费搜索并隔离认证头 " + mode, async (t) => {
-    config.saveSettings({ apiKey: "paid" });
-    config.applyWebMcpDraft({ ...server, enabled: mode !== "disabled" });
+    config.saveSettings(
+      mode === "default"
+        ? { apiKey: "paid" }
+        : { apiKey: "paid", searchEngine: "deepseek", fetchEngine: "deepseek" },
+    );
+    if (mode !== "default")
+      config.applyWebMcpDraft({
+        ...server,
+        enabled: mode !== "disabled",
+        headerValue: mode === "echo" ? "Token private" : server.headerValue,
+      });
     Object.assign(globalThis, {
       DOMParser: class {
         parseFromString() {
@@ -223,7 +233,9 @@ for (const mode of ["disabled", "protocol", "timeout", "echo"]) {
     if (mode === "timeout") t.mock.timers.tick(16000);
     assert.match(JSON.stringify(await outcome), /duckduckgo/);
     assert.deepEqual(requests, [
-      ...Array(mode === "disabled" ? 0 : mode === "echo" ? 4 : 1).fill(server.url),
+      ...Array(mode === "default" || mode === "disabled" ? 0 : mode === "echo" ? 4 : 1).fill(
+        server.url,
+      ),
       "https://html.duckduckgo.com/html/",
       "https://www.bing.com/search?q=q",
     ]);
@@ -267,4 +279,23 @@ it("设置页不回显认证值，留空仅在地址与认证头均未改变时�
   }
   config.applyWebMcpDraft({ ...draft, headerName: "" });
   assert.deepEqual(config.getWebMcpConfig(), { ...draft, headerName: "" });
+});
+it("含凭据的抓取目标和超长查询不得发出任何请求", async () => {
+  config.saveWebMcpConfig(server);
+  const spy = mock.method(globalThis, "fetch", async () => new Response("", { status: 400 }));
+  await assert.rejects(run("web_fetch", { url: "https://user:pass@page.test" }), /凭据/);
+  await assert.rejects(run("web_search", { query: "a".repeat(129) }), /搜索参数/);
+  assert.equal(spy.mock.callCount(), 0);
+});
+it("增强已关闭时即使指定了付费抓取也只访问原始页面", async () => {
+  config.saveSettings({ apiKey: "paid", fetchEngine: "deepseek" });
+  config.saveWebMcpConfig({ ...server, enabled: false });
+  const url = "https://page.test/disabled";
+  const requests: string[] = [];
+  mock.method(globalThis, "fetch", async (target: string) => {
+    requests.push(target);
+    return new Response("local");
+  });
+  await run("web_fetch", { url });
+  assert.deepEqual(requests, [url]);
 });

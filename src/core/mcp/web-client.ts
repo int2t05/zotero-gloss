@@ -180,7 +180,7 @@ async function invoke(config: WebMcpConfig, call: WebCall, signal: AbortSignal) 
       .join("\n")
       .trim();
     check(text);
-    const token = config.headerValue.trim().replace(/^(Bearer|Basic)\s+/i, "");
+    const token = config.headerValue.trim().replace(/^[A-Za-z][A-Za-z0-9._-]*\s+/, "");
     check(!token || !text.includes(token));
     return text;
   } finally {

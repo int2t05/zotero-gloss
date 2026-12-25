@@ -22,7 +22,13 @@ export function webTools(ctx: ToolContext): Tool[] {
     }),
     async execute(_id, p, signal) {
       const max = p.max_results ?? 8;
-      if (typeof p.query !== "string" || !Number.isInteger(max) || max < 1 || max > 20)
+      if (
+        typeof p.query !== "string" ||
+        Array.from(p.query).length > 128 ||
+        !Number.isInteger(max) ||
+        max < 1 ||
+        max > 20
+      )
         throw new Error("搜索参数无效");
       const enhanced = await tryWebMcp(
         { name: "web_search", arguments: { query: p.query, max_results: max } },
@@ -57,6 +63,8 @@ export function webTools(ctx: ToolContext): Tool[] {
       if (!Number.isSafeInteger(offset) || offset < 0) throw new Error("读取偏移无效");
       if (typeof p.url !== "string" || !/^https?:\/\//i.test(p.url))
         throw new Error("只支持 http(s) 链接");
+      const target = new URL(p.url);
+      if (target.username || target.password) throw new Error("链接不能包含凭据");
       const enhanced = await tryWebMcp(
         { name: "web_fetch", arguments: { url: p.url, offset } },
         signal,

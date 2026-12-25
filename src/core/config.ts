@@ -79,8 +79,8 @@ const DEFAULTS: Omit<Settings, "quickActions"> = {
   replyLanguage: "简体中文",
   customSystemPrompt: "",
   maxReadChars: 8000,
-  searchEngine: "deepseek",
-  fetchEngine: "deepseek",
+  searchEngine: "duckduckgo",
+  fetchEngine: "local",
   tavilyKey: "",
   braveKey: "",
   searxngUrl: "",
@@ -208,8 +208,14 @@ export function validateWebMcpConfig(config: WebMcpConfig): string | null {
       )
     )
       return "请使用 HTTPS 或本机回环 HTTP 地址";
-    if (endpoint.username || endpoint.password || url.includes("#") || /\s/.test(url))
-      return "地址不能包含凭据、空白或片段";
+    if (
+      endpoint.username ||
+      endpoint.password ||
+      endpoint.search ||
+      url.includes("#") ||
+      /\s/.test(url)
+    )
+      return "地址不能包含凭据、查询参数、空白或片段";
   } catch {
     return "请输入有效的 MCP 地址";
   }
