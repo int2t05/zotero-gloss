@@ -1,6 +1,7 @@
 import { Type } from "@earendil-works/pi-ai";
 import { arxivGet, arxivSearch, arxivSections, normalizeArxivId, scholarSearch } from "../academic";
 import { getSettings } from "../config";
+import { tryWebMcp } from "../mcp/web-client";
 import { sliceWithHint } from "../text";
 import { fetchPage, webSearch } from "../web";
 import { clip, ok, tool, type Tool, type ToolContext } from "./common";
@@ -20,12 +21,16 @@ export function webTools(ctx: ToolContext): Tool[] {
       ),
     }),
     async execute(_id, p, signal) {
-      const r = await webSearch(
-        p.query,
-        Math.min(p.max_results || 8, 20),
+      const max = p.max_results ?? 8;
+      if (typeof p.query !== "string" || !Number.isInteger(max) || max < 1 || max > 20)
+        throw new Error("搜索参数无效");
+      const enhanced = await tryWebMcp(
+        { name: "web_search", arguments: { query: p.query, max_results: max } },
         signal,
-        ctx.lastUserText(),
       );
+      if (typeof enhanced === "string")
+        return ok(clip(enhanced, getSettings().maxReadChars), { engine: "mcp" });
+      const r = await webSearch(p.query, max, signal, ctx.lastUserText(), enhanced.fallback);
       if (!r.results.length) return ok(`No results for "${p.query}" (${r.engine}).`, { count: 0 });
       const lines = r.results.map(
         (x, i) =>
@@ -48,17 +53,28 @@ export function webTools(ctx: ToolContext): Tool[] {
       offset: Type.Optional(Type.Integer({ minimum: 0 })),
     }),
     async execute(_id, p, signal) {
-      let page = pageCache.get(p.url);
+      const offset = p.offset ?? 0;
+      if (!Number.isSafeInteger(offset) || offset < 0) throw new Error("读取偏移无效");
+      if (typeof p.url !== "string" || !/^https?:\/\//i.test(p.url))
+        throw new Error("只支持 http(s) 链接");
+      const enhanced = await tryWebMcp(
+        { name: "web_fetch", arguments: { url: p.url, offset } },
+        signal,
+      );
+      if (typeof enhanced === "string")
+        return ok(clip(enhanced, getSettings().maxReadChars), { engine: "mcp" });
+      const key = enhanced.fallback + p.url;
+      let page = pageCache.get(key);
       if (!page) {
-        const r = await fetchPage(p.url, signal);
+        const r = await fetchPage(p.url, signal, enhanced.fallback);
         page = { title: r.title, text: r.text, url: r.url };
-        pageCache.set(p.url, page);
+        pageCache.set(key, page);
         if (pageCache.size > 30) {
           const oldestKey = pageCache.keys().next().value;
           if (oldestKey !== undefined) pageCache.delete(oldestKey);
         }
       }
-      const s = sliceWithHint(page.text, p.offset || 0, getSettings().maxReadChars);
+      const s = sliceWithHint(page.text, offset, getSettings().maxReadChars);
       const tail =
         s.nextOffset !== null
           ? `\n\n[Truncated at ${s.nextOffset}/${s.total}; call web_fetch with offset=${s.nextOffset} to continue]`

@@ -354,8 +354,11 @@ export async function webSearch(
   max = 8,
   signal?: AbortSignal,
   originalQuestion?: string,
+  mode: "configured" | "free" = "configured",
 ): Promise<{ engine: string; results: SearchResult[]; note?: string }> {
   const s = getSettings();
+  if (mode === "free")
+    return { engine: "duckduckgo", results: await searchDuckDuckGo(query, max, signal) };
   if (s.searchEngine === "tavily" && s.tavilyKey)
     return { engine: "tavily", results: await searchTavily(query, max, s.tavilyKey, signal) };
   if (s.searchEngine === "brave" && s.braveKey)
@@ -409,10 +412,11 @@ async function fetchLocal(
 export async function fetchPage(
   url: string,
   signal?: AbortSignal,
+  mode: "configured" | "free" = "configured",
 ): Promise<{ url: string; title: string; text: string; engine: string }> {
   if (!/^https?:\/\//i.test(url)) throw new Error("只支持 http(s) 链接");
   const s = getSettings();
-  if (s.fetchEngine === "deepseek" && s.apiKey) {
+  if (mode === "configured" && s.fetchEngine === "deepseek" && s.apiKey) {
     try {
       const data = await deepseekPost("fetch", { url }, signal, 60000);
       if (data.content)
