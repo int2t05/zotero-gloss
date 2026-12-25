@@ -3,18 +3,18 @@
  * 供 `SessionRuntime`、`CliAgentEngine` 与 pi `Agent` 适配器共享，解耦具体后端实现。
  */
 import type { AgentEvent } from "@earendil-works/pi-agent-core";
-import type { ImageContent } from "@earendil-works/pi-ai";
+import type { Api, ImageContent, Model } from "@earendil-works/pi-ai";
 import type { Tool } from "../tools/common";
 
 export interface AgentEngineState {
   systemPrompt: string;
-  model: any;
+  model: Model<Api>;
   thinkingLevel: string;
   tools: Tool[];
   messages: any[];
   isStreaming: boolean;
-  streamingMessage: any | null;
-  pendingToolCalls: Set<string>;
+  streamingMessage?: any | null;
+  pendingToolCalls: ReadonlySet<string>;
 }
 
 /** 聊天会话依赖的最小引擎接口。 */
@@ -28,7 +28,9 @@ export interface AgentEngine {
 }
 
 /** 从引擎实时状态提取可序列化的运行时字段（纯函数，便于单测）。 */
-export function extractEngineSnapshot(state: AgentEngineState): {
+export function extractEngineSnapshot(
+  state: Omit<AgentEngineState, "model"> & { model: { id: string } | undefined },
+): {
   isStreaming: boolean;
   hasStreamingMessage: boolean;
   pendingTools: string[];

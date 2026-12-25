@@ -65,7 +65,7 @@ async function loadSessionManager() {
       `export class Agent { constructor() { this.state = { messages: [], isStreaming: false }; } subscribe() { return () => {}; } abort() {} }`,
     ],
     [
-      "./agents/engine",
+      "./engine",
       `export class CliAgentEngine { constructor() { this.state = { messages: [], isStreaming: false }; } subscribe() { return () => {}; } abort() {} }`,
     ],
     [
@@ -78,7 +78,11 @@ async function loadSessionManager() {
     ],
     [
       "./llm",
-      `export const clampThinking = (_, l) => l; export const completeText = async () => "{}"; export const getModel = (id) => ({ id }); export const isCliModel = () => false; export const streamFn = async () => {};`,
+      `export const clampThinking = (_, l) => l; export const completeText = async () => "{}"; export const getModel = (id) => ({ id });`,
+    ],
+    [
+      "../llm",
+      `export const clampThinking = (_, l) => l; export const isCliModel = () => false; export const streamFn = async () => {};`,
     ],
     [
       "./paper",
@@ -86,10 +90,8 @@ async function loadSessionManager() {
     ],
     ["./prompts", `export const buildSystemPrompt = () => "";`],
     ["./tools", `export const buildTools = () => [];`],
-    [
-      "./vision",
-      `export const modelSupportsImages = () => true; export const visionModelId = () => "v";`,
-    ],
+    ["./vision", `export const visionModelId = () => "v";`],
+    ["../vision", `export const modelSupportsImages = () => true;`],
     [
       "./store",
       `
