@@ -239,3 +239,15 @@ export function saveWebMcpConfig(config: WebMcpConfig): void {
   if (error) throw new Error(error);
   setPref("webMcp", config.url ? JSON.stringify(config) : "");
 }
+
+export function getWebMcpDraft(): WebMcpConfig {
+  const { enabled, url, headerName } = getWebMcpConfig();
+  return { enabled, url, headerName, headerValue: "" };
+}
+
+export function applyWebMcpDraft({ enabled, url, headerName, headerValue }: WebMcpConfig): void {
+  const saved = getWebMcpConfig();
+  if (headerValue === "" && url === saved.url && headerName === saved.headerName)
+    headerValue = saved.headerValue;
+  saveWebMcpConfig({ enabled, url, headerName, headerValue });
+}

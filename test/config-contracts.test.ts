@@ -226,6 +226,7 @@ function createSettingsAppHarness(initial: Record<string, any>) {
     },
     api: {
       getSettings: () => initial,
+      getWebMcpDraft: () => ({ enabled: false, url: "", headerName: "", headerValue: "" }),
       saveSettings: (next: any) => {
         saved.push(next);
       },

@@ -77,7 +77,7 @@ function rpc(id: number, result: unknown) {
   return { jsonrpc: "2.0", id, result };
 }
 it("注册中心只发联网参数，协商会话后消费分块 SSE，不等待断流", async () => {
-  config.saveWebMcpConfig(server);
+  config.applyWebMcpDraft(server);
   const calls: RequestInit[] = [];
   mock.method(globalThis, "fetch", async (_: string, init: RequestInit) => {
     calls.push(init);
@@ -185,7 +185,7 @@ it("旧 SSE 拒绝跨源地址后直接免费抓取", async () => {
 for (const mode of ["disabled", "protocol", "timeout", "echo"]) {
   it("仅走免费搜索并隔离认证头 " + mode, async (t) => {
     config.saveSettings({ apiKey: "paid" });
-    config.saveWebMcpConfig({ ...server, enabled: mode !== "disabled" });
+    config.applyWebMcpDraft({ ...server, enabled: mode !== "disabled" });
     Object.assign(globalThis, {
       DOMParser: class {
         parseFromString() {
@@ -254,4 +254,17 @@ it("拒绝嵌套联网参数，避免透传额外内容", async () => {
   await assert.rejects(run("web_search", { query: { paper: "secret" } }));
   await assert.rejects(run("web_fetch", { url: "https://page.test", offset: { paper: "secret" } }));
   assert.equal(spy.mock.callCount(), 0);
+});
+it("设置页不回显认证值，留空仅在地址与认证头均未改变时保留", () => {
+  config.saveWebMcpConfig(server);
+  const draft = config.getWebMcpDraft();
+  assert.deepEqual(draft, { ...server, headerValue: "" });
+  config.applyWebMcpDraft({ ...draft, enabled: false });
+  assert.deepEqual(config.getWebMcpConfig(), { ...server, enabled: false });
+  for (const patch of [{ url: "https://other.test" }, { headerName: "X-Api-Key" }]) {
+    assert.throws(() => config.applyWebMcpDraft({ ...draft, ...patch }), /认证值/);
+    assert.deepEqual(config.getWebMcpConfig(), { ...server, enabled: false });
+  }
+  config.applyWebMcpDraft({ ...draft, headerName: "" });
+  assert.deepEqual(config.getWebMcpConfig(), { ...draft, headerName: "" });
 });
