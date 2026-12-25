@@ -8,13 +8,24 @@ import { webTools } from "./web-tools";
 
 export type { ToolContext } from "./common";
 
-export function buildTools(ctx: ToolContext): Tool[] {
-  return [
-    ...paperTools(ctx),
-    ...visionTools(ctx),
-    ...annotationTools(ctx),
-    ...libraryTools(ctx),
-    ...memoryTools(ctx),
-    ...webTools(ctx),
-  ];
+export type Toolset = (ctx: ToolContext) => readonly Tool[];
+
+const builtins: readonly Toolset[] = [
+  paperTools,
+  visionTools,
+  annotationTools,
+  libraryTools,
+  memoryTools,
+  webTools,
+];
+
+export function buildTools(ctx: ToolContext, extras: readonly Toolset[] = []): Tool[] {
+  const tools = new Map<string, Tool>();
+  for (const toolset of [...builtins, ...extras]) {
+    for (const tool of toolset(ctx)) {
+      if (tools.has(tool.name)) throw new Error(`工具名称重复：${tool.name}`);
+      tools.set(tool.name, tool);
+    }
+  }
+  return [...tools.values()];
 }
