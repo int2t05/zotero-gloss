@@ -23,7 +23,7 @@ export function memoryTools(ctx: ToolContext): Tool[] {
       async execute() {
         const text = ctx.lastUserText().trim();
         const match =
-          /^(?:(?:请)?(?:帮我)?(?:记住|记下|记到论文记忆|记录下)|remember\b)\s*[:：]?\s*(.+)$/i.exec(
+          /^(?:(?:请)?(?:帮我)?(?:记住|记下|记到论文记忆|记录下)|remember\b)\s*[:：]\s*(.+)$/i.exec(
             text,
           );
         const conclusion = match?.[1]?.trim();

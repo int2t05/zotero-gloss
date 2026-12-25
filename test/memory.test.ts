@@ -58,6 +58,9 @@ it("仅当前轮明确要求时记录原话，不向临时共享暴露记忆", a
   assert.equal(read.name, "memory_read");
   assert.equal(write.name, "memory_write");
   await assert.rejects(write.execute("", {}), /明确/);
+  for (text of ["记住了吗", "记住这个词很难", "Remember this?", "记下："]) {
+    await assert.rejects(write.execute("", {}), /明确/);
+  }
   text = "请记住：结论";
   await Promise.all([write.execute("", {}), write.execute("", {})]);
   assert.equal((await read.execute("", {})).content[0].text, md);
