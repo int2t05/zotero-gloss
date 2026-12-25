@@ -1,9 +1,9 @@
 /**
- * Chat sessions: each session wraps a pi Agent bound to one paper, persists its
+ * Chat sessions: each session wraps an engine bound to one paper, persists its
  * transcript to SQLite and exposes snapshots to the UI.
  */
-import { Agent, type AgentEvent, type ThinkingLevel } from "@earendil-works/pi-agent-core";
-import { CliAgentEngine } from "./agents/engine";
+import type { AgentEvent } from "@earendil-works/pi-agent-core";
+import { EngineSession } from "./agents/engine-session";
 import {
   extractEngineSnapshot,
   filterVisibleMessages,
@@ -18,13 +18,13 @@ import {
 } from "./conclusion";
 import { getSettings } from "./config";
 import { Emitter, globalEvents } from "./events";
-import { clampThinking, completeText, getModel, isCliModel, streamFn } from "./llm";
+import { clampThinking, completeText, getModel } from "./llm";
 import { getItem, paperKey, paperTitle, type PaperRef } from "./paper";
 import { MemoryDistiller, readPromptMemory } from "./memory";
 import { buildSystemPrompt } from "./prompts";
 import * as store from "./store";
 import { buildTools } from "./tools";
-import { modelSupportsImages, visionModelId } from "./vision";
+import { visionModelId } from "./vision";
 import type { ImageContent } from "@earendil-works/pi-ai";
 
 export interface SessionSnapshot {
@@ -73,11 +73,8 @@ export type SessionContextGetter = () => { ref: PaperRef; attachmentID: number |
 
 export class SessionRuntime {
   readonly changes = new Emitter<SessionSnapshot>();
-  agent: AgentEngine;
-  private isCliEngine = false;
+  private readonly engineSession: EngineSession;
   private readonly ref: PaperRef;
-  private readonly tools: ReturnType<typeof buildTools>;
-  private unsubscribe: () => void = () => {};
   meta: store.SessionMeta;
   private conclusionSource: ConclusionSource | null = null;
   private persisted: number;
@@ -115,7 +112,7 @@ export class SessionRuntime {
     const settings = getSettings();
     const model = getModel(meta.model || settings.model);
     this.lastUser = userText([...messages].reverse().find((m) => m.role === "user"));
-    this.tools = buildTools({
+    const tools = buildTools({
       paper: ref,
       currentAttachment: () => this.attachment(this.attachmentID),
       sessionId: meta.id,
@@ -131,42 +128,21 @@ export class SessionRuntime {
         if (ev.type === "session-updated") void this.reloadMeta();
       },
     });
-    this.agent = this.createEngine(model, clampThinking(model, settings.thinkingLevel), messages);
+    this.engineSession = new EngineSession({
+      sessionId: meta.id,
+      paper: ref,
+      systemPrompt: () => buildSystemPrompt(ref),
+      model,
+      thinkingLevel: settings.thinkingLevel,
+      tools,
+      messages,
+      onEvent: (event) => this.onEvent(event),
+    });
     this.committed = clone(this.visibleMessages());
   }
 
-  /** 按模型来源创建对应引擎：CLI Agent 或 pi Agent（DeepSeek API）。 */
-  private createEngine(model: any, thinkingLevel: string, messages: any[]): AgentEngine {
-    const systemPrompt = buildSystemPrompt(this.ref);
-    const cli = isCliModel(model.id);
-    const engine: AgentEngine = cli
-      ? new CliAgentEngine(this.meta.id, this.ref, {
-          systemPrompt,
-          model,
-          thinkingLevel,
-          tools: this.tools,
-          messages,
-        })
-      : (new Agent({
-          initialState: {
-            systemPrompt,
-            model,
-            thinkingLevel: thinkingLevel as ThinkingLevel,
-            tools: this.tools,
-            messages,
-          },
-          streamFn,
-          sessionId: this.meta.id,
-          toolExecution: "parallel",
-        }) as unknown as AgentEngine);
-    this.isCliEngine = cli;
-    this.unsubscribe();
-    this.unsubscribe = engine.subscribe((e: AgentEvent) => this.onEvent(e));
-    return engine;
-  }
-
-  get isCli(): boolean {
-    return this.isCliEngine;
+  get agent(): AgentEngine {
+    return this.engineSession.current;
   }
 
   /** 过滤系统消息（加载时会按当前配置重建）。 */
@@ -334,14 +310,12 @@ export class SessionRuntime {
     this.attachment(target);
     this.attachmentID = target;
     if (this.promptChanged && !this.isStreaming) {
-      const { model, thinkingLevel } = this.agent.state;
-      this.agent = this.createEngine(model, thinkingLevel, this.visibleMessages());
+      this.engineSession.refreshPrompt();
       this.promptChanged = false;
     }
     clearTimeout(this.conclusionTimer);
     this.summary?.abort();
-    // CLI agents take images themselves (inline or as workspace files)
-    if (images.length && !this.isCli && !modelSupportsImages(this.agent.state.model)) {
+    if (images.length && !this.engineSession.supportsImages) {
       // e.g. DeepSeek V4 Pro is text-only: switch this session to a vision model.
       const vision = visionModelId(getSettings().quickModel);
       if (!vision) throw new Error("当前没有支持图片的模型（需要 DeepSeek V4.1 Flash）");
@@ -422,33 +396,14 @@ export class SessionRuntime {
   }
 
   setModel(modelId: string, thinkingLevel?: string): void {
-    const model = getModel(modelId);
-    if (isCliModel(modelId) !== this.isCli) {
-      // Switching between the API and a CLI agent: rebuild the engine on the same transcript.
-      if (this.isStreaming) throw new Error("请等当前回答结束后再切换模型来源");
-      const level = clampThinking(model, thinkingLevel || this.agent.state.thinkingLevel);
-      const messages = this.visibleMessages();
-      this.agent.abort();
-      this.agent = this.createEngine(model, level, messages);
-      this.meta.model = modelId;
-      void store
-        .updateSession(this.meta.id, { model: modelId })
-        .catch((err) => Zotero.logError(err));
-      this.scheduleEmit();
-      return;
-    }
-    this.agent.state.model = model;
-    this.agent.state.thinkingLevel = clampThinking(
-      model,
-      thinkingLevel || this.agent.state.thinkingLevel,
-    ) as ThinkingLevel;
+    this.engineSession.setModel(getModel(modelId), thinkingLevel);
     this.meta.model = modelId;
     void store.updateSession(this.meta.id, { model: modelId }).catch((err) => Zotero.logError(err));
     this.scheduleEmit();
   }
 
   setThinking(level: string): void {
-    this.agent.state.thinkingLevel = clampThinking(this.agent.state.model, level) as ThinkingLevel;
+    this.agent.state.thinkingLevel = clampThinking(this.agent.state.model, level);
     this.scheduleEmit();
   }
 
@@ -573,8 +528,7 @@ export class SessionRuntime {
     this.summary?.abort();
     clearTimeout(this.conclusionTimer);
     clearTimeout(this.emitTimer);
-    this.unsubscribe();
-    this.agent.abort();
+    this.engineSession.dispose();
     this.changes.clear();
     return this.persistChain;
   }
