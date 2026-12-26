@@ -1,16 +1,14 @@
 /**
  * 文章脉络导航栏薄协调器（OutlineGutter）。
  * 视图适配、SVG 叠加层与脉络树视图分别由 `reader-view.ts`、`overlay.ts`、`tree-view.ts` 承担；
- * 本模块仅负责生命周期编排、原生侧栏/悬浮布局、头部与菜单交互及事件接线。
+ * 本模块仅负责生命周期编排、原生侧栏/左侧停靠布局、头部与菜单交互及事件接线。
  */
-import { AI_ASSIST_TAG } from "../../../shared/reading-colors";
 import { TOOLBAR_STYLE } from "../../../shared/selection-toolbar";
 import { getPref, getSettings, saveSettings, setPref } from "../../config";
 import type { ContextTracker, PaperContext } from "../../context";
 import { globalEvents } from "../../events";
 import type { ModelInfo } from "../../llm";
 import { resolveAnchor, type OutlineService, type OutlineState } from "../../outline";
-import { prepareImport, saveImport } from "../../outline-import";
 import { outlineToMarkdown, type OutlineAnchor, type PaperOutline } from "../../outline-schema";
 import { paperKey } from "../../paper";
 import { findReader, getReadingModeButton, toggleReadingMode } from "../../reader-utils";
@@ -72,8 +70,6 @@ export class OutlineGutter {
   private loadingSince = 0;
   private width = 0;
   private dragging = false;
-  private moving: { x: number; y: number } | null = null;
-  private importing = false;
   private menuKind: "actions" | "model" | "thinking" | null = null;
 
   /** 跨文档保留的论文级 UI 状态。 */
@@ -387,47 +383,18 @@ export class OutlineGutter {
 
   // ------------------------------------------------------------------ 布局与拖拽
 
-  private startMove(e: PointerEvent): void {
-    if (e.button !== 0 || (e.target as Element).closest("button")) return;
-    const g = this.view.geometry(this.reader);
-    if (!g) return;
-    const handle = e.currentTarget as HTMLElement;
-    const card = this.gutter.getBoundingClientRect();
-    bindPointerDrag(handle, e, {
-      onMove: (ev) => {
-        if (!this.moving && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < 5) return;
-        this.moving = {
-          x: Math.round(card.left - g.hostLeft + ev.clientX - e.clientX),
-          y: Math.round(card.top - g.view.top + ev.clientY - e.clientY),
-        };
-        this.layout();
-      },
-      onEnd: (ev) => {
-        if (!this.moving) return;
-        const { x, y } = this.moving;
-        this.moving = null;
-        if (ev.type === "pointerup") {
-          const side = x <= 14 ? "left" : x + card.width >= g.hostWidth - 14 ? "right" : "floating";
-          saveSettings({ outlineSide: side, outlineX: x, outlineY: y });
-        }
-        this.layout();
-      },
-    });
-  }
-
   private startResize(e: PointerEvent): void {
     if (e.button !== 0) return;
     e.preventDefault();
     const el = this.resizer;
     const startX = e.clientX;
     const startW = this.width;
-    const direction = getSettings().outlineSide === "right" ? -1 : 1;
     this.dragging = true;
     this.root.classList.add("glo-resizing");
     let raf = 0;
     bindPointerDrag(el, e, {
       onMove: (ev) => {
-        this.width = startW + direction * (ev.clientX - startX);
+        this.width = startW + (ev.clientX - startX);
         if (!raf) {
           raf = this.win.requestAnimationFrame(() => {
             raf = 0;
@@ -499,21 +466,21 @@ export class OutlineGutter {
     }
     this.mountGutter(null);
     const visible = settings.outlineVisible;
-    const right = !this.moving && settings.outlineSide === "right";
-    const floating = this.moving || settings.outlineSide === "floating";
     if (!this.dragging) this.width = this.width || settings.outlineWidth || 300;
     let mode: Mode = "none";
     let width = 0;
     if (g) {
-      const maxW = Math.max(MIN_W, Math.min(MAX_W, g.hostWidth * 0.55));
-      width = Math.max(MIN_W, Math.min(maxW, this.width));
-      this.width = width;
-      if (!visible) mode = "none";
-      else if (!floating && g.hostWidth - width >= MIN_PDF_W) mode = "docked";
-      else mode = "floating";
+      if (!visible || g.hostWidth <= MIN_W) {
+        mode = "none";
+      } else {
+        const maxW = Math.max(MIN_W, Math.min(MAX_W, g.hostWidth * 0.55, g.hostWidth - MIN_PDF_W));
+        width = Math.max(MIN_W, Math.min(maxW, this.width));
+        this.width = width;
+        mode = "docked";
+      }
     }
     this.view.releaseAll(mode === "docked" ? this.reader : undefined);
-    if (mode === "docked") this.view.reserve(this.reader, width, right);
+    if (mode === "docked") this.view.reserve(this.reader, width);
     else if (this.reader) this.view.reserve(this.reader, 0);
     this.view.keepViewport(this.reader);
 
@@ -522,30 +489,20 @@ export class OutlineGutter {
       this.root.setAttribute("data-mode", mode);
       if (mode === "none") this.overlay.cancelGuide();
     }
-    const showCard = mode === "docked" || mode === "floating";
+    const showCard = mode === "docked";
     this.gutter.hidden = !showCard;
     this.resizer.hidden = !showCard;
     this.lightbox.sync(g && g.viewMode === "sdt" ? this.reader : null, vo.ox, vo.oy, vo.sx, vo.sy);
     if (!g || !showCard) return;
 
     const height = g.view.bottom - g.view.top - 16;
-    const offset = floating
-      ? Math.max(8, Math.min(height - 100, this.moving?.y ?? settings.outlineY))
-      : 8;
-    const top = g.view.top + offset;
-    const cardW = mode === "docked" ? width - 12 : Math.min(width, g.hostWidth - 24);
-    const maxLeft = g.hostWidth - cardW - 6;
-    const left =
-      g.hostLeft +
-      (floating
-        ? Math.max(6, Math.min(maxLeft, this.moving?.x ?? settings.outlineX))
-        : right
-          ? maxLeft
-          : 6);
-    this.place(this.gutter, left, top, cardW, height + 8 - offset);
+    const top = g.view.top + 8;
+    const cardW = width - 12;
+    const left = g.hostLeft + 6;
+    this.place(this.gutter, left, top, cardW, height);
     const r = this.gutter.getBoundingClientRect();
     Object.assign(this.resizer.style, {
-      left: `${Math.round(right ? left - 7 : left + cardW + 1)}px`,
+      left: `${Math.round(left + cardW + 1)}px`,
       top: `${Math.round(top)}px`,
       height: `${Math.round(Math.max(r.height, 60))}px`,
     });
@@ -625,22 +582,14 @@ export class OutlineGutter {
     }
     sep();
     if (!this.sidebarMounted) {
-      const s = getSettings();
-      const right = s.outlineSide === "right";
-      option(right ? "停靠到左侧" : "停靠到右侧", () => {
-        saveSettings({ outlineSide: right ? "left" : "right" });
-        this.layout();
-        if (this.ctx) this.render(this.service.state(this.ctx.ref));
-      });
-      option("复位位置与宽度", () => {
+      option("复位宽度", () => {
         this.width = 300;
-        saveSettings({ outlineSide: "left", outlineX: 24, outlineY: 24, outlineWidth: 300 });
+        saveSettings({ outlineWidth: 300 });
         this.layout();
         if (this.ctx) this.render(this.service.state(this.ctx.ref));
       });
       sep();
     }
-    option(this.importing ? "正在导入…" : "导入为批注", () => void this.importHighlights());
     option("复制全部", () => {
       if (this.outline) this.copy(anchor, outlineToMarkdown(this.outline, true));
     });
@@ -662,48 +611,6 @@ export class OutlineGutter {
     option("全部展开 / 折叠", () => this.shell.treeView.toggleAll());
     option("重新分析", () => this.ctx && this.service.generate(this.ctx.ref, true));
     this.placeMenu(anchor, 160);
-  }
-
-  private async importHighlights(): Promise<void> {
-    const reader = this.reader;
-    const outline = this.outline;
-    if (!reader || !outline || this.importing) return;
-    this.importing = true;
-    try {
-      const plan = await prepareImport(reader, outline);
-      if (reader !== this.reader || outline !== this.outline) return;
-      const counts =
-        "新增 " +
-        (plan.items.length - plan.updates) +
-        " 条，补评论 " +
-        plan.updates +
-        " 条，合并重复 " +
-        plan.merged +
-        " 条，已有 " +
-        plan.existing +
-        " 条，跳过图表或无法唯一定位的引文 " +
-        plan.skipped +
-        " 条。";
-      if (!plan.items.length) return this.win.alert(counts);
-      if (
-        !this.win.confirm(
-          counts +
-            `\n\n按主题添加高亮、标签和解读。仅补齐「${AI_ASSIST_TAG}」高亮的空评论，保留已有评论。\n\n导入当前论文？`,
-        )
-      )
-        return;
-      const failed = await saveImport(plan);
-      this.win.alert(
-        "已处理 " +
-          (plan.items.length - failed) +
-          " 条批注。" +
-          (failed ? "失败 " + failed + " 条，可重试。" : ""),
-      );
-    } catch (error) {
-      this.win.alert("无法导入批注。" + String(error));
-    } finally {
-      this.importing = false;
-    }
   }
 
   private openModelMenu(anchor: HTMLElement): void {
@@ -728,7 +635,6 @@ export class OutlineGutter {
   private render(state: OutlineState): void {
     const shell = this.shell;
     const pk = this.ctx ? paperKey(this.ctx.ref) : "";
-    const s = getSettings();
     const hasRmBtn = !!getReadingModeButton(this.reader);
     const detail =
       state.status === "ready"
@@ -738,9 +644,7 @@ export class OutlineGutter {
           : state.status === "error"
             ? state.message
             : "";
-    const dockSide = s.outlineSide === "right" ? "right" : "left";
-    const inSidebar = this.sidebarMounted;
-    const key = `${pk}|${state.status}|${detail}|${this.view.viewMode}|${hasRmBtn}|${dockSide}|${inSidebar}`;
+    const key = `${pk}|${state.status}|${detail}|${this.view.viewMode}|${hasRmBtn}`;
     if (key === shell.renderedKey) return;
     shell.renderedKey = key;
 
@@ -752,11 +656,11 @@ export class OutlineGutter {
     const o = this.outline;
     const hasNodes = !!o?.sections.length;
 
-    const headSig = `${pk}|${state.status}|${this.marksOn()}|${this.view.viewMode}|${hasRmBtn}|${dockSide}|${inSidebar}`;
+    const headSig = `${pk}|${state.status}|${this.marksOn()}|${this.view.viewMode}|${hasRmBtn}`;
     if (shell.headSig !== headSig || !shell.headEl) {
       this.closeMenu();
       shell.headSig = headSig;
-      shell.headEl = this.buildHeader(doc, state, hasRmBtn, dockSide, inSidebar);
+      shell.headEl = this.buildHeader(doc, state, hasRmBtn);
     }
 
     let status: HTMLElement | null = null;
@@ -841,22 +745,11 @@ export class OutlineGutter {
     this.syncMarks();
   }
 
-  private buildHeader(
-    doc: Document,
-    state: OutlineState,
-    hasRmBtn: boolean,
-    dockSide: string,
-    inSidebar: boolean,
-  ): HTMLElement {
+  private buildHeader(doc: Document, state: OutlineState, hasRmBtn: boolean): HTMLElement {
     const head = h(doc, "div", { class: "glo-head", style: TOOLBAR_STYLE }, [
       h(doc, "span", { class: "glo-logo" }, [logoMark(doc, 11)]),
       h(doc, "span", { class: "glo-heading", text: "脉络" }),
     ]);
-    if (!inSidebar) {
-      head.style.cursor = "move";
-      head.title = "拖动悬浮，靠近左右边缘停靠";
-      head.addEventListener("pointerdown", (e) => this.startMove(e as PointerEvent));
-    }
     head.append(h(doc, "span", { class: "glo-spacer" }));
     if (hasRmBtn) {
       const rmOn = this.view.viewMode === "sdt";
@@ -883,28 +776,10 @@ export class OutlineGutter {
       t.classList.add("glo-marks-toggle");
       head.append(t);
     }
-    if (!inSidebar) {
-      const nextSide = dockSide === "right" ? "left" : "right";
-      const swap = this.btn(
-        dockSide === "right" ? "⇤" : "⇥",
-        nextSide === "right" ? "停靠到右侧" : "停靠到左侧",
-        () => {
-          saveSettings({ outlineSide: nextSide });
-          this.layout();
-          if (this.ctx) this.render(this.service.state(this.ctx.ref));
-        },
-      );
-      swap.setAttribute("aria-label", nextSide === "right" ? "停靠到右侧" : "停靠到左侧");
-      head.append(swap);
-    }
     const more = this.btn("⋯", "更多操作", () => this.openActions(more, state.status));
     more.setAttribute("aria-label", "脉络操作");
     head.append(more);
-    head.append(
-      this.btn(!inSidebar && dockSide === "right" ? "›" : "‹", "收起脉络", () =>
-        this.setExpanded(false),
-      ),
-    );
+    head.append(this.btn("‹", "收起脉络", () => this.setExpanded(false)));
     return head;
   }
 
@@ -951,11 +826,7 @@ export class OutlineGutter {
   }
 
   private updateReadingPosition(): void {
-    if (
-      !this.outline ||
-      (this.mode !== "sidebar" && this.mode !== "docked" && this.mode !== "floating")
-    )
-      return;
+    if (!this.outline || (this.mode !== "sidebar" && this.mode !== "docked")) return;
     const page = this.view.currentPageNumber(this.reader);
     if (page < 1 || page === this.lastPage) return;
     this.lastPage = page;

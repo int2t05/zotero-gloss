@@ -45,9 +45,6 @@ export interface Settings {
   readingLeading: number;
   readingSpacing: number;
   readingWidth: number;
-  outlineSide: "left" | "right" | "floating";
-  outlineX: number;
-  outlineY: number;
   quickActions: QuickAction[];
   /** CLI agents (model ids "claude-code[:model]", "codex[:model]", "agy[:model]"). */
   cliClaudeEnabled: boolean;
@@ -107,9 +104,6 @@ const DEFAULTS: Omit<Settings, "quickActions"> = {
   readingLeading: 175,
   readingSpacing: 14,
   readingWidth: 760,
-  outlineSide: "left",
-  outlineX: 24,
-  outlineY: 24,
   cliClaudeEnabled: false,
   cliCodexEnabled: false,
   cliAgyEnabled: false,
@@ -136,9 +130,6 @@ export function readingDefaults() {
     readingLeading,
     readingSpacing,
     readingWidth,
-    outlineSide,
-    outlineX,
-    outlineY,
     outlineWidth,
     outlineVisible,
     annotationTag,
@@ -147,7 +138,7 @@ export function readingDefaults() {
   } = DEFAULTS;
   return {
     layout: { readingStyle, readingSize, readingLeading, readingSpacing, readingWidth },
-    outline: { outlineSide, outlineX, outlineY, outlineWidth, outlineVisible },
+    outline: { outlineWidth, outlineVisible },
     annotations: { annotationTag, annotationColor, readingColors },
     actions: { quickActions: DEFAULT_QUICK_ACTIONS },
   };

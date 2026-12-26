@@ -144,21 +144,10 @@ export function ReadingSection({
       <section hidden={!query && group !== "阅读"}>
         <h2>文章脉络</h2>
         <div class="hint top">
-          阅读器侧边常驻一个悬浮的脉络导航，点击「生成文章脉络」后才会分析该论文（背景 → 问题 →
-          相关工作 → Gap → 方法 → 实验 → 结果 →
+          阅读器左侧边栏提供脉络导航，点击「生成文章脉络」后才会分析该论文（背景 → 问题 → 相关工作 →
+          Gap → 方法 → 实验 → 结果 →
           结论；综述梳理发展脉络与研究分支），结果会缓存。分析所用模型在「模型分配」中设置。
         </div>
-        <Field label="停靠位置">
-          <Dropdown
-            value={s.outlineSide}
-            onChange={(v) => set("outlineSide", v)}
-            options={[
-              { value: "left", label: "左侧" },
-              { value: "right", label: "右侧" },
-              { value: "floating", label: "悬浮" },
-            ]}
-          />
-        </Field>
         <Field
           label="展开脉络导航"
           hint="关闭则收起为边缘的小标签；也可以用导航上的 ‹ 按钮或阅读器工具栏的脉络按钮切换"
@@ -166,7 +155,7 @@ export function ReadingSection({
           <Toggle checked={!!s.outlineVisible} onChange={(v) => set("outlineVisible", v)} />
         </Field>
         <button type="button" onClick={() => reset("outline")}>
-          复位脉络位置与宽度
+          复位脉络显示与宽度
         </button>
       </section>
 

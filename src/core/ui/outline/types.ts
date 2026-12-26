@@ -6,7 +6,7 @@ import type { AnchorRegion } from "../../outline";
 /** 导航栏宽度上下限（px）。 */
 export const MIN_W = 200;
 export const MAX_W = 640;
-/** 触发浮动模式前保留的最小 PDF 可视宽度（px）。 */
+/** 非原生侧栏回退时尽量保留的最小 PDF 可视宽度（px）。 */
 export const MIN_PDF_W = 380;
 
 export interface Box {
@@ -55,5 +55,5 @@ export interface Geometry {
   sdt: any;
 }
 
-/** sidebar: 挂载于 Zotero 原生左侧边栏；docked/floating: 兼容回退模式；none: 隐藏。 */
-export type Mode = "sidebar" | "docked" | "floating" | "none";
+/** sidebar: 挂载于 Zotero 原生左侧边栏；docked: 左侧停靠回退模式；none: 隐藏。 */
+export type Mode = "sidebar" | "docked" | "none";

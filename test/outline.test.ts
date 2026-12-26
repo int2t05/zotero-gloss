@@ -815,89 +815,46 @@ test("normalizeOutline accepts 6 methodology relations and rejects removed contr
   assert.doesNotMatch(md, /对立|旧对立|非法/);
 });
 
-test("normalizeOutline validates surveyAudit and caps readingList at 8", () => {
-  const o = normalizeOutline(
+test("normalizeOutline ignores legacy surveyAudit, readingList, and readingCheck without error", () => {
+  const survey = normalizeOutline(
     {
       kind: "survey",
       sections: [{ key: "scope", summary: "范围" }],
       surveyAudit: {
         reviewType: "systematic",
-        searchScope: " 2019-2025 IEEE/ACM ",
-        biasNote: " 作者自引比例偏高 ",
+        searchScope: "2019-2025 IEEE/ACM",
+        biasNote: "作者自引比例偏高",
       },
-      readingList: [
-        { citation: "Paper 1 (2020)", reason: "奠基", priority: "high" },
-        { citation: "   ", reason: "空引用", priority: "high" },
-        { citation: "Paper X", reason: "   ", priority: "low" },
-        { citation: "Paper Y", reason: "非法优先级", priority: "urgent" },
-        ...Array.from({ length: 10 }, (_, i) => ({
-          citation: `Paper ${i + 2}`,
-          reason: `理由 ${i + 2}`,
-          priority: i % 2 === 0 ? "medium" : "low",
-        })),
-      ],
-    },
-    3,
-  );
-  assert.deepEqual(o.surveyAudit, {
-    reviewType: "systematic",
-    searchScope: "2019-2025 IEEE/ACM",
-    biasNote: "作者自引比例偏高",
-  });
-  assert.equal(o.readingList?.length, 8);
-  assert.equal(o.readingList?.[0]?.citation, "Paper 1 (2020)");
-  assert.equal(o.readingList?.[7]?.citation, "Paper 8");
-
-  const badAudit = normalizeOutline(
-    {
-      kind: "survey",
-      sections: [{ key: "scope", summary: "范围" }],
-      surveyAudit: { reviewType: "casual", searchScope: "x", biasNote: "y" },
-      readingList: [],
-    },
-    3,
-  );
-  assert.equal(badAudit.surveyAudit, undefined);
-  assert.equal(badAudit.readingList, undefined);
-});
-
-test("normalizeOutline validates readingCheck for research papers only", () => {
-  const research = normalizeOutline(
-    {
-      kind: "research",
-      sections: [{ key: "method", summary: "方法" }],
-      readingCheck: {
-        fiveC: {
-          category: " 控制理论 ",
-          context: "   ",
-          correctness: "证明完整",
-          contributions: "",
-          clarity: "图表清晰",
-        },
-        sixQuestions: [" Q1? ", "", "Q2?", "Q3?", "Q4?", "Q5?", "Q6?", "Q7?"],
-      },
-      surveyAudit: { reviewType: "narrative", searchScope: "ignored", biasNote: "ignored" },
-    },
-    3,
-  );
-  assert.deepEqual(research.readingCheck, {
-    fiveC: { category: "控制理论", correctness: "证明完整", clarity: "图表清晰" },
-    sixQuestions: ["Q1?", "Q2?", "Q3?", "Q4?", "Q5?", "Q6?"],
-  });
-  assert.equal(research.surveyAudit, undefined);
-
-  const survey = normalizeOutline(
-    {
-      kind: "survey",
-      sections: [{ key: "scope", summary: "范围" }],
+      readingList: [{ citation: "Paper 1 (2020)", reason: "奠基", priority: "high" }],
       readingCheck: { fiveC: { category: "ignored" }, sixQuestions: ["ignored"] },
     },
     3,
   );
-  assert.equal(survey.readingCheck, undefined);
+  assert.equal(survey.sections.length, 1);
+  assert.equal("surveyAudit" in survey, false);
+  assert.equal("readingList" in survey, false);
+  assert.equal("readingCheck" in survey, false);
+
+  const research = normalizeOutline(
+    {
+      kind: "research",
+      sections: [{ key: "method", summary: "方法" }],
+      surveyAudit: { reviewType: "casual" },
+      readingList: "malformed",
+      readingCheck: {
+        fiveC: { category: "控制理论", correctness: "证明完整" },
+        sixQuestions: ["Q1?"],
+      },
+    },
+    3,
+  );
+  assert.equal(research.sections.length, 1);
+  assert.equal("surveyAudit" in research, false);
+  assert.equal("readingList" in research, false);
+  assert.equal("readingCheck" in research, false);
 });
 
-test("outlineToMarkdown renders sectionRef, evidenceType, surveyAudit, readingList, readingCheck", () => {
+test("outlineToMarkdown renders sectionRef and evidenceType without retired audit cards", () => {
   const survey = normalizeOutline(
     {
       kind: "survey",
@@ -923,11 +880,7 @@ test("outlineToMarkdown renders sectionRef, evidenceType, surveyAudit, readingLi
   const surveyMd = outlineToMarkdown(survey);
   assert.match(surveyMd, /§II\.A/);
   assert.match(surveyMd, /\[作者原文\]/);
-  assert.match(surveyMd, /systematic/);
-  assert.match(surveyMd, /2020-2025/);
-  assert.match(surveyMd, /自引较少/);
-  assert.match(surveyMd, /Vaswani 2017/);
-  assert.match(surveyMd, /基础架构/);
+  assert.doesNotMatch(surveyMd, /方法学核查|必读原文献|Vaswani 2017|自引较少/);
 
   const research = normalizeOutline(
     {
@@ -946,18 +899,43 @@ test("outlineToMarkdown renders sectionRef, evidenceType, surveyAudit, readingLi
   const researchMd = outlineToMarkdown(research);
   assert.match(researchMd, /§III\.B/);
   assert.match(researchMd, /\[实验事实\]/);
-  assert.match(researchMd, /强化学习/);
-  assert.match(researchMd, /基线充分/);
-  assert.match(researchMd, /假设是否成立？/);
+  assert.doesNotMatch(researchMd, /精读核查|强化学习|假设是否成立？/);
+
+  // 真实缓存读取路径绕过 normalizeOutline，直接验证 outlineToMarkdown 忽略遗留字段
+  const cachedSurvey = {
+    ...survey,
+    surveyAudit: {
+      reviewType: "systematic",
+      searchScope: "2020-2025",
+      biasNote: "自引较少",
+    },
+    readingList: [{ citation: "Vaswani 2017", reason: "基础架构", priority: "high" }],
+  };
+  assert.doesNotMatch(
+    outlineToMarkdown(cachedSurvey),
+    /方法学核查|必读原文献|Vaswani 2017|自引较少/,
+  );
+
+  const cachedResearch = {
+    ...research,
+    readingCheck: {
+      fiveC: { category: "强化学习", correctness: "基线充分" },
+      sixQuestions: ["假设是否成立？"],
+    },
+  };
+  assert.doesNotMatch(outlineToMarkdown(cachedResearch), /精读核查|强化学习|假设是否成立？/);
 });
 
-test("buildOutlinePrompt includes methodology checks and removes contrasts", () => {
+test("buildOutlinePrompt includes methodology checks and removes contrasts and retired cards", () => {
   const prompt = buildOutlinePrompt({
     title: "Survey Test",
     language: "简体中文",
     text: "<<<PAGE 1>>>\nBody",
   });
   assert.doesNotMatch(prompt, /"contrasts"|contrasts/);
+  for (const retired of ["surveyAudit", "readingList", "readingCheck", "sixQuestions"]) {
+    assert.equal(prompt.includes(retired), false, `prompt should not include ${retired}`);
+  }
   for (const token of [
     "evolves",
     "improves",
@@ -970,10 +948,6 @@ test("buildOutlinePrompt includes methodology checks and removes contrasts", () 
     "集邮",
     "Pautasso",
     "Rule 9",
-    "surveyAudit",
-    "readingList",
-    "readingCheck",
-    "sixQuestions",
     "sectionRef",
     "evidenceType",
     "作者原文",

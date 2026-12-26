@@ -143,15 +143,12 @@ For every node (sections and children when applicable):
 
 If kind == "survey":
 - Apply **5C** (Category, Context, Correctness, Contributions, Clarity), **Fernandez 3 stages** (distinguish true synthesis/taxonomy from stamp-collecting / "集邮" paper listing), and **Pautasso critical checks** (including **Rule 9** on self-citation / perspective bias).
-- Fill top-level "surveyAudit": {"reviewType": "narrative" | "systematic", "searchScope": "years, databases, inclusion/exclusion scope", "biasNote": "Rule 9 self-citation or selection bias check"}.
-- Fill top-level "readingList": 3–8 must-read primary papers cited in the survey: [{"citation": "Author Year — Title", "reason": "why it is foundational/must-read", "priority": "high" | "medium" | "low"}].
 - Between taxonomy branches / sub-branches (and evolution stages), list the important relations:
   type ∈ "evolves" (A develops into B), "improves" (B fixes a weakness of A), "combines" (B merges A with something), "complements" (A and B are complementary paradigms/directions), "tradeoffs" (A and B trade off along an explicit dimension such as granularity or static vs. dynamic), "addresses" (A tackles a challenge B). 3–12 relations.
   Each relation "label" (≤8 characters) must state the driving factor or trade-off dimension; do NOT repeat the target node's title.
 
 If kind == "research":
 - Apply **5C** and **6-question critique**.
-- Fill top-level "readingCheck": {"fiveC": {"category": "...", "context": "...", "correctness": "...", "contributions": "...", "clarity": "..."}, "sixQuestions": ["critical question 1", "..."]} (up to 6 concise critique questions on assumptions, baselines, ablations, generalization, reproducibility, and limits).
 - Set "relations" to [].
 
 ## Style — keep it SHORT (it is a sidebar, not a summary)
@@ -181,12 +178,8 @@ Split the paper's abstract (as printed in the PDF) sentence by sentence into tho
     {"key": "background", "summary": "...", "sectionRef": "I", "evidenceType": "作者原文", "anchors": [{"page": 1, "quote": "...", "comment": "..."}],
      "children": [{"id": "n1", "title": "...", "summary": "...", "period": "2017–2019 (survey evolution only)", "sectionRef": "I.A", "evidenceType": "实验事实", "anchors": [...], "children": [...]}]}
   ],
-  "relations": [{"from": "b1", "to": "b2", "type": "improves", "label": "..."}],
-  "surveyAudit": {"reviewType": "narrative", "searchScope": "...", "biasNote": "..."},
-  "readingList": [{"citation": "...", "reason": "...", "priority": "high"}],
-  "readingCheck": {"fiveC": {"category": "...", "context": "...", "correctness": "...", "contributions": "...", "clarity": "..."}, "sixQuestions": ["..."]}
+  "relations": [{"from": "b1", "to": "b2", "type": "improves", "label": "..."}]
 }
-Include "surveyAudit" and "readingList" only for survey papers; include "readingCheck" only for research papers.
 Give every child a short unique id (e.g. "b1", "b1.2", "s3"); relations refer to these ids. "relations" is [] for research papers.
 
 ## Paper text

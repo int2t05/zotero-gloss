@@ -509,7 +509,7 @@ export class ReaderViewAdapter {
    * 注意：Zotero SDTView 在宿主 resize 时会同时写像素宽度到 `sdt._iframe` 与 `documentElement`，
    * 因此两侧须同步为 `host.clientWidth - px` 以保持正文居中。
    */
-  reserve(reader: any, px: number, right = false): void {
+  reserve(reader: any, px: number): void {
     try {
       const pv = waive(waive(reader?._internalReader)?._primaryView);
       const sdt = getSdtView(reader);
@@ -526,7 +526,6 @@ export class ReaderViewAdapter {
       if (!activeIframe || !host) return;
       const reservePx = px > 0 ? Math.round(px) : 0;
       const want = reservePx > 0 ? `${reservePx}px` : "";
-      const start = right ? "" : want;
       if (sdt && sdtIframe) {
         const hostW = Number(host.clientWidth) || 0;
         const dpr = Number(host.ownerDocument?.defaultView?.devicePixelRatio) || 1;
@@ -534,8 +533,8 @@ export class ReaderViewAdapter {
           hostW > 0 ? `${Math.max(1, Math.floor((hostW - reservePx) * dpr) / dpr)}px` : "";
         const sdtRoot = waive(sdt._iframeDocument)?.documentElement as HTMLElement | undefined;
         let sdtChanged = false;
-        if (sdtIframe.style.marginInlineStart !== start) {
-          sdtIframe.style.marginInlineStart = start;
+        if (sdtIframe.style.marginInlineStart !== want) {
+          sdtIframe.style.marginInlineStart = want;
           sdtChanged = true;
         }
         const wantShrink = reservePx > 0 ? "0" : "";
@@ -569,8 +568,8 @@ export class ReaderViewAdapter {
       }
       if (reservePx > 0) {
         const wantW = `calc(100% - ${want})`;
-        if (activeIframe.style.marginInlineStart !== start)
-          activeIframe.style.marginInlineStart = start;
+        if (activeIframe.style.marginInlineStart !== want)
+          activeIframe.style.marginInlineStart = want;
         if (activeIframe.style.width !== wantW) activeIframe.style.width = wantW;
         if (activeIframe.style.flexShrink !== "0") activeIframe.style.flexShrink = "0";
         const bg = viewerBackground(pv, false);

@@ -7,7 +7,6 @@ import {
   flattenOutline,
   outlineToMarkdown,
   RELATION_LABELS,
-  type FiveCCheck,
   type OutlineAnchor,
   type OutlineNode,
   type OutlineSection,
@@ -33,12 +32,10 @@ export class OutlineTreeView {
   private callbacks: TreeViewCallbacks;
   private _body: HTMLElement;
   private tree: HTMLElement | null = null;
-  private metaBox: HTMLElement | null = null;
   private treeKey = "";
   private outline: PaperOutline | null = null;
   private rows = new Map<string, HTMLElement>();
   private nodeData = new Map<string, OutlineNode>();
-  private openCards = new Set<string>();
   private currentChip: { id: string; index: number } | null = null;
   private arcsRaf = 0;
 
@@ -70,18 +67,15 @@ export class OutlineTreeView {
     if (this.treeKey !== pk || !this.tree) {
       this.currentChip = null;
       this.rows.clear();
-      this.openCards.clear();
       this._body = h(this.doc, "div", { class: "glo-body" });
       this.tree = h(this.doc, "div", { class: "glo-tree" });
-      this.metaBox = h(this.doc, "div", { class: "glo-meta-cards" });
-      this._body.append(this.tree, this.metaBox);
+      this._body.append(this.tree);
       this.treeKey = pk;
     }
     this.nodeData.clear();
     for (const f of flattenOutline(o)) this.nodeData.set(f.node.id, f.node);
     this.tree.classList.toggle("glo-has-arcs", o.relations.length > 0);
     this.reconcileList(pk, this.tree, o.sections, 0, "", "", streaming);
-    this.renderMetaCards(o);
     let arcs = this._body.querySelector(".glo-arcs");
     if (o.relations.length && !arcs) {
       arcs = makeSvgEl(this.doc, "svg", { class: "glo-arcs" });
@@ -101,9 +95,7 @@ export class OutlineTreeView {
     this.currentChip = null;
     this.rows.clear();
     this.nodeData.clear();
-    this.openCards.clear();
     this.tree = null;
-    this.metaBox = null;
     this.treeKey = "";
   }
 
@@ -234,10 +226,8 @@ export class OutlineTreeView {
     this.currentChip = null;
     this.rows.clear();
     this.nodeData.clear();
-    this.openCards.clear();
     this.outline = null;
     this.tree = null;
-    this.metaBox = null;
     this.treeKey = "";
   }
 
@@ -426,113 +416,6 @@ export class OutlineTreeView {
         this.reveal(r.partner.id);
       });
       box.append(chip);
-    }
-  }
-
-  /** 在脉络树下方原地渲染综述核查卡、必读原文献清单与研究精读核查卡。 */
-  private renderMetaCards(o: PaperOutline): void {
-    const box = this.metaBox;
-    if (!box) return;
-    const doc = this.doc;
-    const sig = JSON.stringify([
-      o.surveyAudit ?? null,
-      o.readingList ?? null,
-      o.readingCheck ?? null,
-    ]);
-    if (box.getAttribute("data-sig") === sig) return;
-    box.setAttribute("data-sig", sig);
-    box.textContent = "";
-
-    const buildCard = (
-      cardKey: string,
-      extraClass: string,
-      heading: string,
-      content: HTMLElement,
-    ) => {
-      const card = h(doc, "div", { class: `glo-meta-card ${extraClass}` });
-      if (this.openCards.has(cardKey)) card.classList.add("glo-meta-open");
-      const head = h(doc, "button", { type: "button", class: "glo-meta-head" }, [
-        h(doc, "span", { class: "glo-meta-chevron", text: "›" }),
-        h(doc, "span", { class: "glo-meta-title", text: heading }),
-      ]);
-      head.addEventListener("click", () => {
-        const next = !card.classList.contains("glo-meta-open");
-        card.classList.toggle("glo-meta-open", next);
-        if (next) this.openCards.add(cardKey);
-        else this.openCards.delete(cardKey);
-      });
-      card.append(head, content);
-      return card;
-    };
-
-    const appendKv = (parent: HTMLElement, label: string, value: string) => {
-      parent.append(
-        h(doc, "div", { class: "glo-meta-kv" }, [
-          h(doc, "span", { class: "glo-meta-label", text: label }),
-          h(doc, "span", { class: "glo-meta-value", text: value }),
-        ]),
-      );
-    };
-
-    if (o.surveyAudit) {
-      const body = h(doc, "div", { class: "glo-meta-body" });
-      appendKv(
-        body,
-        "综述类型",
-        o.surveyAudit.reviewType === "systematic" ? "系统综述" : "叙述性综述",
-      );
-      if (o.surveyAudit.searchScope) appendKv(body, "检索口径", o.surveyAudit.searchScope);
-      if (o.surveyAudit.biasNote) appendKv(body, "自引/局限提示", o.surveyAudit.biasNote);
-      box.append(buildCard("surveyAudit", "glo-meta-audit", "综述方法学核查", body));
-    }
-
-    if (o.readingList?.length) {
-      const body = h(doc, "div", { class: "glo-meta-body" });
-      const list = h(doc, "div", { class: "glo-meta-list" });
-      const priorityLabels = { high: "高", medium: "中", low: "低" } as const;
-      for (const item of o.readingList) {
-        list.append(
-          h(doc, "div", { class: "glo-meta-item" }, [
-            h(doc, "div", { class: "glo-meta-item-head" }, [
-              h(doc, "span", {
-                class: "glo-priority",
-                text: priorityLabels[item.priority],
-              }),
-              h(doc, "span", { class: "glo-meta-cite", text: item.citation }),
-            ]),
-            h(doc, "div", { class: "glo-meta-reason", text: item.reason }),
-          ]),
-        );
-      }
-      body.append(list);
-      box.append(
-        buildCard("readingList", "glo-meta-reading", `必读原文献 (${o.readingList.length})`, body),
-      );
-    }
-
-    if (o.readingCheck) {
-      const body = h(doc, "div", { class: "glo-meta-body" });
-      const labels: Array<[keyof FiveCCheck, string]> = [
-        ["category", "分类"],
-        ["context", "背景"],
-        ["correctness", "正确性"],
-        ["contributions", "贡献"],
-        ["clarity", "清晰度"],
-      ];
-      for (const [key, label] of labels) {
-        const val = o.readingCheck.fiveC[key];
-        if (val) appendKv(body, label, val);
-      }
-      if (o.readingCheck.sixQuestions.length) {
-        const qList = h(doc, "div", { class: "glo-meta-questions" }, [
-          h(doc, "div", { class: "glo-meta-label", text: "六问核查" }),
-        ]);
-        for (const q of o.readingCheck.sixQuestions) {
-          qList.append(h(doc, "div", { class: "glo-meta-q", text: `· ${q}` }));
-        }
-        body.append(qList);
-      }
-      box.append(buildCard("readingCheck", "glo-meta-check", "精读核查", body));
     }
   }
 
