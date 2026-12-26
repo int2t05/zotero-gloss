@@ -88,9 +88,6 @@ const ANY_RATCHET = new Map([
   ["src/web/mermaid.ts", 5],
   ["src/web/quick.tsx", 5],
   ["src/web/session-hooks.ts", 15],
-  ["src/web/settings.tsx", 22],
-  ["src/web/settings/ReadingSection.tsx", 4],
-  ["src/web/settings/WorkspaceSection.tsx", 3],
   ["src/web/settings/controls.tsx", 4],
 ]);
 

@@ -1,9 +1,18 @@
 /**
  * 设置页基础控件与格式化/列表解析辅助函数。
  */
+import type { Settings } from "../../core/platform/config";
 import type { DropdownOption } from "../ui";
 
+export type SettingsGroup = "models" | "chat" | "outline" | "annotation" | "external" | "local";
+export type SetSetting = <K extends keyof Settings>(key: K, value: Settings[K]) => void;
 export type Status = { ok: boolean; text: string } | null;
+
+export function errText(e: unknown): string {
+  if (e instanceof Error) return e.message;
+  if (e && typeof e === "object" && "message" in e && e.message) return String(e.message);
+  return String(e);
+}
 
 export function Field({ label, hint, children }: { label: string; hint?: any; children: any }) {
   return (

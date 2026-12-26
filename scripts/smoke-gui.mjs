@@ -1038,7 +1038,7 @@ async function main() {
               port,
               `
           const doc=Services.wm.getMostRecentWindow("gloss:settings")?.document;
-          const tab=Array.from(doc?.querySelectorAll("nav button")||[]).find(el=>el.textContent==="高级");
+          const tab=Array.from(doc?.querySelectorAll("nav button")||[]).find(el=>el.textContent==="本机工具与工作区");
           if (!tab) return false;
           if(tab.getAttribute("aria-pressed")!=="true"){tab.click();return false}
           const box=doc.querySelector("#local-tools");
@@ -1047,7 +1047,7 @@ async function main() {
           return box.querySelector("input").checked===false && box.querySelector("textarea").value==="" && box.textContent.includes("发送给模型");
         `,
             ),
-          { timeoutMs: 15000, intervalMs: 300, label: "高级设置本机工具默认关闭及授权提示" },
+          { timeoutMs: 15000, intervalMs: 300, label: "本机工具与工作区设置默认关闭及授权提示" },
         );
         await sleep(250);
         const file = "06-local-tools.png";
@@ -1121,9 +1121,13 @@ async function main() {
             const labels = group => Array.from(preview.querySelectorAll('[data-group="' + group + '"] button'))
               .filter(el => el.getBoundingClientRect().width > 0).map(el => el.textContent.trim());
             const style = w.getComputedStyle(tab);
+            const nav = app.querySelector("nav");
+            const navLabels = Array.from(app.querySelectorAll("nav button")).map(el => el.textContent.trim());
+            const navOverflow = nav ? nav.scrollWidth > nav.clientWidth + 1 : true;
             return {
               color: style.color, background: style.backgroundColor,
               title: w.document.title, sections: app.querySelectorAll("section").length,
+              navLabels, navOverflow,
               primary: labels("primary"), more: labels("more"),
             };
           `,
@@ -1140,6 +1144,19 @@ async function main() {
           titleContains: "Gloss 设置",
         });
 
+        const expectedGroups = [
+          "模型与引擎",
+          "对话与记忆",
+          "文章脉络",
+          "划词与批注",
+          "外部增强",
+          "本机工具与工作区",
+        ];
+        if (JSON.stringify(settingsInfo.navLabels) !== JSON.stringify(expectedGroups))
+          throw new Error(`设置分组异常：${JSON.stringify(settingsInfo.navLabels)}`);
+        if (settingsInfo.navOverflow) throw new Error("设置分组导航出现横向溢出");
+        if (settingsInfo.sections !== 11)
+          throw new Error(`设置分区数量异常：期望 11，实际 ${settingsInfo.sections}`);
         const { color, background } = settingsInfo;
         if (background === "rgba(0, 0, 0, 0)" || color === background)
           throw new Error(`划词与批注分组激活态不可辨识，文字 ${color}，背景 ${background}`);
@@ -1149,8 +1166,55 @@ async function main() {
               `划词按钮不一致（${group}），设置页 ${settingsInfo[group]}，浮条 ${selectionLabels[group]}`,
             );
         }
+        const navCheck = await zoteroEval(
+          port,
+          `
+          const w = Services.wm.getMostRecentWindow("gloss:settings");
+          const app = w.document.getElementById("app");
+          const tick = () => new Promise((r) => w.setTimeout(r, 40));
+          const expected = {
+            "模型与引擎": ["模型来源", "模型分配"],
+            "对话与记忆": ["对话与回答"],
+            "文章脉络": ["文章脉络"],
+            "划词与批注": ["批注与颜色", "划词操作"],
+            "外部增强": ["MinerU · PDF 解析增强", "联网增强 MCP", "网络搜索"],
+            "本机工具与工作区": ["内置 pi · 本机文件工具", "CLI 工作区"],
+          };
+          const buttons = Array.from(app.querySelectorAll("nav button"));
+          const seen = {};
+          for (const btn of buttons) {
+            const label = btn.textContent.trim();
+            btn.click();
+            await tick();
+            const headings = Array.from(app.querySelectorAll("section"))
+              .filter((el) => !el.hidden)
+              .map((el) => el.querySelector("h2")?.textContent?.replace(/（待保存）$/, "").trim());
+            seen[label] = headings;
+          }
+          const search = app.querySelector('nav input[type="search"]');
+          const setter = Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype, "value").set;
+          setter.call(search, "MinerU");
+          search.dispatchEvent(new w.Event("input", { bubbles: true }));
+          await tick();
+          const filteredHeadings = Array.from(app.querySelectorAll("section"))
+            .filter((el) => !el.hidden && !el.classList.contains("filtered"))
+            .map((el) => el.querySelector("h2")?.textContent?.trim());
+          setter.call(search, "");
+          search.dispatchEvent(new w.Event("input", { bubbles: true }));
+          await tick();
+          return { expected, seen, filteredHeadings };
+        `,
+        );
+        for (const [label, exp] of Object.entries(navCheck.expected)) {
+          if (JSON.stringify(navCheck.seen[label]) !== JSON.stringify(exp))
+            throw new Error(
+              `分组「${label}」标题不匹配：期望 ${JSON.stringify(exp)}，实际 ${JSON.stringify(navCheck.seen[label])}`,
+            );
+        }
+        if (JSON.stringify(navCheck.filteredHeadings) !== JSON.stringify(["MinerU · PDF 解析增强"]))
+          throw new Error(`设置搜索过滤 MinerU 异常：${JSON.stringify(navCheck.filteredHeadings)}`);
         return {
-          detail: `"${settingsInfo.title}" · ${settingsInfo.sections} 个设置分区`,
+          detail: `"${settingsInfo.title}" · 6 组切换与搜索通过 · ${settingsInfo.sections} 个设置分区`,
           screenshot: file,
           imageStats: stats,
         };
@@ -1177,7 +1241,7 @@ async function main() {
               const section = w?.document.querySelector("#web-mcp");
               if (!section) return false;
               if (section.hidden) {
-                Array.from(w.document.querySelectorAll("nav button")).find(el => el.textContent === "网络搜索").click();
+                Array.from(w.document.querySelectorAll("nav button")).find(el => el.textContent === "外部增强").click();
                 return false;
               }
               return !!section.getBoundingClientRect().width;
@@ -1259,7 +1323,7 @@ async function main() {
             const section = w?.document.querySelector("[data-mineru]");
             if (!section) return false;
             if (!section.getBoundingClientRect().width) {
-              Array.from(w.document.querySelectorAll("nav button")).find(el => el.textContent === "阅读")?.click();
+              Array.from(w.document.querySelectorAll("nav button")).find(el => el.textContent === "外部增强")?.click();
               return false;
             }
             const checks = section.querySelectorAll('input[type="checkbox"]');

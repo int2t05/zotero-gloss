@@ -109,8 +109,8 @@ test("空配置回退默认翻译，过滤后无有效操作仍能使用固定�
 });
 
 test("设置预览与保存重开后的划词浮条一致，过滤为空时只展示固定操作", async () => {
-  const { ReadingSection } = await bundleAndImport(
-    "src/web/settings/ReadingSection.tsx",
+  const { SelectionSection } = await bundleAndImport(
+    "src/web/settings/SelectionSection.tsx",
     new Map(),
     { jsx: true },
   );
@@ -134,12 +134,12 @@ test("设置预览与保存重开后的划词浮条一致，过滤为空时只�
       visit(node.props.children, row);
     }
     visit(
-      ReadingSection({
-        settings: {},
-        palette: {},
-        group: "划词与批注",
+      SelectionSection({
+        group: "annotation",
         query: "",
         actions,
+        set: () => {},
+        setAction: () => {},
         reset: (group: string) => {
           resetGroup = group;
         },

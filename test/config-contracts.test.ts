@@ -147,7 +147,7 @@ function createSettingsAppHarness(initial: Record<string, any>) {
   const depsEqual = (a?: any[], b?: any[]) =>
     !!a && !!b && a.length === b.length && a.every((v, i) => Object.is(v, b[i]));
 
-  /** 递归展开最小 vnode 树，使函数子组件（如 ReadingSection）得以收到 props。 */
+  /** 递归展开最小 vnode 树，使函数子组件（如 ChatSection）得以收到 props。 */
   function walkVNode(node: any) {
     if (!node || typeof node !== "object") return;
     if (Array.isArray(node)) {
@@ -206,7 +206,7 @@ function createSettingsAppHarness(initial: Record<string, any>) {
         states.push(typeof init === "function" ? init() : init);
       }
       const setState = (val: any) => {
-        if (idx === 3) statusUpdates++;
+        if (idx === 2) statusUpdates++;
         const next = typeof val === "function" ? val(states[idx]) : val;
         if (!Object.is(states[idx], next)) {
           states[idx] = next;
@@ -311,17 +311,25 @@ function createSettingsAppHarness(initial: Record<string, any>) {
       `
       export const Field = () => null;
       export const Toggle = () => null;
+      export const errText = (e) => String(e);
       export const modelOptions = () => [];
       export const parseJsonList = () => [];
       export const splitIds = () => [];
     `,
     ],
+    ["./settings/ModelsSection", "export const ModelsSection = () => null;"],
     [
-      "./settings/ReadingSection",
-      `export const ReadingSection = (props) => { globalThis.__glossSettingsHarness.setReadingProps(props); return null; };`,
+      "./settings/ChatSection",
+      `export const ChatSection = (props) => { globalThis.__glossSettingsHarness.setReadingProps(props); return null; };`,
     ],
+    ["./settings/OutlineSection", "export const OutlineSection = () => null;"],
+    ["./settings/AnnotationSection", "export const AnnotationSection = () => null;"],
+    ["./settings/SelectionSection", "export const SelectionSection = () => null;"],
     ["./settings/MinerSection", "export const MinerSection = () => null;"],
-    ["./settings/WorkspaceSection", `export const WorkspaceSection = () => null;`],
+    ["./settings/WebMcpSection", "export const WebMcpSection = () => null;"],
+    ["./settings/WebSearchSection", "export const WebSearchSection = () => null;"],
+    ["./settings/LocalToolsSection", "export const LocalToolsSection = () => null;"],
+    ["./settings/WorkspaceSection", "export const WorkspaceSection = () => null;"],
   ]);
 
   const restore = () => {
