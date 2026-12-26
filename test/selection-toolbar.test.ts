@@ -4,6 +4,7 @@ import { bundleAndImport } from "./helpers/stub-bundle.ts";
 
 class ElementStub extends EventTarget {
   static focused: ElementStub | undefined;
+  static focusVisible: boolean | undefined;
   style = { cssText: "" };
   dataset: Record<string, string> = {};
   children: ElementStub[] = [];
@@ -37,11 +38,13 @@ class ElementStub extends EventTarget {
   querySelector() {
     return this.children[0];
   }
-  focus() {
+  focus(how?: { focusVisible?: boolean }) {
     ElementStub.focused = this;
+    ElementStub.focusVisible = how?.focusVisible;
   }
-  click() {
-    this.dispatchEvent(new Event("click"));
+  /** detail 与浏览器一致：键盘触发为 0，鼠标单击为 1。 */
+  click(detail = 0) {
+    this.dispatchEvent(Object.assign(new Event("click"), { detail }));
   }
   labels() {
     return this.children.map((b) => b.textContent);
@@ -154,16 +157,35 @@ test("已有标签建议的悬停提示给出完整名称，点选追加到标�
   assert.equal(root.get("标签，逗号分隔").value, `${long}, 作者原文`);
 });
 
-test("按住按钮时标记按下态并保留原选区，松开或移出即清除", async () => {
+test("按住主键时标记按下态，松开或移出即清除；任何键按下都保留原选区", async () => {
   const { root } = await popup();
-  const button = root.get("批注");
-  for (const end of ["mouseup", "mouseleave"]) {
-    const down = new Event("mousedown", { cancelable: true });
-    button.dispatchEvent(down);
+  const target = root.get("批注");
+  const press = (button: number) => {
+    const down = Object.assign(new Event("mousedown", { cancelable: true }), { button });
+    target.dispatchEvent(down);
     assert.equal(down.defaultPrevented, true);
-    assert.equal(button.attributes.has("data-pressed"), true);
-    button.dispatchEvent(new Event(end));
-    assert.equal(button.attributes.has("data-pressed"), false);
+    return target.attributes.has("data-pressed");
+  };
+  for (const end of ["mouseup", "mouseleave"]) {
+    assert.equal(press(0), true);
+    target.dispatchEvent(new Event(end));
+    assert.equal(target.attributes.has("data-pressed"), false);
+  }
+  assert.equal(press(2), false);
+});
+
+test("切换「更多」与「返回」后焦点跟到新行，仅键盘触发时显示焦点环", async () => {
+  const { root, more } = await popup();
+  for (const [detail, visible] of [
+    [0, true],
+    [1, false],
+  ] as const) {
+    root.get("更多").click(detail);
+    assert.equal(ElementStub.focused, more.children[0]);
+    assert.equal(ElementStub.focusVisible, visible);
+    root.get("返回").click(detail);
+    assert.equal(ElementStub.focused, root.get("更多"));
+    assert.equal(ElementStub.focusVisible, visible);
   }
 });
 

@@ -225,7 +225,7 @@ export function registerReaderHooks(host: ReaderHookHost): void {
         // 鼠标按下时保留阅读器原选区，避免弹窗先于 click 关闭。
         b.addEventListener("mousedown", (e: MouseEvent) => {
           e.preventDefault();
-          b.toggleAttribute("data-pressed", true);
+          if (e.button === 0) b.toggleAttribute("data-pressed", true);
         });
         for (const end of ["mouseup", "mouseleave"]) {
           b.addEventListener(end, () => b.toggleAttribute("data-pressed", false));
@@ -341,8 +341,11 @@ export function registerReaderHooks(host: ReaderHookHost): void {
       let options: HTMLButtonElement;
       // 切换行后须把焦点留在浮条内以接收 Escape，仅键盘触发（detail 为 0）时显示焦点环。
       const focusAfter = (e: MouseEvent, target: HTMLElement | null) => {
-        const how = { preventScroll: true, focusVisible: e.detail === 0 };
-        target?.focus(how);
+        const focusOptions: FocusOptions & { focusVisible: boolean } = {
+          preventScroll: true,
+          focusVisible: e.detail === 0,
+        };
+        target?.focus(focusOptions);
       };
       const commands = {
         ask: () => host.runQuickAction(reader, "ask", sel, anchorRect(reader, wrap)),
