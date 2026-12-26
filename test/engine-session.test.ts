@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { bundleAndImport } from "./helpers/stub-bundle.ts";
 
-test("双引擎同路线复用，跨路线保留历史且只转发当前引擎的事件", async () => {
+test("双引擎同路线复用，跨路线保留历史，只转发当前引擎的事件且不向 Codex 用户消息拼接记忆", async () => {
   const stubs = new Map<string, string>([
     [
       "@earendil-works/pi-agent-core",
@@ -29,11 +29,12 @@ test("双引擎同路线复用，跨路线保留历史且只转发当前引擎�
     [
       "../llm",
       `
-      export const isCliModel = id => id.startsWith("codex:");
+      export const isCliModel = id => id.includes(":");
       export const streamFn = async () => {};
       export const clampThinking = (_, level) => level;
       `,
     ],
+    ["../memory", `export const readPromptMemory = async () => "【论文记忆】";`],
     ["../vision", "export const modelSupportsImages = () => false;"],
     ["../config", "export const getSettings = () => ({ cliAgyCatalog: '[]' });"],
     ["../prompts", "export const buildCliSystemPrompt = text => text;"],
@@ -41,7 +42,7 @@ test("双引擎同路线复用，跨路线保留历史且只转发当前引擎�
       "./workspace",
       `
       const sessions = new Map();
-      export const ensurePaperWorkspace = async () => "/paper";
+      export const ensurePaperWorkspace = async (_,system) => {if(system.includes("论文记忆"))throw new Error("记忆泄漏到工作区");return "/paper";};
       export const getCliState = async id => sessions.get(id);
       export const setCliState = async (id, state) => sessions.set(id, state);
       export const saveAttachment = async () => "/paper/image.png";
@@ -51,6 +52,9 @@ test("双引擎同路线复用，跨路线保留历史且只转发当前引擎�
       "./runner",
       `
       export async function runCliTurn(provider, spec, { onEvent }) {
+        if(spec.prompt.includes("【论文记忆】"))throw new Error("用户消息不应包含记忆");
+        const expected = provider === "claude-code" ? "精读论文【论文记忆】" : "精读论文";
+        if(spec.systemPrompt!==expected)throw new Error("CLI 系统提示错误");
         const text = spec.resumeId || "首次回答";
         onEvent({ type: "text", delta: text });
         return { ok: true, aborted: false, text, sessionId: "native-1" };
@@ -120,6 +124,13 @@ test("双引擎同路线复用，跨路线保留历史且只转发当前引擎�
   assert.equal(cli.state.messages.at(-1).content[0].text, "native-1");
   assert.deepEqual(events, ["agent_start", "agent_end"]);
 
+  for (const model of ["agy:model", "claude-code:model"]) {
+    session.setModel({ id: model }, "low");
+    await cli.prompt("切换模型");
+    assert.equal(cli.state.messages.at(-1).content[0].text, "首次回答");
+    await cli.prompt("继续");
+    assert.equal(cli.state.messages.at(-1).content[0].text, "native-1");
+  }
   const transcript = structuredClone(cli.state.messages);
   session.setModel({ id: "deepseek-flash" }, "low");
   const active = session.current;
