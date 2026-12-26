@@ -1,3 +1,4 @@
+import { Agent } from "@earendil-works/pi-agent-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { bundleAndImport } from "./helpers/stub-bundle.ts";
@@ -61,11 +62,12 @@ test("双引擎同路线复用，跨路线保留历史且只转发当前引擎�
   });
   const events: string[] = [];
   const history = [{ role: "user", content: "已有问题", timestamp: 1 }];
+  let enabled = false;
   const session = new EngineSession({
     sessionId: "s1",
     paper: { libraryID: 1, itemKey: "PAPER1" },
     systemPrompt: "精读论文",
-    tools: [],
+    tools: { cli: () => [], pi: () => (enabled ? [{ name: "read" }] : []) },
     messages: [...history],
     model: { id: "deepseek-flash" },
     thinkingLevel: "low",
@@ -78,7 +80,16 @@ test("双引擎同路线复用，跨路线保留历史且只转发当前引擎�
   assert.equal(session.supportsImages, false);
   assert.deepEqual(api.state.messages, history);
   assert.equal(api.state.model.id, "deepseek-flash");
+  assert.deepEqual(api.state.tools, []);
+  enabled = true;
   session.setModel({ id: "deepseek-pro" }, "high");
+  assert.deepEqual(api.state.tools, [{ name: "read" }]);
+  enabled = false;
+  session.refreshTools();
+  assert.deepEqual(api.state.tools, []);
+  enabled = true;
+  session.refreshTools();
+  assert.deepEqual(api.state.tools, [{ name: "read" }]);
   assert.equal(session.current, api);
   assert.equal(api.state.model.id, "deepseek-pro");
   assert.equal(api.state.thinkingLevel, "high");
@@ -87,6 +98,7 @@ test("双引擎同路线复用，跨路线保留历史且只转发当前引擎�
 
   session.setModel({ id: "codex:gpt-5" }, "low");
   const cli = session.current;
+  assert.deepEqual(cli.state.tools, []);
   assert.equal(session.supportsImages, true);
   assert.notEqual(cli, api);
   assert.deepEqual([...cli.state.messages], [...history, { role: "user", content: "追问" }]);
@@ -99,6 +111,8 @@ test("双引擎同路线复用，跨路线保留历史且只转发当前引擎�
 
   session.setModel({ id: "codex:gpt-5-mini" }, "medium");
   assert.equal(session.current, cli);
+  session.refreshTools();
+  assert.deepEqual(cli.state.tools, []);
   assert.equal(cli.state.model.id, "codex:gpt-5-mini");
   events.length = 0;
   await cli.prompt("第二轮");
@@ -108,6 +122,7 @@ test("双引擎同路线复用，跨路线保留历史且只转发当前引擎�
   const transcript = structuredClone(cli.state.messages);
   session.setModel({ id: "deepseek-flash" }, "low");
   const active = session.current;
+  assert.deepEqual(active.state.tools, [{ name: "read" }]);
   assert.equal(session.supportsImages, false);
   assert.notEqual(active, cli);
   assert.deepEqual(active.state.messages, transcript);
@@ -120,4 +135,81 @@ test("双引擎同路线复用，跨路线保留历史且只转发当前引擎�
   events.length = 0;
   await active.prompt("关闭后的事件");
   assert.deepEqual(events, []);
+});
+
+test("pi 运行中撤权会终止当前快照，下一次请求不包含已撤销目录", async () => {
+  const calls: string[][] = [];
+  const signals: AbortSignal[] = [];
+  Object.assign(globalThis, {
+    __agent: Agent,
+    __stream: (
+      _: unknown,
+      ctx: { messages: { toolsAdded?: { description: string }[] }[] },
+      opts: { signal: AbortSignal },
+    ) => {
+      signals.push(opts.signal);
+      calls.push(ctx.messages.flatMap((m) => m.toolsAdded?.map((t) => t.description) ?? []));
+      const first = calls.length === 1;
+      return {
+        async *[Symbol.asyncIterator]() {},
+        result: async () => ({
+          role: "assistant",
+          content: first
+            ? [{ type: "toolCall", id: "t", name: "read", arguments: {} }]
+            : [{ type: "text", text: "ok" }],
+          stopReason: first ? "toolUse" : "stop",
+          timestamp: 1,
+        }),
+      };
+    },
+  });
+  const { EngineSession } = await bundleAndImport(
+    "src/core/agents/engine-session.ts",
+    new Map([
+      ["@earendil-works/pi-agent-core", "export const Agent=globalThis.__agent"],
+      [
+        "../llm",
+        "export const streamFn=globalThis.__stream; export const isCliModel=()=>false; export const clampThinking=(_,l)=>l;",
+      ],
+      ["../vision", "export const modelSupportsImages=()=>false;"],
+      ["./engine", "export class CliAgentEngine{}"],
+    ]),
+  );
+  let enabled = true;
+  const session = new EngineSession({
+    sessionId: "s2",
+    paper: { libraryID: 1, itemKey: "PAPER1" },
+    systemPrompt: "test",
+    messages: [],
+    model: { id: "api" },
+    thinkingLevel: "low",
+    tools: {
+      cli: () => [],
+      pi: () =>
+        enabled
+          ? [
+              {
+                name: "read",
+                label: "read",
+                description: "/private",
+                parameters: { type: "object", properties: {} },
+                execute: async () => ({ content: [], details: {} }),
+              },
+            ]
+          : [],
+    },
+    onEvent: ({ type }: { type: string }) => {
+      if (type === "tool_execution_end") {
+        enabled = false;
+        session.refreshTools();
+      }
+    },
+  });
+  await session.current.prompt("read");
+  assert.equal(enabled, false);
+  assert.equal(signals[0]?.aborted, true);
+  assert.deepEqual(calls, [["/private"]]);
+  await session.current.prompt("retry");
+  assert.deepEqual(calls, [["/private"], []]);
+  session.dispose();
 });

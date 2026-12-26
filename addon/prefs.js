@@ -45,6 +45,8 @@ pref("extensions.gloss.deepseekCatalog", "");
 pref("extensions.gloss.cliAgyCatalog", "");
 pref("extensions.gloss.cliIsolateConfig", true);
 pref("extensions.gloss.cliAgyMode", "auto");
+pref("extensions.gloss.localToolRoots", "");
+pref("extensions.gloss.localToolsEnabled", false);
 pref("extensions.gloss.cliWorkspaceRoot", "");
 pref("extensions.gloss.quickActions", "");
 pref("extensions.gloss.panelState", "");

@@ -5,6 +5,7 @@ import { paperTools } from "./paper-tools";
 import { visionTools } from "./vision-tools";
 import { webTools } from "./web-tools";
 
+export { localTools } from "./local-tools";
 export type { ToolContext } from "./common";
 
 export type Toolset = (ctx: ToolContext) => readonly Tool[];

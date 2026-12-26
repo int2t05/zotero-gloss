@@ -41,6 +41,8 @@ describe("config.ts 默认值与无效值回退契约", () => {
       assert.equal(s.minerEnabled, false);
       assert.equal(s.minerAuto, false);
       assert.equal(s.apiKey, "");
+      assert.equal(s.localToolsEnabled, false);
+      assert.equal(s.localToolRoots, "");
       assert.equal(s.baseUrl, "https://api.deepseek.com");
       assert.equal(s.maxReadChars, 8000);
       assert.deepEqual(s.quickActions, cfg.DEFAULT_QUICK_ACTIONS);

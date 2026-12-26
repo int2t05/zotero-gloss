@@ -1029,6 +1029,74 @@ async function main() {
     });
 
     // 6. 打开独立设置窗口
+    await runScenario("06-local-tools", "本机工具默认关闭", async () => {
+      await zoteroEval(port, "addon.openSettings();");
+      try {
+        await waitFor(
+          () =>
+            zoteroEval(
+              port,
+              `
+          const doc=Services.wm.getMostRecentWindow("gloss:settings")?.document;
+          const tab=Array.from(doc?.querySelectorAll("nav button")||[]).find(el=>el.textContent==="高级");
+          if (!tab) return false;
+          if(tab.getAttribute("aria-pressed")!=="true"){tab.click();return false}
+          const box=doc.querySelector("#local-tools");
+          if(!box?.getBoundingClientRect().width)return false;
+          box.scrollIntoView({block:"center",behavior:"instant"});
+          return box.querySelector("input").checked===false && box.querySelector("textarea").value==="" && box.textContent.includes("发送给模型");
+        `,
+            ),
+          { timeoutMs: 15000, intervalMs: 300, label: "高级设置本机工具默认关闭及授权提示" },
+        );
+        await sleep(250);
+        const file = "06-local-tools.png";
+        const stats = captureWindow({
+          captureScript,
+          display: xvfb?.display,
+          pid: child.pid,
+          outPath: path.join(outDir, file),
+          titleContains: "Gloss 设置",
+        });
+        return { detail: "未启用，授权目录为空", screenshot: file, imageStats: stats };
+      } finally {
+        await zoteroEval(port, 'Services.wm.getMostRecentWindow("gloss:settings")?.close();');
+      }
+    });
+
+    if (process.platform === "linux") {
+      await runScenario("06-local-read", "pi 本机读取与撤权", async () => {
+        const root = await mkdtemp(path.join(tmpRoot, "local-"));
+        const file = path.join(root, "sample.txt");
+        await writeFile(file, "只读样本", "utf8");
+        const ok = await zoteroEval(
+          port,
+          `
+          const ref = {libraryID: ${JSON.stringify(createdItem.libraryID)},itemKey: ${JSON.stringify(createdItem.itemKey)}};
+          const rt=await addon.sessions.open(await addon.sessions.activeSessionId(ref,true));
+          const find=()=>rt.agent.state.tools.find(t=>t.name==="read");
+          if(find())throw new Error("默认暴露了本机工具");
+          const params={path:${JSON.stringify(file)}};
+          let read;
+          try {
+            addon.saveSettings({localToolRoots:${JSON.stringify(root)},localToolsEnabled:true});
+            read=find();
+            if(!read)throw new Error("授权后没有注册 read");
+            const result=await read.execute("smoke",params);
+            if(result.content[0]?.text!=="只读样本")throw new Error("未读到授权样本");
+          }finally{
+            addon.saveSettings({localToolsEnabled:false,localToolRoots:""});
+          }
+          if(find())throw new Error("撤权后仍暴露 read");
+          try{await read.execute("revoked",params)}catch{return true}
+          return false;
+        `,
+        );
+        if (!ok) throw new Error("撤权后仍可调用旧工具");
+        return { detail: "授权读取临时文件成功，撤权后旧工具不可用" };
+      });
+    }
+
     await runScenario("06-settings-window", "独立设置窗口", async () => {
       await zoteroEval(port, "addon.openSettings();");
       try {

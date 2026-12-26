@@ -68,6 +68,8 @@ export interface Settings {
   cliIsolateConfig: boolean;
   /** Antigravity execution mode ("auto" lets it call tools without prompts; "" = CLI default). */
   cliAgyMode: string;
+  localToolRoots: string;
+  localToolsEnabled: boolean;
   /** Workspace root for CLI agents ("" = <Zotero data dir>/gloss). */
   cliWorkspaceRoot: string;
 }
@@ -121,6 +123,8 @@ const DEFAULTS: Omit<Settings, "quickActions"> = {
   cliAgyCatalog: "",
   cliIsolateConfig: true,
   cliAgyMode: "auto",
+  localToolRoots: "",
+  localToolsEnabled: false,
   cliWorkspaceRoot: "",
 };
 

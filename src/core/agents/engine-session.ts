@@ -16,7 +16,7 @@ interface EngineContext {
   sessionId: string;
   paper: PaperRef;
   systemPrompt: string | (() => string);
-  tools: Tool[];
+  tools: Record<"pi" | "cli", () => Tool[]>;
   onEvent: (event: AgentEvent) => void;
 }
 
@@ -56,6 +56,23 @@ export class EngineSession {
     }
     state.model = model;
     state.thinkingLevel = level;
+    this.refreshTools();
+  }
+
+  refreshTools(): void {
+    const state = this.engine.state;
+    if (isCliModel(state.model.id)) return;
+    const next = this.context.tools.pi();
+    const retained = (tool: { name: string; description: string }) =>
+      next.some((t) => t.name === tool.name && t.description === tool.description);
+    const revoked = state.tools.some((t) => !retained(t));
+    state.tools = next;
+    if (!revoked) return;
+    // pi 会复制每次执行的工具快照，并把声明（含路径）写入系统消息。
+    if (state.isStreaming) this.engine.abort();
+    state.messages = state.messages.map((m) =>
+      m.role === "system" && m.toolsAdded ? { ...m, toolsAdded: m.toolsAdded.filter(retained) } : m,
+    );
   }
 
   refreshPrompt(): void {
@@ -74,15 +91,25 @@ export class EngineSession {
 
   private create(model: Model<Api>, level: string, messages: AgentMessage[]): AgentEngine {
     const { sessionId, paper, systemPrompt, tools } = this.context;
+    const cli = isCliModel(model.id);
     const initialState = {
       systemPrompt: typeof systemPrompt === "function" ? systemPrompt() : systemPrompt,
       model,
       thinkingLevel: level as ThinkingLevel,
-      tools,
+      tools: cli ? tools.cli() : tools.pi(),
       messages,
     };
-    if (isCliModel(model.id)) return new CliAgentEngine(sessionId, paper, initialState);
-    return new Agent({ initialState, streamFn, sessionId, toolExecution: "parallel" });
+    if (cli) return new CliAgentEngine(sessionId, paper, initialState);
+    return new Agent({
+      initialState,
+      streamFn: (model, ctx, options) => {
+        // 同轮工具执行结束后，pi 仍可能尝试发出下一次请求。
+        if (options?.signal?.aborted) throw new Error("请求已取消");
+        return streamFn(model, ctx, options);
+      },
+      sessionId,
+      toolExecution: "parallel",
+    });
   }
 
   dispose(): void {
