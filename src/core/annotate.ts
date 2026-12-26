@@ -290,7 +290,9 @@ export async function saveImageAnnotation(
   comment: string,
 ): Promise<string> {
   if (!img.rect || img.rect.length < 4 || !img.pageView || img.pageView.length < 4) {
-    throw new Error("阅读模式自由截图无法直接保存为 PDF 图片批注，可直接用于 AI 提问或复制回答");
+    throw new Error(
+      "当前截图缺少有效 PDF 区域信息，无法直接保存为 PDF 图片批注，可直接用于 AI 提问或复制回答",
+    );
   }
   const settings = getSettings();
   const top = Math.max(0, Math.floor((img.pageView[3] ?? 0) - (img.rect[3] ?? 0)));

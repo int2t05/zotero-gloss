@@ -123,63 +123,21 @@ describe("paper.getPaperText inflight deduplication", () => {
   });
 });
 
-describe("sdt-formulas source registry", () => {
-  it("prioritizes registered formula source and falls back to native data-ref-path", async () => {
-    const mod = await loadBundledModule("src/core/ui/sdt-formulas.ts", {
-      "../vision": `export const renderRegion = async () => { throw new Error("not used"); };`,
-      "../reader-utils": `export const getPrimaryView = () => null; export const waive = (x) => x;`,
+describe("region-select PDF-only guard", () => {
+  it("rejects region selection when reader is in Zotero reading mode", async () => {
+    const mod = await loadBundledModule("src/core/ui/region-select.ts", {
+      "../reader-utils": `
+        export const getSdtView = () => ({});
+        export const getPdfApp = async () => { throw new Error("should not call getPdfApp"); };
+        export const getPrimaryView = () => null;
+        export const waive = (x) => x;
+      `,
+      "./dom": `export const h = () => { throw new Error("should not create overlay"); };`,
     });
 
-    const structure = {
-      content: [{ anchor: { pageRects: [[2, 10, 20, 110, 80]] } }],
-    };
-
-    const nativeEl = {
-      getAttribute: (name: string) => (name === "data-ref-path" ? "0" : null),
-    } as unknown as Element;
-
-    const nativeSource = mod.resolveSdtSource(nativeEl, structure);
-    assert.deepEqual(nativeSource, { pageIndex: 2, rect: [10, 20, 110, 80] });
-
-    const formulaEl = {
-      getAttribute: (name: string) => (name === "data-ref-path" ? "0" : null),
-    } as unknown as Element;
-    mod.registerFormulaSource(formulaEl, { pageIndex: 4, rect: [1, 2, 3, 4] });
-    assert.deepEqual(mod.resolveSdtSource(formulaEl, structure), {
-      pageIndex: 4,
-      rect: [1, 2, 3, 4],
-    });
-    assert.deepEqual(mod.resolveSdtSource(formulaEl), { pageIndex: 4, rect: [1, 2, 3, 4] });
-
-    // 未注册且无 structure 时返回 null
-    assert.equal(mod.resolveSdtSource(nativeEl), null);
-    assert.equal(mod.resolveSdtSource(null, structure, "0")?.pageIndex, 2);
-    assert.equal(mod.resolveSdtSource(null, structure, ""), null);
-  });
-
-  it("resolves enclosing gloss-formula figure via resolveFormulaFigure", async () => {
-    const mod = await loadBundledModule("src/core/ui/sdt-formulas.ts", {
-      "../vision": `export const renderRegion = async () => { throw new Error("not used"); };`,
-      "../reader-utils": `export const getPrimaryView = () => null; export const waive = (x) => x;`,
-    });
-
-    const figure = { tagName: "FIGURE" } as unknown as HTMLElement;
-    const button = { parentElement: figure };
-    const doc = {
-      getElementById: (id: string) => (id === "gloss-formula-12" ? button : null),
-    };
-    const replacedBlock = {
-      ownerDocument: doc,
-      closest: (sel: string) =>
-        sel === "[data-gloss-replaced]"
-          ? { getAttribute: (n: string) => (n === "data-gloss-part" ? "12" : null) }
-          : null,
-    } as unknown as Element;
-
-    assert.equal(mod.resolveFormulaFigure(replacedBlock), figure);
-    assert.equal(
-      mod.resolveFormulaFigure({ ownerDocument: doc, closest: () => null } as unknown as Element),
-      null,
+    await assert.rejects(
+      () => mod.selectRegion({}, {}),
+      /框选提问仅支持 PDF 原版视图，请先切回 PDF 视图/,
     );
   });
 });

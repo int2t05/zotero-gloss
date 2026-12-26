@@ -130,10 +130,6 @@ export interface GlossApi {
   readonly cli: CliApi;
 
   readingDefaults(): {
-    layout: Pick<
-      Settings,
-      "readingStyle" | "readingSize" | "readingLeading" | "readingSpacing" | "readingWidth"
-    >;
     outline: Pick<Settings, "outlineWidth" | "outlineVisible">;
     annotations: Pick<Settings, "annotationTag" | "annotationColor" | "readingColors">;
     actions: { quickActions: QuickAction[] };

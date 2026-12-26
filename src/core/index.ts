@@ -42,7 +42,7 @@ import { registerDevEndpoint, unregisterDevEndpoint } from "./dev";
 import { registerMcpEndpoint, unregisterMcpEndpoint } from "./mcp/bridge";
 import { cancelRegionSelect, selectRegion, type SelectedRegion } from "./ui/region-select";
 import { BRAND, BRAND_ZH } from "./ui/mark";
-import { captureSdtRegion, renderRegion, type RenderedRegion } from "./vision";
+import { renderRegion, type RenderedRegion } from "./vision";
 import type { GlossApi } from "../shared/protocol";
 
 function showNotice(headline: string, description?: string, closeMs = 1600): void {
@@ -376,12 +376,8 @@ class GlossAddon implements GlossApi {
   }
 
   private async openRegion(reader: any, sel: SelectedRegion): Promise<void> {
-    const win = this.win;
-    if (!win) return;
-    const img =
-      sel.mode === "sdt"
-        ? await captureSdtRegion(win, reader, sel)
-        : await renderRegion(reader, sel.pageIndex, sel.rect);
+    if (!this.win) return;
+    const img = await renderRegion(reader, sel.pageIndex, sel.rect);
     this.card?.open(`框图提问 · ${BRAND_ZH}`, {
       left: sel.screen.left,
       top: sel.screen.top,
@@ -404,15 +400,13 @@ class GlossAddon implements GlossApi {
     }
   }
 
-  /** For the chat panel's 📷 button: capture a region of the active reader (PDF or Reading Mode). */
+  /** For the chat panel's 📷 button: capture a region of the active PDF reader. */
   async captureRegion(): Promise<RenderedRegion | null> {
     const reader = this.currentReader();
     if (!reader || !this.win) return null;
     const sel = await selectRegion(this.win, reader);
     if (!sel) return null;
-    return sel.mode === "sdt"
-      ? captureSdtRegion(this.win, reader, sel)
-      : renderRegion(reader, sel.pageIndex, sel.rect);
+    return renderRegion(reader, sel.pageIndex, sel.rect);
   }
 
   private quoteInPanel(text: string, pageLabel: string): void {

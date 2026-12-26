@@ -16,7 +16,6 @@ import { ensureStylesheet, h } from "../dom";
 import { logoMark } from "../mark";
 import { bindPointerDrag } from "../pointer-drag";
 import { saveReadingFile } from "../save-file";
-import { SdtLightbox } from "../sdt-lightbox";
 import { isInsideBox } from "./geometry-helpers";
 import {
   createModelControls,
@@ -59,7 +58,6 @@ export class OutlineGutter {
   private view = new ReaderViewAdapter();
   private overlay!: OutlineOverlay;
   private shell!: DocShell;
-  private lightbox: SdtLightbox;
   private nativeSidebar: NativeSidebarHost;
 
   private ctx: PaperContext | null = null;
@@ -94,7 +92,6 @@ export class OutlineGutter {
     this.win = win;
     this.doc = win.document;
     this.build();
-    this.lightbox = new SdtLightbox(win);
     this.nativeSidebar = new NativeSidebarHost({
       onActiveChange: (reader, active) => {
         if (reader !== this.reader) return;
@@ -417,7 +414,6 @@ export class OutlineGutter {
 
   private tick(): void {
     this.syncViewMode(true);
-    this.view.syncReadingSupport(this.reader, getSettings());
     this.syncViewerListeners();
     this.nativeSidebar.syncAll();
     this.layout();
@@ -431,9 +427,7 @@ export class OutlineGutter {
   private layout(): void {
     const g = this.ctx ? this.view.geometry(this.reader) : null;
     const settings = getSettings();
-    this.view.syncReadingLayout(this.reader, settings);
     const sb = this.ctx && this.reader ? this.nativeSidebar.sync(this.reader) : null;
-    const vo = this.view.vo;
     if (sb?.supported) {
       this.view.releaseAll();
       const nextMode: Mode = sb.active && sb.panel ? "sidebar" : "none";
@@ -455,13 +449,6 @@ export class OutlineGutter {
         this.gutter.hidden = true;
       }
       this.resizer.hidden = true;
-      this.lightbox.sync(
-        g && g.viewMode === "sdt" ? this.reader : null,
-        vo.ox,
-        vo.oy,
-        vo.sx,
-        vo.sy,
-      );
       return;
     }
     this.mountGutter(null);
@@ -492,7 +479,6 @@ export class OutlineGutter {
     const showCard = mode === "docked";
     this.gutter.hidden = !showCard;
     this.resizer.hidden = !showCard;
-    this.lightbox.sync(g && g.viewMode === "sdt" ? this.reader : null, vo.ox, vo.oy, vo.sx, vo.sy);
     if (!g || !showCard) return;
 
     const height = g.view.bottom - g.view.top - 16;
@@ -1049,7 +1035,6 @@ export class OutlineGutter {
     this.nativeSidebar.destroy();
     this.overlay.destroy();
     this.detachViewer();
-    this.lightbox.destroy();
     this.view.destroy();
     for (const u of this.unsubs) u();
     this.root.remove();

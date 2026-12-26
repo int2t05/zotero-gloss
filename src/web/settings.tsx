@@ -71,7 +71,7 @@ function App() {
         );
       }
     }
-  }, [query, tab, s.readingStyle, s.searchEngine]);
+  }, [query, tab, s.searchEngine]);
   useEffect(() => {
     const shortcut = (e: KeyboardEvent) => {
       if (e.key === "Escape" && query) {

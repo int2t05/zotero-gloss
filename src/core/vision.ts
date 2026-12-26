@@ -5,9 +5,8 @@
 import type { ImageContent } from "@earendil-works/pi-ai";
 import { getSettings } from "./config";
 import { completeText, getModel, isCliModel, listModels } from "./llm";
-import { getPdfApp, getPageLabel, getSdtView, getViewerWindow, waive } from "./reader-utils";
+import { getPdfApp, getPageLabel, getViewerWindow, waive } from "./reader-utils";
 import { normalizeRect } from "./text";
-import type { SelectedRegion } from "./ui/region-select";
 
 export interface RenderedRegion {
   data: string; // base64 (no data: prefix)
@@ -17,13 +16,10 @@ export interface RenderedRegion {
   height: number;
   pageIndex: number;
   pageLabel: string;
-  /** PDF user-space rect [x1, y1, x2, y2], empty if captured from Reading Mode without a single box */
+  /** PDF user-space rect [x1, y1, x2, y2]. */
   rect: number[];
   /** Page box [x1, y1, x2, y2] */
   pageView: number[];
-  /** Captured directly from Zotero Reading Mode DOM rather than pdf.js */
-  isSdtCapture?: boolean;
-  selection?: import("./quick").Selection;
 }
 
 /** Convert a top-left-origin fractional region {x,y,w,h} (0–1) to a PDF rect. */
@@ -114,108 +110,6 @@ export async function renderRegion(
     pageLabel: await getPageLabel(reader, pageIndex),
     rect: r.map((v) => Math.round(v * 1000) / 1000),
     pageView: view,
-  };
-}
-
-/** Capture a dragged region directly from Zotero Reading Mode (SDTView) pixels. */
-export async function captureSdtRegion(
-  win: any,
-  reader: any,
-  sel: SelectedRegion,
-  maxSide = 1600,
-): Promise<RenderedRegion> {
-  // Let the removed selection overlay repaint before capturing pixels
-  await new Promise((r) => win.requestAnimationFrame(() => r(undefined)));
-  const sdt = getSdtView(reader);
-  if (!sdt || !sel.sdtBox) throw new Error("阅读模式视图不可用");
-  const sdtWin = waive(sdt._iframeWindow);
-  const sdtDoc = waive(sdt._iframeDocument) as Document | undefined;
-  if (!sdtWin || !sdtDoc) throw new Error("无法访问阅读模式页面内容");
-  const unwaivedSdtWin = Components.utils.unwaiveXrays(sdtWin);
-
-  let bgColor = "#ffffff";
-  try {
-    for (const el of [sdtDoc.getElementById("sdt-content"), sdtDoc.body, sdtDoc.documentElement]) {
-      if (!el) continue;
-      const bg = sdtWin.getComputedStyle(el).backgroundColor;
-      if (bg && bg !== "transparent" && !/rgba\(.*,\s*0\)$/.test(bg)) {
-        bgColor = bg;
-        break;
-      }
-    }
-  } catch {
-    // keep white fallback
-  }
-
-  const w = Math.max(1, sel.sdtBox.width);
-  const h = Math.max(1, sel.sdtBox.height);
-  const scale = Math.max(1, Math.min(2.5, maxSide / Math.max(w, h)));
-  const cw = Math.max(1, Math.round(w * scale));
-  const ch = Math.max(1, Math.round(h * scale));
-  const canvas = win.document.createElement("canvas") as HTMLCanvasElement;
-  canvas.width = cw;
-  canvas.height = ch;
-  const ctx = canvas.getContext("2d", { alpha: false }) as any;
-  if (!ctx) throw new Error("无法创建截图画布");
-
-  let captured = false;
-  if (typeof ctx.drawWindow === "function") {
-    try {
-      ctx.save();
-      ctx.scale(scale, scale);
-      ctx.drawWindow(
-        unwaivedSdtWin,
-        (Number(sdtWin.scrollX) || 0) + sel.sdtBox.x,
-        (Number(sdtWin.scrollY) || 0) + sel.sdtBox.y,
-        w,
-        h,
-        bgColor,
-      );
-      ctx.restore();
-      captured = true;
-    } catch {
-      // fall through to drawSnapshot
-    }
-  }
-  if (!captured) {
-    try {
-      const global = win.browsingContext?.currentWindowGlobal;
-      if (typeof global?.drawSnapshot === "function") {
-        const snapRect = new win.DOMRect(
-          sel.screen.left,
-          sel.screen.top,
-          sel.screen.right - sel.screen.left,
-          sel.screen.bottom - sel.screen.top,
-        );
-        const bmp = await global.drawSnapshot(snapRect, scale, bgColor);
-        if (bmp) {
-          ctx.drawImage(bmp, 0, 0, cw, ch);
-          bmp.close?.();
-          captured = true;
-        }
-      }
-    } catch {
-      // handled below
-    }
-  }
-  if (!captured) throw new Error("无法截取当前阅读模式画面");
-
-  const mimeType = cw * ch > 1_200_000 ? "image/jpeg" : "image/png";
-  const dataUrl: string = canvas.toDataURL(mimeType, 0.9);
-  const pageView =
-    sel.rect.length === 4 ? await getPageView(reader, sel.pageIndex).catch(() => []) : [];
-  return {
-    data: dataUrl.slice(dataUrl.indexOf(",") + 1),
-    mimeType,
-    dataUrl,
-    width: cw,
-    height: ch,
-    pageIndex: sel.pageIndex,
-    pageLabel: await getPageLabel(reader, sel.pageIndex),
-    rect: sel.rect,
-    pageView,
-    isSdtCapture: true,
-    ...(sel.selection !== undefined ? { selection: sel.selection } : {}),
   };
 }
 

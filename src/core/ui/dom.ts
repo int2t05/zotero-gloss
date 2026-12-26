@@ -21,7 +21,7 @@ export function ensureStylesheet(
   href = "chrome://gloss/content/panel.css",
 ): void {
   // 在宿主窗口注入组件样式前先确保设计 Token 已加载（独立作用域，不污染 Zotero :root）
-  if (id === "gloss-css" || id === "gloss-outline-css" || id === "gloss-lightbox-css") {
+  if (id === "gloss-css" || id === "gloss-outline-css") {
     ensureStylesheet(doc, "gloss-tokens-css", "chrome://gloss/content/tokens.css");
   }
   if (doc.getElementById(id)) return;

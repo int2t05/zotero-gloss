@@ -8,9 +8,7 @@
 :root.gl-tokens,
 .gl-root,
 .glo-root,
-.glo-sidebar-host,
-.glo-lb-hover,
-.glo-lb-overlay {
+.glo-sidebar-host {
   /* 基础色板（优先继承 Zotero 原生语义变量） */
   --gl-bg: var(--material-background, #ffffff);
   --gl-bg2: var(--material-toolbar, var(--material-sidepane, #f6f7f9));
@@ -80,9 +78,7 @@
   :root.gl-tokens,
   .gl-root,
   .glo-root,
-  .glo-sidebar-host,
-  .glo-lb-hover,
-  .glo-lb-overlay {
+  .glo-sidebar-host {
     --gl-bg: var(--gl-d-bg);
     --gl-bg2: var(--gl-d-bg2);
     --gl-bg-solid: var(--gl-d-bg-solid);
@@ -117,9 +113,7 @@
 :root.gl-tokens[data-dark],
 :root[data-dark] .gl-root,
 :root[data-dark] .glo-root,
-:root[data-dark] .glo-sidebar-host,
-:root[data-dark] .glo-lb-hover,
-:root[data-dark] .glo-lb-overlay {
+:root[data-dark] .glo-sidebar-host {
   --gl-bg: var(--gl-d-bg);
   --gl-bg2: var(--gl-d-bg2);
   --gl-bg-solid: var(--gl-d-bg-solid);

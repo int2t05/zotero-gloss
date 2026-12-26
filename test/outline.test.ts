@@ -1,4 +1,3 @@
-import { readingRole, repeatedMargins } from "../src/core/reading-role.ts";
 import { readingColors } from "../src/shared/reading-colors.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -24,17 +23,7 @@ import {
   paragraphRange,
   splitLines,
 } from "../src/core/outline-geometry.ts";
-import {
-  cropAnnotationBox,
-  findNearestSdtBlockForPoint,
-  findSdtBlockForRect,
-  formulaGroups,
-  getSdtBlockSourceInfo,
-  mapCropSelection,
-  matchReadingHeading,
-  readingPageSpan,
-  scoreOutlineTitleMatch,
-} from "../src/core/outline-sdt-geometry.ts";
+import { findSdtBlockForRect, readingPageSpan } from "../src/core/outline-sdt-geometry.ts";
 import type { PdfChar } from "../src/core/text.ts";
 
 const pages = [
@@ -447,76 +436,7 @@ test("findNormalizedQuoteRange returns exact UTF-16 offsets across smart quotes 
   assert.equal(findNormalizedQuoteRange(text, "not present"), null);
 });
 
-test("getSdtBlockSourceInfo resolves nested refPath and unions same-page rects", () => {
-  const structure = {
-    content: [
-      { type: "paragraph", anchor: { pageRects: [[0, 70, 100, 300, 180]] } },
-      {
-        type: "section",
-        content: [
-          {
-            type: "figure",
-            anchor: {
-              pageRects: [
-                [2, 90, 200, 300, 420],
-                [2, 280, 180, 500, 450],
-                [3, 10, 10, 50, 50],
-              ],
-            },
-          },
-        ],
-      },
-    ],
-  };
-  assert.deepEqual(getSdtBlockSourceInfo(structure, "1.0"), {
-    pageIndex: 2,
-    rect: [90, 180, 500, 450],
-  });
-  assert.equal(getSdtBlockSourceInfo(structure, "9.9"), null);
-  assert.equal(getSdtBlockSourceInfo(structure, "bad"), null);
-});
-
-test("scoreOutlineTitleMatch matches headings across numbering and punctuation", () => {
-  assert.equal(scoreOutlineTitleMatch("III. Methodology", "III. Methodology"), 1.0);
-  assert.ok(scoreOutlineTitleMatch("3 Methodology", "III. METHODOLOGY") >= 0.95);
-  assert.ok(scoreOutlineTitleMatch("2.1 Related Work", "Related Work") >= 0.95);
-  assert.equal(scoreOutlineTitleMatch("Introduction", "Experimental Results and Discussion"), 0);
-});
-
-test("findNearestSdtBlockForPoint prefers heading just below a hyperref XYZ anchor", () => {
-  const structure = {
-    catalog: { pages: [{ contentRange: [0, 2] }] },
-    content: [
-      { type: "paragraph", anchor: { pageRects: [[0, 54, 460, 290, 560]] } },
-      { type: "heading", anchor: { pageRects: [[0, 54, 415, 220, 430]] } },
-      { type: "paragraph", anchor: { pageRects: [[0, 318, 410, 558, 520]] } },
-    ],
-  };
-  // LaTeX hyperref 锚点通常落在标题顶边(430)上方 ~16pt 处，即 y=446，左栏 x=54
-  assert.equal(findNearestSdtBlockForPoint(structure, 0, { x: 54, y: 446 }), "1");
-});
-
-test("阅读模式按编号和关键词识别缩写，避开正文和孤立首字母", () => {
-  const headings = [
-    "I. Overview",
-    "I",
-    "V. Analysis",
-    "VI. The Analysis of Graphs and Networks",
-    "References",
-  ].map((text, index) => ({ text, index, heading: index > 0 }));
-  assert.equal(matchReadingHeading("I OVERVIEW", headings, [0, 1]), 0);
-  assert.equal(matchReadingHeading("VI Analysis of Networks", headings, [2, 4]), 3);
-  assert.equal(matchReadingHeading("V Analysis of Datasets", headings, [2, 4]), 2);
-  assert.equal(matchReadingHeading("References", headings, [2, 4]), 4);
-  assert.equal(matchReadingHeading("I", headings, [0, 1]), null);
-  assert.equal(matchReadingHeading("V Results", headings, [2, 4]), null);
-});
-
-test("同页重复标题优先使用结构引用，没有引用时避免猜测", () => {
-  const headings = [3, 7].map((index) => ({ index, text: "Discussion", heading: true }));
-  assert.equal(matchReadingHeading("Discussion", headings, [1, 9], 7), 7);
-  assert.equal(matchReadingHeading("Discussion", headings, [1, 9]), null);
-  assert.equal(matchReadingHeading("Discussion", headings, [4, 9]), 7);
+test("readingPageSpan 解析有效页范围并拒绝空区间", () => {
   assert.deepEqual(readingPageSpan([[0], [7]]), [0, 6]);
   assert.deepEqual(
     readingPageSpan([
@@ -532,26 +452,6 @@ test("同页重复标题优先使用结构引用，没有引用时避免猜测",
     ]),
     null,
   );
-});
-
-test("出版信息与章节分类保留低置信度正文", () => {
-  assert.equal(readingRole("I. Overview", 4), "section");
-  assert.equal(readingRole("The authors are with the laboratory (e-mail …)", 9), "metadata");
-  assert.equal(readingRole("The authors are with the laboratory", 9), "");
-  assert.equal(readingRole("Authorized licensed use limited to: Example", 56), "running");
-  assert.equal(readingRole("References", 20), "references");
-  assert.equal(readingRole("References to this study are rare.", 20), "");
-});
-
-test("局部裁剪处理坐标翻转、旋转与越界", () => {
-  const image = { left: 10, top: 10, right: 210, bottom: 110 };
-  const selection = { ...image, right: 110, bottom: 35 };
-  const src = [30, 40, 130, 240];
-  assert.deepEqual(mapCropSelection(src, image, selection), [30, 190, 80, 240]);
-  assert.deepEqual(mapCropSelection(src, image, selection, 90), [30, 40, 55, 140]);
-  assert.deepEqual(mapCropSelection(src, image, selection, 180), [80, 40, 130, 90]);
-  assert.deepEqual(mapCropSelection(src, image, selection, 270), [105, 140, 130, 240]);
-  assert.deepEqual(mapCropSelection(src, image, { ...selection, left: 0 }), []);
 });
 
 test("语义色只读有效键并可恢复默认", () => {
@@ -591,32 +491,6 @@ test("完整脉络独立于模型摘要，包含子节点、原文、图表和�
   assert.doesNotMatch(outlineToMarkdown(o, true, child), /方法/);
 });
 
-test("行内公式合并同栏重叠正文，避免重复裁到半行文字", () => {
-  const make = (type: string, rect: number[], page = 0) => ({
-    type,
-    anchor: { pageRects: [[page, ...rect]] },
-  });
-  const content = [
-    make("math", [35, 110, 95, 160]),
-    make("paragraph", [10, 100, 100, 140]),
-    make("math", [40, 80, 75, 97]),
-    make("math", [46, 60, 92, 75]),
-    make("math", [12, 40, 58, 49]),
-    make("paragraph", [10, 36, 100, 97]),
-    make("math", [160, 10, 210, 50]),
-    make("math", [160, 10, 210, 50], 1),
-  ];
-  assert.deepEqual(formulaGroups(content), [
-    { first: 0, last: 1, pageIndex: 0, rect: [9, 99, 101, 161] },
-    { first: 2, last: 5, pageIndex: 0, rect: [9, 35, 101, 98] },
-  ]);
-});
-
-test("独立公式、跨页段落和坐标不完整的公式保留原始显示", () => {
-  const math = { type: "math", anchor: { pageRects: [[0, 20, 1, 30, 15]] } };
-  assert.deepEqual(formulaGroups([math, { ...math, nextPart: [2] }, { type: "math" }, math]), []);
-});
-
 test("独立解读随原文校正页码并保留在完整导出中", () => {
   const quote = "Each agent exchanges local information with its neighbors.";
   const comment = "局部交流让每个节点无需保存全局状态。";
@@ -630,49 +504,6 @@ test("独立解读随原文校正页码并保留在完整导出中", () => {
   validateAnchors(outline, [quote, "Other results"]);
   assert.deepEqual(outline.sections[0]?.anchors[0], { page: 1, quote, comment });
   assert.ok(outlineToMarkdown(outline, true).includes(comment));
-});
-
-test("阅读模式图片批注在旋转和缩放后可从 PDF 坐标还原", () => {
-  const source = [12, 18, 312, 218];
-  const image = { left: 10, top: 35, right: 610, bottom: 435 };
-  const box = { left: 160, top: 135, right: 310, bottom: 335 };
-  for (const angle of [0, 90, 180, 270]) {
-    const rect = mapCropSelection(source, image, box, angle);
-    assert.deepEqual(cropAnnotationBox(source, rect, angle), {
-      left: 0.25,
-      top: 0.25,
-      right: 0.5,
-      bottom: 0.75,
-    });
-  }
-  assert.equal(cropAnnotationBox(source, [0, 18, 312, 218]), null);
-});
-
-test("章节同名只用层级和相邻引用破平，保留有效原生引用", () => {
-  const headings = [
-    { text: "Discussion", index: 3, heading: true, depth: 2 },
-    { text: "Discussion", index: 8, heading: true, depth: 1 },
-  ];
-  assert.equal(matchReadingHeading("Discussion", headings, null, undefined, { depth: 1 }), 8);
-  assert.equal(
-    matchReadingHeading("Discussion", headings, null, undefined, { after: 1, before: 5 }),
-    3,
-  );
-  assert.equal(matchReadingHeading("Discussion", headings, null, 3, { depth: 1 }), 3);
-});
-
-test("按页边和重复页数识别页眉，不误折正文和少量重复标题", () => {
-  const blocks = [0, 1, 2, 3].map((index) => ({ index, text: "Journal " + (index + 1) }));
-  const structure = {
-    content: blocks.map(({ index }) => ({
-      anchor: { pageRects: [[index, 0, index === 3 ? 320 : 765, 380, 780]] },
-    })),
-    catalog: { pages: blocks.map(() => ({ viewRect: [0, 0, 600, 800] })) },
-  };
-  assert.deepEqual([...repeatedMargins(blocks, structure)], [0, 1, 2]);
-  assert.equal(repeatedMargins(blocks.slice(0, 2), structure).size, 0);
-  assert.equal(readingRole("收稿日期：2024 年 5 月", 3), "metadata");
-  assert.equal(readingRole("收稿日期会影响分析结果", 3), "");
 });
 
 test("长文限制包含页码、短页和省略标记，保留最后一页的结论", () => {

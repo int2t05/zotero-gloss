@@ -92,7 +92,6 @@ export function QuickApp() {
   const canSaveImageAnn =
     job.kind !== "image" ||
     !!job.annotationKey ||
-    !!job.image?.selection ||
     (Array.isArray(job.image?.rect) &&
       job.image.rect.length === 4 &&
       Array.isArray(job.image?.pageView) &&
@@ -123,12 +122,7 @@ export function QuickApp() {
           <div class="image-src">
             <Thumb img={job.image} />
             <div class="muted small">
-              第 {job.image.pageLabel} 页
-              {job.annotationKey
-                ? " · 图片批注"
-                : job.image.isSdtCapture
-                  ? " · 阅读模式截图"
-                  : " · 框选区域"}
+              第 {job.image.pageLabel} 页{job.annotationKey ? " · 图片批注" : " · 框选区域"}
             </div>
           </div>
         ) : (
@@ -202,17 +196,11 @@ export function QuickApp() {
           </Chip>
           {!resultText && !busy && !job.annotationKey && canSaveImageAnn && (
             <Chip onClick={save} disabled={saving || !!saved}>
-              {saved ? "已保存" : job.image.selection ? "高亮正文" : "保存图片批注"}
+              {saved ? "已保存" : "保存图片批注"}
             </Chip>
           )}
-          {job.image.selection && (
-            <span class="small muted">
-              将高亮「{job.image.selection.text.slice(0, 60)}
-              {job.image.selection.text.length > 60 ? "…" : ""}」
-            </span>
-          )}
           {!canSaveImageAnn && (
-            <span class="small muted">截图无法对应单个 PDF 区域，可在原 PDF 中框选批注。</span>
+            <span class="small muted">截图缺少有效 PDF 区域信息，无法保存为图片批注。</span>
           )}
         </div>
       )}
@@ -236,13 +224,11 @@ export function QuickApp() {
             <Chip onClick={save} disabled={saving || !!saved}>
               {saved
                 ? "已保存"
-                : job.image?.selection
-                  ? "高亮正文"
-                  : job.kind === "image"
-                    ? job.annotationKey
-                      ? "追加评论"
-                      : "保存图片批注"
-                    : "保存批注"}
+                : job.kind === "image"
+                  ? job.annotationKey
+                    ? "追加评论"
+                    : "保存图片批注"
+                  : "保存批注"}
             </Chip>
           )}
           {job.kind === "translate" && (

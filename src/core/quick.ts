@@ -306,17 +306,6 @@ export class QuickService {
           return job.annotationKey;
         }
       }
-      if (job.image.selection) {
-        const key = await saveSelectionAsHighlight(
-          att,
-          job.image.selection,
-          markdown,
-          undefined,
-          markdown.trim() ? undefined : { type: "highlight", tags: [] },
-        );
-        if (this.job?.id === job.id) this.patch({ savedAnnotationKey: key });
-        return key;
-      }
       const key = await saveImageAnnotation(att, job.image, markdown);
       if (this.job?.id === job.id) this.patch({ savedAnnotationKey: key, annotationKey: key });
       return key;

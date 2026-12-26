@@ -87,12 +87,12 @@ describe("config.ts 默认值与无效值回退契约", () => {
     try {
       const cfg = await bundleConfigModule("src/core/config.ts", new Map());
       cfg.saveSettings({
-        readingSize: 20,
+        outlineWidth: 360,
         quickActions: [{ id: "q1", label: "总结", mode: "agent", prompt: "{text}" }],
         unknownSecret: "should-not-be-written",
       } as any);
 
-      assert.equal(fake.store.get("extensions.gloss.readingSize"), 20);
+      assert.equal(fake.store.get("extensions.gloss.outlineWidth"), 360);
       assert.equal(fake.store.has("extensions.gloss.unknownSecret"), false);
       assert.equal(
         fake.store.get("extensions.gloss.quickActions"),
@@ -234,7 +234,7 @@ function createSettingsAppHarness(initial: Record<string, any>) {
       saveSettings: (next: any) => {
         saved.push(next);
       },
-      readingDefaults: () => ({ layout: { readingSize: 17 } }),
+      readingDefaults: () => ({ outline: { outlineWidth: 300, outlineVisible: true } }),
       listModels: () => [
         {
           id: "deepseek-flash",
@@ -338,7 +338,7 @@ describe("Settings 自动保存契约", () => {
     mock.timers.enable({ apis: ["setTimeout"] });
     const ctx = createSettingsAppHarness({
       model: "deepseek-flash",
-      readingSize: 17,
+      outlineWidth: 300,
       readingColors: "",
       quickActions: [],
       apiKey: "",
@@ -349,17 +349,17 @@ describe("Settings 自动保存契约", () => {
 
       // 连续修改两次，每次间隔不足 300ms
       const { set } = ctx.harness.getReadingProps();
-      set("readingSize", 18);
+      set("outlineWidth", 320);
       mock.timers.tick(200);
       assert.equal(ctx.harness.saved.length, 0);
 
-      set("readingSize", 21);
+      set("outlineWidth", 360);
       mock.timers.tick(250);
       assert.equal(ctx.harness.saved.length, 0);
 
       mock.timers.tick(50);
       assert.equal(ctx.harness.saved.length, 1);
-      assert.equal(ctx.harness.saved[0].readingSize, 21);
+      assert.equal(ctx.harness.saved[0].outlineWidth, 360);
       assert.ok(
         !("quickActions" in ctx.harness.saved[0]),
         "无关设置不能把过滤后的空列表写回为默认操作",
@@ -375,7 +375,7 @@ describe("Settings 自动保存契约", () => {
     mock.timers.enable({ apis: ["setTimeout"] });
     const ctx = createSettingsAppHarness({
       model: "deepseek-flash",
-      readingSize: 17,
+      outlineWidth: 300,
       readingColors: "",
       quickActions: [],
       apiKey: "",
@@ -385,22 +385,22 @@ describe("Settings 自动保存契约", () => {
       const { set } = ctx.harness.getReadingProps();
 
       // 1) 未满 300ms 触发 pagehide，立即冲刷一次
-      set("readingSize", 19);
+      set("outlineWidth", 340);
       assert.equal(ctx.harness.saved.length, 0);
       ctx.harness.triggerWindowEvent("pagehide");
       assert.equal(ctx.harness.saved.length, 1);
-      assert.equal(ctx.harness.saved[0].readingSize, 19);
+      assert.equal(ctx.harness.saved[0].outlineWidth, 340);
 
       // 已落盘后到定时器周期不再重复保存
       mock.timers.tick(500);
       assert.equal(ctx.harness.saved.length, 1);
 
       // 2) 再次修改后立即卸载，静默落盘且不增加 status 更新
-      set("readingSize", 22);
+      set("outlineWidth", 380);
       const statusBeforeUnmount = ctx.harness.getStatusUpdates();
       ctx.harness.unmount();
       assert.equal(ctx.harness.saved.length, 2);
-      assert.equal(ctx.harness.saved[1].readingSize, 22);
+      assert.equal(ctx.harness.saved[1].outlineWidth, 380);
       assert.equal(ctx.harness.getStatusUpdates(), statusBeforeUnmount);
 
       // 3) 再次调用卸载清理不会重复写入

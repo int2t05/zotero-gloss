@@ -3,15 +3,10 @@
  * 统一封装 PDF 与 Zotero 阅读模式（SDTView）的模式探测、几何换算、目标解析、
  * 留白缩放、视口保持、页码读取、滚轮透传与跳转定位。
  */
-import type { Settings } from "../../config";
 import type { AnchorRegion } from "../../outline";
 import { findNormalizedQuoteRange, mergeClientRects } from "../../outline-geometry";
 import { findSdtBlockForRect } from "../../outline-sdt-geometry";
 import { getSdtView, isReadingModeEnabled, waive } from "../../reader-utils";
-import { resolveFormulaFigure, showFormulaText } from "../sdt-formulas";
-import { SdtOutlineNavPatch } from "../sdt-nav-patch";
-import { ReadingLayout, revealReadingBlock } from "../sdt-reading";
-import { ReadingRegions } from "../sdt-regions";
 import { findDomRangeInElement, getPageCandidateBlocks, viewerBackground } from "./dom-helpers";
 import type { Box, Geometry, SdtTarget, ViewMode } from "./types";
 
@@ -41,9 +36,6 @@ export class ReaderViewAdapter {
   private reserved = new Set<any>();
   private lastViewW = 0;
   private lastViewReader: any = null;
-  private regions = new ReadingRegions();
-  private readingLayout = new ReadingLayout();
-  private sdtNavPatch = new SdtOutlineNavPatch();
 
   get viewMode(): ViewMode {
     return this._viewMode;
@@ -71,34 +63,12 @@ export class ReaderViewAdapter {
     this.lastViewW = 0;
   }
 
-  /** 同步阅读模式选区高亮标记与排版重塑。 */
-  syncReadingSupport(reader: any, settings: Settings): void {
-    this.regions.sync(reader, this._activeSdt);
-    this.readingLayout.sync(
-      waive(this._activeSdt?._iframeDocument),
-      settings,
-      reader,
-      this._activeSdt?._structure,
-    );
-  }
-
-  /** 同步阅读模式排版（仅 layout 阶段调用）。 */
-  syncReadingLayout(reader: any, settings: Settings): void {
-    this.readingLayout.sync(
-      waive(this._activeSdt?._iframeDocument),
-      settings,
-      reader,
-      this._activeSdt?._structure,
-    );
-  }
-
   /**
    * 探测 Zotero PDF 视图与阅读模式（SDTView）的切换；
    * 返回 true 表示模式或活跃 SDT 实例已变化。
    */
   syncViewMode(reader: any): boolean {
     const sdt = reader ? getSdtView(reader) : null;
-    this.sdtNavPatch.sync(reader, sdt);
     const nextMode: ViewMode = sdt ? "sdt" : "pdf";
     if (nextMode === this._viewMode && sdt === this._activeSdt) return false;
     this._viewMode = nextMode;
@@ -354,8 +324,7 @@ export class ReaderViewAdapter {
       let box: Box | null = null;
       if (target.blockEl) {
         try {
-          const figure = resolveFormulaFigure(target.blockEl);
-          const r = (figure || target.blockEl).getBoundingClientRect();
+          const r = target.blockEl.getBoundingClientRect();
           if (r.width > 1 && r.height > 1) {
             box = {
               left: g.ox + r.left * sx,
@@ -434,8 +403,6 @@ export class ReaderViewAdapter {
         const irWin = waive(reader._iframeWindow);
         const sdtWin = waive(g.sdt._iframeWindow);
         const target = this.resolveSdtTarget(reader, g.sdt, region);
-        revealReadingBlock(target?.blockEl || null);
-        showFormulaText(target?.blockEl || null);
         const rects = region.focus.length ? region.focus : region.box ? [region.box] : [];
         if (
           !region.isFigure &&
@@ -708,9 +675,6 @@ export class ReaderViewAdapter {
   }
 
   destroy(): void {
-    this.regions.destroy();
-    this.readingLayout.destroy();
-    this.sdtNavPatch.destroy();
     this.releaseAll();
   }
 }

@@ -40,11 +40,6 @@ export interface Settings {
   /** Outline column width in px (the PDF view shrinks by this much). */
   outlineWidth: number;
   readingColors: string;
-  readingStyle: "original" | "enhanced" | "focus";
-  readingSize: number;
-  readingLeading: number;
-  readingSpacing: number;
-  readingWidth: number;
   quickActions: QuickAction[];
   /** CLI agents (model ids "claude-code[:model]", "codex[:model]", "agy[:model]"). */
   cliClaudeEnabled: boolean;
@@ -99,11 +94,6 @@ const DEFAULTS: Omit<Settings, "quickActions"> = {
   outlineVisible: true,
   outlineWidth: 300,
   readingColors: "",
-  readingStyle: "enhanced",
-  readingSize: 17,
-  readingLeading: 175,
-  readingSpacing: 14,
-  readingWidth: 760,
   cliClaudeEnabled: false,
   cliCodexEnabled: false,
   cliAgyEnabled: false,
@@ -124,20 +114,8 @@ const DEFAULTS: Omit<Settings, "quickActions"> = {
 
 /** 分组复位仅返回界面选项，不触碰凭证、模型分配和历史记录。 */
 export function readingDefaults() {
-  const {
-    readingStyle,
-    readingSize,
-    readingLeading,
-    readingSpacing,
-    readingWidth,
-    outlineWidth,
-    outlineVisible,
-    annotationTag,
-    annotationColor,
-    readingColors,
-  } = DEFAULTS;
+  const { outlineWidth, outlineVisible, annotationTag, annotationColor, readingColors } = DEFAULTS;
   return {
-    layout: { readingStyle, readingSize, readingLeading, readingSpacing, readingWidth },
     outline: { outlineWidth, outlineVisible },
     annotations: { annotationTag, annotationColor, readingColors },
     actions: { quickActions: DEFAULT_QUICK_ACTIONS },
