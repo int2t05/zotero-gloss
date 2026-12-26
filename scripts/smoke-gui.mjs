@@ -2463,13 +2463,13 @@ async function main() {
       }
     });
 
-    const bench = opts.benchmark
-      ? await (await import("./smoke-bench.mjs")).prepareBenchmark(
-          tmpRoot,
-          (await loadLiveConfig(opts)).config.model,
-        )
-      : null;
     let live;
+    let bench;
+    if (opts.benchmark) {
+      live = loadLiveConfig(opts);
+      const { prepareBenchmark } = await import("./smoke-bench.mjs");
+      bench = await prepareBenchmark(tmpRoot, (await live).config.model);
+    }
     for (const [id, title, run, task] of [
       ["12-live-agent", "真实主 Agent 多轮读论文与工具调用", runLiveAgent],
       ["13-live-outline", "真实文章脉络生成", runLiveOutline],

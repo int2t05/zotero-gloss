@@ -15,17 +15,35 @@ const paper = {
 const accepted = { type: "acceptance", ok: true, elapsedMs: 50 };
 test("Agent 要同时具备工具证据、答案和正确引用", () => {
   const events = [
-    { type: "tool", name: "paper_search", result: "match" },
-    { type: "tool", name: "paper_read", result: "BERT 42" },
-    { type: "response", answer: "bert 42 [Page 2]", usage: { total_tokens: 19 } },
+    { type: "tool", name: "paper_search", result: "1. [p.2] BERT" },
+    { type: "tool", name: "paper_read", result: "[Page 2] BERT 42" },
+    { type: "response", answer: "42 bert [Page 2]", usage: { total_tokens: 19 } },
     accepted,
   ];
   assert.equal(score(paper, "agent", events).score, 100);
+  assert.equal(score(paper, "agent", [...events].reverse()).checks.tools, false);
+  assert.equal(
+    score(paper, "agent", [
+      { type: "tool", name: "paper_search", result: "No results" },
+      ...events.slice(1),
+    ]).checks.tools,
+    false,
+  );
   assert.equal(score(paper, "agent", events.slice(2)).score, 60);
+  assert.equal(
+    score(paper, "agent", [{ type: "response", answer: "bert 42 [Page 2]" }]).checks.answer,
+    false,
+  );
+  assert.equal(
+    score(paper, "agent", [{ type: "tool", name: "paper_read", result: "[Page 1] 42 BERT" }]).checks
+      .evidence,
+    false,
+  );
   assert.equal(
     score(paper, "agent", [{ type: "response", answer: "BERT 142 [Page 3]" }, accepted]).score,
     20,
   );
+  assert.equal(score(paper, "agent", [{ type: "response", answer: "bert 42.5" }]).score, 0);
   assert.equal(score(paper, "agent", []).score, 0);
 });
 test("脉络检查嵌套页码和主题同义词，忽略原文引用中的关键词", () => {
@@ -40,12 +58,19 @@ test("脉络检查嵌套页码和主题同义词，忽略原文引用中的关�
       },
     ],
   };
-  const run = () => score(paper, "outline", [{ type: "outline", outline }, accepted]);
+  const run = () =>
+    score(paper, "outline", [
+      { type: "request", messages: [{ role: "user", content: "<<<PAGE 2>>> encoder" }] },
+      { type: "outline", outline },
+      accepted,
+    ]);
   assert.equal(run().score, 100);
+  anchor.quote = "invented";
+  assert.equal(run().checks.quotes, false);
   anchor.page = 4;
   assert.ok(outline.sections[0]);
   outline.sections[0].summary = "模型";
-  assert.equal(run().score, 50);
+  assert.equal(run().score, 40);
   assert.equal(score(paper, "outline", []).score, 0);
 });
 test("离线对比缺失阶段计零，拒绝换题", (t) => {
@@ -57,15 +82,15 @@ test("离线对比缺失阶段计零，拒绝换题", (t) => {
       JSON.stringify({
         model: "m",
         revision: "r",
-        papers: [{ ...paper, id: "p", page, question: "Q", title: "T" }],
+        papers: [{ ...paper, id: "pmed.1000316", page, question: "Q", title: "T" }],
       }),
     );
   const base = join(dir, "base");
   mkdirSync(base);
   manifest(dir);
   manifest(base);
-  mkdirSync(join(dir, "p", "agent"), { recursive: true });
-  writeFileSync(join(dir, "p", "agent", "trace.jsonl"), JSON.stringify(accepted));
+  mkdirSync(join(dir, "pmed.1000316", "agent"), { recursive: true });
+  writeFileSync(join(dir, "pmed.1000316", "agent", "trace.jsonl"), JSON.stringify(accepted));
   const run = () =>
     spawnSync(process.execPath, ["scripts/bench-score.mjs", dir, base], { encoding: "utf8" });
   assert.match(run().stdout, /总分 10.*\+10/);

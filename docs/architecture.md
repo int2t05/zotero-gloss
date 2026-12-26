@@ -107,7 +107,7 @@ npm run smoke:gui    # 本机 Windows / Linux（Xvfb）+ Zotero 隔离 Profile G
 npm run build:public # 公开分发包（不包含 .env API Key）
 ```
 
-Linux GUI 冒烟在截图场景后追加主 Agent 多轮读论文和文章脉络生成。Node 主进程按需读取用户私有的 `smoke.env`，经本机回环转发器访问 HTTPS 模型服务。Zotero 隔离 Profile 只使用临时凭据和合成样例。两个场景分别报告 PASS、FAIL 或 SKIP，脱敏事件写入输出目录的 `trace.jsonl`，不记录隐式推理。配置与回放命令见 [README](../README.md#linux-真实推理冒烟)。
+Linux GUI 冒烟在截图场景后追加主 Agent 多轮读论文和文章脉络生成。Node 主进程按需读取用户私有的 `smoke.env`，经本机回环转发器访问 HTTPS 模型服务。Zotero 隔离 Profile 使用临时凭据和合成样例。显式传入 `--benchmark` 时再导入哈希固定的开放论文，每篇按任务独立归档脱敏轨迹。两个场景分别报告 PASS、FAIL 或 SKIP，脱敏事件写入输出目录的 `trace.jsonl`，不记录隐式推理。配置与回放命令见 [README](../README.md#linux-真实推理冒烟)。
 
 ## 5. 架构决策记录（ADR）
 

@@ -2,45 +2,78 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
-function contains(text, term) {
+function pattern(term) {
   const literal = term.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return (
-    literal.length > 0 &&
-    new RegExp(
-      (/^\w/.test(term) ? "(?<!\\w)" : "") + literal + (/\w$/.test(term) ? "(?!\\w)" : ""),
-      "i",
-    ).test(text.replace(/\s+/g, " "))
+  if (!literal) throw new Error("空评分词");
+  return new RegExp(
+    (/^\d/.test(term) ? "(?<!\\w|\\d\\.)" : /^\w/.test(term) ? "(?<!\\w)" : "") +
+      literal +
+      (/\d$/.test(term) ? "(?!\\w|\\.\\d)" : /\w$/.test(term) ? "(?!\\w)" : ""),
+    "i",
   );
+}
+
+function contains(text, term) {
+  return pattern(term).test(text.replace(/\s+/g, " "));
 }
 
 function agentChecks(paper, events) {
   const tools = events.filter((e) => e.type === "tool" && e.result);
   const reads = tools.filter((e) => e.name === "paper_read");
   const answer = events.findLast((e) => e.type === "response")?.answer ?? "";
-  const covers = (text) => paper.answers.every((term) => contains(text, term));
+  const search = tools.findIndex(
+    (e) => e.name === "paper_search" && e.result.includes("[p." + paper.page + "]"),
+  );
+  const onPage = (e) =>
+    e.result.split(/(?=\[Page \d+\])/).find((s) => s.startsWith("[Page " + paper.page + "]"));
+  let remaining = answer.replace(/\[Page \d+\]/gi, "");
+  const ordered = paper.answers.every((term) => {
+    const match = pattern(term).exec(remaining);
+    if (!match) return false;
+    remaining = remaining.slice(match.index + match[0].length);
+    return true;
+  });
   return {
-    tools: reads.length > 0 && tools.some((e) => e.name === "paper_search"),
-    evidence: covers(reads.map((e) => e.result).join(" ")),
-    answer: covers(answer.replace(/\[Page \d+\]/gi, "")),
+    tools: search >= 0 && tools.slice(search + 1).some((e) => e.name === "paper_read" && onPage(e)),
+    evidence: reads.some((e) => paper.answers.every((term) => contains(onPage(e) ?? "", term))),
+    answer: ordered,
     citation: answer.includes("[Page " + paper.page + "]"),
   };
 }
 
 export function score(paper, stage, events) {
   const last = events.at(-1);
+  const missing = [];
   const checks = {
     accepted: last?.type === "acceptance" && last.ok === true,
-    ...(stage === "agent" ? agentChecks : outlineChecks)(paper, events),
+    ...(stage === "agent" ? agentChecks : outlineChecks)(paper, events, missing),
   };
   const values = Object.values(checks);
-  return { score: Math.round((100 * values.filter(Boolean).length) / values.length), checks };
+  return {
+    score: Math.round((100 * values.filter(Boolean).length) / values.length),
+    checks,
+    missing,
+  };
 }
 
-function outlineChecks(paper, events) {
+function outlineChecks(paper, events, missing = []) {
   const outline = events.findLast((e) => e.type === "outline")?.outline;
   const flatten = (nodes) => nodes.flatMap((n) => [n, ...flatten(n.children ?? [])]);
   const nodes = flatten(outline?.sections ?? []);
   const pages = nodes.flatMap((n) => (n.anchors ?? []).map((a) => a.page));
+  const normalize = (s) => s.normalize("NFKC").replace(/\s+/g, "").toLowerCase();
+  const source = new Map();
+  for (const event of events.filter((e) => e.type === "request")) {
+    for (const m of event.messages.filter((m) => m.role === "user")) {
+      for (const [, page, body] of m.content.matchAll(/<<<PAGE (\d+)>>>([\s\S]*?)(?=<<<PAGE |$)/g))
+        source.set(Number(page), normalize(body));
+    }
+  }
+  const anchors = nodes.flatMap((n) => n.anchors ?? []);
+  for (const [index, a] of anchors.entries()) {
+    if (!a.quote?.trim() || !source.get(a.page)?.includes(normalize(a.quote)))
+      missing.push(index + 1 + "@p" + a.page);
+  }
   const text = [outline?.oneLine, ...nodes.flatMap((n) => [n.title, n.summary])].join(" ");
   return {
     structure: Boolean(
@@ -50,6 +83,7 @@ function outlineChecks(paper, events) {
     ),
     pages:
       pages.length > 0 && pages.every((p) => Number.isInteger(p) && p >= 1 && p <= paper.pages),
+    quotes: anchors.length > 0 && missing.length === 0,
     topics: paper.topics.every((group) => group.split("|").some((term) => contains(text, term))),
   };
 }
@@ -62,7 +96,9 @@ function manifest(dir) {
     !Array.isArray(papers) ||
     !papers.length ||
     new Set(papers.map((p) => p.id)).size !== papers.length ||
-    papers.some((p) => !/^[-\w]+$/.test(p.id) || !p.answers?.length || !p.topics?.length)
+    papers.some(
+      (p) => !/^[\w-]+(?:\.[\w-]+)*$/.test(p.id) || !p.answers?.length || !p.topics?.length,
+    )
   )
     throw new Error("无效的 manifest");
   return { papers: papers.sort((a, b) => a.id.localeCompare(b.id)), model, revision };
@@ -91,6 +127,7 @@ function readStage(dir, paper, stage) {
     ...result,
     detail: [
       events.at(-1)?.code,
+      result.missing.length ? "引文未匹配 " + result.missing.join(",") : "",
       missed.length ? "失分 " + missed.join(",") : "通过",
       (events.at(-1)?.elapsedMs ?? "?") + "ms",
       tokens + " tokens",
