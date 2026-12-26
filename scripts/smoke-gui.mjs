@@ -1159,6 +1159,94 @@ async function main() {
       }
     });
 
+    for (const [mode, title] of [
+      ["invalid", "联网增强拒绝不安全地址"],
+      ["enabled", "联网增强启用与认证脱敏"],
+      ["removed", "联网增强停用、清除认证与移除"],
+    ]) {
+      const id = `06-mcp-${mode}`;
+      await runScenario(id, title, async () => {
+        await zoteroEval(port, "addon.openSettings();");
+        try {
+          await waitFor(
+            () =>
+              zoteroEval(
+                port,
+                `
+              const w = Services.wm.getMostRecentWindow("gloss:settings");
+              const section = w?.document.querySelector("#web-mcp");
+              if (!section) return false;
+              if (section.hidden) {
+                Array.from(w.document.querySelectorAll("nav button")).find(el => el.textContent === "网络搜索").click();
+                return false;
+              }
+              return !!section.getBoundingClientRect().width;
+            `,
+              ),
+            { label: title },
+          );
+          await zoteroEval(
+            port,
+            `
+            const w = Services.wm.getMostRecentWindow("gloss:settings");
+            const section = w.document.querySelector("#web-mcp");
+            const [toggle, url, header, password] = section.querySelectorAll("input");
+            const tick = () => new Promise(resolve => w.requestAnimationFrame(resolve));
+            const input = async (el, value) => {
+              el.value = value;
+              el.dispatchEvent(new w.Event("input", { bubbles: true }));
+              await tick();
+            };
+            const save = async () => {
+              await tick();
+              w.document.querySelector("footer button").click();
+              await tick();
+              return addon.getWebMcpDraft();
+            };
+            const mode = "${mode}";
+            if (mode === "removed") {
+              if (!toggle.checked || password.value || header.value !== "Authorization") throw Error("重开后配置异常");
+              toggle.click();
+              if ((await save()).enabled) throw Error("停用失败");
+              const [clear, remove] = section.querySelectorAll("button");
+              clear.click();
+              if ((await save()).headerName) throw Error("清除失败");
+              remove.click();
+              if ((await save()).url || url.value) throw Error("移除失败");
+            } else {
+              if (toggle.checked || url.value) throw Error("默认配置异常");
+              toggle.click();
+              await tick();
+              if (mode === "invalid") {
+                await input(url, "http://example.org/mcp");
+                if ((await save()).url || !w.document.querySelector("footer .err")) throw Error("地址校验失败");
+              } else {
+                await input(url, "https://example.org/mcp");
+                await input(header, "Authorization");
+                await input(password, "Bearer smoke");
+                const draft = await save();
+                if (!draft.enabled || draft.url !== url.value || password.type !== "password" || password.value || draft.headerValue)
+                  throw Error("认证或启用状态异常");
+              }
+            }
+            section.scrollIntoView({block:"center",behavior:"instant"});
+          `,
+          );
+          await sleep(250);
+          const screenshot = id + ".png";
+          const imageStats = captureWindow({
+            captureScript,
+            display: xvfb?.display,
+            pid: child.pid,
+            outPath: path.join(outDir, screenshot),
+            titleContains: "Gloss 设置",
+          });
+          return { detail: title, screenshot, imageStats };
+        } finally {
+          await zoteroEval(port, `Services.wm.getMostRecentWindow("gloss:settings")?.close();`);
+        }
+      });
+    }
     await runScenario("06-mineru", "MinerU 隐私提示与默认关闭", async () => {
       await zoteroEval(port, "addon.openSettings();");
       try {

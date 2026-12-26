@@ -1,6 +1,8 @@
 import "./polyfill-install";
 import { disposePolyfills, installPolyfills } from "./polyfill";
 import {
+  getWebMcpDraft,
+  applyWebMcpDraft,
   readingDefaults,
   getSettings,
   saveSettings,
@@ -242,6 +244,8 @@ class GlossAddon implements GlossApi {
 
   // ------------------------------------------------------------------ API used by the web UI
 
+  readonly getWebMcpDraft = getWebMcpDraft;
+  readonly applyWebMcpDraft = applyWebMcpDraft;
   readonly minerCacheBytes = minerCacheBytes;
   async clearParsedPdfs(): Promise<void> {
     cancelMiner();

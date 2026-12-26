@@ -3,7 +3,7 @@
  * 仅存放类型定义与无运行时依赖的展示元数据，供 `src/core/` 与 `src/web/` 共同复用。
  */
 import type { PaperContext } from "../core/context";
-import type { QuickAction, Settings } from "../core/config";
+import type { QuickAction, Settings, WebMcpConfig } from "../core/config";
 import type { GlobalEvent } from "../core/events";
 import type { ModelInfo } from "../core/llm";
 import type { AnnotationInfo, PaperRef } from "../core/paper";
@@ -141,6 +141,8 @@ export interface GlossApi {
     annotations: Pick<Settings, "annotationTag" | "annotationColor" | "readingColors">;
     actions: { quickActions: QuickAction[] };
   };
+  getWebMcpDraft(): WebMcpConfig;
+  applyWebMcpDraft(draft: WebMcpConfig): void;
   minerCacheBytes(): Promise<number>;
   clearParsedPdfs(): Promise<void>;
   getSettings(): Settings;
