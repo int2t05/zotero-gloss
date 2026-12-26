@@ -2,10 +2,11 @@
  * Chat session storage in <Zotero data dir>/gloss.sqlite (sessions/messages tables).
  * Sessions belong to a paper (libraryID + item key of the parent item).
  */
-import { closeDb, kvDelete, kvGet, kvSet, openDb, requireDb } from "../platform/db";
+import { closeDb, kvGet, kvSet, openDb, requireDb } from "../platform/db";
 
 const activeSessionKey = (paperKey: string) => `active:${paperKey}`;
 const titleLockedKey = (sessionId: string) => `titleLocked:${sessionId}`;
+// 与 runtime/agents/workspace.ts 的 CLI 会话映射键前缀保持一致，删会话时同事务清理。
 const cliStateKey = (sessionId: string) => `cli:${sessionId}`;
 
 export interface SessionMeta {
@@ -263,13 +264,4 @@ export async function applyAutoTitle(sessionId: string, title: string): Promise<
       "auto",
     ]);
   });
-}
-
-export async function getCliState(sessionId: string): Promise<string | null> {
-  return kvGet(cliStateKey(sessionId));
-}
-
-export async function setCliState(sessionId: string, raw: string | null): Promise<void> {
-  if (raw !== null) await kvSet(cliStateKey(sessionId), raw);
-  else await kvDelete(cliStateKey(sessionId));
 }

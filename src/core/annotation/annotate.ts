@@ -485,6 +485,24 @@ export async function editPaperAnnotationComment(
   await ann.saveTx();
 }
 
+/** 供划词浮卡向已有图片批注追加评语：找不到目标时返回 false 以便回退新建，找到后经守卫校验并转写 Markdown。 */
+export async function appendPaperAnnotationComment(
+  attachment: EditableAttachmentLike,
+  key: string,
+  markdown: string,
+): Promise<boolean> {
+  const ann = findUniqueAnnotationByKey(attachment, key, "批注已变化，请刷新后重试");
+  if (!ann) return false;
+  assertEditablePaperAnnotation(ann, attachment, "修改");
+  // Zotero 批注评语仅渲染 b / i / sub / sup，须将 Markdown 与 LaTeX 转写为兼容 HTML。
+  const comment = markdownToComment(markdown);
+  ann.annotationComment = ann.annotationComment
+    ? `${ann.annotationComment}\n\n${comment}`
+    : comment;
+  await ann.saveTx();
+  return true;
+}
+
 /** 供 UI 批量软删除当前附件批注（置 deleted = true 并 saveTx，移入 Zotero 回收站，绝不调用 erase）。 */
 export async function softDeletePaperAnnotations(
   attachment: EditableAttachmentLike,

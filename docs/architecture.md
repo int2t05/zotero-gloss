@@ -55,7 +55,7 @@ flowchart LR
 - **业务模块**：
   - `src/core/pdf/`：原始 PDF 正文与图像渲染唯一通道（`paper.ts`、`paper-tools.ts`、`text.ts`、`mineru.ts`、`mineru-parser.ts`、`vision.ts`、`vision-tools.ts`），不包含批注、脉络与会话聚合。
   - `src/core/outline/`：只读 AI 文章脉络（`outline.ts`、`outline-schema.ts`、`outline-prompt.ts`、`outline-anchor.ts`、`outline-geometry.ts`、原生阅读模式跳转反查 `sdt-jump.ts`）及侧栏视图 `ui/`（10 个文件）。
-  - `src/core/annotation/`：Zotero 批注读写与软删除收口入口（`annotate.ts`、`annotation-guard.ts`、`annotation-tools.ts`）；当前存在一处预存例外：`src/core/selection/quick.ts` 图片批注追加评语直写 `ann.saveTx()`（待 `#135` 收口）。
+  - `src/core/annotation/`：Zotero 批注读写与软删除唯一入口（`annotate.ts`、`annotation-guard.ts`、`annotation-tools.ts`，含划词浮卡图片批注追加评语 `appendPaperAnnotationComment`）。
   - `src/core/selection/`：阅读器侧交互编排（`quick.ts`、`quickcard.ts`、`reader-hooks.ts`、`region-select.ts`、`selection-prompt.ts`），仅支持 PDF 区域框选。
   - `src/core/sessions/`：聊天会话持久化 `store.ts`（`gloss.sqlite` 的 `sessions` / `messages` 表，并提供跨论文计数与检索 `countSessionsForPapers` / `searchSessions`）与流式运行时编排 `sessions.ts`（单空会话复用、自动生成标题；Markdown 导出位于脉络模块 `src/core/outline/`）。
   - `src/core/memory/`：按论文隔离的 Markdown 记忆读写与后台沉淀（`memory.ts`、`memory-tools.ts`）。
@@ -87,7 +87,7 @@ flowchart LR
 - **PDF 正文**：论文工具与文章脉络共用 `src/core/pdf/paper.ts#getPaperText`，读取本身不会上传。开启 MinerU 时先查 `gloss.sqlite` 的 `kv`（`src/core/platform/db.ts`），以 `mineru:<libraryID>/<attachmentKey>` 定位分页 Markdown，以文件修改时间和大小校验。缺失、失效或读取失败时使用内置提取。章节与搜索按物理页索引，缺页保留空位。清理只删除该前缀下的正文缓存，容量统计按记录值字节数计算。
 - **解析与上传**：默认关闭。用户在工具菜单手动上传当前 PDF，或另行开启首次选中阅读器时的无缓存自动上传。`src/core/pdf/mineru-parser.ts` 使用 [官方 v4 批量接口](https://mineru.net/doc/docs/index_en.html) 的签名上传与 ZIP 分页 JSON，密钥仅用于任务接口。自部署服务使用 `POST /file_parse` 和 `results.paper.content_list`，仅支持 HTTPS 或本机回环 HTTP。取消与超时中止本地请求，不能撤回已发送的数据。
 - **只读文章脉络**：`src/core/outline/outline.ts` 按附件维度缓存到 `kv`，流式解析 `outline-schema.ts`；侧栏固定在 Zotero 原生左侧栏（不支持原生侧栏时回退左侧停靠），仅通过 `sdt-jump.ts` 保留跳转 Zotero 原生阅读模式所需的最小结构树反查，不写入 Zotero 批注。侧栏实现位于 `src/core/outline/ui/`（`index.ts` 薄协调器、`reader-view.ts` 视图适配、`overlay.ts` SVG 叠加层、`outline-svg.ts` 曲线与路径生成、`tree-view.ts` 按文档生命周期创建的树视图、`native-sidebar.ts`、`menus.ts`、`types.ts`、`geometry-helpers.ts`、`dom-helpers.ts`）；纯几何/挖洞路径函数由 `test/outline-helpers.test.ts` 覆盖。
-- **批注与划词边界**：除 `src/core/selection/quick.ts` 图片批注追加评语的预存 `ann.saveTx()` 例外（待 `#135` 收口）外，批注读写、归属校验与软删除均经 `src/core/annotation/` 完成（`annotation-guard.ts` 校验当前论文归属与可编辑性，`annotate.ts` 执行写入与软删除）。阅读器侧划词工具栏、就地卡片与 PDF 区域框选由 `src/core/selection/` 编排，单向依赖 `annotation`、`sessions`（type-only）、`pdf` 与 `runtime`。
+- **批注与划词边界**：批注读写、归属校验与软删除均经 `src/core/annotation/` 完成（`annotation-guard.ts` 校验当前论文归属与可编辑性，`annotate.ts` 执行写入、图片批注追加评语与软删除）。阅读器侧划词工具栏、就地卡片与 PDF 区域框选由 `src/core/selection/` 编排，单向依赖 `annotation`、`sessions`（type-only）、`pdf` 与 `runtime`。
 - **统一语义色**：`src/shared/reading-colors.ts` 定义锁定的 5 种标准色（黄 核心结论 / 蓝 背景与定义 / 紫 方法与机制 / 绿 证据与结果 / 红 缺口与局限）与三轴正交标签（章节 / 证据来源 / 可选动作，含单一来源 `AI_ASSIST_TAG`），贯穿脉络、划词、手动批注与 AI 批注。
 
 ## 4. 构建与测试

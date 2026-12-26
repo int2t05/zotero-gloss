@@ -20,7 +20,17 @@ async function loadQuickService() {
     ],
     [
       "../annotation/annotate",
-      `export const saveImageAnnotation = async () => "IMG1"; export const saveSelectionAsHighlight = async () => "HL1";`,
+      `
+      export const appendPaperAnnotationComment = async (att, key, md) =>
+        globalThis.__testAnnotateCalls?.append
+          ? globalThis.__testAnnotateCalls.append(att, key, md)
+          : true;
+      export const saveImageAnnotation = async (att, img, md) => {
+        globalThis.__testAnnotateCalls?.saveImage?.(att, img, md);
+        return "IMG1";
+      };
+      export const saveSelectionAsHighlight = async () => "HL1";
+      `,
     ],
     [
       "../pdf/vision",
@@ -327,5 +337,66 @@ test("QuickService.saveAsAnnotation 在附件缺失或已删除时抛出明确�
     await assert.rejects(() => quick.saveAsAnnotation("笔记内容"), /附件不存在或已被删除/);
   } finally {
     (globalThis as any).Zotero = prevZotero;
+  }
+});
+
+test("QuickService.saveAsAnnotation 图片批注经 appendPaperAnnotationComment 追加并在缺失时回退新建", async () => {
+  const g = globalThis as Record<string, unknown>;
+  const prevZotero = g["Zotero"];
+  const prevCalls = g["__testAnnotateCalls"];
+  const att = { id: 10, libraryID: 1, parentKey: "PAPER1", deleted: false };
+  g["Zotero"] = {
+    Items: { get: (id: number) => (id === 10 ? att : null) },
+  };
+  const appended: Array<{ key: string; md: string }> = [];
+  const created: Array<{ md: string }> = [];
+  let appendResult = true;
+  g["__testAnnotateCalls"] = {
+    append: async (_att: unknown, key: string, md: string) => {
+      appended.push({ key, md });
+      return appendResult;
+    },
+    saveImage: (_att: unknown, _img: unknown, md: string) => {
+      created.push({ md });
+    },
+  };
+  try {
+    const { QuickService } = await loadQuickService();
+    const sessions = {
+      create: async () => ({ id: "q1" }),
+      open: async () => ({ send: async () => 0 }),
+      remove: async () => {},
+    };
+    const quick = new QuickService(sessions as any);
+    const img = {
+      pageIndex: 0,
+      pageLabel: "1",
+      rect: [0, 0, 10, 10],
+      data: "",
+      mimeType: "image/png",
+    };
+
+    // 目标批注存在：直接追加并保留原 annotationKey，不新建图片批注。
+    quick.startImage(10, img, "ANN1");
+    assert.equal(await quick.saveAsAnnotation("**图解**"), "ANN1");
+    assert.deepEqual(appended, [{ key: "ANN1", md: "**图解**" }]);
+    assert.deepEqual(created, []);
+    assert.equal(quick.job?.savedAnnotationKey, "ANN1");
+    assert.equal(quick.job?.annotationKey, "ANN1");
+
+    // 目标批注已不存在：返回 false 时回退到 saveImageAnnotation 并更新 annotationKey。
+    appendResult = false;
+    quick.startImage(10, img, "ANN_GONE");
+    assert.equal(await quick.saveAsAnnotation("**新建**"), "IMG1");
+    assert.deepEqual(appended, [
+      { key: "ANN1", md: "**图解**" },
+      { key: "ANN_GONE", md: "**新建**" },
+    ]);
+    assert.deepEqual(created, [{ md: "**新建**" }]);
+    assert.equal(quick.job?.savedAnnotationKey, "IMG1");
+    assert.equal(quick.job?.annotationKey, "IMG1");
+  } finally {
+    g["Zotero"] = prevZotero;
+    g["__testAnnotateCalls"] = prevCalls;
   }
 });

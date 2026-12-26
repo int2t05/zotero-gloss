@@ -14,9 +14,12 @@
  *     agy-plugin/gloss/  Antigravity plugin registering the MCP bridge
  */
 import { getSettings } from "../../platform/config";
+import { kvDelete, kvGet, kvSet } from "../../platform/db";
 import { MCP_SERVER_NAME } from "../mcp/protocol";
 import { getItem, paperMetadata, paperTitle, type PaperRef } from "../../pdf/paper";
-import * as store from "../../sessions/store";
+
+// 与 sessions/store.ts 的 deleteSession 清理键前缀保持一致，避免 runtime 反向依赖 sessions。
+const cliStateKey = (sessionId: string) => `cli:${sessionId}`;
 
 export interface WorkspaceInfo {
   dir: string;
@@ -232,7 +235,7 @@ export async function revealWorkspace(dir: string): Promise<void> {
 // ---- CLI session mapping (stored in the plugin DB) ----
 
 export async function getCliState(sessionId: string): Promise<CliSessionState | null> {
-  const raw = await store.getCliState(sessionId);
+  const raw = await kvGet(cliStateKey(sessionId));
   if (!raw) return null;
   try {
     const v = JSON.parse(raw);
@@ -243,7 +246,8 @@ export async function getCliState(sessionId: string): Promise<CliSessionState | 
 }
 
 export async function setCliState(sessionId: string, state: CliSessionState | null): Promise<void> {
-  await store.setCliState(sessionId, state ? JSON.stringify(state) : null);
+  if (state) await kvSet(cliStateKey(sessionId), JSON.stringify(state));
+  else await kvDelete(cliStateKey(sessionId));
 }
 
 // ---- Antigravity plugin ----

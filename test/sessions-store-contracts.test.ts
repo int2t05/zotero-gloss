@@ -88,10 +88,15 @@ test("store 显式校验 db 已打开，且原子事务更新自动/手动标题
     assert.equal(await store.isTitleLocked("s1"), true);
     assert.equal(kv.get("titleLocked:s1"), "1");
 
-    await store.setCliState("s1", '{"pid":1}');
-    assert.equal(await store.getCliState("s1"), '{"pid":1}');
-    await store.setCliState("s1", null);
-    assert.equal(await store.getCliState("s1"), null);
+    // CLI 会话映射读写已迁出 store，由 workspace 直连 platform/db；deleteSession 仍同事务清理 cli:<id>。
+    assert.equal(store.getCliState, undefined);
+    assert.equal(store.setCliState, undefined);
+    kv.set("cli:s1", '{"provider":"codex","nativeId":"n1","synced":1}');
+    await store.deleteSession("s1", "1:P1");
+    assert.ok(
+      ops.some((o) => o.startsWith("tx=1:DELETE FROM kv WHERE key IN (?, ?)")),
+      "deleteSession 应在同一事务中清理 titleLocked 与 cli 键",
+    );
 
     // 建表语句仍保留旧 conclusion 列，兼容既有 SQLite 文件
     assert.ok(
@@ -104,6 +109,53 @@ test("store 显式校验 db 已打开，且原子事务更新自动/手动标题
   } finally {
     await store.closeStore();
     (globalThis as any).Zotero = prevZotero;
+  }
+});
+
+test("workspace.getCliState / setCliState 直接经 platform/db 读写并校验格式", async () => {
+  const kv = new Map<string, string>();
+  const g = globalThis as Record<string, unknown>;
+  const prevKv = g["__testWorkspaceKv"];
+  g["__testWorkspaceKv"] = kv;
+  try {
+    const workspace = await bundleAndImport(
+      "src/core/runtime/agents/workspace.ts",
+      new Map([
+        ["../../platform/config", `export const getSettings = () => ({ cliWorkspaceRoot: "" });`],
+        ["../mcp/protocol", `export const MCP_SERVER_NAME = "gloss";`],
+        [
+          "../../pdf/paper",
+          `export const getItem = () => null; export const paperMetadata = () => ({}); export const paperTitle = () => "";`,
+        ],
+        [
+          "../../platform/db",
+          `
+          export const kvGet = async (k) => globalThis.__testWorkspaceKv.get(k) ?? null;
+          export const kvSet = async (k, v) => { globalThis.__testWorkspaceKv.set(k, v); };
+          export const kvDelete = async (k) => { globalThis.__testWorkspaceKv.delete(k); };
+          `,
+        ],
+      ]),
+    );
+
+    await workspace.setCliState("s1", { provider: "codex", nativeId: "n1", synced: 2 });
+    assert.equal(kv.get("cli:s1"), '{"provider":"codex","nativeId":"n1","synced":2}');
+    assert.deepEqual(await workspace.getCliState("s1"), {
+      provider: "codex",
+      nativeId: "n1",
+      synced: 2,
+    });
+
+    kv.set("cli:s1", "{broken");
+    assert.equal(await workspace.getCliState("s1"), null);
+    kv.set("cli:s1", '{"provider":"codex"}');
+    assert.equal(await workspace.getCliState("s1"), null);
+
+    await workspace.setCliState("s1", null);
+    assert.equal(kv.has("cli:s1"), false);
+    assert.equal(await workspace.getCliState("s1"), null);
+  } finally {
+    g["__testWorkspaceKv"] = prevKv;
   }
 });
 
@@ -199,6 +251,14 @@ test("SessionRuntime.send 使用注入的 getContext 而非直接依赖全局 Zo
     [
       "./store",
       `
+      export const newSessionID = () => "s_new";
+      export const createSession = async (meta) => ({ ...meta, created: 1, updated: 1, messageCount: 0 });
+      export const listSessionsForPaper = async () => [];
+      export const getActiveSessionId = async () => null;
+      export const setActiveSessionId = async () => {};
+      export const loadMessages = async () => [];
+      export const renameSession = async () => {};
+      export const deleteSession = async () => {};
       export const updateSession = async () => {};
       export const saveMessages = async () => {};
       export const getSession = async () => null;

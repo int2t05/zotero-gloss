@@ -2,7 +2,7 @@
 
 Gloss separates its codebase into two foundations (`platform`, `runtime`) and focused business modules (`pdf`, `outline`, `annotation`, `selection`, `sessions`, `memory`, `integrations`, `chat`, `settings`) with strict one-way dependencies. To eliminate cross-module coupling and brittle host hacks, Gloss retires SDT reading-mode enhancements, Outline-to-annotation batch import, Outline audit/reading cards, right-docked/floating Outline positioning, automatic session conclusion summaries, and direct annotation writes that bypass `annotation` guards.
 
-> Status: Accepted target architecture (tracked by the repository-wide structural refactor spec; implementation migrates incrementally).
+> Status: Accepted (implemented on refactor branch; pending PR merge).
 
 ## Target Boundaries
 
@@ -14,10 +14,10 @@ Gloss separates its codebase into two foundations (`platform`, `runtime`) and fo
   - `outline`: strictly **read-only** AI structure tree and PDF underline overlay fixed in Zotero's native left sidebar (reinforcing ADR-0003). Retains only minimal navigation jump into Zotero's native reading mode.
   - `annotation`: single entry point for reading, searching, creating, editing, soft-deleting, and auditing Zotero annotations (absorbs `getAnnotations`, `resolveAnnotation`, `get_annotations`, and `search_annotations`, plus `reading-colors` and `note-format` rules).
   - `selection`: reader-side interactive entrypoints (selection toolbar, inline annotation editor, quick card, and **PDF-only** region capture) depending one-way on `annotation`, `sessions`, `pdf`, and `runtime`.
-  - `sessions`: chat session CRUD (`sessions`/`messages` tables only), runtime streaming orchestration, single empty-session reuse, automatic session titling, cross-paper listing/bulk delete/Markdown export. Calls `memory` one-way to trigger distillation.
+  - `sessions`: chat session CRUD (`sessions`/`messages` tables only), runtime streaming orchestration, single empty-session reuse, automatic session titling, cross-paper session counting/search (Markdown export lives in `outline`; no cross-paper bulk delete). Calls `memory` one-way to trigger distillation.
   - `memory`: isolated per-paper Markdown memory (`gloss/memory/<itemKey>.md`), `memory_read`/`memory_write`, and background distillation (ADR-0011).
   - `integrations`: thin tool registry (`buildTools`, duplicate-name rejection) plus three independent sub-domains: `library` (`library_search`), `web` (web/academic search + **outbound** HTTP/SSE MCP client `web-client.ts` with built-in fallback), and `local` (default-off allowlisted `pi` file/command tools).
-  - `chat`: chat sidebar UI, read-only `正文`/`批注` tabs, and layered system-prompt assembly referencing module-owned rules.
+  - `chat`: chat sidebar UI, read-only `正文` tab and `批注` tab with inline comment editing and guarded soft-delete, and layered system-prompt assembly referencing module-owned rules.
   - `settings`: thin settings shell organizing independent per-module section components into 6 user-facing groups without changing `extensions.gloss.*` keys.
 
 ## Retirements
@@ -39,5 +39,5 @@ Gloss separates its codebase into two foundations (`platform`, `runtime`) and fo
 ## Consequences
 
 - `src/core` business modules must not depend on UI modules, and cross-module tool descriptions stay co-located with their owning modules rather than centralized in a shared descriptions file.
-- `docs/architecture.md` tracks the current layout alongside a link to this target architecture until the refactoring PRs finish moving files.
+- `docs/architecture.md` tracks the current layout alongside a link to this ADR.
 - `GLOSSARY.md` reflects the simplified read-only `Outline` definition; ADR-0010 notes the superseded Outline cards and import behavior.

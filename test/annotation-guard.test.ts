@@ -10,7 +10,6 @@ import {
   formatAnnotationSummaryHeader,
   formatOverlapWarning,
   formatSemanticWarning,
-  parseAnnotationViewport,
   parsePositionRects,
   rectsOverlap,
   summarizeAnnotations,
@@ -91,116 +90,6 @@ describe("assertEditablePaperAnnotation", () => {
     assert.throws(
       () => assertEditablePaperAnnotation(makeAnnotation({ parentID: 999 }), attachment, "修改"),
       /仅可修改当前论文的可编辑批注/,
-    );
-  });
-});
-
-describe("parseAnnotationViewport", () => {
-  const paper = { id: 100, key: "PAPER1", isAttachment: () => false };
-  const attachment = { id: 10, key: "ATT1", isAttachment: () => true };
-
-  function makeViewAnnotation(overrides: Record<string, unknown> = {}) {
-    return {
-      deleted: false,
-      annotationPosition: JSON.stringify({ pageIndex: 2, rects: [[1, 2, 3, 4]] }),
-      parentItem: {
-        id: 10,
-        deleted: false,
-        parentID: 100,
-        parentItem: { key: "PAPER1" },
-        isPDFAttachment: () => true,
-      },
-      isAnnotation: () => true,
-      ...overrides,
-    };
-  }
-
-  it("parses valid viewport for current paper or matching attachment", () => {
-    const r1 = parseAnnotationViewport(makeViewAnnotation(), paper, "ANN1");
-    assert.equal(r1.pageIndex, 2);
-    assert.deepEqual(r1.rect, [1, 2, 3, 4]);
-    assert.equal(r1.attachment.id, 10);
-
-    const r2 = parseAnnotationViewport(
-      makeViewAnnotation({ annotationPosition: JSON.stringify({ pageIndex: 0 }) }),
-      attachment,
-      "ANN2",
-    );
-    assert.equal(r2.pageIndex, 0);
-    assert.equal(r2.rect, null);
-  });
-
-  it("rejects missing, deleted, non-annotation, cross-paper, and detached annotations", () => {
-    assert.throws(() => parseAnnotationViewport(null, paper, "ANN_X"), /找不到批注 ANN_X/);
-    assert.throws(
-      () => parseAnnotationViewport(makeViewAnnotation({ deleted: true }), paper, "ANN_D"),
-      /找不到批注 ANN_D/,
-    );
-    assert.throws(
-      () =>
-        parseAnnotationViewport(makeViewAnnotation({ isAnnotation: () => false }), paper, "ANN_N"),
-      /找不到批注 ANN_N/,
-    );
-    assert.throws(
-      () =>
-        parseAnnotationViewport(
-          makeViewAnnotation({ parentItem: { id: 10, deleted: true, parentID: 100 } }),
-          paper,
-          "ANN_AD",
-        ),
-      /所属附件不存在或已删除/,
-    );
-    assert.throws(
-      () =>
-        parseAnnotationViewport(
-          makeViewAnnotation({
-            parentItem: { id: 99, deleted: false, parentID: 999, parentItem: { key: "OTHER" } },
-          }),
-          paper,
-          "ANN_O",
-        ),
-      /不属于当前论文/,
-    );
-    assert.throws(
-      () =>
-        parseAnnotationViewport(
-          makeViewAnnotation({
-            parentItem: { id: 99, deleted: false, parentID: 100, parentItem: { key: "PAPER1" } },
-          }),
-          attachment,
-          "ANN_ATT",
-        ),
-      /不属于当前论文/,
-    );
-  });
-
-  it("returns readable Chinese errors on invalid JSON or missing pageIndex", () => {
-    assert.throws(
-      () =>
-        parseAnnotationViewport(
-          makeViewAnnotation({ annotationPosition: "{broken" }),
-          paper,
-          "ANN_BAD",
-        ),
-      /位置信息无效，无法解析/,
-    );
-    assert.throws(
-      () =>
-        parseAnnotationViewport(
-          makeViewAnnotation({ annotationPosition: JSON.stringify({ pageIndex: -1 }) }),
-          paper,
-          "ANN_NEG",
-        ),
-      /缺少有效页码/,
-    );
-    assert.throws(
-      () =>
-        parseAnnotationViewport(
-          makeViewAnnotation({ annotationPosition: JSON.stringify({}) }),
-          paper,
-          "ANN_MISS",
-        ),
-      /缺少有效页码/,
     );
   });
 });
@@ -936,6 +825,15 @@ async function loadGuardedAnnotateModule() {
       previous: string,
       comment: string,
     ) => Promise<void>;
+    appendPaperAnnotationComment: (
+      attachment: {
+        id: number;
+        isAttachment: () => boolean;
+        getAnnotations: () => readonly TestEditableAnnotation[];
+      },
+      key: string,
+      markdown: string,
+    ) => Promise<boolean>;
     softDeletePaperAnnotations: (
       attachment: {
         id: number;
@@ -1138,6 +1036,46 @@ describe("editPaperAnnotationComment and softDeletePaperAnnotations", () => {
     await mod.editPaperAnnotationComment(attachment, "A1", "old **text**", rawNext);
     assert.equal(good.annotationComment, rawNext);
     assert.deepEqual(calls.saveTx, ["A1"]);
+    assert.deepEqual(calls.erase, []);
+  });
+
+  it("appends markdown-converted comment via guards and returns false when key is missing", async () => {
+    const mod = await loadGuardedAnnotateModule();
+    const calls = { saveTx: [] as string[], erase: [] as string[] };
+    const empty = makeEditableFixture("EMPTY", { annotationComment: "" }, calls);
+    const existing = makeEditableFixture("EXIST", { annotationComment: "已有评语" }, calls);
+    const ext = makeEditableFixture("EXT", { annotationIsExternal: true }, calls);
+    const readonly = makeEditableFixture("RO", { isEditable: () => false }, calls);
+    const deleted = makeEditableFixture("DEL", { deleted: true }, calls);
+    const notAnn = makeEditableFixture("NANN", { isAnnotation: () => false }, calls);
+    const foreign = makeEditableFixture("FOR", { parentID: 999 }, calls);
+    const dup1 = makeEditableFixture("DUP", {}, calls);
+    const dup2 = makeEditableFixture("DUP", {}, calls);
+
+    const attachment = {
+      id: 10,
+      isAttachment: () => true,
+      getAnnotations: () => [empty, existing, ext, readonly, deleted, notAnn, foreign, dup1, dup2],
+    };
+
+    assert.equal(await mod.appendPaperAnnotationComment(attachment, "MISSING", "**新**"), false);
+    await assert.rejects(
+      () => mod.appendPaperAnnotationComment(attachment, "DUP", "x"),
+      /批注已变化，请刷新后重试/,
+    );
+    for (const bad of ["EXT", "RO", "DEL", "NANN", "FOR"]) {
+      await assert.rejects(
+        () => mod.appendPaperAnnotationComment(attachment, bad, "x"),
+        /仅可修改当前论文的可编辑批注/,
+      );
+    }
+    assert.deepEqual(calls.saveTx, []);
+
+    assert.equal(await mod.appendPaperAnnotationComment(attachment, "EMPTY", "**重点**"), true);
+    assert.equal(empty.annotationComment, "<b>重点</b>");
+    assert.equal(await mod.appendPaperAnnotationComment(attachment, "EXIST", "*补充* $x^2$"), true);
+    assert.equal(existing.annotationComment, "已有评语\n\n<i>补充</i> x<sup>2</sup>");
+    assert.deepEqual(calls.saveTx, ["EMPTY", "EXIST"]);
     assert.deepEqual(calls.erase, []);
   });
 

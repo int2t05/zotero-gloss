@@ -43,58 +43,6 @@ export function assertEditablePaperAnnotation(
   }
 }
 
-export interface ViewAnnotationLike {
-  deleted?: boolean;
-  annotationPosition?: string;
-  parentItem?: {
-    id?: number;
-    deleted?: boolean;
-    parentID?: number;
-    parentItem?: { key?: string };
-    isPDFAttachment?(): boolean;
-  };
-  isAnnotation?(): boolean;
-}
-
-/** 校验批注存在、未删除、归属目标论文/附件，并安全解析页码与区域坐标。 */
-export function parseAnnotationViewport(
-  ann: ViewAnnotationLike | null | undefined,
-  target: { id?: number; key?: string; isAttachment(): boolean },
-  annotationKey: string,
-): {
-  attachment: NonNullable<ViewAnnotationLike["parentItem"]>;
-  pageIndex: number;
-  rect: number[] | null;
-} {
-  if (!ann || ann.deleted || !ann.isAnnotation?.()) {
-    throw new Error(`找不到批注 ${annotationKey}`);
-  }
-  const attachment = ann.parentItem;
-  if (!attachment || attachment.deleted) {
-    throw new Error(`批注 ${annotationKey} 的所属附件不存在或已删除`);
-  }
-  const belongsToTarget = target.isAttachment()
-    ? attachment.id === target.id
-    : attachment.parentID === target.id ||
-      (Boolean(target.key) && attachment.parentItem?.key === target.key);
-  if (!belongsToTarget) {
-    throw new Error(`批注 ${annotationKey} 不属于当前论文，无法查看`);
-  }
-  let pos: unknown;
-  try {
-    pos = JSON.parse(String(ann.annotationPosition ?? ""));
-  } catch {
-    throw new Error(`批注 ${annotationKey} 的位置信息无效，无法解析`);
-  }
-  const pageIndex = (pos as { pageIndex?: unknown } | null)?.pageIndex;
-  if (typeof pageIndex !== "number" || !Number.isInteger(pageIndex) || pageIndex < 0) {
-    throw new Error(`批注 ${annotationKey} 的位置信息缺少有效页码`);
-  }
-  const rects = (pos as { rects?: unknown } | null)?.rects;
-  const rect = Array.isArray(rects) && Array.isArray(rects[0]) ? (rects[0] as number[]) : null;
-  return { attachment, pageIndex, rect };
-}
-
 export type NormalizedRect = [number, number, number, number];
 
 export interface AnnotationOverlapSummary {

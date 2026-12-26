@@ -11,8 +11,11 @@ import { Emitter } from "../platform/events";
 import { streamText } from "../runtime/llm";
 import { refFromItem, type PaperRef } from "../pdf/paper";
 import type { SessionManager } from "../sessions/sessions";
-import { saveImageAnnotation, saveSelectionAsHighlight } from "../annotation/annotate";
-import { markdownToComment } from "../../shared/note-format";
+import {
+  appendPaperAnnotationComment,
+  saveImageAnnotation,
+  saveSelectionAsHighlight,
+} from "../annotation/annotate";
 import type { RenderedRegion } from "../pdf/vision";
 import { toImageContent } from "../pdf/vision";
 
@@ -293,18 +296,12 @@ export class QuickService {
     const att = Zotero.Items.get(job.attachmentID);
     if (!att || att.deleted) throw new Error("原附件不存在或已被删除");
     if (job.kind === "image" && job.image) {
-      if (job.annotationKey) {
-        const ann = Zotero.Items.getByLibraryAndKey(att.libraryID, job.annotationKey);
-        if (ann) {
-          // Zotero comments only render b / i / sub / sup: convert markdown + LaTeX
-          const comment = markdownToComment(markdown);
-          ann.annotationComment = ann.annotationComment
-            ? `${ann.annotationComment}\n\n${comment}`
-            : comment;
-          await ann.saveTx();
-          if (this.job?.id === job.id) this.patch({ savedAnnotationKey: job.annotationKey });
-          return job.annotationKey;
-        }
+      if (
+        job.annotationKey &&
+        (await appendPaperAnnotationComment(att, job.annotationKey, markdown))
+      ) {
+        if (this.job?.id === job.id) this.patch({ savedAnnotationKey: job.annotationKey });
+        return job.annotationKey;
       }
       const key = await saveImageAnnotation(att, job.image, markdown);
       if (this.job?.id === job.id) this.patch({ savedAnnotationKey: key, annotationKey: key });
