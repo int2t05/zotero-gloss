@@ -3,6 +3,8 @@
  * gets a minimal PATH, so executables are looked up on the login shell's PATH
  * plus the usual install locations (Homebrew, npm/bun/volta globals, ~/.local).
  */
+import { errorMessage } from "../../../shared/error-message.ts";
+
 type SubprocessModule = NonNullable<ReturnType<ChromeUtilsGlobal["importESModule"]>["Subprocess"]>;
 
 let subprocessModule: SubprocessModule | null = null;
@@ -13,13 +15,6 @@ function sp(): SubprocessModule {
     subprocessModule = mod;
   }
   return subprocessModule;
-}
-
-function errorMessage(err: unknown): string {
-  if (err !== null && typeof err === "object" && "message" in err && err.message) {
-    return String(err.message);
-  }
-  return String(err);
 }
 
 export interface ChildProcess {

@@ -28,16 +28,10 @@ import {
 } from "./providers";
 import { runCliTurn } from "./runner";
 import { ensurePaperWorkspace, getCliState, saveAttachment, setCliState } from "./workspace";
+import { errorMessage } from "../../../shared/error-message.ts";
 import type { AgentEngine, AgentEngineState } from "./engine-types";
 
 type Listener = (e: AgentEvent) => void;
-
-function errorMessage(err: unknown): string {
-  if (err !== null && typeof err === "object" && "message" in err && err.message) {
-    return String(err.message);
-  }
-  return String(err);
-}
 
 function userText(m: AgentMessage | undefined): string {
   if (m?.role !== "user") return "";

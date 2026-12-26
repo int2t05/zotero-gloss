@@ -3,6 +3,7 @@
  * stream) or agent actions (explain / summarize / ask) that run in an isolated
  * background session so they do not pollute the chat panel's active session.
  */
+import { errorMessage } from "../../shared/error-message.ts";
 import { buildOrthogonalTags, colorRoles } from "../../shared/reading-colors";
 import { quotePrompt, translationPrompt } from "./selection-prompt";
 import { getSettings, type QuickAction } from "../platform/config";
@@ -51,13 +52,6 @@ function quoteInput(sel: Selection): {
     ...(sel.pageLabel !== undefined ? { pageLabel: sel.pageLabel } : {}),
     ...(sel.position ? { position: sel.position } : {}),
   };
-}
-
-function errorMessage(e: unknown): string {
-  if (typeof e === "object" && e !== null && "message" in e && e.message) {
-    return String(e.message);
-  }
-  return String(e);
 }
 
 export interface QuickJob {

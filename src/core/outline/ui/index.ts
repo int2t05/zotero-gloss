@@ -3,6 +3,7 @@
  * 视图适配、SVG 叠加层与脉络树视图分别由 `reader-view.ts`、`overlay.ts`、`tree-view.ts` 承担；
  * 本模块仅负责生命周期编排、原生侧栏/左侧停靠布局、头部与菜单交互及事件接线。
  */
+import { errorMessage } from "../../../shared/error-message.ts";
 import { TOOLBAR_STYLE } from "../../../shared/selection-toolbar";
 import { getPref, getSettings, saveSettings, setPref } from "../../platform/config";
 import type { ContextTracker, PaperContext } from "../../platform/context";
@@ -12,7 +13,7 @@ import { resolveAnchor, type OutlineService, type OutlineState } from "../outlin
 import { outlineToMarkdown, type OutlineAnchor, type PaperOutline } from "../outline-schema";
 import { paperKey } from "../../pdf/paper";
 import { findReader, getReadingModeButton, toggleReadingMode } from "../../platform/reader-utils";
-import { ensureStylesheet, h } from "../../platform/ui/dom";
+import { ensureStylesheet, h, showNotice } from "../../platform/ui/dom";
 import { logoMark } from "../../platform/ui/mark";
 import { bindPointerDrag } from "../../platform/ui/pointer-drag";
 import { saveReadingFile } from "../../platform/ui/save-file";
@@ -586,9 +587,13 @@ export class OutlineGutter {
     });
     option("导出 Markdown", () => {
       if (this.outline) {
-        void saveReadingFile("文章脉络", "md", outlineToMarkdown(this.outline, true)).catch((e) =>
-          this.win.alert(String(e)),
-        );
+        void saveReadingFile("文章脉络", "md", outlineToMarkdown(this.outline, true)).catch((e) => {
+          try {
+            showNotice("导出脉络失败", errorMessage(e), 4000);
+          } catch (err) {
+            Zotero.logError?.(err);
+          }
+        });
       }
     });
     sep();

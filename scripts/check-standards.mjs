@@ -3,7 +3,10 @@
  * 1. 禁止旧命名空间与品牌硬编码紫色回流；
  * 2. 禁止过程性文档进入 docs/，拦截已退役标识与 Markdown 相对死链；
  * 3. 对 src/、test/ 与 typings/ 下的 TypeScript 文件执行显式 any 零上限校验；
- * 4. 禁止 src/web/ 回流 alert() / window.alert() / globalThis.alert()，并禁止 chat.tsx / quick.tsx 回流原生 <select> / <details>。
+ * 4. 禁止 src/web/、src/core/outline/、src/core/selection/ 回流 alert() 系列调用，
+ *    并禁止 chat.tsx / quick.tsx 回流原生 <select> / <details>；
+ * 5. 基于 AST 校验 src/ 文件级零循环依赖与模块硬禁边；
+ * 6. 基于 AST 校验 ADR-0005 单点写口：禁止在 src/core/annotation/annotate.ts 之外调用 .saveTx() / .erase()。
  */
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
@@ -11,7 +14,7 @@ import { pathToFileURL } from "node:url";
 import ts from "typescript";
 
 const ROOT = process.cwd();
-const SCAN_DIRS = ["src", "addon", "scripts", "test"];
+const SCAN_DIRS = ["src", "addon", "scripts", "test", "typings"];
 const SELF_REL = path.join("scripts", "check-standards.mjs");
 const TEXT_EXTS = new Set([".ts", ".tsx", ".js", ".mjs", ".css", ".html", ".xhtml", ".json"]);
 // 跳过构建生成产物与第三方 vendor 目录，避免误报或扫描大体积压缩包
@@ -34,8 +37,12 @@ const MARKDOWN_LINK_PATTERN = /\[[^\]]*\]\(([^)#?\s]+)(?:[?#][^)]*)?\)/g;
 // docs/ 仅保留正式长期文档，拦截常见过程性文件名
 const PROCESS_DOC_PATTERN = /(^|[-_.])(plan|spec|ticket|todo|wip|notes)([-_.]|\.md$)/i;
 
-// 显式 any 零容忍基线（所有 src/、test/ 与 typings/ 文件上限均为 0）
-const ANY_RATCHET = new Map();
+// 禁止回流 alert() 的目录范围
+const NO_ALERT_DIRS = [
+  path.join("src", "web"),
+  path.join("src", "core", "outline"),
+  path.join("src", "core", "selection"),
+];
 
 // 已收口到 <Dropdown> / <Menu> 原语的入口文件，禁止原生 <select> / <details> 回流
 const NO_NATIVE_MENU_FILES = new Set([
@@ -43,7 +50,86 @@ const NO_NATIVE_MENU_FILES = new Set([
   path.join("src", "web", "quick.tsx"),
 ]);
 const NATIVE_MENU_TAGS = new Set(["select", "details"]);
-const GLOBAL_ALERT_OBJECTS = new Set(["window", "globalThis"]);
+const GLOBAL_ALERT_OBJECTS = new Set(["window", "globalThis", "win"]);
+const THIS_ALERT_OBJECTS = new Set(["win", "window"]);
+
+// ADR-0005：唯一允许调用批注写口 .saveTx() / .erase() 的实现文件
+const ANNOTATION_MUTATION_OWNER = "src/core/annotation/annotate.ts";
+const ANNOTATION_MUTATION_METHODS = new Set(["saveTx", "erase"]);
+
+const CORE_DOMAIN_PREFIXES = [
+  "src/core/pdf/",
+  "src/core/outline/",
+  "src/core/annotation/",
+  "src/core/selection/",
+  "src/core/sessions/",
+  "src/core/memory/",
+  "src/core/integrations/",
+  "src/core/prompts/",
+  "src/core/runtime/",
+];
+const PLATFORM_LEAF_FILES = new Set([
+  "src/core/platform/db.ts",
+  "src/core/platform/config.ts",
+  "src/core/platform/events.ts",
+  "src/core/platform/json.ts",
+]);
+const BOUNDARY_RULES = [
+  { matchFrom: (f) => f.startsWith("src/core/"), forbiddenTo: ["src/web/"], label: "core ↛ web" },
+  {
+    matchFrom: (f) => f.startsWith("src/core/pdf/"),
+    forbiddenTo: [
+      "src/core/annotation/",
+      "src/core/outline/",
+      "src/core/sessions/",
+      "src/core/memory/",
+    ],
+    label: "pdf ↛ annotation/outline/sessions/memory",
+  },
+  {
+    matchFrom: (f) => f.startsWith("src/core/outline/"),
+    forbiddenTo: ["src/core/annotation/"],
+    label: "outline ↛ annotation",
+  },
+  {
+    matchFrom: (f) => f.startsWith("src/core/selection/"),
+    forbiddenTo: ["src/core/outline/"],
+    label: "selection ↛ outline",
+  },
+  {
+    matchFrom: (f) => f.startsWith("src/core/runtime/"),
+    forbiddenTo: ["src/core/sessions/"],
+    label: "runtime ↛ sessions",
+  },
+  {
+    matchFrom: (f) => f.startsWith("src/core/memory/"),
+    forbiddenTo: [
+      "src/core/sessions/",
+      "src/web/",
+      "src/core/platform/ui/",
+      "src/core/outline/ui/",
+    ],
+    label: "memory ↛ sessions/web/ui",
+  },
+  {
+    matchFrom: (f) => PLATFORM_LEAF_FILES.has(f),
+    forbiddenTo: [...CORE_DOMAIN_PREFIXES, "src/web/"],
+    label: "platform 叶子 ↛ 业务模块/web",
+  },
+];
+
+function toPosix(filePath) {
+  return filePath.split("\\").join("/");
+}
+
+function createTsSource(file, code) {
+  const scriptKind = file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
+  return ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true, scriptKind);
+}
+
+function lineOfNode(source, node) {
+  return source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+}
 
 /** 解包括号表达式，便于识别 (alert)() 或 (window).alert() 等写法 */
 function unwrapParens(expr) {
@@ -52,32 +138,58 @@ function unwrapParens(expr) {
   return cur;
 }
 
+function staticStringLiteral(expr) {
+  const unwrapped = unwrapParens(expr);
+  if (ts.isStringLiteral(unwrapped) || ts.isNoSubstitutionTemplateLiteral(unwrapped)) {
+    return unwrapped.text;
+  }
+  return null;
+}
+
+/** 提取属性访问或静态字符串下标访问的成员名（如 a.saveTx、a?.["saveTx"]、a[`erase`]） */
+function getMemberAccess(node) {
+  const unwrapped = unwrapParens(node);
+  if (ts.isPropertyAccessExpression(unwrapped)) {
+    return { target: unwrapped.expression, name: unwrapped.name.text };
+  }
+  if (ts.isElementAccessExpression(unwrapped)) {
+    const name = staticStringLiteral(unwrapped.argumentExpression);
+    if (name !== null) return { target: unwrapped.expression, name };
+  }
+  return null;
+}
+
+function isAlertTarget(target) {
+  const unwrapped = unwrapParens(target);
+  if (ts.isIdentifier(unwrapped) && GLOBAL_ALERT_OBJECTS.has(unwrapped.text)) return true;
+  const member = getMemberAccess(unwrapped);
+  return (
+    member !== null &&
+    unwrapParens(member.target).kind === ts.SyntaxKind.ThisKeyword &&
+    THIS_ALERT_OBJECTS.has(member.name)
+  );
+}
+
 /**
  * 基于 TypeScript AST 检查 UI 原语回流：
- * - 拦截裸 alert()、window.alert()、globalThis.alert() 及可选链变体；
+ * - 拦截裸 alert()、window.alert()、globalThis.alert()、win.alert()、this.win.alert() 及可选链/括号/静态下标变体；
  * - 当 checkNativeMenu 为 true 时，拦截 JSX 原生 <select> / <details> 元素。
  */
 export function checkUiPrimitives(file, code, checkNativeMenu = false) {
-  const scriptKind = file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
-  const source = ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true, scriptKind);
+  const normFile = toPosix(file);
+  const source = createTsSource(normFile, code);
   const violations = [];
-
-  function lineOf(node) {
-    return source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
-  }
 
   function visit(node) {
     if (ts.isCallExpression(node)) {
       const callee = unwrapParens(node.expression);
       const isBareAlert = ts.isIdentifier(callee) && callee.text === "alert";
+      const member = getMemberAccess(callee);
       const isGlobalAlert =
-        ts.isPropertyAccessExpression(callee) &&
-        callee.name.text === "alert" &&
-        ts.isIdentifier(unwrapParens(callee.expression)) &&
-        GLOBAL_ALERT_OBJECTS.has(unwrapParens(callee.expression).text);
+        member !== null && member.name === "alert" && isAlertTarget(member.target);
       if (isBareAlert || isGlobalAlert) {
         violations.push(
-          `[ui-primitive] ${file}:${lineOf(node)} 禁止使用 alert()，请改用 useNotice / <Notice> / <Toast>`,
+          `[ui-primitive] ${normFile}:${lineOfNode(source, node)} 禁止使用 alert()，请改用 useNotice / <Notice> / <Toast> 或 showNotice`,
         );
       }
     } else if (
@@ -87,13 +199,175 @@ export function checkUiPrimitives(file, code, checkNativeMenu = false) {
       NATIVE_MENU_TAGS.has(node.tagName.text)
     ) {
       violations.push(
-        `[ui-primitive] ${file}:${lineOf(node)} 禁止原生 <${node.tagName.text}>，请改用 <Dropdown> 或 <Menu>`,
+        `[ui-primitive] ${normFile}:${lineOfNode(source, node)} 禁止原生 <${node.tagName.text}>，请改用 <Dropdown> 或 <Menu>`,
       );
     }
     ts.forEachChild(node, visit);
   }
 
   visit(source);
+  return violations;
+}
+
+/**
+ * 基于 TypeScript AST 检查 ADR-0005 单点写口：
+ * 禁止在 src/core/annotation/annotate.ts 之外调用 .saveTx() / .erase()（含括号、可选链与静态下标变体）。
+ */
+export function checkAnnotationMutations(file, code) {
+  const normFile = toPosix(file);
+  if (normFile === ANNOTATION_MUTATION_OWNER) return [];
+  const source = createTsSource(normFile, code);
+  const violations = [];
+
+  function visit(node) {
+    if (ts.isCallExpression(node)) {
+      const member = getMemberAccess(node.expression);
+      if (member !== null && ANNOTATION_MUTATION_METHODS.has(member.name)) {
+        violations.push(
+          `[adr-0005] ${normFile}:${lineOfNode(source, node)} 禁止在 ${ANNOTATION_MUTATION_OWNER} 之外调用 .${member.name}()`,
+        );
+      }
+    }
+    ts.forEachChild(node, visit);
+  }
+
+  visit(source);
+  return violations;
+}
+
+function resolveRelativeImport(fromFile, specifier, fileSet) {
+  if (!specifier.startsWith(".")) return null;
+  const base = path.posix.normalize(path.posix.join(path.posix.dirname(fromFile), specifier));
+  const candidates = [
+    base,
+    `${base}.ts`,
+    `${base}.tsx`,
+    `${base}.js`,
+    `${base}.mjs`,
+    `${base}/index.ts`,
+    `${base}/index.tsx`,
+  ];
+  for (const cand of candidates) {
+    if (fileSet.has(cand)) return cand;
+  }
+  return null;
+}
+
+function extractRelativeImports(file, code, fileSet) {
+  const source = createTsSource(file, code);
+  const refs = [];
+
+  function record(specifier, node) {
+    const target = resolveRelativeImport(file, specifier, fileSet);
+    if (target) refs.push({ to: target, line: lineOfNode(source, node) });
+  }
+
+  function visit(node) {
+    if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
+      record(node.moduleSpecifier.text, node);
+    } else if (
+      ts.isExportDeclaration(node) &&
+      node.moduleSpecifier &&
+      ts.isStringLiteral(node.moduleSpecifier)
+    ) {
+      record(node.moduleSpecifier.text, node);
+    } else if (
+      ts.isImportEqualsDeclaration(node) &&
+      ts.isExternalModuleReference(node.moduleReference) &&
+      ts.isStringLiteral(node.moduleReference.expression)
+    ) {
+      record(node.moduleReference.expression.text, node);
+    } else if (
+      ts.isCallExpression(node) &&
+      node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+      node.arguments.length >= 1
+    ) {
+      const spec = staticStringLiteral(node.arguments[0]);
+      if (spec !== null) record(spec, node);
+    } else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) {
+      const spec = staticStringLiteral(node.argument.literal);
+      if (spec !== null) record(spec, node);
+    }
+    ts.forEachChild(node, visit);
+  }
+
+  visit(source);
+  return refs;
+}
+
+/** 将环节点序列按字典序最小旋转归一化，避免同一环因入口不同重复上报 */
+function canonicalCycleKey(cycleNodes) {
+  let best = cycleNodes.join(" -> ");
+  for (let i = 1; i < cycleNodes.length; i++) {
+    const rotated = [...cycleNodes.slice(i), ...cycleNodes.slice(0, i)].join(" -> ");
+    if (rotated < best) best = rotated;
+  }
+  return best;
+}
+
+/**
+ * 基于 TypeScript AST 检查 src/ 内文件级循环依赖与硬禁边（含值导入、re-export、动态 import() 与 import() 类型引用）。
+ * @param {Map<string, string>} files key 为相对路径，value 为源码文本
+ */
+export function checkBoundaries(files) {
+  const normalizedFiles = new Map();
+  for (const [file, code] of files.entries()) {
+    normalizedFiles.set(toPosix(file), code);
+  }
+  const fileSet = new Set(normalizedFiles.keys());
+  const sortedFiles = [...normalizedFiles.keys()].sort();
+  const adj = new Map();
+  const violations = [];
+
+  for (const file of sortedFiles) {
+    const refs = extractRelativeImports(file, normalizedFiles.get(file), fileSet);
+    const targets = new Set();
+    for (const ref of refs) {
+      targets.add(ref.to);
+      for (const rule of BOUNDARY_RULES) {
+        if (rule.matchFrom(file) && rule.forbiddenTo.some((prefix) => ref.to.startsWith(prefix))) {
+          violations.push(
+            `[boundary] ${file}:${ref.line} -> ${ref.to} 违反架构禁边（${rule.label}）`,
+          );
+        }
+      }
+    }
+    adj.set(file, [...targets].sort());
+  }
+
+  // 三色 DFS 检测全部文件级循环依赖
+  const color = new Map(); // 0/未设置=未访问, 1=栈中, 2=已完成
+  const stack = [];
+  const stackIndex = new Map();
+  const seenCycles = new Set();
+
+  function dfs(u) {
+    color.set(u, 1);
+    stackIndex.set(u, stack.length);
+    stack.push(u);
+    for (const v of adj.get(u) ?? []) {
+      const state = color.get(v) ?? 0;
+      if (state === 1) {
+        const idx = stackIndex.get(v);
+        const cycleNodes = stack.slice(idx);
+        const key = canonicalCycleKey(cycleNodes);
+        if (!seenCycles.has(key)) {
+          seenCycles.add(key);
+          violations.push(`[cycle] 检测到循环依赖: ${[...cycleNodes, v].join(" -> ")}`);
+        }
+      } else if (state === 0) {
+        dfs(v);
+      }
+    }
+    stack.pop();
+    stackIndex.delete(u);
+    color.set(u, 2);
+  }
+
+  for (const file of sortedFiles) {
+    if ((color.get(file) ?? 0) === 0) dfs(file);
+  }
+
   return violations;
 }
 
@@ -184,8 +458,7 @@ function runCli() {
   for (const dir of ["src", "test", "typings"]) {
     for (const rel of walk(dir)) {
       if (!/\.tsx?$/.test(rel)) continue;
-      const file = rel.split(path.sep).join("/");
-      const maxCount = ANY_RATCHET.get(file) ?? 0;
+      const file = toPosix(rel);
       const source = ts.createSourceFile(
         file,
         readFileSync(path.join(ROOT, rel), "utf8"),
@@ -197,22 +470,34 @@ function runCli() {
         ts.forEachChild(node, visit);
       }
       visit(source);
-      if (count > maxCount) {
-        errors.push(`[any-ratchet] ${file} 显式 any 数量 ${count} 超过上限 ${maxCount}`);
-      } else if (count < maxCount) {
-        console.log(`[any-ratchet] ${file} 已降至 ${count}/${maxCount}，请下调上限`);
+      if (count > 0) {
+        errors.push(`[explicit-any] ${file} 存在 ${count} 处显式 any（上限为 0）`);
       }
     }
   }
 
   // 4. UI 原语回流拦截（TypeScript AST 检查）
-  for (const rel of walk(path.join("src", "web"))) {
+  for (const dir of NO_ALERT_DIRS) {
+    for (const rel of walk(dir)) {
+      const ext = path.extname(rel);
+      if (ext !== ".ts" && ext !== ".tsx") continue;
+      const file = toPosix(rel);
+      const code = readFileSync(path.join(ROOT, rel), "utf8");
+      errors.push(...checkUiPrimitives(file, code, NO_NATIVE_MENU_FILES.has(rel)));
+    }
+  }
+
+  // 5. 架构边界、循环依赖与 ADR-0005 单点写口拦截（TypeScript AST 检查）
+  const srcFiles = new Map();
+  for (const rel of walk("src")) {
     const ext = path.extname(rel);
     if (ext !== ".ts" && ext !== ".tsx") continue;
-    const file = rel.split(path.sep).join("/");
+    const file = toPosix(rel);
     const code = readFileSync(path.join(ROOT, rel), "utf8");
-    errors.push(...checkUiPrimitives(file, code, NO_NATIVE_MENU_FILES.has(rel)));
+    srcFiles.set(file, code);
+    errors.push(...checkAnnotationMutations(file, code));
   }
+  errors.push(...checkBoundaries(srcFiles));
 
   if (errors.length > 0) {
     console.error("Standards check failed:");

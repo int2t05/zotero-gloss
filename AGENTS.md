@@ -27,7 +27,7 @@ Zotero 论文精读辅助插件（TypeScript + Preact + esbuild，Zotero 7–10�
 
 **Smart Zone**：Spec 冻结后执行 `/compact`。每张 Ticket 使用全新 agent 上下文和独立 worktree，通过 Issue、commit 和文件路径交接。
 
-> 技能目录：`~/.gemini/config/plugins/mattpocock-skills/skills/<skill>/SKILL.md`（注：`to-spec`、`to-tickets`、`triage`、`implement-spec`、`retro` 等设了 `disable-model-invocation: true`，不会自动注入 `<skills>`，**必须手动 `read_file` 读取后再执行**；派 `Codex CLI` 时把对应步骤与 `CODING_STANDARDS.md` 路径写入 prompt）。
+> 技能目录：`~/.gemini/config/plugins/mattpocock-skills/skills/<skill>/SKILL.md`（注：`grill-with-docs`、`grill-me`、`to-spec`、`to-tickets`、`triage`、`implement-spec`、`retro` 等设了 `disable-model-invocation: true`，不会自动注入 `<skills>`，**必须手动 `read_file` 读取后再执行**；派 `Codex CLI` 时把对应步骤与 `CODING_STANDARDS.md` 路径写入 prompt）。
 
 ## 角色、分支与长期事实
 
@@ -40,7 +40,7 @@ Zotero 论文精读辅助插件（TypeScript + Preact + esbuild，Zotero 7–10�
 - **主 GUI 冒烟平台**：Linux `int2t@192.168.2.172`（`~/Projects/zotero-gloss`），拉取命令固定 `git fetch origin <branch> && git checkout -B <branch> FETCH_HEAD`，执行 `xvfb-run -a npm run smoke:gui`。完成后逐张用 `read_file` 查看全部 `*.png` 截图（视觉结论写入 PR）。
 - **Worktree 依赖**：改动 `package.json` 或锁文件时须独立安装，禁止共享 `node_modules` 联接。否则可在验证 / 推送前临时 `mklink /J node_modules <主仓>/node_modules`，结束立即 `rmdir node_modules`。
 - **自动合入门禁（全过即自动合入，否则贴 `needs-human` 并附 `.xpi` 与要点）**：
-  1. `npm run verify`（`check` / `lint` **零报警：0 errors / 0 warnings，仓库底线** / `format:check` / `typecheck` / `typecheck:test` / `test` / `build`）与 CI 全绿；
+  1. `npm run verify`（含 Biome 零报警：`--error-on-warnings`）与 CI 全绿；
   2. UI/交互/阅读器改动通过 Linux `Xvfb` 冒烟并逐图验收无异常；
   3. 独立双轴 `code-review` 无阻塞项，未跳过任何必需审查或 GUI 检查；
   4. `Door: two-way` 且 `Blast Radius` 低且可控。权限、向模型传递数据、批注清理、宿主注入的变更即使不破坏接口也属高风险，须人工合入；

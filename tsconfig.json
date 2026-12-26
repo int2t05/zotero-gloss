@@ -20,6 +20,8 @@
     "skipLibCheck": true,
     "noEmit": true,
     "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "noUncheckedSideEffectImports": true,
     "allowImportingTsExtensions": true,
     "esModuleInterop": true,
     "types": []

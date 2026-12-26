@@ -26,11 +26,12 @@ import {
   topLevelItem,
   type PaperRef,
 } from "../pdf/paper";
+import { errorMessage } from "../../shared/error-message.ts";
 import { getPageData } from "../platform/reader-utils";
-import { charsText } from "../annotation/annotate";
 import { kvDelete, kvGet, kvSet } from "../platform/db";
 import {
   buildCharIndex,
+  charsText,
   findQuote,
   getRangeRects,
   hasMultipleMatches,
@@ -57,14 +58,6 @@ export interface OutlineChange {
 }
 
 const KV_PREFIX = "outline:v1:";
-
-function errorMessage(err: unknown): string {
-  if (err instanceof Error) return err.message;
-  if (typeof err === "object" && err !== null && "message" in err) {
-    return String((err as { message: unknown }).message);
-  }
-  return String(err);
-}
 
 function legacyOutlineCacheKey(att: ZoteroItem | null): string | null {
   const parent = att?.parentItem;

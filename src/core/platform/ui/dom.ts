@@ -35,3 +35,12 @@ export function ensureStylesheet(
 export function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
 }
+
+/** 弹出 Zotero 原生非阻塞提示窗口（替代阻塞式 `alert()`）。 */
+export function showNotice(headline: string, description?: string, closeMs = 1600): void {
+  const pw = new Zotero.ProgressWindow({ closeOnClick: true });
+  pw.changeHeadline(headline);
+  if (description) pw.addDescription(description);
+  pw.show();
+  pw.startCloseTimer(closeMs);
+}

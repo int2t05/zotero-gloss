@@ -2035,6 +2035,192 @@ async function main() {
         );
       }
     });
+
+    // 11. 批注软删除与回收站恢复（零 LLM 调用，覆盖 ADR-0005 / #176 软删除链路）
+    await runScenario("11-annotation-trash", "批注软删除与回收站恢复", async () => {
+      if (!createdItem) throw new Error("前置样例 PDF 未创建");
+      const smokeText = "Gloss Smoke Trash Test";
+      const smokeComment = "trash recovery smoke";
+      const file = "11-annotation-trash.png";
+      let createdAnn = null;
+      try {
+        // 确保仍选中样例 PDF 阅读器标签页，使 addon.reading.* 解析到同一附件
+        await zoteroEval(
+          port,
+          `
+          const mainWin = Zotero.getMainWindow();
+          if (${JSON.stringify(createdItem.tabID || "")} && mainWin?.Zotero_Tabs?.select) {
+            mainWin.Zotero_Tabs.select(${JSON.stringify(createdItem.tabID || "")});
+          }
+          addon.context.refresh();
+          return true;
+        `,
+        );
+
+        await waitFor(
+          () =>
+            zoteroEval(
+              port,
+              `
+              addon.context.refresh();
+              return addon.context.get()?.attachmentID === ${JSON.stringify(createdItem.attachmentID)};
+            `,
+            ),
+          { timeoutMs: 8_000, intervalMs: 200, label: "sample PDF context active" },
+        );
+
+        createdAnn = await zoteroEval(
+          port,
+          `
+          const ann = new Zotero.Item("annotation");
+          ann.parentID = ${JSON.stringify(createdItem.attachmentID)};
+          ann.annotationType = "highlight";
+          ann.annotationColor = "#ffd400";
+          ann.annotationPageLabel = "1";
+          ann.annotationSortIndex = "00000|000000|00000";
+          ann.annotationPosition = JSON.stringify({ pageIndex: 0, rects: [[72, 700, 220, 720]] });
+          ann.annotationText = ${JSON.stringify(smokeText)};
+          ann.annotationComment = ${JSON.stringify(smokeComment)};
+          const annID = await ann.saveTx();
+          if (!annID || !ann.key) throw new Error("临时批注创建失败");
+          return { annID, key: ann.key };
+        `,
+        );
+
+        const initialList = await zoteroEval(
+          port,
+          `
+          const list = await addon.reading.annotations();
+          return {
+            found: list.some((a) => a.key === ${JSON.stringify(createdAnn.key)}),
+            count: list.length,
+          };
+        `,
+        );
+        if (!initialList?.found) {
+          throw new Error(
+            `新建批注未出现在 addon.reading.annotations()：${JSON.stringify(createdAnn)}`,
+          );
+        }
+
+        const trashCheck = await zoteroEval(
+          port,
+          `
+          const win = Zotero.getMainWindow();
+          if (!win) throw new Error("主窗口不可用");
+          const confirmDesc = Object.getOwnPropertyDescriptor(win, "confirm");
+          let removed;
+          win.confirm = () => true;
+          try {
+            removed = await addon.reading.remove([${JSON.stringify(createdAnn.key)}]);
+          } finally {
+            if (confirmDesc) Object.defineProperty(win, "confirm", confirmDesc);
+            else delete win.confirm;
+          }
+          const trashedItem = Zotero.Items.get(${JSON.stringify(createdAnn.annID)});
+          const listAfter = await addon.reading.annotations();
+          return {
+            removed,
+            deleted: trashedItem?.deleted === true,
+            stillVisible: listAfter.some((a) => a.key === ${JSON.stringify(createdAnn.key)}),
+          };
+        `,
+        );
+        if (!trashCheck?.removed || !trashCheck.deleted || trashCheck.stillVisible) {
+          throw new Error(`批注软删除校验失败：${JSON.stringify(trashCheck)}`);
+        }
+
+        // Zotero.Items 无 untrash 方法（见 zotero-types items.d.ts），通过 deleted = false + saveTx 恢复
+        const restoreCheck = await zoteroEval(
+          port,
+          `
+          const item = Zotero.Items.get(${JSON.stringify(createdAnn.annID)});
+          if (!item) throw new Error("软删除后找不到批注记录：" + ${JSON.stringify(createdAnn.annID)});
+          item.deleted = false;
+          await item.saveTx();
+          const refreshed = Zotero.Items.get(${JSON.stringify(createdAnn.annID)});
+          const listAfter = await addon.reading.annotations();
+          return {
+            deleted: refreshed?.deleted === true,
+            restoredVisible: listAfter.some((a) => a.key === ${JSON.stringify(createdAnn.key)}),
+            count: listAfter.length,
+          };
+        `,
+        );
+        if (restoreCheck?.deleted || !restoreCheck?.restoredVisible) {
+          throw new Error(`批注回收站恢复校验失败：${JSON.stringify(restoreCheck)}`);
+        }
+
+        await zoteroEval(
+          port,
+          `
+          await addon.openAnnotation(${JSON.stringify(createdItem.libraryID)}, ${JSON.stringify(createdAnn.key)});
+          addon.panel?.show();
+          return true;
+        `,
+        );
+
+        await waitFor(
+          () =>
+            zoteroEval(
+              port,
+              `
+              const doc = Zotero.getMainWindow().document.querySelector("#gloss-root iframe.gl-frame")?.contentDocument;
+              if (!doc) return null;
+              const byText = (sel, txt) => [...doc.querySelectorAll(sel)].find((el) => (el.textContent || "").trim() === txt);
+              if (!doc.querySelector(".reading-wrap")) {
+                const item = byText('[role="menuitem"], button', "正文与批注");
+                if (item) {
+                  item.click();
+                  return null;
+                }
+                const menuBtn = doc.querySelector('button[aria-haspopup="menu"]');
+                menuBtn?.click();
+                return null;
+              }
+              const annTab = byText('[role="tab"]', "批注");
+              if (!annTab) return null;
+              if (annTab.getAttribute("aria-selected") !== "true") {
+                annTab.click();
+                return null;
+              }
+              const cards = [...doc.querySelectorAll(".reading-card")];
+              const hit = cards.find((el) => (el.textContent || "").includes(${JSON.stringify(smokeText)}));
+              return hit ? { count: cards.length } : null;
+            `,
+            ),
+          { timeoutMs: 12_000, intervalMs: 250, label: "restored annotation card visible" },
+        );
+
+        await sleep(500);
+        const stats = captureWindow({
+          captureScript,
+          display: xvfb?.display,
+          pid: child.pid,
+          outPath: path.join(outDir, file),
+          titleContains: "Zotero",
+        });
+
+        return {
+          detail: `key=${createdAnn.key} · 创建→软删除(deleted=true)→恢复(deleted=false)→批注卡片可见`,
+          screenshot: file,
+          imageStats: stats,
+        };
+      } finally {
+        await zoteroEval(
+          port,
+          `
+          const doc = Zotero.getMainWindow().document.querySelector("#gloss-root iframe.gl-frame")?.contentDocument;
+          doc?.querySelector("button.reading-close")?.click();
+          addon.panel?.hide();
+          const annID = ${JSON.stringify(createdAnn?.annID ?? null)};
+          if (annID) {
+            await Zotero.Items.trashTx([annID]);
+          }
+        `,
+        ).catch(() => {});
+      }
+    });
   } finally {
     if (opts.keep) {
       console.log(

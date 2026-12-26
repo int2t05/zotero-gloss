@@ -204,7 +204,7 @@ test("annotate.saveSelectionAsHighlight 与 saveImageAnnotation 内置 markdownT
         ],
         [
           "../pdf/text",
-          `export const buildCharIndex = () => null; export const findQuote = () => null; export const getRangeRects = () => []; export const pageOrder = () => [];`,
+          `export const buildCharIndex = () => null; export const charsText = () => ""; export const findQuote = () => null; export const getRangeRects = () => []; export const pageOrder = () => [];`,
         ],
       ]),
     );

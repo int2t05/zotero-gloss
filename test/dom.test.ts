@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { clamp, ensureStylesheet, h, HTML_NS } from "../src/core/platform/ui/dom.ts";
+import { clamp, ensureStylesheet, h, HTML_NS, showNotice } from "../src/core/platform/ui/dom.ts";
 
 interface FakeEl {
   ns: string;
@@ -130,5 +130,46 @@ describe("dom helpers", () => {
     assert.equal(clamp(-5, 0, 10), 0);
     assert.equal(clamp(4, 0, 10), 4);
     assert.equal(clamp(25, 0, 10), 10);
+  });
+
+  it("showNotice opens a Zotero ProgressWindow with optional description and timer", () => {
+    const events: string[] = [];
+    const g = globalThis as Record<string, unknown>;
+    const prevZotero = g["Zotero"];
+    class FakeProgressWindow {
+      constructor(opts: { closeOnClick?: boolean }) {
+        events.push(`new:${String(opts.closeOnClick)}`);
+      }
+      changeHeadline(text: string) {
+        events.push(`headline:${text}`);
+      }
+      addDescription(text: string) {
+        events.push(`desc:${text}`);
+      }
+      show() {
+        events.push("show");
+      }
+      startCloseTimer(ms: number) {
+        events.push(`timer:${ms}`);
+      }
+    }
+    g["Zotero"] = { ProgressWindow: FakeProgressWindow };
+    try {
+      showNotice("导出脉络失败", "disk full", 4000);
+      assert.deepEqual(events, [
+        "new:true",
+        "headline:导出脉络失败",
+        "desc:disk full",
+        "show",
+        "timer:4000",
+      ]);
+
+      events.length = 0;
+      showNotice("已完成");
+      assert.deepEqual(events, ["new:true", "headline:已完成", "show", "timer:1600"]);
+    } finally {
+      if (prevZotero === undefined) delete g["Zotero"];
+      else g["Zotero"] = prevZotero;
+    }
   });
 });
