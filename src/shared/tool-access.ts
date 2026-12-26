@@ -2,6 +2,7 @@ export const writeToolLabels = {
   create_highlight: "创建高亮",
   update_annotation_comment: "修改批注评论",
   delete_annotation: "将批注移入回收站",
+  change_annotations: "批量改色、替换标签、合并或重建批注（可将来源移入回收站）",
   memory_write: "写入论文记忆",
   edit: "新建或覆盖本机文件",
   bash: "执行本机预设命令",
