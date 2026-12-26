@@ -121,7 +121,7 @@ function createSessionHarness() {
       `,
     ],
     [
-      "./paper",
+      "./pdf/paper",
       `
       export const getItem = (r) => ({ key: r.itemKey, libraryID: r.libraryID });
       export const paperKey = (r) => r.libraryID + ":" + r.itemKey;
@@ -130,8 +130,8 @@ function createSessionHarness() {
     ],
     ["./prompts", `export const buildSystemPrompt = () => "";`],
     ["./tools", `export const buildTools = () => []; export const localTools = () => [];`],
-    ["./vision", `export const visionModelId = () => "v";`],
-    ["../../vision", `export const modelSupportsImages = () => true;`],
+    ["./pdf/vision", `export const visionModelId = () => "v";`],
+    ["../../pdf/vision", `export const modelSupportsImages = () => true;`],
     [
       "./store",
       `

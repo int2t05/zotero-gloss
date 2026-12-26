@@ -34,8 +34,8 @@ test("双引擎同路线复用，跨路线保留历史，只转发当前引擎�
       export const clampThinking = (_, level) => level;
       `,
     ],
-    ["../../memory", `export const readPromptMemory = async () => "【论文记忆】";`],
-    ["../../vision", "export const modelSupportsImages = () => false;"],
+    ["../../memory/memory", `export const readPromptMemory = async () => "【论文记忆】";`],
+    ["../../pdf/vision", "export const modelSupportsImages = () => false;"],
     ["../../platform/config", "export const getSettings = () => ({ cliAgyCatalog: '[]' });"],
     ["../../prompts", "export const buildCliSystemPrompt = text => text;"],
     [
@@ -182,13 +182,16 @@ test("pi 运行中撤权会终止当前快照，下一次请求不包含已撤�
   const { EngineSession } = await bundleAndImport(
     "src/core/runtime/agents/engine-session.ts",
     new Map([
-      ["../../memory", "export const readPromptMemory=async()=>globalThis.__duringRead?.();"],
+      [
+        "../../memory/memory",
+        "export const readPromptMemory=async()=>globalThis.__duringRead?.();",
+      ],
       ["@earendil-works/pi-agent-core", "export const Agent=globalThis.__agent"],
       [
         "../llm",
         "export const streamFn=globalThis.__stream; export const isCliModel=()=>false; export const clampThinking=(_,l)=>l;",
       ],
-      ["../../vision", "export const modelSupportsImages=()=>false;"],
+      ["../../pdf/vision", "export const modelSupportsImages=()=>false;"],
       ["./engine", "export class CliAgentEngine{}"],
     ]),
   );
@@ -251,9 +254,9 @@ test("真实 pi Agent 只在本次模型请求中附加最新记忆", async (t) 
     "src/core/runtime/agents/engine-session.ts",
     new Map([
       ["./engine", "export class CliAgentEngine {}"],
-      ["../../vision", "export const modelSupportsImages=()=>false;"],
+      ["../../pdf/vision", "export const modelSupportsImages=()=>false;"],
       [
-        "../../memory",
+        "../../memory/memory",
         'const samples=["样例记忆甲","样例记忆乙",""]; export const readPromptMemory=async()=>samples.shift();',
       ],
       [

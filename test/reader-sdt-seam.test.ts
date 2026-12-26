@@ -76,7 +76,7 @@ describe("reader-utils seam", () => {
 
 describe("paper.getPaperText inflight deduplication", () => {
   it("merges concurrent fetches and clears inflight entry after failure", async () => {
-    const mod = await loadBundledModule("src/core/paper.ts");
+    const mod = await loadBundledModule("src/core/pdf/paper.ts");
     const prevZotero = (globalThis as any).Zotero;
     let calls = 0;
     let rejectFirst!: (err: Error) => void;

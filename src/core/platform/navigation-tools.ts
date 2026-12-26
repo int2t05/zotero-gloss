@@ -1,5 +1,5 @@
 import { Type } from "@earendil-works/pi-ai";
-import { getMainAttachment } from "../paper";
+import { getMainAttachment } from "../pdf/paper";
 import { ok, resolvePaperItem, tool, type Tool, type ToolContext } from "../tools/common";
 import { ensureReader, navigateToPage, selectReaderTab } from "./reader-utils";
 

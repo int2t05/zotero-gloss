@@ -1,8 +1,8 @@
 /**
- * Library-wide tools: search papers and annotations across the library.
+ * Library-wide tools: search papers across the library.
  */
 import { Type } from "@earendil-works/pi-ai";
-import { creatorsString, paperTitle, topLevelItem } from "../paper";
+import { creatorsString, paperTitle, topLevelItem } from "../pdf/paper";
 import { clip, ok, tool, type Tool, type ToolContext } from "./common";
 
 export function libraryTools(ctx: ToolContext): Tool[] {
@@ -52,41 +52,5 @@ export function libraryTools(ctx: ToolContext): Tool[] {
     },
   });
 
-  const searchAnnotations = tool({
-    name: "search_annotations",
-    label: "搜索全库批注",
-    description: "Search annotation text and comments across ALL papers in the library.",
-    parameters: Type.Object({
-      query: Type.String(),
-      limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 100, description: "Default 30" })),
-    }),
-    async execute(_id, p) {
-      const like = `%${p.query.replace(/[%_]/g, "")}%`;
-      const ids: number[] = await Zotero.DB.columnQueryAsync(
-        `SELECT IA.itemID FROM itemAnnotations IA
-         JOIN items I USING (itemID)
-         LEFT JOIN itemAttachments ATT ON ATT.itemID = IA.parentItemID
-         WHERE I.libraryID = ?
-           AND I.itemID NOT IN (SELECT itemID FROM deletedItems)
-           AND (IA.parentItemID IS NULL OR IA.parentItemID NOT IN (SELECT itemID FROM deletedItems))
-           AND (ATT.parentItemID IS NULL OR ATT.parentItemID NOT IN (SELECT itemID FROM deletedItems))
-           AND (IA.text LIKE ? OR IA.comment LIKE ?)
-         LIMIT ?`,
-        [ctx.paper.libraryID, like, like, Math.min(p.limit || 30, 100)],
-      );
-      if (!ids?.length) return ok(`No annotations match "${p.query}".`, { count: 0 });
-      const anns = await Zotero.Items.getAsync(ids);
-      const lines = anns.map((a: any) => {
-        const paper = topLevelItem(a);
-        return (
-          `- [${a.key}] ${clip(paperTitle(paper), 70)} (item_key=${paper?.key}) p.${a.annotationPageLabel || "?"} ${a.annotationType}` +
-          (a.annotationText ? `\n  text: ${clip(a.annotationText, 300)}` : "") +
-          (a.annotationComment ? `\n  comment: ${clip(a.annotationComment, 300)}` : "")
-        );
-      });
-      return ok(lines.join("\n"), { count: anns.length });
-    },
-  });
-
-  return [librarySearch, searchAnnotations];
+  return [librarySearch];
 }

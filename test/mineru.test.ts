@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { bundleAndImport } from "./helpers/stub-bundle.ts";
-import { createMinerParser, minerPages } from "../src/core/mineru-parser.ts";
+import { createMinerParser, minerPages } from "../src/core/pdf/mineru-parser.ts";
 
 const blocks = [
   { type: "text", text: "Method", text_level: 1, page_idx: 0 },
@@ -102,12 +102,12 @@ test("工具读正文不上载，重启命中缓存，文件变更、禁用或�
   );
   const stubs = new Map([
     [
-      "./platform/db",
+      "../platform/db",
       `export const kvGet=async k=>globalThis.cache.get(k);export const kvSet=async(k,v)=>globalThis.cache.set(k,v);export const kvPrefixBytes=async()=>0;export const kvDeletePrefix=async()=>{};`,
     ],
   ]);
-  const load = () => bundleAndImport("src/core/paper.ts", stubs, { fresh: true });
-  const miner = await bundleAndImport("src/core/mineru.ts", stubs);
+  const load = () => bundleAndImport("src/core/pdf/paper.ts", stubs, { fresh: true });
+  const miner = await bundleAndImport("src/core/pdf/mineru.ts", stubs);
   const paper = await load();
   assert.equal((await paper.getPaperText(att)).source, "pdf");
   await miner.parsePdf(att, false);
@@ -142,10 +142,10 @@ test("SQLite 重开后按 UTF-8 字节统计，精确匹配前缀且清理保留
   const db = await bundleAndImport("src/core/platform/db.ts", new Map(), { fresh: true });
   g["__testDb"] = db;
   const miner = await bundleAndImport(
-    "src/core/mineru.ts",
+    "src/core/pdf/mineru.ts",
     new Map([
       [
-        "./platform/db",
+        "../platform/db",
         `export const kvGet=(...a)=>globalThis.__testDb.kvGet(...a);
          export const kvSet=(...a)=>globalThis.__testDb.kvSet(...a);
          export const kvPrefixBytes=(...a)=>globalThis.__testDb.kvPrefixBytes(...a);

@@ -1,7 +1,7 @@
 import { selectionToolbar, TOOLBAR_STYLE } from "../../shared/selection-toolbar";
 import { SIDEBAR_ICON_SVG } from "../platform/ui/icons";
 import { buildOrthogonalTags, readingColors, colorRoles } from "../../shared/reading-colors";
-import { saveSelectionAsHighlight } from "../annotate";
+import { saveSelectionAsHighlight } from "../annotation/annotate";
 /**
  * Reader integration: AI action row inside the text-selection popup, and a
  * toolbar button that toggles the chat panel.

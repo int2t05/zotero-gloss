@@ -1,10 +1,10 @@
-import { annotationTools } from "./annotation-tools";
+import { annotationTools } from "../annotation/annotation-tools";
 import { navigationTools } from "../platform/navigation-tools";
 import type { Tool, ToolContext } from "./common";
 import { libraryTools } from "./library-tools";
-import { memoryTools } from "./memory-tools";
-import { paperTools } from "./paper-tools";
-import { visionTools } from "./vision-tools";
+import { memoryTools } from "../memory/memory-tools";
+import { paperTools } from "../pdf/paper-tools";
+import { visionTools } from "../pdf/vision-tools";
 import { webTools } from "./web-tools";
 
 export { localTools } from "./local-tools";

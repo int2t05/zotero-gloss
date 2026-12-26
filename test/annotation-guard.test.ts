@@ -14,7 +14,7 @@ import {
   parsePositionRects,
   rectsOverlap,
   summarizeAnnotations,
-} from "../src/core/tools/annotation-guard.ts";
+} from "../src/core/annotation/annotation-guard.ts";
 
 const root = path.resolve(import.meta.dirname, "..");
 
@@ -338,18 +338,18 @@ async function loadAnnotateHarness(
 ) {
   const stubs = new Map<string, string>([
     [
-      "./platform/config",
+      "../platform/config",
       `export const getSettings = () => ({ annotationColor: "#a28ae5", annotationTag: "AI辅助", readingColors: "{}" });`,
     ],
     [
-      "./paper",
+      "../pdf/paper",
       `
       export const getMainAttachment = async (item) => item;
-      export const resolveAnnotation = (key) => globalThis.__testAnns.find((a) => a.key === key) || null;
+      export const findByKeyAcrossLibraries = (key) => globalThis.__testAnns.find((a) => a.key === key) || null;
       `,
     ],
     [
-      "./platform/reader-utils",
+      "../platform/reader-utils",
       `
       export const ensureReader = async () => ({ id: 1 });
       export const getPageCount = async () => globalThis.__testPages.length;
@@ -365,7 +365,7 @@ async function loadAnnotateHarness(
 
   const res = await esbuild.build({
     stdin: {
-      contents: `export * from "./src/core/annotate.ts";`,
+      contents: `export * from "./src/core/annotation/annotate.ts";`,
       resolveDir: root,
       loader: "ts",
     },
@@ -377,10 +377,13 @@ async function loadAnnotateHarness(
       {
         name: "stub-annotate-test",
         setup(build) {
-          build.onResolve({ filter: /^\.\/(paper|platform\/(config|reader-utils))$/ }, (args) => {
-            if (stubs.has(args.path)) return { path: args.path, namespace: "stub" };
-            return null;
-          });
+          build.onResolve(
+            { filter: /^\.\.\/(pdf\/paper|platform\/(config|reader-utils))$/ },
+            (args) => {
+              if (stubs.has(args.path)) return { path: args.path, namespace: "stub" };
+              return null;
+            },
+          );
           build.onLoad({ filter: /.*/, namespace: "stub" }, (args) => {
             const contents = stubs.get(args.path);
             if (contents === undefined) throw new Error(`Missing stub for ${args.path}`);
@@ -871,16 +874,16 @@ async function loadPaperReadingModule() {
   const stubs = new Map<string, string>([
     ["./mineru", `export const cachedPdf = async () => null;`],
     [
-      "./platform/reader-utils",
+      "../platform/reader-utils",
       `
       export const findReader = (id) => globalThis.__testFindReader?.(id) ?? null;
       export const getCurrentPageIndex = (reader) => reader?.currentPageIndex ?? null;
       `,
     ],
   ]);
-  return bundleAndImport("src/core/paper.ts", stubs, {
+  return bundleAndImport("src/core/pdf/paper.ts", stubs, {
     fresh: true,
-    filter: /^\.\/(mineru|platform\/reader-utils)$/,
+    filter: /^(\.\/mineru|\.\.\/platform\/reader-utils)$/,
   }) as Promise<{
     resolveContextAttachment: (context: {
       refresh(): void;
@@ -900,16 +903,16 @@ async function loadPaperReadingModule() {
 
 async function loadGuardedAnnotateModule() {
   const stubs = new Map<string, string>([
-    ["./platform/config", `export const getSettings = () => ({ annotationTag: "AI辅助" });`],
+    ["../platform/config", `export const getSettings = () => ({ annotationTag: "AI辅助" });`],
     [
-      "./paper",
+      "../pdf/paper",
       `
+      export const findByKeyAcrossLibraries = () => null;
       export const getMainAttachment = async () => null;
-      export const resolveAnnotation = () => null;
       `,
     ],
     [
-      "./platform/reader-utils",
+      "../platform/reader-utils",
       `
       export const ensureReader = async () => null;
       export const getPageCount = async () => 0;
@@ -919,9 +922,9 @@ async function loadGuardedAnnotateModule() {
       `,
     ],
   ]);
-  return bundleAndImport("src/core/annotate.ts", stubs, {
+  return bundleAndImport("src/core/annotation/annotate.ts", stubs, {
     fresh: true,
-    filter: /^\.\/(paper|platform\/(config|reader-utils))$/,
+    filter: /^\.\.\/(pdf\/paper|platform\/(config|reader-utils))$/,
   }) as Promise<{
     editPaperAnnotationComment: (
       attachment: {

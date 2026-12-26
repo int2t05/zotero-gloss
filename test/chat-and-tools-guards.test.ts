@@ -86,21 +86,20 @@ describe("Ticket #119 空保护与已删除批注过滤", () => {
     };
     const stubs = new Map<string, string>([
       [
-        "../paper",
-        `export const creatorsString = () => ""; export const getItem = () => null; export const paperTitle = () => ""; export const topLevelItem = (x) => x;`,
+        "./annotate",
+        `export const createHighlight = async () => ({}); export const deleteAnnotation = async () => ({}); export const getAnnotations = async () => []; export const updateAnnotationComment = async () => {};`,
       ],
+      ["../pdf/paper", `export const paperTitle = () => ""; export const topLevelItem = (x) => x;`],
       [
-        "../store",
-        `export const countSessionsForPapers = async () => new Map(); export const getSession = async () => null; export const listSessionsForPaper = async () => []; export const loadMessages = async () => []; export const searchSessions = async () => [];`,
-      ],
-      [
-        "./common",
+        "../tools/common",
         `export const clip = (s) => s; export const itemKeyParam = undefined; export const ok = (t, d) => ({ content: [{ type: "text", text: t }], details: d }); export const resolvePaperItem = () => null; export const tool = (t) => t;`,
       ],
     ]);
     try {
-      const mod = await bundleAndImport("src/core/tools/library-tools.ts", stubs, { fresh: true });
-      const tools = mod.libraryTools({
+      const mod = await bundleAndImport("src/core/annotation/annotation-tools.ts", stubs, {
+        fresh: true,
+      });
+      const tools = mod.annotationTools({
         paper: { libraryID: 1, itemKey: "P1" },
         sessionId: "s1",
         notify() {},

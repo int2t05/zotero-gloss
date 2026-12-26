@@ -2,7 +2,7 @@
  * 系统提示词模块入口：桥接 Zotero 配置/文献元数据与分层提示词纯函数。
  */
 import { getSettings } from "../platform/config";
-import { getItem, paperMetadata, type PaperRef } from "../paper";
+import { getItem, paperMetadata, type PaperRef } from "../pdf/paper";
 import { clip } from "../tools/common";
 import { assembleSystemPrompt } from "./sections";
 

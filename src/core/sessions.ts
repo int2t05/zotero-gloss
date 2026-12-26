@@ -13,12 +13,12 @@ import { getSettings } from "./platform/config";
 import { Emitter, globalEvents } from "./platform/events";
 import { clampThinking, completeText, getModel } from "./runtime/llm";
 import { extractJson } from "./outline-schema";
-import { getItem, paperKey, paperTitle, type PaperRef } from "./paper";
-import { canDistillMemory, MemoryDistiller } from "./memory";
+import { getItem, paperKey, paperTitle, type PaperRef } from "./pdf/paper";
+import { canDistillMemory, MemoryDistiller } from "./memory/memory";
 import { buildSystemPrompt } from "./prompts";
 import * as store from "./store";
 import { buildTools, localTools, type ToolContext } from "./tools";
-import { visionModelId } from "./vision";
+import { visionModelId } from "./pdf/vision";
 import type { ImageContent } from "@earendil-works/pi-ai";
 
 export interface SessionSnapshot {

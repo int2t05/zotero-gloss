@@ -3,7 +3,7 @@
  * 纯函数模块，无 Zotero 运行时依赖，供单测直接以 .ts 扩展名加载。
  */
 // .ts extension: this module is also loaded directly by node --test
-import type { Heading } from "./text.ts";
+import type { Heading } from "./pdf/text.ts";
 import { EVIDENCE_TAGS } from "../shared/reading-colors.ts";
 import { RESEARCH_SECTIONS, SURVEY_SECTIONS, type SectionDef } from "./outline-schema.ts";
 

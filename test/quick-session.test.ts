@@ -15,15 +15,15 @@ async function loadQuickService() {
     ["./platform/ui/save-file", `export const saveReadingFile = async () => {};`],
     ["./runtime/llm", `export const streamText = async () => "translated";`],
     [
-      "./paper",
+      "./pdf/paper",
       `export const refFromItem = (att) => att ? { libraryID: att.libraryID, itemKey: att.parentKey } : null;`,
     ],
     [
-      "./annotate",
+      "./annotation/annotate",
       `export const saveImageAnnotation = async () => "IMG1"; export const saveSelectionAsHighlight = async () => "HL1";`,
     ],
     [
-      "./vision",
+      "./pdf/vision",
       `export const toImageContent = (img) => ({ type: "image", data: img.data, mimeType: img.mimeType });`,
     ],
   ]);
@@ -85,13 +85,13 @@ async function loadSessionManager() {
       `export const clampThinking = (_, l) => l; export const isCliModel = () => false; export const streamFn = async () => {};`,
     ],
     [
-      "./paper",
+      "./pdf/paper",
       `export const getItem = () => ({ key: "P1" }); export const paperKey = (r) => r.libraryID + ":" + r.itemKey; export const paperTitle = () => "Paper 1";`,
     ],
     ["./prompts", `export const buildSystemPrompt = () => "";`],
     ["./tools", `export const buildTools = () => []; export const localTools = () => [];`],
-    ["./vision", `export const visionModelId = () => "v";`],
-    ["../../vision", `export const modelSupportsImages = () => true;`],
+    ["./pdf/vision", `export const visionModelId = () => "v";`],
+    ["../../pdf/vision", `export const modelSupportsImages = () => true;`],
     [
       "./store",
       `

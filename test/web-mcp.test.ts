@@ -49,7 +49,7 @@ it("默认禁用，认证配置独立保存，拒绝危险配置和损坏的偏�
 const { buildTools }: typeof import("../src/core/tools/index.ts") = await bundleAndImport(
   "src/core/tools/index.ts",
   new Map([
-    ["./runtime/llm", "module.exports = {};"],
+    ["../runtime/llm", "module.exports = {};"],
     ["@earendil-works/pi-ai", "export const Type = new Proxy({}, { get: () => () => ({}) });"],
   ]),
 );

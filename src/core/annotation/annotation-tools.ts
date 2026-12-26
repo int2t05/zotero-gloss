@@ -1,11 +1,19 @@
 import { Type } from "@earendil-works/pi-ai";
-import { createHighlight, deleteAnnotation, updateAnnotationComment } from "../annotate";
+import {
+  createHighlight,
+  deleteAnnotation,
+  getAnnotations,
+  updateAnnotationComment,
+} from "./annotate";
 import {
   assertEditablePaperAnnotation,
   checkAnnotationSemantics,
+  formatAnnotationSummaryHeader,
   formatOverlapWarning,
   formatSemanticWarning,
+  summarizeAnnotations,
 } from "./annotation-guard";
+import { paperTitle, topLevelItem } from "../pdf/paper";
 import {
   COMMENT_FORMAT_TEMPLATE,
   COMMENT_LIMIT,
@@ -15,7 +23,15 @@ import {
   commentProblems,
 } from "../../shared/note-format";
 import { formatColorRoleGuide } from "../../shared/reading-colors";
-import { itemKeyParam, ok, resolvePaperItem, tool, type Tool, type ToolContext } from "./common";
+import {
+  clip,
+  itemKeyParam,
+  ok,
+  resolvePaperItem,
+  tool,
+  type Tool,
+  type ToolContext,
+} from "../tools/common";
 
 const COMMENT_STYLE = `Format: "${COMMENT_FORMAT_TEMPLATE}" (target ≤ ${COMMENT_TARGET_LENGTH} chars, hard limit ≤ ${COMMENT_LIMIT} characters). Avoid process-log wording (${COMMENT_PROCESS_LOG_WORDS.map((w) => `"${w}"`).join("/")}). **bold**, *italic* and ${COMMENT_MATH_ALLOWANCE} math are allowed (shown as Unicode); no headings, tables, code blocks, display math or nested lists. Put longer explanations in the chat reply instead.`;
 
@@ -42,6 +58,111 @@ const tagsParam = Type.Optional(
 );
 
 export function annotationTools(ctx: ToolContext): Tool[] {
+  const getAnns = tool({
+    name: "get_annotations",
+    label: "查看批注",
+    description:
+      "List highlights, underlines and notes the user (or AI) made on a paper, with page, color, text, comment and annotation key.",
+    parameters: Type.Object({
+      item_key: itemKeyParam,
+      filter: Type.Optional(Type.String({ description: "Search text, comments, tags or color" })),
+      tag: Type.Optional(Type.String({ description: "Exact tag name filter (case-insensitive)" })),
+      color: Type.Optional(Type.String({ description: "Exact hex color filter, e.g. #a28ae5" })),
+      page: Type.Optional(Type.Integer({ minimum: 1, description: "PDF page (1-based)" })),
+      offset: Type.Optional(Type.Integer({ minimum: 0, description: "Skip this many matches" })),
+      limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 100, description: "Default 30" })),
+    }),
+    async execute(_id, p) {
+      const item = resolvePaperItem(ctx, p.item_key);
+      const allAnns = await getAnnotations(item);
+      if (!allAnns.length) return ok("No annotations.", { count: 0 });
+      const summary = summarizeAnnotations(allAnns);
+      const header = formatAnnotationSummaryHeader(summary);
+      let anns = allAnns;
+      const page = p.page;
+      if (page) anns = anns.filter((a) => a.pageIndex === page - 1);
+      if (p.tag) {
+        const tag = p.tag.trim().toLowerCase();
+        anns = anns.filter((a) => a.tags.some((t) => t.toLowerCase() === tag));
+      }
+      if (p.color) {
+        const color = p.color.trim().toLowerCase();
+        anns = anns.filter((a) => a.color.toLowerCase() === color);
+      }
+      if (p.filter) {
+        const f = p.filter.toLowerCase();
+        anns = anns.filter((a) =>
+          [a.text, a.comment, a.color, ...a.tags].join(" ").toLowerCase().includes(f),
+        );
+      }
+      if (!anns.length) return ok(`${header}\nMatches: 0`, { count: 0, summary });
+      const start = p.offset || 0;
+      const end = Math.min(start + (p.limit || 30), anns.length);
+      if (start >= anns.length)
+        return ok(`${header}\nNo more annotations. (Matches: ${anns.length})`, {
+          count: anns.length,
+          summary,
+        });
+      const formatField = (label: string, value: string) => {
+        if (!value) return "";
+        const body =
+          value.length > 500
+            ? `${clip(value, 500)} (truncated, total ${value.length} chars)`
+            : value;
+        return `\n  ${label}: ${body}`;
+      };
+      const lines = anns
+        .slice(start, end)
+        .map(
+          (a) =>
+            `- [${a.key}] p.${a.pageIndex === null ? a.page : a.pageIndex + 1} ${a.type} ${a.color}${a.tags.length ? ` tags:${a.tags.join(",")}` : ""}` +
+            formatField("text", a.text) +
+            formatField("comment", a.comment),
+        );
+      lines.unshift(
+        "Matches: " + anns.length + (end < anns.length ? ". Continue with offset=" + end : ""),
+      );
+      lines.unshift(header);
+      return ok(lines.join("\n"), { count: anns.length, summary });
+    },
+  });
+
+  const searchAnnotations = tool({
+    name: "search_annotations",
+    label: "搜索全库批注",
+    description: "Search annotation text and comments across ALL papers in the library.",
+    parameters: Type.Object({
+      query: Type.String(),
+      limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 100, description: "Default 30" })),
+    }),
+    async execute(_id, p) {
+      const like = `%${p.query.replace(/[%_]/g, "")}%`;
+      const ids: number[] = await Zotero.DB.columnQueryAsync(
+        `SELECT IA.itemID FROM itemAnnotations IA
+         JOIN items I USING (itemID)
+         LEFT JOIN itemAttachments ATT ON ATT.itemID = IA.parentItemID
+         WHERE I.libraryID = ?
+           AND I.itemID NOT IN (SELECT itemID FROM deletedItems)
+           AND (IA.parentItemID IS NULL OR IA.parentItemID NOT IN (SELECT itemID FROM deletedItems))
+           AND (ATT.parentItemID IS NULL OR ATT.parentItemID NOT IN (SELECT itemID FROM deletedItems))
+           AND (IA.text LIKE ? OR IA.comment LIKE ?)
+         LIMIT ?`,
+        [ctx.paper.libraryID, like, like, Math.min(p.limit || 30, 100)],
+      );
+      if (!ids?.length) return ok(`No annotations match "${p.query}".`, { count: 0 });
+      const anns = await Zotero.Items.getAsync(ids);
+      const lines = anns.map((a: any) => {
+        const paper = topLevelItem(a);
+        return (
+          `- [${a.key}] ${clip(paperTitle(paper), 70)} (item_key=${paper?.key}) p.${a.annotationPageLabel || "?"} ${a.annotationType}` +
+          (a.annotationText ? `\n  text: ${clip(a.annotationText, 300)}` : "") +
+          (a.annotationComment ? `\n  comment: ${clip(a.annotationComment, 300)}` : "")
+        );
+      });
+      return ok(lines.join("\n"), { count: anns.length });
+    },
+  });
+
   const highlight = tool({
     name: "create_highlight",
     label: "创建高亮",
@@ -174,5 +295,5 @@ export function annotationTools(ctx: ToolContext): Tool[] {
     },
   });
 
-  return [highlight, updateComment, removeAnnotation];
+  return [getAnns, searchAnnotations, highlight, updateComment, removeAnnotation];
 }

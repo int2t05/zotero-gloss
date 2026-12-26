@@ -1,9 +1,9 @@
 /**
- * Access to papers in the Zotero library: identity, metadata, page-aware full
- * text (cached), and annotations.
+ * Access to papers in the Zotero library: identity, metadata, and page-aware
+ * full text (cached).
  */
 import { cachedPdf } from "./mineru";
-import { findReader, getCurrentPageIndex } from "./platform/reader-utils";
+import { findReader, getCurrentPageIndex } from "../platform/reader-utils";
 import { detectHeadings, type Heading } from "./text";
 
 export interface PaperRef {
@@ -41,7 +41,7 @@ export function getItem(ref: PaperRef): any {
   return Zotero.Items.getByLibraryAndKey(ref.libraryID, ref.itemKey) || null;
 }
 
-function findByKeyAcrossLibraries(rawKey: string, defaultLibraryID: number) {
+export function findByKeyAcrossLibraries(rawKey: string, defaultLibraryID: number) {
   const key = rawKey.trim().replace(/^.*\//, "");
   let item = Zotero.Items.getByLibraryAndKey(defaultLibraryID, key);
   if (!item) {
@@ -56,11 +56,6 @@ function findByKeyAcrossLibraries(rawKey: string, defaultLibraryID: number) {
 export function resolveItemKey(itemKey: string, defaultLibraryID: number): any {
   const item = findByKeyAcrossLibraries(itemKey, defaultLibraryID);
   return item ? topLevelItem(item) : null;
-}
-
-export function resolveAnnotation(annotationKey: string, defaultLibraryID: number): any {
-  const item = findByKeyAcrossLibraries(annotationKey, defaultLibraryID);
-  return item?.isAnnotation?.() ? item : null;
 }
 
 /** Best readable attachment of a paper (PDF preferred). */
@@ -205,17 +200,9 @@ export interface ContextAttachmentLike {
   deleted?: boolean;
   parentItem?: { key?: string } | null;
   isAttachment(): boolean;
-  getAnnotations(): readonly {
-    key: string;
-    deleted?: boolean;
-    annotationIsExternal?: boolean;
-    annotationComment?: string;
-    parentID?: number;
-    parentItem?: { parentID?: number };
-    isAnnotation?(): boolean;
-    isEditable?(): boolean;
-    saveTx(): Promise<unknown>;
-  }[];
+  isPDFAttachment?(): boolean;
+  isFileAttachment?(): boolean;
+  attachmentText?: Promise<string>;
 }
 
 /** 解析并校验当前上下文对应的论文附件，防止异步期间切换论文或附件失效。 */
@@ -258,53 +245,4 @@ export async function readPaperPage(
     typeof number === "number" && Number.isFinite(number) ? Math.trunc(number) - 1 : (current ?? 0);
   const index = Math.max(0, Math.min(pdf.pages.length - 1, rawIndex));
   return { text: pdf.pages[index] ?? "", number: index + 1, total: pdf.pages.length };
-}
-
-// ---------------------------------------------------------------------------
-// Annotations
-
-export interface AnnotationInfo {
-  key: string;
-  type: string;
-  text: string;
-  comment: string;
-  color: string;
-  page: string;
-  pageIndex: number | null;
-  tags: string[];
-  dateModified: string;
-}
-
-export async function getAnnotations(item: any): Promise<AnnotationInfo[]> {
-  const out: AnnotationInfo[] = [];
-  const atts = item.isAttachment() ? [item] : Zotero.Items.get(item.getAttachments());
-  for (const att of atts) {
-    if (att.deleted || !att.isFileAttachment?.()) continue;
-    for (const a of att.getAnnotations()) {
-      if (a.deleted) continue;
-      let pageIndex: number | null = null;
-      try {
-        pageIndex = JSON.parse(a.annotationPosition).pageIndex ?? null;
-      } catch {
-        // ignore
-      }
-      out.push({
-        key: a.key,
-        type: a.annotationType,
-        text: a.annotationText || "",
-        comment: a.annotationComment || "",
-        color: a.annotationColor || "",
-        page: a.annotationPageLabel || (pageIndex !== null ? String(pageIndex + 1) : ""),
-        pageIndex,
-        tags: a.getTags().map((t: any) => t.tag),
-        dateModified: a.dateModified,
-      });
-    }
-  }
-  out.sort(
-    (a, b) =>
-      (a.pageIndex ?? 9999) - (b.pageIndex ?? 9999) ||
-      String(a.dateModified || "").localeCompare(String(b.dateModified || "")),
-  );
-  return out;
 }

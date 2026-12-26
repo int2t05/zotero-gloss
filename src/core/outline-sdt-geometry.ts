@@ -3,7 +3,7 @@
  * 纯函数模块，无 Zotero 运行时依赖，供单测直接以 .ts 扩展名加载。
  */
 // .ts extension: this module is also loaded directly by node --test
-import { normalizeRect } from "./text.ts";
+import { normalizeRect } from "./pdf/text.ts";
 import type { Rect } from "./outline-geometry.ts";
 
 /** 将 SDT `catalog.pages[pageIndex].contentRange` 裁剪到有效的根内容索引区间。 */

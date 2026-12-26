@@ -4,7 +4,7 @@
  * SDT 结构树最小反查与页范围解析见 ./outline-sdt-geometry.ts。
  */
 // .ts extension: this module is also loaded directly by node --test
-import { buildTextIndex, findQuoteSpan, type PdfChar } from "./text.ts";
+import { buildTextIndex, findQuoteSpan, type PdfChar } from "./pdf/text.ts";
 
 export type Rect = [number, number, number, number];
 

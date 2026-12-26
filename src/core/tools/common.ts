@@ -1,6 +1,6 @@
 import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
 import { Type, type TSchema } from "@earendil-works/pi-ai";
-import { getItem, resolveItemKey, type PaperRef } from "../paper";
+import { getItem, resolveItemKey, type PaperRef } from "../pdf/paper";
 
 export const itemKeyParam = Type.Optional(
   Type.String({

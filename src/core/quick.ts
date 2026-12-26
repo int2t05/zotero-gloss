@@ -9,12 +9,12 @@ import { getSettings, type QuickAction } from "./platform/config";
 import { saveReadingFile } from "./platform/ui/save-file";
 import { Emitter } from "./platform/events";
 import { streamText } from "./runtime/llm";
-import { refFromItem, type PaperRef } from "./paper";
+import { refFromItem, type PaperRef } from "./pdf/paper";
 import type { SessionManager } from "./sessions";
-import { saveImageAnnotation, saveSelectionAsHighlight } from "./annotate";
+import { saveImageAnnotation, saveSelectionAsHighlight } from "./annotation/annotate";
 import { markdownToComment } from "../shared/note-format";
-import type { RenderedRegion } from "./vision";
-import { toImageContent } from "./vision";
+import type { RenderedRegion } from "./pdf/vision";
+import { toImageContent } from "./pdf/vision";
 
 export const IMAGE_ACTIONS = [
   {

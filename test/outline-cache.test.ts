@@ -233,8 +233,7 @@ test("无 PDF 附件时回退使用 ref 键读写与清除", async () => {
   assert.equal(store.has("outline:v1:2/NO_PDF"), false);
 });
 
-test("paper_overview 在多 PDF 场景下将当前附件 item 键传给 loadCachedOutline", async () => {
-  const captured: any[] = [];
+test("paper_overview 在多 PDF 场景下仅返回当前附件的纯原始 PDF 信息", async () => {
   const parent: any = {
     id: 1,
     libraryID: 1,
@@ -257,7 +256,6 @@ test("paper_overview 在多 PDF 场景下将当前附件 item 键传给 loadCach
     isAttachment: () => true,
     isPDFAttachment: () => true,
     isFileAttachment: () => true,
-    getAnnotations: () => [],
   };
   const attB: any = {
     id: 3,
@@ -268,13 +266,13 @@ test("paper_overview 在多 PDF 场景下将当前附件 item 键传给 loadCach
     isAttachment: () => true,
     isPDFAttachment: () => true,
     isFileAttachment: () => true,
-    getAnnotations: () => [],
   };
   const items = new Map<number, any>([
     [1, parent],
     [2, attA],
     [3, attB],
   ]);
+  const fullTextCalls: number[] = [];
   const Zotero = {
     Items: {
       get: (ids: number[]) =>
@@ -283,40 +281,21 @@ test("paper_overview 在多 PDF 场景下将当前附件 item 键传给 loadCach
         lib === 1 && key === "PARENT_KEY" ? parent : null,
     },
     ItemTypes: { getName: () => "journalArticle" },
-    PDFWorker: { getFullText: async () => ({ text: "Hello world", totalPages: 1 }) },
+    PDFWorker: {
+      getFullText: async (id: number) => {
+        fullTextCalls.push(id);
+        return { text: "Hello world", totalPages: 1 };
+      },
+    },
     Reader: { _readers: [] },
     Prefs: { get: () => undefined },
   };
   const { outputFiles } = await build({
-    entryPoints: ["src/core/tools/paper-tools.ts"],
+    entryPoints: ["src/core/pdf/paper-tools.ts"],
     bundle: true,
     format: "cjs",
     write: false,
-    plugins: [
-      {
-        name: "mock-deps",
-        setup(b) {
-          b.onResolve({ filter: /^\.\.\/outline$/ }, () => ({
-            path: "mock-outline",
-            namespace: "mock",
-          }));
-          b.onLoad({ filter: /^mock-outline$/, namespace: "mock" }, () => ({
-            contents: `export const loadCachedOutline = async (ref) => { globalThis.__captured.push(ref); return null; };`,
-            loader: "js",
-          }));
-          b.onResolve({ filter: /^\.\.\/store$/ }, () => ({
-            path: "mock-store",
-            namespace: "mock",
-          }));
-          b.onLoad({ filter: /^mock-store$/, namespace: "mock" }, () => ({
-            contents: `export const listSessionsForPaper = async () => [];`,
-            loader: "js",
-          }));
-        },
-      },
-    ],
   });
-  (globalThis as any).__captured = captured;
   const outFile = outputFiles[0];
   assert.ok(outFile !== undefined);
   const { paperTools } = new Function("module", "Zotero", outFile.text + "\nreturn module.exports")(
@@ -328,6 +307,7 @@ test("paper_overview 在多 PDF 场景下将当前附件 item 键传给 loadCach
     currentAttachment: () => attB,
   });
   const overview = tools.find((t: any) => t.name === "paper_overview");
-  await overview.execute("call-1", {});
-  assert.deepEqual(captured, [{ libraryID: 1, itemKey: "ATT_B" }]);
+  const res = await overview.execute("call-1", {});
+  assert.deepEqual(fullTextCalls, [3]);
+  assert.doesNotMatch(res.content[0].text, /Paper outline|annotations:|AI chat sessions/i);
 });

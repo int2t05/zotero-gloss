@@ -120,22 +120,22 @@ test("annotate.saveSelectionAsHighlight 与 saveImageAnnotation 内置 markdownT
   };
   try {
     const annotate = await bundleAndImport(
-      "src/core/annotate.ts",
+      "src/core/annotation/annotate.ts",
       new Map([
         [
-          "./platform/config",
+          "../platform/config",
           `export const getSettings = () => ({ annotationColor: "#a28ae5", annotationTag: "AI", readingColors: {} });`,
         ],
         [
-          "./paper",
-          `export const getMainAttachment = async () => null; export const resolveAnnotation = () => null;`,
+          "../pdf/paper",
+          `export const findByKeyAcrossLibraries = () => null; export const getMainAttachment = async () => null;`,
         ],
         [
-          "./platform/reader-utils",
+          "../platform/reader-utils",
           `export const ensureReader = async () => null; export const getPageCount = async () => 0; export const getPageData = async () => ({ chars: [], viewBox: [0,0,100,100] }); export const getPageLabel = async () => "1"; export const getCurrentPageIndex = () => 0;`,
         ],
         [
-          "./text",
+          "../pdf/text",
           `export const buildCharIndex = () => null; export const findQuote = () => null; export const getRangeRects = () => []; export const pageOrder = () => [];`,
         ],
       ]),
@@ -189,13 +189,13 @@ test("SessionRuntime.send 使用注入的 getContext 而非直接依赖全局 Zo
       `export const clampThinking = (_, l) => l; export const isCliModel = () => false; export const streamFn = async () => {};`,
     ],
     [
-      "./paper",
+      "./pdf/paper",
       `export const getItem = () => ({ key: "P1" }); export const paperKey = (r) => r.libraryID + ":" + r.itemKey; export const paperTitle = () => "Paper 1";`,
     ],
     ["./prompts", `export const buildSystemPrompt = () => "";`],
     ["./tools", `export const buildTools = () => []; export const localTools = () => [];`],
-    ["./vision", `export const visionModelId = () => "v";`],
-    ["../../vision", `export const modelSupportsImages = () => true;`],
+    ["./pdf/vision", `export const visionModelId = () => "v";`],
+    ["../../pdf/vision", `export const modelSupportsImages = () => true;`],
     [
       "./store",
       `
@@ -245,12 +245,12 @@ test("SessionRuntime.send 使用注入的 getContext 而非直接依赖全局 Zo
   }
 });
 
-test("libraryTools 仅暴露 library_search 与 search_annotations（已下线 4 个旧工具）", async () => {
+test("libraryTools 仅暴露 library_search（search_annotations 已迁入 annotation 模块）", async () => {
   const { libraryTools } = await bundleAndImport(
     "src/core/tools/library-tools.ts",
     new Map([
       [
-        "../paper",
+        "../pdf/paper",
         `
         export const creatorsString = () => "";
         export const getItem = () => null;
@@ -274,5 +274,5 @@ test("libraryTools 仅暴露 library_search 与 search_annotations（已下线 4
     notify: () => {},
   });
   const names = tools.map((t: any) => t.name).sort();
-  assert.deepEqual(names, ["library_search", "search_annotations"]);
+  assert.deepEqual(names, ["library_search"]);
 });

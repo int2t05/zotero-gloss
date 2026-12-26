@@ -1,5 +1,5 @@
-import { getSettings } from "./platform/config";
-import { kvDeletePrefix, kvGet, kvPrefixBytes, kvSet } from "./platform/db";
+import { getSettings } from "../platform/config";
+import { kvDeletePrefix, kvGet, kvPrefixBytes, kvSet } from "../platform/db";
 import { createMinerParser, ParseError } from "./mineru-parser";
 
 const MINER_KV_PREFIX = "mineru:";

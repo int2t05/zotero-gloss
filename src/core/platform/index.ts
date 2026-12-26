@@ -9,7 +9,13 @@ import {
   type QuickAction,
   type Settings,
 } from "./config";
-import { editPaperAnnotationComment, softDeletePaperAnnotations } from "../annotate";
+import {
+  editPaperAnnotationComment,
+  getAnnotations,
+  resolveAnnotation,
+  softDeletePaperAnnotations,
+  type EditableAttachmentLike,
+} from "../annotation/annotate";
 import { ContextTracker } from "./context";
 import { globalEvents } from "./events";
 import { fetchRemoteModels, listModels, testConnection, testModel } from "../runtime/llm";
@@ -23,19 +29,18 @@ import { detectCli, disposeCliProcesses } from "../runtime/agents/runner";
 import { CLI_PRESET_MODELS, type CliProviderId } from "../runtime/agents/providers";
 import * as workspaces from "../runtime/agents/workspace";
 import {
-  getAnnotations,
   getItem,
   getMainAttachment,
   readPaperPage,
-  resolveAnnotation,
   resolveContextAttachment,
+  type ContextAttachmentLike,
   type PaperRef,
-} from "../paper";
+} from "../pdf/paper";
 import { IMAGE_ACTIONS, QuickService, type Selection } from "../quick";
 import { ensureReader, findReader, navigateToPage, selectReaderTab } from "./reader-utils";
 import { SessionManager } from "../sessions";
-import { cancelMiner, clearMinerCache, minerCacheBytes, parsePdf } from "../mineru";
-import { ParseError } from "../mineru-parser";
+import { cancelMiner, clearMinerCache, minerCacheBytes, parsePdf } from "../pdf/mineru";
+import { ParseError } from "../pdf/mineru-parser";
 import { closeStore, openStore } from "../store";
 import { ChatPanel } from "./ui/panel";
 import { OutlineService } from "../outline";
@@ -50,8 +55,21 @@ import { registerDevEndpoint, unregisterDevEndpoint } from "./dev";
 import { registerMcpEndpoint, unregisterMcpEndpoint } from "../runtime/mcp/bridge";
 import { cancelRegionSelect, selectRegion, type SelectedRegion } from "../ui/region-select";
 import { BRAND, BRAND_ZH } from "./ui/mark";
-import { renderRegion, type RenderedRegion } from "../vision";
+import { renderRegion, type RenderedRegion } from "../pdf/vision";
 import type { GlossApi, ReadingApi } from "../../shared/protocol";
+
+function hasAnnotations(
+  attachment: ContextAttachmentLike,
+): attachment is ContextAttachmentLike & EditableAttachmentLike {
+  return typeof (attachment as { getAnnotations?: unknown }).getAnnotations === "function";
+}
+
+function requireAnnotationAttachment(attachment: ContextAttachmentLike): EditableAttachmentLike {
+  if (!hasAnnotations(attachment)) {
+    throw new Error("当前附件不支持批注操作");
+  }
+  return attachment;
+}
 
 function showNotice(headline: string, description?: string, closeMs = 1600): void {
   const pw = new (Zotero as any).ProgressWindow({ closeOnClick: true });
@@ -78,22 +96,31 @@ class GlossAddon implements GlossApi {
     },
     edit: async (key: string, previous: string, comment: string) => {
       const { attachment } = await resolveContextAttachment(this.context);
-      return editPaperAnnotationComment(attachment, key, previous, comment);
+      return editPaperAnnotationComment(
+        requireAnnotationAttachment(attachment),
+        key,
+        previous,
+        comment,
+      );
     },
     remove: async (keys: string[]) => {
       const { attachment } = await resolveContextAttachment(this.context);
       const win = Zotero.getMainWindow();
-      const result = await softDeletePaperAnnotations(attachment, keys, {
-        confirm: (count) =>
-          Boolean(
-            win?.confirm(`将当前附件选中的 ${count} 条批注移入 Zotero 回收站？可在回收站恢复。`),
-          ),
-        beforeDelete: async () => {
-          if ((await resolveContextAttachment(this.context)).attachment.id !== attachment.id) {
-            throw new Error("当前论文已变化");
-          }
+      const result = await softDeletePaperAnnotations(
+        requireAnnotationAttachment(attachment),
+        keys,
+        {
+          confirm: (count) =>
+            Boolean(
+              win?.confirm(`将当前附件选中的 ${count} 条批注移入 Zotero 回收站？可在回收站恢复。`),
+            ),
+          beforeDelete: async () => {
+            if ((await resolveContextAttachment(this.context)).attachment.id !== attachment.id) {
+              throw new Error("当前论文已变化");
+            }
+          },
         },
-      });
+      );
       return !result.cancelled;
     },
   };

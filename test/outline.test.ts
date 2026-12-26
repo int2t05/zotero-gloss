@@ -24,7 +24,7 @@ import {
   splitLines,
 } from "../src/core/outline-geometry.ts";
 import { findSdtBlockForRect, readingPageSpan } from "../src/core/outline-sdt-geometry.ts";
-import type { PdfChar } from "../src/core/text.ts";
+import type { PdfChar } from "../src/core/pdf/text.ts";
 
 const pages = [
   "Abstract\nWe study robot policies.\n1 Introduction\nVision-language-action models generalize poorly to unseen objects in cluttered scenes.",

@@ -1,16 +1,17 @@
-import { buildOrthogonalTags, normalizeTag, readingColors } from "../shared/reading-colors";
+import { buildOrthogonalTags, normalizeTag, readingColors } from "../../shared/reading-colors";
 /**
- * Create / update Zotero annotations from agent tool calls or the selection popup.
+ * Read / create / update / soft-delete Zotero annotations from agent tool calls
+ * or the selection popup.
  */
-import { getSettings } from "./platform/config";
-import { getMainAttachment, resolveAnnotation } from "./paper";
+import { getSettings } from "../platform/config";
+import { findByKeyAcrossLibraries, getMainAttachment } from "../pdf/paper";
 import {
   ensureReader,
   getPageCount,
   getPageData,
   getPageLabel,
   getCurrentPageIndex,
-} from "./platform/reader-utils";
+} from "../platform/reader-utils";
 import {
   assertEditablePaperAnnotation,
   findOverlappingAnnotations,
@@ -19,9 +20,60 @@ import {
   type AnnotationLike,
   type AnnotationOverlapSummary,
   type PaperTargetLike,
-} from "./tools/annotation-guard";
-import { buildCharIndex, findQuote, getRangeRects, pageOrder, type PdfChar } from "./text";
-import { COMMENT_LIMIT, markdownToComment } from "../shared/note-format";
+} from "./annotation-guard";
+import { buildCharIndex, findQuote, getRangeRects, pageOrder, type PdfChar } from "../pdf/text";
+import { COMMENT_LIMIT, markdownToComment } from "../../shared/note-format";
+
+export interface AnnotationInfo {
+  key: string;
+  type: string;
+  text: string;
+  comment: string;
+  color: string;
+  page: string;
+  pageIndex: number | null;
+  tags: string[];
+  dateModified: string;
+}
+
+export function resolveAnnotation(annotationKey: string, defaultLibraryID: number): any {
+  const item = findByKeyAcrossLibraries(annotationKey, defaultLibraryID);
+  return item?.isAnnotation?.() ? item : null;
+}
+
+export async function getAnnotations(item: any): Promise<AnnotationInfo[]> {
+  const out: AnnotationInfo[] = [];
+  const atts = item.isAttachment() ? [item] : Zotero.Items.get(item.getAttachments());
+  for (const att of atts) {
+    if (att.deleted || !att.isFileAttachment?.()) continue;
+    for (const a of att.getAnnotations()) {
+      if (a.deleted) continue;
+      let pageIndex: number | null = null;
+      try {
+        pageIndex = JSON.parse(a.annotationPosition).pageIndex ?? null;
+      } catch {
+        // ignore
+      }
+      out.push({
+        key: a.key,
+        type: a.annotationType,
+        text: a.annotationText || "",
+        comment: a.annotationComment || "",
+        color: a.annotationColor || "",
+        page: a.annotationPageLabel || (pageIndex !== null ? String(pageIndex + 1) : ""),
+        pageIndex,
+        tags: a.getTags().map((t: any) => t.tag),
+        dateModified: a.dateModified,
+      });
+    }
+  }
+  out.sort(
+    (a, b) =>
+      (a.pageIndex ?? 9999) - (b.pageIndex ?? 9999) ||
+      String(a.dateModified || "").localeCompare(String(b.dateModified || "")),
+  );
+  return out;
+}
 
 export function resolveColor(color?: string): string {
   if (!color) return getSettings().annotationColor || "#a28ae5";

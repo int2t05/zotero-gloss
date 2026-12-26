@@ -25,9 +25,9 @@ import {
   refFromItem,
   topLevelItem,
   type PaperRef,
-} from "./paper";
+} from "./pdf/paper";
 import { getPageData } from "./platform/reader-utils";
-import { charsText } from "./annotate";
+import { charsText } from "./annotation/annotate";
 import { kvDelete, kvGet, kvSet } from "./platform/db";
 import {
   buildCharIndex,
@@ -35,7 +35,7 @@ import {
   getRangeRects,
   hasMultipleMatches,
   normalizeForMatch,
-} from "./text";
+} from "./pdf/text";
 
 export type OutlineState =
   | { status: "idle" }

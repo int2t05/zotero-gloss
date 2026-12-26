@@ -4,12 +4,9 @@
  */
 import { Type } from "@earendil-works/pi-ai";
 import { getSettings } from "../platform/config";
-import { getAnnotations, getMainAttachment, getPaperText, paperMetadata } from "../paper";
+import { getMainAttachment, getPaperText, paperMetadata } from "./paper";
 import { findReader, getCurrentPageIndex } from "../platform/reader-utils";
-import { listSessionsForPaper } from "../store";
-import { loadCachedOutline } from "../outline";
-import { outlineToMarkdown } from "../outline-schema";
-import { searchPages, sliceWithHint } from "../text";
+import { searchPages, sliceWithHint } from "./text";
 import {
   clip,
   itemKeyParam,
@@ -19,9 +16,11 @@ import {
   tool,
   type Tool,
   type ToolContext,
-} from "./common";
-import { formatAnnotationSummaryHeader, summarizeAnnotations } from "./annotation-guard";
-import { PAPER_OVERVIEW_DESCRIPTION } from "./tool-descriptions";
+} from "../tools/common";
+
+/** paper_overview 工具描述（纯原始 PDF 信息，不含 AI 脉络、批注数或会话数）。 */
+export const PAPER_OVERVIEW_DESCRIPTION =
+  "Get a paper's raw PDF metadata, abstract, text source, page count, total character count, currently viewed page (if open), and detected section headings (with page numbers). Call this first before reading a paper; the full text is not in your context.";
 
 const READ_WITHOUT_SEARCH_THRESHOLD = 4;
 
@@ -47,21 +46,11 @@ export function paperTools(ctx: ToolContext): Tool[] {
     description: PAPER_OVERVIEW_DESCRIPTION,
     parameters: Type.Object({
       item_key: itemKeyParam,
-      include_outline: Type.Optional(
-        Type.Boolean({
-          description: "Whether to include the cached AI-generated outline summary (default true).",
-        }),
-      ),
     }),
     async execute(_id, p) {
       const item = resolvePaperItem(ctx, p.item_key);
       const meta = paperMetadata(item.parentItem || item);
       const text = await getPaperText(item);
-      const anns = await getAnnotations(item);
-      const parent = item.parentItem || item;
-      const sessions = ctx.sharedAttachmentID
-        ? []
-        : await listSessionsForPaper(parent.libraryID, parent.key);
       const lines = Object.entries(meta).map(
         ([k, v]) => `${k}: ${k === "abstract" ? v : clip(v, 300)}`,
       );
@@ -80,25 +69,6 @@ export function paperTools(ctx: ToolContext): Tool[] {
       } else if (text.source !== "none") {
         lines.push("", "No section headings detected; use paper_search or read by pages.");
       }
-      const includeOutline = p.include_outline !== false;
-      // 脉络随附件缓存，传 item 以命中多 PDF 场景下的当前附件。
-      const outline =
-        includeOutline && !ctx.sharedAttachmentID
-          ? await loadCachedOutline({ libraryID: item.libraryID, itemKey: item.key })
-          : null;
-      if (outline) {
-        lines.push(
-          "",
-          "Paper outline (文章脉络, AI-generated reference summary — not the PDF's original TOC, shown to the user next to the PDF):",
-          clip(outlineToMarkdown(outline), 4000),
-        );
-      }
-      if (ctx.sharedAttachmentID) lines.push("", "annotations: " + anns.length);
-      else
-        lines.push(
-          "",
-          `annotations: ${anns.length}; AI chat sessions about this paper: ${sessions.length}`,
-        );
       return ok(lines.join("\n"), { pages: text.totalPages, headings: text.headings.length });
     },
   });
@@ -204,74 +174,5 @@ export function paperTools(ctx: ToolContext): Tool[] {
     },
   });
 
-  const annotations = tool({
-    name: "get_annotations",
-    label: "查看批注",
-    description:
-      "List highlights, underlines and notes the user (or AI) made on a paper, with page, color, text, comment and annotation key.",
-    parameters: Type.Object({
-      item_key: itemKeyParam,
-      filter: Type.Optional(Type.String({ description: "Search text, comments, tags or color" })),
-      tag: Type.Optional(Type.String({ description: "Exact tag name filter (case-insensitive)" })),
-      color: Type.Optional(Type.String({ description: "Exact hex color filter, e.g. #a28ae5" })),
-      page: Type.Optional(Type.Integer({ minimum: 1, description: "PDF page (1-based)" })),
-      offset: Type.Optional(Type.Integer({ minimum: 0, description: "Skip this many matches" })),
-      limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 100, description: "Default 30" })),
-    }),
-    async execute(_id, p) {
-      const item = resolvePaperItem(ctx, p.item_key);
-      const allAnns = await getAnnotations(item);
-      if (!allAnns.length) return ok("No annotations.", { count: 0 });
-      const summary = summarizeAnnotations(allAnns);
-      const header = formatAnnotationSummaryHeader(summary);
-      let anns = allAnns;
-      const page = p.page;
-      if (page) anns = anns.filter((a) => a.pageIndex === page - 1);
-      if (p.tag) {
-        const tag = p.tag.trim().toLowerCase();
-        anns = anns.filter((a) => a.tags.some((t) => t.toLowerCase() === tag));
-      }
-      if (p.color) {
-        const color = p.color.trim().toLowerCase();
-        anns = anns.filter((a) => a.color.toLowerCase() === color);
-      }
-      if (p.filter) {
-        const f = p.filter.toLowerCase();
-        anns = anns.filter((a) =>
-          [a.text, a.comment, a.color, ...a.tags].join(" ").toLowerCase().includes(f),
-        );
-      }
-      if (!anns.length) return ok(`${header}\nMatches: 0`, { count: 0, summary });
-      const start = p.offset || 0;
-      const end = Math.min(start + (p.limit || 30), anns.length);
-      if (start >= anns.length)
-        return ok(`${header}\nNo more annotations. (Matches: ${anns.length})`, {
-          count: anns.length,
-          summary,
-        });
-      const formatField = (label: string, value: string) => {
-        if (!value) return "";
-        const body =
-          value.length > 500
-            ? `${clip(value, 500)} (truncated, total ${value.length} chars)`
-            : value;
-        return `\n  ${label}: ${body}`;
-      };
-      const lines = anns
-        .slice(start, end)
-        .map(
-          (a) =>
-            `- [${a.key}] p.${a.pageIndex === null ? a.page : a.pageIndex + 1} ${a.type} ${a.color}${a.tags.length ? ` tags:${a.tags.join(",")}` : ""}` +
-            formatField("text", a.text) +
-            formatField("comment", a.comment),
-        );
-      lines.unshift(
-        "Matches: " + anns.length + (end < anns.length ? ". Continue with offset=" + end : ""),
-      );
-      lines.unshift(header);
-      return ok(lines.join("\n"), { count: anns.length, summary });
-    },
-  });
-
-  return [overview, search, read, annotations];
+  return [overview, search, read];
 }
