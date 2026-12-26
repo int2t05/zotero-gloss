@@ -158,18 +158,42 @@ export function getSettings(mode: "draft" | "runtime" = "runtime"): Settings {
 function parseQuickActions(raw: unknown): QuickAction[] {
   if (typeof raw !== "string" || !raw) return DEFAULT_QUICK_ACTIONS;
   try {
-    const list = JSON.parse(raw);
-    return normalizeQuickActions(list);
+    const list = normalizeQuickActions(JSON.parse(raw));
+    return !getPref("quickActionsEdited") && isStaleDefault(list) ? DEFAULT_QUICK_ACTIONS : list;
   } catch {
     // fall through
   }
   return DEFAULT_QUICK_ACTIONS;
 }
 
+/** v0.5.0 的默认操作，可能已随其他设置落盘；须与存量数据逐字一致，不随 DEFAULT_QUICK_ACTIONS 调整。 */
+const STALE_DEFAULT_ACTIONS: QuickAction[] = [
+  {
+    id: "explain",
+    label: "解释",
+    mode: "agent",
+    prompt:
+      "请结合论文上下文解释下面这段内容（必要时查阅论文其他部分），说明其含义、作用以及涉及的关键概念：\n\n{text}",
+  },
+  { id: "translate", label: "翻译", mode: "translate", prompt: "" },
+  {
+    id: "summarize",
+    label: "总结",
+    mode: "agent",
+    prompt: "请用简洁的要点总结下面这段内容的核心意思：\n\n{text}",
+  },
+];
+
+/** 用户也可能主动排成相同内容，调用方须结合 quickActionsEdited 判断。 */
+function isStaleDefault(list: QuickAction[]): boolean {
+  return JSON.stringify(list) === JSON.stringify(normalizeQuickActions(STALE_DEFAULT_ACTIONS));
+}
+
 export function saveSettings(patch: Partial<Settings>): void {
   for (const [k, v] of Object.entries(patch)) {
     if (k === "quickActions") {
       setPref(k, JSON.stringify(v));
+      setPref("quickActionsEdited", true);
     } else if (k in DEFAULTS && isPrefValue(v)) {
       setPref(k, v);
     }
