@@ -72,7 +72,8 @@ await cp(path.join(root, "addon"), stage, { recursive: true });
 // The resulting XPI then contains the key: keep it to yourself.
 let embeddedKey = false;
 const envPath = path.join(root, ".env");
-if (!pub && existsSync(envPath)) {
+const allowLocalKey = !pub && !process.argv.includes("--no-local-key");
+if (allowLocalKey && existsSync(envPath)) {
   const env = Object.fromEntries(
     (await readFile(envPath, "utf8"))
       .split(/\r?\n/)
@@ -113,10 +114,9 @@ for (const page of ["chat.html", "settings.html", "diagram.html"]) {
 const xpi = path.join(root, `build/zotero-gloss-${pkg.version}.xpi`);
 if (existsSync(xpi)) await rm(xpi);
 await writeZipDirectory(stage, xpi);
-if (pub) {
-  // Belt and braces: a public XPI must not carry a key
+if (!allowLocalKey) {
   const prefs = await readFile(path.join(stage, "prefs.js"), "utf8");
-  if (/apiKey", "[^"]+"/.test(prefs)) throw new Error("public build contains an API key");
+  if (/apiKey", "[^"]+"/.test(prefs)) throw new Error("key-free build contains an API key");
 }
 console.log(
   `Built ${path.relative(root, xpi)}${dev ? " (dev)" : ""}${embeddedKey ? " — contains your DeepSeek API key from .env, do not share" : ""}`,

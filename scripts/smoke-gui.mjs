@@ -1,5 +1,5 @@
 /**
- * Zotero GUI 冒烟测试 CLI（零 LLM 调用）：
+ * Zotero GUI 冒烟测试 CLI：
  * - 在隔离的临时 Zotero Profile 中自动安装 dev XPI（含 /gloss/eval）
  * - 逐场景断言 Zotero 主窗口、Gloss 菜单/偏好设置、PDF 阅读器工具栏、
  *   聊天侧栏 iframe、文章脉络面板与独立设置窗口
@@ -8,7 +8,7 @@
  *
  * 用法：
  *   npm run smoke:gui
- *   node scripts/smoke-gui.mjs [--zotero <path>] [--keep] [--skip-build] [--port <n>] [--timeout <ms>] [--out <dir>]
+ *   node scripts/smoke-gui.mjs [--offline | --live-llm] [--zotero <path>] [--keep] [--skip-build] [--port <n>] [--timeout <ms>] [--out <dir>]
  */
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -25,6 +25,9 @@ import {
   parseSmokeArgs,
   renderSmokeReportHtml,
 } from "./smoke-gui-helpers.mjs";
+
+import { loadLiveConfig, archiveTrace } from "./smoke-live.mjs";
+import { runLiveAgent, runLiveOutline } from "./smoke-live-scenarios.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PLUGIN_ID = "gloss@gloss.local";
@@ -98,7 +101,7 @@ function resolveZoteroBin(explicitBin) {
 }
 
 /** 调用 dev 构建暴露的 POST /gloss/eval 端点。 */
-async function zoteroEval(port, code, timeoutMs = 15_000) {
+async function sendEval(port, code, timeoutMs = 15_000) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
@@ -157,6 +160,8 @@ function stopProcessTree(pid) {
 
 async function main() {
   const opts = parseSmokeArgs(process.argv.slice(2));
+  // 配置只从专用文件读入内存，不让同名环境变量传入子进程。
+  for (const key of ["API_KEY", "OPENAI_BASE_URL", "OPENAI_MODEL"]) delete process.env[key];
   const totalStart = Date.now();
   const pkg = JSON.parse(await readFile(path.join(ROOT, "package.json"), "utf8"));
   const outDir = path.resolve(ROOT, opts.outDir);
@@ -165,11 +170,15 @@ async function main() {
   await mkdir(outDir, { recursive: true });
 
   if (!opts.skipBuild) {
-    console.log("[smoke] Running npm run build:dev ...");
-    execFileSync(process.execPath, [path.join(ROOT, "scripts/build.mjs"), "--dev"], {
-      cwd: ROOT,
-      stdio: "inherit",
-    });
+    console.log("[smoke] Running development build without local key ...");
+    execFileSync(
+      process.execPath,
+      [path.join(ROOT, "scripts/build.mjs"), "--dev", "--no-local-key"],
+      {
+        cwd: ROOT,
+        stdio: "inherit",
+      },
+    );
   }
 
   const xpiPath = path.join(ROOT, `build/zotero-gloss-${pkg.version}.xpi`);
@@ -182,6 +191,16 @@ async function main() {
   const tmpRoot = await mkdtemp(path.join(os.tmpdir(), "zotero-gloss-smoke-"));
   const profileDir = path.join(tmpRoot, "profile");
   const dataDir = path.join(tmpRoot, "data");
+  // 每次求值都核对隔离目录，防止指定端口上已有其他 Zotero 实例。
+  const zoteroEval = (port, code, timeoutMs) =>
+    sendEval(
+      port,
+      "if (Zotero.DataDirectory.dir !== " +
+        JSON.stringify(dataDir) +
+        ') throw new Error("非冒烟数据目录");\n' +
+        code,
+      timeoutMs,
+    );
   const extDir = path.join(profileDir, "extensions");
   const captureScript = path.join(tmpRoot, "capture.ps1");
   const samplePdfPath = path.join(tmpRoot, "gloss-smoke-sample.pdf");
@@ -196,13 +215,14 @@ async function main() {
       scenarios.push({
         id,
         title,
-        passed: true,
+        passed: !info?.skipped,
+        skipped: !!info?.skipped,
         durationMs,
         detail: info?.detail || "",
         screenshot: info?.screenshot,
         imageStats: info?.imageStats,
       });
-      console.log(`PASS (${durationMs} ms)`);
+      console.log(info?.skipped ? `SKIP (${info.detail})` : `PASS (${durationMs} ms)`);
     } catch (err) {
       const durationMs = Date.now() - start;
       const message = String(err?.message || err);
@@ -2442,6 +2462,42 @@ async function main() {
         ).catch(() => {});
       }
     });
+
+    let live;
+    for (const [id, title, run] of [
+      ["12-live-agent", "真实主 Agent 多轮读论文与工具调用", runLiveAgent],
+      ["13-live-outline", "真实文章脉络生成", runLiveOutline],
+    ]) {
+      await runScenario(id, title, async () => {
+        live ??= loadLiveConfig(opts);
+        const selection = await live;
+        if (selection.skipped) return selection;
+        if (!createdItem) throw new Error("缺少冒烟样例附件");
+
+        const empty = await zoteroEval(
+          port,
+          'return addon.getSettings("draft").apiKey === "";',
+        ).catch(() => false);
+        if (empty !== true)
+          throw new Error("无法确认隔离配置的 API Key 为空，请移除 --skip-build 后重试");
+        try {
+          return await run({
+            config: selection.config,
+            createdItem,
+            zoteroEval: (code, timeoutMs) => zoteroEval(port, code, timeoutMs),
+            outDir,
+          });
+        } catch (error) {
+          // 禁止将宿主求值代码、上游响应和凭据带入控制台或报告。
+          const code =
+            typeof error?.code === "string" && /^LIVE_[A-Z_]{1,40}$/.test(error.code)
+              ? error.code
+              : "LIVE_FAILED";
+          throw new Error(code);
+        }
+      });
+    }
+    if (existsSync(path.join(outDir, "trace.jsonl"))) await archiveTrace(outDir);
   } finally {
     if (opts.keep) {
       console.log(
@@ -2456,7 +2512,7 @@ async function main() {
   }
 
   const totalDurationMs = Date.now() - totalStart;
-  const passed = scenarios.length > 0 && scenarios.every((s) => s.passed);
+  const passed = scenarios.length > 0 && scenarios.every((s) => s.passed || s.skipped);
   const report = {
     timestamp: new Date().toISOString(),
     zoteroBin,
@@ -2471,7 +2527,7 @@ async function main() {
 
   const passCount = scenarios.filter((s) => s.passed).length;
   console.log(
-    `\n[smoke] Summary: ${passCount}/${scenarios.length} passed in ${totalDurationMs} ms`,
+    `\n[smoke] Summary: ${passCount}/${scenarios.length} passed, ${scenarios.filter((s) => s.skipped).length} skipped in ${totalDurationMs} ms`,
   );
   console.log(`[smoke] Report: ${path.join(outDir, "index.html")}`);
   if (!passed) process.exitCode = 1;

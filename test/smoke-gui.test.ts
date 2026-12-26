@@ -18,6 +18,9 @@ describe("smoke-gui helpers", () => {
     const defaults = parseSmokeArgs([], { ZOTERO_BIN: "D:\\Tools\\Zotero\\zotero.exe" });
     assert.equal(defaults.zoteroBin, "D:\\Tools\\Zotero\\zotero.exe");
     assert.equal(defaults.keep, false);
+    assert.equal(parseSmokeArgs(["--offline"]).liveMode, "offline");
+    assert.equal(parseSmokeArgs(["--live-llm"]).liveMode, "required");
+    assert.throws(() => parseSmokeArgs(["--offline", "--live-llm"]));
     assert.equal(defaults.skipBuild, false);
 
     const parsed = parseSmokeArgs(
@@ -27,6 +30,7 @@ describe("smoke-gui helpers", () => {
     assert.deepEqual(parsed, {
       zoteroBin: "",
       keep: true,
+      liveMode: "auto",
       skipBuild: true,
       port: 24119,
       timeoutMs: 12000,
@@ -116,11 +120,20 @@ describe("smoke-gui helpers", () => {
           durationMs: 734,
           error: "<boom>",
         },
+        {
+          id: "12-live-agent",
+          title: "真实主 Agent",
+          passed: false,
+          skipped: true,
+          durationMs: 0,
+          detail: "--offline",
+        },
       ],
     });
     assert.ok(html.includes("01-startup.png"));
     assert.ok(html.includes("&lt;boom&gt;"));
     assert.ok(html.includes("FAILED"));
+    assert.ok(html.includes(">SKIP<"));
   });
 
   it("picks free X11 display and selects matching Linux window", () => {

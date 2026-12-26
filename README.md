@@ -77,6 +77,18 @@ npm run build:public # 对外发布包（严禁读取 .env 中的 API Key）
 
 > 本地开发可在 `.env` 中设置 `DEEPSEEK_API_KEY`（已被 `.gitignore` 忽略）。打包时若存在 `.env`，`npm run build` 会将其写入包内默认偏好；切勿分享包含 Key 的构建产物，对外分发请务必使用 `npm run build:public`。
 
+### Linux 真实推理冒烟
+
+Linux 上运行 `xvfb-run -a npm run smoke:gui` 时，若已配置 `~/.config/zotero-gloss/smoke.env`，最后两个场景会调用真实模型，可能产生多次计费请求。主 Agent 会多轮调用工具读取自动生成的样例论文，随后测试文章脉络生成。请使用支持 OpenAI Chat Completions 流式响应和工具调用的模型。
+
+配置文件须为当前用户所有的普通文件，权限为 `600`。按 Node.js `util.parseEnv` 格式分别填写 `API_KEY`、`OPENAI_BASE_URL`（HTTPS 基址，如 `https://example.org/v1`）和 `OPENAI_MODEL`。请将凭据留在该文件中。冒烟构建不嵌入仓库 `.env` 的密钥。
+
+- 缺少文件时默认显示 `SKIP`。配置无效会失败。CI 和非 Linux 环境默认跳过真实推理。
+- `npm run smoke:gui -- --offline` 完全跳过专用配置读取和真实推理。保留隔离 Profile 时请用 `--keep --offline`。
+- `npm run smoke:gui -- --live-llm` 强制运行，缺配置或平台不支持时失败。真实推理禁止 `--keep`。
+- `node scripts/smoke-trace.mjs` 查看本轮脱敏记录，可加 `--step N` 定位步骤，或用 `--file PATH` 指定文件。默认产物 `build/smoke/trace.jsonl` 不含隐式推理内容，下次冒烟会清空输出目录。Linux 另保留最近一次有记录的真实运行，通过 `node scripts/smoke-trace.mjs --file ~/.local/state/zotero-gloss/smoke/trace.jsonl --step 1` 读取。离线运行不覆盖归档。
+- 主 Agent 最多 8 次推理，仅开放论文概览、正文读取、检索和批注读取。脉络阶段最多 2 次推理，校验生成内容、页码和缓存回读。只对可信代码运行带密钥的测试。
+
 ### 仓库结构
 
 ```text

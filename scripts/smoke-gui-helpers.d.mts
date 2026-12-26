@@ -1,6 +1,7 @@
 export interface SmokeOptions {
   zoteroBin: string;
   keep: boolean;
+  liveMode: "offline" | "auto" | "required";
   skipBuild: boolean;
   port: number;
   timeoutMs: number;
@@ -19,6 +20,7 @@ export interface ImageStats {
 export interface SmokeScenarioResult {
   id: string;
   title: string;
+  skipped?: boolean;
   passed: boolean;
   durationMs: number;
   detail?: string;
