@@ -3,20 +3,14 @@
  * gets a minimal PATH, so executables are looked up on the login shell's PATH
  * plus the usual install locations (Homebrew, npm/bun/volta globals, ~/.local).
  */
-interface SubprocessModule {
-  call(options: Record<string, unknown>): Promise<GeckoSubprocessProcess>;
-  pathSearch(command: string, environment?: Record<string, string>): Promise<string>;
-  // typings/globals.d.ts 尚未声明 getEnvironment 与 ERROR_BAD_EXECUTABLE。
-  getEnvironment(): Record<string, string | undefined>;
-  readonly ERROR_BAD_EXECUTABLE: number;
-}
+type SubprocessModule = NonNullable<ReturnType<ChromeUtilsGlobal["importESModule"]>["Subprocess"]>;
 
 let subprocessModule: SubprocessModule | null = null;
 function sp(): SubprocessModule {
   if (!subprocessModule) {
     const mod = ChromeUtils.importESModule("resource://gre/modules/Subprocess.sys.mjs").Subprocess;
     if (!mod) throw new Error("Subprocess module unavailable");
-    subprocessModule = mod as SubprocessModule;
+    subprocessModule = mod;
   }
   return subprocessModule;
 }

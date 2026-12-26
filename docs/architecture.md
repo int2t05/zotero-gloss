@@ -66,7 +66,7 @@ flowchart LR
   - 组件库：`ui/`（`Button`、`Chip`、`Collapsible`、`Dropdown`、`Icon`、`Menu`、`Notice`、`index.ts`）、`components/`（`Composer.tsx`、`tool-meta.ts`）与重导出入口 `components.tsx`。
   - 设置页：`settings.tsx` 薄外壳将 `settings/` 下的 10 个独立 Section 组件组织为 6 个分组（模型与引擎：`ModelsSection`；对话与记忆：`ChatSection`；文章脉络：`OutlineSection`；划词与批注：`AnnotationSection`、`SelectionSection`；外部增强：`MinerSection`、`WebMcpSection`、`WebSearchSection`；本机工具与工作区：`LocalToolsSection`、`WorkspaceSection`），共享辅助为 `controls.tsx` 与 `sources.ts`。
 - **单向依赖与工具集**：`src/core` 不依赖 `src/web`，`selection` 不依赖 `outline`，`pdf` 不依赖 `annotation`/`outline`/`sessions`/`memory`，`memory` 不依赖 `sessions`/`store`/`ui`，`outline` 零批注写入，全仓无文件级循环依赖（注：上方 Mermaid 图仅示主业务调用方向；工具契约 `integrations/common.ts` 及部分复用存在目录级互引，`selection` → `sessions` 为纯类型依赖）。`buildTools()` 默认注册 18 个内置工具（`paper` 3、`vision` 1、`annotation` 5、`navigation` 1、`library` 1、`memory` 2、`web` 5），按需挂载 `local` 工具集 3 个工具（`read`、`edit`、`bash`），共 21 个。
-- **类型与静态检查**：全仓启用 TypeScript 全量严格模式与 Biome 推荐规则集（含 `noExplicitAny: "error"`），配合 `scripts/check-standards.mjs` 对 `src/` 执行 AST 显式 `any` 零上限校验，`src/`、`test/` 与 `typings/` 保持 0 处显式 `any`。
+- **类型与静态检查**：全仓启用 TypeScript 全量严格模式与 Biome 严格规则集（含 `noExplicitAny: "error"`），配合 `scripts/check-standards.mjs` 对 `src/`、`test/` 与 `typings/` 执行 AST 显式 `any` 零上限校验，保持 0 处显式 `any`。
 
 ## 2. 双引擎会话模型
 

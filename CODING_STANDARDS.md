@@ -1,6 +1,6 @@
 # CODING_STANDARDS.md
 
-供 `code-review` 的 Standards 轴读取。机械规则（旧命名空间/品牌色与已退役标识禁词、`docs/` 过程性文档拦截、Markdown 相对死链校验、`src/` 显式 `any` 零上限校验、`src/web/` 禁 `alert()` / `window.alert()` / `globalThis.alert()`、`chat.tsx`/`quick.tsx` 禁原生 `<select>`/`<details>`）已下沉至 [scripts/check-standards.mjs](./scripts/check-standards.mjs)（`npm run check`），代码格式与静态规则（含 `noExplicitAny: "error"` 与 LF 换行）由 `.gitattributes` 与 Biome 强制基线校验（`npm run lint` / `npm run format:check`）。
+供 `code-review` 的 Standards 轴读取。机械规则（旧命名空间/品牌色与已退役标识禁词、`docs/` 过程性文档拦截、Markdown 相对死链校验、`src/` / `test/` / `typings/` 显式 `any` 零上限校验、`src/web/` 禁 `alert()` / `window.alert()` / `globalThis.alert()`、`chat.tsx`/`quick.tsx` 禁原生 `<select>`/`<details>`）已下沉至 [scripts/check-standards.mjs](./scripts/check-standards.mjs)（`npm run check`），代码格式与静态规则（含 `noExplicitAny: "error"` 与 LF 换行）由 `.gitattributes` 与 Biome 强制基线校验（`npm run lint` / `npm run format:check`）。
 
 ## 1. 架构与宿主约束
 
@@ -13,7 +13,7 @@
 ## 2. 类型约束
 
 - 全仓启用 TypeScript 全量最严格模式：`strict: true`（含 `noImplicitAny: true`）、`noImplicitReturns`、`noFallthroughCasesInSwitch`、`noUnusedLocals`、`noUnusedParameters`、`noImplicitOverride`、`allowUnreachableCode: false`、`allowUnusedLabels: false`、`noPropertyAccessFromIndexSignature`、`exactOptionalPropertyTypes` 与 `noUncheckedIndexedAccess`。公共契约和模块边界须显式标注类型，简单局部辅助函数可依赖 TypeScript 推断。
-- `src/`、`test/` 与 `typings/` 保持 0 处显式 `any`：Biome 强制启用 `noExplicitAny: "error"`（`npm run lint`），[scripts/check-standards.mjs](./scripts/check-standards.mjs) 中 `ANY_RATCHET` 已清空，TypeScript AST 校验 `src/` 下所有 `.ts` / `.tsx` 文件上限均为 0（`npm run check`）。
+- `src/`、`test/` 与 `typings/` 保持 0 处显式 `any`：Biome 强制启用 `noExplicitAny: "error"`（`npm run lint`），[scripts/check-standards.mjs](./scripts/check-standards.mjs) 中 `ANY_RATCHET` 已清空，TypeScript AST 校验 `src/`、`test/` 与 `typings/` 下所有 `.ts` / `.tsx` 文件上限均为 0（`npm run check`）。
 
 ## 3. 注释与简洁性
 

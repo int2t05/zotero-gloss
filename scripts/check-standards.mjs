@@ -34,7 +34,7 @@ const MARKDOWN_LINK_PATTERN = /\[[^\]]*\]\(([^)#?\s]+)(?:[?#][^)]*)?\)/g;
 // docs/ 仅保留正式长期文档，拦截常见过程性文件名
 const PROCESS_DOC_PATTERN = /(^|[-_.])(plan|spec|ticket|todo|wip|notes)([-_.]|\.md$)/i;
 
-// 显式 any 零容忍基线（所有 src/ 与 test/ 文件上限均为 0）
+// 显式 any 零容忍基线（所有 src/、test/ 与 typings/ 文件上限均为 0）
 const ANY_RATCHET = new Map();
 
 // 已收口到 <Dropdown> / <Menu> 原语的入口文件，禁止原生 <select> / <details> 回流

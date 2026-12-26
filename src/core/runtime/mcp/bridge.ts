@@ -166,20 +166,10 @@ function serverFor(run: RunState | null): McpServerImpl {
   };
 }
 
-interface McpEndpointInstance {
-  supportedMethods: string[];
-  // Zotero 宿主接受 "*" 字符串，与 typings 中 string[] 声明存在差异。
-  supportedDataTypes: string | string[];
-  permitBookmarklet: boolean;
-  init(
-    req: ZoteroServerRequest,
-  ): Promise<[number, string | Record<string, string>, string] | [number, string]>;
-}
-
 export function registerMcpEndpoint(): void {
   // 保持属性挂在 prototype 上，兼容 Zotero.Server.Endpoints 反射与实例化调用。
   class Endpoint {}
-  const proto: McpEndpointInstance = {
+  const proto: ZoteroServerEndpointInstance = {
     supportedMethods: ["GET", "POST", "DELETE"],
     supportedDataTypes: "*",
     permitBookmarklet: false,

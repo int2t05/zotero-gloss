@@ -161,15 +161,13 @@ export async function getPaperText(item: PaperTextTarget): Promise<PaperText> {
     typeof att.getFilePathAsync === "function"
   ) {
     const filePathFn = att.getFilePathAsync;
-    // 适配 mineru.ts 的 PdfAttachment 签名（其 getFilePathAsync 未包含 null）。
-    const pdfAtt = {
+    const pages = await cachedPdf({
       libraryID: att.libraryID,
       key: att.key,
       ...(att.deleted !== undefined ? { deleted: att.deleted } : {}),
       isPDFAttachment: () => Boolean(att.isPDFAttachment?.()),
-      getFilePathAsync: async () => (await filePathFn.call(att)) || false,
-    };
-    const pages = await cachedPdf(pdfAtt);
+      getFilePathAsync: () => filePathFn.call(att),
+    });
     if (pages)
       return { pages, totalPages: pages.length, source: "mineru", headings: detectHeadings(pages) };
   }
