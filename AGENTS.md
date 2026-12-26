@@ -49,5 +49,5 @@ Zotero 论文精读辅助插件（TypeScript + Preact + esbuild，Zotero 7–10�
 
 ## 硬边界与索引
 
-- 保留 `LICENSE` 中 `sdyzjx` 与 `int2t05` MIT 版权声明；保持 `main` 受保护且远程分支干净。
+- 保留 `LICENSE` 中 `int2t05` MIT 版权声明；保持 `main` 受保护且远程分支干净。
 - 索引：[GLOSSARY.md](./GLOSSARY.md) · [docs/adr/](./docs/adr/) · [docs/architecture.md](./docs/architecture.md) · [CODING_STANDARDS.md](./CODING_STANDARDS.md) · [PR 模板](./.github/pull_request_template.md)

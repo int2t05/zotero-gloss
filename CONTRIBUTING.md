@@ -21,4 +21,4 @@ npm run build:public # 对外发布构建（严禁读取 .env 中的 API Key）
 
 ## 开源协议
 
-本项目基于 `sdyzjx/zotero-coread-ai` 独立演进，遵循 MIT 许可证；详见 [LICENSE](./LICENSE)。
+本项目遵循 MIT 许可证；详见 [LICENSE](./LICENSE)。
