@@ -9,7 +9,7 @@ import {
   type QuickAction,
   type Settings,
 } from "./config";
-import { ReadingAccess } from "./reading-access";
+import { editPaperAnnotationComment, softDeletePaperAnnotations } from "./annotate";
 import { ContextTracker } from "./context";
 import { globalEvents } from "./events";
 import { fetchRemoteModels, listModels, testConnection, testModel } from "./llm";
@@ -22,7 +22,15 @@ import {
 import { detectCli, disposeCliProcesses } from "./agents/runner";
 import { CLI_PRESET_MODELS, type CliProviderId } from "./agents/providers";
 import * as workspaces from "./agents/workspace";
-import { getItem, getMainAttachment, resolveAnnotation, type PaperRef } from "./paper";
+import {
+  getAnnotations,
+  getItem,
+  getMainAttachment,
+  readPaperPage,
+  resolveAnnotation,
+  resolveContextAttachment,
+  type PaperRef,
+} from "./paper";
 import { IMAGE_ACTIONS, QuickService, type Selection } from "./quick";
 import { ensureReader, findReader, navigateToPage, selectReaderTab } from "./reader-utils";
 import { SessionManager } from "./sessions";
@@ -43,7 +51,7 @@ import { registerMcpEndpoint, unregisterMcpEndpoint } from "./mcp/bridge";
 import { cancelRegionSelect, selectRegion, type SelectedRegion } from "./ui/region-select";
 import { BRAND, BRAND_ZH } from "./ui/mark";
 import { renderRegion, type RenderedRegion } from "./vision";
-import type { GlossApi } from "../shared/protocol";
+import type { GlossApi, ReadingApi } from "../shared/protocol";
 
 function showNotice(headline: string, description?: string, closeMs = 1600): void {
   const pw = new (Zotero as any).ProgressWindow({ closeOnClick: true });
@@ -59,7 +67,36 @@ class GlossAddon implements GlossApi {
   readonly events = globalEvents;
   readonly context = new ContextTracker();
   readonly sessions = new SessionManager(() => this.context.get());
-  readonly reading = new ReadingAccess(this.context);
+  readonly reading: ReadingApi = {
+    page: async (number?: number) => {
+      const { attachment } = await resolveContextAttachment(this.context);
+      return readPaperPage(attachment, number);
+    },
+    annotations: async () => {
+      const { attachment } = await resolveContextAttachment(this.context);
+      return getAnnotations(attachment);
+    },
+    edit: async (key: string, previous: string, comment: string) => {
+      const { attachment } = await resolveContextAttachment(this.context);
+      return editPaperAnnotationComment(attachment, key, previous, comment);
+    },
+    remove: async (keys: string[]) => {
+      const { attachment } = await resolveContextAttachment(this.context);
+      const win = Zotero.getMainWindow();
+      const result = await softDeletePaperAnnotations(attachment, keys, {
+        confirm: (count) =>
+          Boolean(
+            win?.confirm(`将当前附件选中的 ${count} 条批注移入 Zotero 回收站？可在回收站恢复。`),
+          ),
+        beforeDelete: async () => {
+          if ((await resolveContextAttachment(this.context)).attachment.id !== attachment.id) {
+            throw new Error("当前论文已变化");
+          }
+        },
+      });
+      return !result.cancelled;
+    },
+  };
   readonly quick = new QuickService(this.sessions);
   readonly outline = new OutlineService();
   panel: ChatPanel | null = null;

@@ -12,10 +12,13 @@ import {
   getCurrentPageIndex,
 } from "./reader-utils";
 import {
+  assertEditablePaperAnnotation,
   findOverlappingAnnotations,
   parsePositionRects,
   summarizeText,
+  type AnnotationLike,
   type AnnotationOverlapSummary,
+  type PaperTargetLike,
 } from "./tools/annotation-guard";
 import { buildCharIndex, findQuote, getRangeRects, pageOrder, type PdfChar } from "./text";
 import { COMMENT_LIMIT, markdownToComment } from "../shared/note-format";
@@ -356,4 +359,116 @@ export async function deleteAnnotation(
   ann.deleted = true;
   await ann.saveTx();
   return { key, pageLabel, text, overlaps };
+}
+
+export interface EditableAnnotationLike extends AnnotationLike {
+  key: string;
+  annotationComment?: string;
+  saveTx(): Promise<unknown>;
+}
+
+export interface EditableAttachmentLike extends PaperTargetLike {
+  getAnnotations(): readonly EditableAnnotationLike[];
+}
+
+export interface SoftDeleteBatchOptions {
+  /** 删除前的人工确认回调；返回 false 时取消且不执行任何写入。 */
+  confirm?: (count: number) => boolean;
+  /** 确认后、写入前的二次上下文校验（防止确认期间切换论文）。 */
+  beforeDelete?: () => Promise<void>;
+}
+
+export interface SoftDeleteBatchResult {
+  cancelled: boolean;
+  deleted: string[];
+  failed: string[];
+}
+
+function findUniqueAnnotationByKey(
+  attachment: EditableAttachmentLike,
+  key: string,
+  duplicateError: string,
+): EditableAnnotationLike | undefined {
+  const matches = attachment.getAnnotations().filter((a) => a.key === key);
+  if (matches.length > 1) throw new Error(duplicateError);
+  return matches[0];
+}
+
+/** 按去重后的 key 集合校验当前附件下全部目标批注存在、唯一、未删除、非外部且可编辑。 */
+function resolveEditablePaperAnnotations(
+  attachment: EditableAttachmentLike,
+  keys: readonly string[],
+): EditableAnnotationLike[] {
+  const selected = new Set(keys);
+  if (!selected.size) throw new Error("选择包含已变化或不可编辑的批注，请刷新");
+  const all = attachment.getAnnotations();
+  const items: EditableAnnotationLike[] = [];
+  for (const key of selected) {
+    const matches = all.filter((a) => a.key === key);
+    if (matches.length !== 1) {
+      throw new Error("选择包含已变化或不可编辑的批注，请刷新");
+    }
+    const ann = matches[0];
+    assertEditablePaperAnnotation(ann, attachment, "删除");
+    if (ann) items.push(ann);
+  }
+  return items;
+}
+
+/** 供 UI 修改当前附件批注评论：复用守卫并保留原始纯文本（不做 Markdown 转换）。 */
+export async function editPaperAnnotationComment(
+  attachment: EditableAttachmentLike,
+  key: string,
+  previous: string,
+  comment: string,
+): Promise<void> {
+  const ann = findUniqueAnnotationByKey(attachment, key, "批注已变化，请刷新后重试");
+  assertEditablePaperAnnotation(ann, attachment, "修改");
+  if (!ann) throw new Error("仅可修改当前论文的可编辑批注");
+  if ((ann.annotationComment || "") !== previous) {
+    throw new Error("批注已变化，请刷新后重试");
+  }
+  // UI 评论编辑直接写回用户输入文本，避免改写已有纯文本或手写 HTML；AI 工具仍走 markdownToComment。
+  ann.annotationComment = comment;
+  await ann.saveTx();
+}
+
+/** 供 UI 批量软删除当前附件批注（置 deleted = true 并 saveTx，移入 Zotero 回收站，绝不调用 erase）。 */
+export async function softDeletePaperAnnotations(
+  attachment: EditableAttachmentLike,
+  keys: readonly string[],
+  options?: SoftDeleteBatchOptions,
+): Promise<SoftDeleteBatchResult> {
+  // 入口快照去重，避免确认框或异步校验间隙调用方原地改动 keys。
+  const uniqueKeys = [...new Set(keys)];
+  const initial = resolveEditablePaperAnnotations(attachment, uniqueKeys);
+  if (options?.confirm && !options.confirm(initial.length)) {
+    return { cancelled: true, deleted: [], failed: [] };
+  }
+  if (options?.beforeDelete) {
+    await options.beforeDelete();
+  }
+  // 确认框和异步上下文校验期间批注状态可能变化，写入前再次通过守卫校验。
+  const items = resolveEditablePaperAnnotations(attachment, uniqueKeys);
+  const deleted: string[] = [];
+  const failed: string[] = [];
+  for (const item of items) {
+    const prevDeleted = Boolean(item.deleted);
+    try {
+      item.deleted = true;
+      await item.saveTx();
+      deleted.push(item.key);
+    } catch (err) {
+      item.deleted = prevDeleted;
+      if (typeof Zotero !== "undefined") Zotero.logError?.(err);
+      failed.push(item.key);
+    }
+  }
+  if (failed.length) {
+    const prefix = deleted.length === 0 ? "未能将所选批注移入回收站" : "部分批注未能移入回收站";
+    throw new Error(
+      `${prefix}（成功 ${deleted.length} 条，失败 ${failed.length} 条：${failed.join("、")}），请刷新后重试`,
+    );
+  }
+  return { cancelled: false, deleted, failed };
 }

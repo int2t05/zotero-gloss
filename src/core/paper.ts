@@ -3,6 +3,7 @@
  * text (cached), and annotations.
  */
 import { cachedPdf } from "./mineru";
+import { findReader, getCurrentPageIndex } from "./reader-utils";
 import { detectHeadings, type Heading } from "./text";
 
 export interface PaperRef {
@@ -190,6 +191,73 @@ export async function getPaperText(item: any): Promise<PaperText> {
   } finally {
     textInflight.delete(att.id);
   }
+}
+
+export interface ReadingContextLike {
+  refresh(): void;
+  get(): { ref: PaperRef; attachmentID: number | null } | null;
+}
+
+export interface ContextAttachmentLike {
+  id: number;
+  key: string;
+  libraryID: number;
+  deleted?: boolean;
+  parentItem?: { key?: string } | null;
+  isAttachment(): boolean;
+  getAnnotations(): readonly {
+    key: string;
+    deleted?: boolean;
+    annotationIsExternal?: boolean;
+    annotationComment?: string;
+    parentID?: number;
+    parentItem?: { parentID?: number };
+    isAnnotation?(): boolean;
+    isEditable?(): boolean;
+    saveTx(): Promise<unknown>;
+  }[];
+}
+
+/** 解析并校验当前上下文对应的论文附件，防止异步期间切换论文或附件失效。 */
+export async function resolveContextAttachment(
+  context: ReadingContextLike,
+): Promise<{ ref: PaperRef; attachment: ContextAttachmentLike }> {
+  context.refresh();
+  const ctx = context.get();
+  if (!ctx) throw new Error("请先打开论文");
+  const attachment = ctx.attachmentID
+    ? Zotero.Items.get(ctx.attachmentID)
+    : await getMainAttachment(getItem(ctx.ref));
+  if (
+    ctx !== context.get() ||
+    !attachment ||
+    attachment.deleted ||
+    !attachment.isAttachment?.() ||
+    attachment.libraryID !== ctx.ref.libraryID ||
+    (attachment.parentItem || attachment).key !== ctx.ref.itemKey
+  ) {
+    throw new Error("未找到当前论文附件");
+  }
+  return { ref: ctx.ref, attachment };
+}
+
+/** 读取指定附件单页正文；未传页码时优先取阅读器当前页，并夹紧到合法页码范围。 */
+export async function readPaperPage(
+  attachment: Pick<ContextAttachmentLike, "id" | "isAttachment"> & {
+    isPDFAttachment?(): boolean;
+    isFileAttachment?(): boolean;
+    attachmentText?: Promise<string>;
+  },
+  number?: number,
+): Promise<{ text: string; number: number; total: number }> {
+  const pdf = await getPaperText(attachment);
+  const reader = findReader(attachment.id);
+  const current = reader ? getCurrentPageIndex(reader) : null;
+  if (!pdf.pages.length) throw new Error("此附件没有可读取的正文");
+  const rawIndex =
+    typeof number === "number" && Number.isFinite(number) ? Math.trunc(number) - 1 : (current ?? 0);
+  const index = Math.max(0, Math.min(pdf.pages.length - 1, rawIndex));
+  return { text: pdf.pages[index] ?? "", number: index + 1, total: pdf.pages.length };
 }
 
 // ---------------------------------------------------------------------------

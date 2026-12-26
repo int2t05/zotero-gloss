@@ -60,7 +60,6 @@ const ANY_RATCHET = new Map([
   ["src/core/polyfill.ts", 5],
   ["src/core/quick.ts", 3],
   ["src/core/reader-utils.ts", 25],
-  ["src/core/reading-access.ts", 3],
   ["src/core/sessions.ts", 14],
   ["src/core/store.ts", 8],
   ["src/core/tools/common.ts", 9],

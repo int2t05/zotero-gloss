@@ -2,6 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
 import * as esbuild from "esbuild";
+import { bundleAndImport } from "./helpers/stub-bundle.ts";
 import {
   assertEditablePaperAnnotation,
   checkAnnotationSemantics,
@@ -826,5 +827,495 @@ describe("summarizeAnnotations and formatAnnotationSummaryHeader", () => {
     assert.match(header, /#实验事实/);
     assert.match(header, /脉络/);
     assert.match(header, /x2/);
+  });
+});
+
+interface TestEditableAnnotation {
+  key: string;
+  deleted: boolean;
+  annotationIsExternal: boolean;
+  annotationComment: string;
+  parentID: number;
+  parentItem: { parentID: number };
+  isAnnotation: () => boolean;
+  isEditable: () => boolean;
+  saveTx: () => Promise<void>;
+  erase: () => Promise<void>;
+}
+
+function makeEditableFixture(
+  key: string,
+  overrides: Partial<TestEditableAnnotation> = {},
+  calls: { saveTx: string[]; erase: string[] } = { saveTx: [], erase: [] },
+): TestEditableAnnotation {
+  return {
+    key,
+    deleted: false,
+    annotationIsExternal: false,
+    annotationComment: "",
+    parentID: 10,
+    parentItem: { parentID: 100 },
+    isAnnotation: () => true,
+    isEditable: () => true,
+    saveTx: async () => {
+      calls.saveTx.push(key);
+    },
+    erase: async () => {
+      calls.erase.push(key);
+    },
+    ...overrides,
+  };
+}
+
+async function loadPaperReadingModule() {
+  const stubs = new Map<string, string>([
+    ["./mineru", `export const cachedPdf = async () => null;`],
+    [
+      "./reader-utils",
+      `
+      export const findReader = (id) => globalThis.__testFindReader?.(id) ?? null;
+      export const getCurrentPageIndex = (reader) => reader?.currentPageIndex ?? null;
+      `,
+    ],
+  ]);
+  return bundleAndImport("src/core/paper.ts", stubs, {
+    fresh: true,
+    filter: /^\.\/(mineru|reader-utils)$/,
+  }) as Promise<{
+    resolveContextAttachment: (context: {
+      refresh(): void;
+      get(): { ref: { libraryID: number; itemKey: string }; attachmentID: number | null } | null;
+    }) => Promise<{ ref: { libraryID: number; itemKey: string }; attachment: { id: number } }>;
+    readPaperPage: (
+      attachment: {
+        id: number;
+        isAttachment: () => boolean;
+        isPDFAttachment?: () => boolean;
+        attachmentText?: Promise<string>;
+      },
+      number?: number,
+    ) => Promise<{ text: string; number: number; total: number }>;
+  }>;
+}
+
+async function loadGuardedAnnotateModule() {
+  const stubs = new Map<string, string>([
+    ["./config", `export const getSettings = () => ({ annotationTag: "AI辅助" });`],
+    [
+      "./paper",
+      `
+      export const getMainAttachment = async () => null;
+      export const resolveAnnotation = () => null;
+      `,
+    ],
+    [
+      "./reader-utils",
+      `
+      export const ensureReader = async () => null;
+      export const getPageCount = async () => 0;
+      export const getPageData = async () => ({ chars: [], viewBox: [0, 0, 100, 100] });
+      export const getPageLabel = async () => "1";
+      export const getCurrentPageIndex = () => 0;
+      `,
+    ],
+  ]);
+  return bundleAndImport("src/core/annotate.ts", stubs, {
+    fresh: true,
+    filter: /^\.\/(config|paper|reader-utils)$/,
+  }) as Promise<{
+    editPaperAnnotationComment: (
+      attachment: {
+        id: number;
+        isAttachment: () => boolean;
+        getAnnotations: () => readonly TestEditableAnnotation[];
+      },
+      key: string,
+      previous: string,
+      comment: string,
+    ) => Promise<void>;
+    softDeletePaperAnnotations: (
+      attachment: {
+        id: number;
+        isAttachment: () => boolean;
+        getAnnotations: () => readonly TestEditableAnnotation[];
+      },
+      keys: readonly string[],
+      options?: {
+        confirm?: (count: number) => boolean;
+        beforeDelete?: () => Promise<void>;
+      },
+    ) => Promise<{ cancelled: boolean; deleted: string[]; failed: string[] }>;
+  }>;
+}
+
+describe("resolveContextAttachment and readPaperPage", () => {
+  it("validates ownership, deletion, attachment type, and async context switches", async () => {
+    const mod = await loadPaperReadingModule();
+    const g = globalThis as Record<string, unknown>;
+    const prevZotero = g["Zotero"];
+    try {
+      const ctx = { ref: { libraryID: 1, itemKey: "PAPER1" }, attachmentID: 10 as number | null };
+      const validAtt = {
+        id: 10,
+        key: "ATT1",
+        libraryID: 1,
+        deleted: false,
+        parentItem: { key: "PAPER1" },
+        isAttachment: () => true,
+        getAnnotations: () => [],
+      };
+      const standaloneAtt = {
+        id: 11,
+        key: "PAPER1",
+        libraryID: 1,
+        deleted: false,
+        parentItem: null,
+        isAttachment: () => true,
+        getAnnotations: () => [],
+      };
+
+      await assert.rejects(
+        () => mod.resolveContextAttachment({ refresh: () => {}, get: () => null }),
+        /请先打开论文/,
+      );
+
+      let current: typeof ctx | null = ctx;
+      g["Zotero"] = { Items: { get: () => validAtt, getByLibraryAndKey: () => null } };
+      const resolved = await mod.resolveContextAttachment({
+        refresh: () => {},
+        get: () => current,
+      });
+      assert.equal(resolved.attachment.id, 10);
+
+      // 独立附件（无 parentItem）按自身 key 与 ref.itemKey 匹配。
+      g["Zotero"] = { Items: { get: () => standaloneAtt, getByLibraryAndKey: () => null } };
+      const standalone = await mod.resolveContextAttachment({
+        refresh: () => {},
+        get: () => current,
+      });
+      assert.equal(standalone.attachment.id, 11);
+
+      // 删除态、非附件、跨库、跨父文献均被拒绝。
+      for (const bad of [
+        null,
+        { ...validAtt, deleted: true },
+        { ...validAtt, isAttachment: () => false },
+        { ...validAtt, libraryID: 2 },
+        { ...validAtt, parentItem: { key: "OTHER" } },
+      ]) {
+        g["Zotero"] = { Items: { get: () => bad, getByLibraryAndKey: () => null } };
+        await assert.rejects(
+          () => mod.resolveContextAttachment({ refresh: () => {}, get: () => current }),
+          /未找到当前论文附件/,
+        );
+      }
+
+      // 异步解析主附件期间切换论文上下文时拒绝。
+      const libCtx = { ref: { libraryID: 1, itemKey: "PAPER1" }, attachmentID: null };
+      current = libCtx;
+      // 将 validAtt 设为非 PDF 文件附件，以便走 async getBestAttachment 分支触发竞态切换。
+      const nonPdfAtt = { ...validAtt, isPDFAttachment: () => false, isFileAttachment: () => true };
+      g["Zotero"] = {
+        Items: {
+          get: () => [nonPdfAtt],
+          getByLibraryAndKey: () => ({
+            isAttachment: () => false,
+            getAttachments: () => [10],
+            getBestAttachment: async () => {
+              current = { ref: { libraryID: 1, itemKey: "PAPER2" }, attachmentID: 20 };
+              return nonPdfAtt;
+            },
+          }),
+        },
+      };
+      await assert.rejects(
+        () => mod.resolveContextAttachment({ refresh: () => {}, get: () => current }),
+        /未找到当前论文附件/,
+      );
+    } finally {
+      g["Zotero"] = prevZotero;
+    }
+  });
+
+  it("reads default current page, clamps out-of-range pages, and rejects empty PDFs", async () => {
+    const mod = await loadPaperReadingModule();
+    const g = globalThis as Record<string, unknown>;
+    const prevZotero = g["Zotero"];
+    const prevFindReader = g["__testFindReader"];
+    try {
+      g["__testFindReader"] = () => ({ currentPageIndex: 1 });
+      g["Zotero"] = {
+        PDFWorker: {
+          getFullText: async () => ({ text: "P1\fP2\fP3", totalPages: 3 }),
+        },
+        logError: () => {},
+      };
+      const att = {
+        id: 50,
+        isAttachment: () => true,
+        isPDFAttachment: () => true,
+      };
+      assert.deepEqual(await mod.readPaperPage(att), { text: "P2", number: 2, total: 3 });
+      assert.deepEqual(await mod.readPaperPage(att, 0), { text: "P1", number: 1, total: 3 });
+      assert.deepEqual(await mod.readPaperPage(att, -5), { text: "P1", number: 1, total: 3 });
+      assert.deepEqual(await mod.readPaperPage(att, 99), { text: "P3", number: 3, total: 3 });
+
+      g["__testFindReader"] = () => null;
+      assert.deepEqual(await mod.readPaperPage(att), { text: "P1", number: 1, total: 3 });
+
+      g["Zotero"] = {
+        PDFWorker: {
+          getFullText: async () => ({ text: "", totalPages: 0 }),
+        },
+        logError: () => {},
+      };
+      const emptyAtt = {
+        id: 51,
+        isAttachment: () => true,
+        isPDFAttachment: () => false,
+        attachmentText: Promise.resolve(""),
+      };
+      await assert.rejects(() => mod.readPaperPage(emptyAtt), /此附件没有可读取的正文/);
+    } finally {
+      g["Zotero"] = prevZotero;
+      g["__testFindReader"] = prevFindReader;
+    }
+  });
+});
+
+describe("editPaperAnnotationComment and softDeletePaperAnnotations", () => {
+  it("guards edits against external/uneditable/cross-attachment/duplicate/stale state and preserves raw text", async () => {
+    const mod = await loadGuardedAnnotateModule();
+    const calls = { saveTx: [] as string[], erase: [] as string[] };
+    const good = makeEditableFixture("A1", { annotationComment: "old **text**" }, calls);
+    const ext = makeEditableFixture("EXT", { annotationIsExternal: true }, calls);
+    const readonly = makeEditableFixture("RO", { isEditable: () => false }, calls);
+    const deleted = makeEditableFixture("DEL", { deleted: true }, calls);
+    const foreign = makeEditableFixture("FOR", { parentID: 999 }, calls);
+    const dup1 = makeEditableFixture("DUP", {}, calls);
+    const dup2 = makeEditableFixture("DUP", {}, calls);
+
+    const attachment = {
+      id: 10,
+      isAttachment: () => true,
+      getAnnotations: () => [good, ext, readonly, deleted, foreign, dup1, dup2],
+    };
+
+    await assert.rejects(
+      () => mod.editPaperAnnotationComment(attachment, "EXT", "", "x"),
+      /仅可修改当前论文的可编辑批注/,
+    );
+    await assert.rejects(
+      () => mod.editPaperAnnotationComment(attachment, "RO", "", "x"),
+      /仅可修改当前论文的可编辑批注/,
+    );
+    await assert.rejects(
+      () => mod.editPaperAnnotationComment(attachment, "DEL", "", "x"),
+      /仅可修改当前论文的可编辑批注/,
+    );
+    await assert.rejects(
+      () => mod.editPaperAnnotationComment(attachment, "FOR", "", "x"),
+      /仅可修改当前论文的可编辑批注/,
+    );
+    await assert.rejects(
+      () => mod.editPaperAnnotationComment(attachment, "MISSING", "", "x"),
+      /仅可修改当前论文的可编辑批注/,
+    );
+    await assert.rejects(
+      () => mod.editPaperAnnotationComment(attachment, "DUP", "", "x"),
+      /批注已变化，请刷新后重试/,
+    );
+    await assert.rejects(
+      () => mod.editPaperAnnotationComment(attachment, "A1", "stale", "x"),
+      /批注已变化，请刷新后重试/,
+    );
+    assert.deepEqual(calls.saveTx, []);
+
+    const rawNext = "raw **markdown** <b>html</b> $x^2$";
+    await mod.editPaperAnnotationComment(attachment, "A1", "old **text**", rawNext);
+    assert.equal(good.annotationComment, rawNext);
+    assert.deepEqual(calls.saveTx, ["A1"]);
+    assert.deepEqual(calls.erase, []);
+  });
+
+  it("validates batch selection and rejects invalid, missing, and duplicate annotation records", async () => {
+    const mod = await loadGuardedAnnotateModule();
+    const calls = { saveTx: [] as string[], erase: [] as string[] };
+    const good = makeEditableFixture("A1", {}, calls);
+    const ext = makeEditableFixture("EXT", { annotationIsExternal: true }, calls);
+    const readonly = makeEditableFixture("RO", { isEditable: () => false }, calls);
+    const foreign = makeEditableFixture("FOR", { parentID: 999 }, calls);
+    const dup1 = makeEditableFixture("DUP", {}, calls);
+    const dup2 = makeEditableFixture("DUP", {}, calls);
+    const attachment = {
+      id: 10,
+      isAttachment: () => true,
+      getAnnotations: () => [good, ext, readonly, foreign, dup1, dup2],
+    };
+
+    let confirmCalled = false;
+    const confirm = () => {
+      confirmCalled = true;
+      return true;
+    };
+
+    await assert.rejects(
+      () => mod.softDeletePaperAnnotations(attachment, [], { confirm }),
+      /选择包含已变化或不可编辑的批注/,
+    );
+    await assert.rejects(
+      () => mod.softDeletePaperAnnotations(attachment, ["A1", "MISSING"], { confirm }),
+      /选择包含已变化或不可编辑的批注/,
+    );
+    await assert.rejects(
+      () => mod.softDeletePaperAnnotations(attachment, ["DUP"], { confirm }),
+      /选择包含已变化或不可编辑的批注/,
+    );
+    await assert.rejects(
+      () => mod.softDeletePaperAnnotations(attachment, ["EXT"], { confirm }),
+      /仅可删除当前论文的可编辑批注/,
+    );
+    await assert.rejects(
+      () => mod.softDeletePaperAnnotations(attachment, ["RO"], { confirm }),
+      /仅可删除当前论文的可编辑批注/,
+    );
+    await assert.rejects(
+      () => mod.softDeletePaperAnnotations(attachment, ["FOR"], { confirm }),
+      /仅可删除当前论文的可编辑批注/,
+    );
+    assert.equal(confirmCalled, false);
+    assert.deepEqual(calls.saveTx, []);
+    assert.deepEqual(calls.erase, []);
+  });
+
+  it("cancels safely, rejects context switch after confirm, and soft-deletes deduplicated keys without erase", async () => {
+    const mod = await loadGuardedAnnotateModule();
+    const calls = { saveTx: [] as string[], erase: [] as string[] };
+    const a1 = makeEditableFixture("A1", {}, calls);
+    const a2 = makeEditableFixture("A2", {}, calls);
+    const attachment = {
+      id: 10,
+      isAttachment: () => true,
+      getAnnotations: () => [a1, a2],
+    };
+
+    // 取消确认不执行任何写入。
+    let seenCount = 0;
+    const cancelled = await mod.softDeletePaperAnnotations(attachment, ["A1", "A1", "A2"], {
+      confirm: (count) => {
+        seenCount = count;
+        return false;
+      },
+    });
+    assert.equal(seenCount, 2);
+    assert.deepEqual(cancelled, { cancelled: true, deleted: [], failed: [] });
+    assert.equal(a1.deleted, false);
+    assert.equal(a2.deleted, false);
+    assert.deepEqual(calls.saveTx, []);
+    assert.deepEqual(calls.erase, []);
+
+    // 确认后切换论文上下文必须拒绝删除。
+    await assert.rejects(
+      () =>
+        mod.softDeletePaperAnnotations(attachment, ["A1"], {
+          confirm: () => true,
+          beforeDelete: async () => {
+            throw new Error("当前论文已变化");
+          },
+        }),
+      /当前论文已变化/,
+    );
+    assert.equal(a1.deleted, false);
+    assert.deepEqual(calls.saveTx, []);
+    assert.deepEqual(calls.erase, []);
+
+    // 确认期间批注状态变为不可编辑时，写入前二次校验拦截；同时验证原地修改 keys 不影响已快照列表。
+    const mutableKeys = ["A1"];
+    await assert.rejects(
+      () =>
+        mod.softDeletePaperAnnotations(attachment, mutableKeys, {
+          confirm: () => {
+            mutableKeys.push("A2");
+            a1.annotationIsExternal = true;
+            return true;
+          },
+        }),
+      /仅可删除当前论文的可编辑批注/,
+    );
+    a1.annotationIsExternal = false;
+    assert.equal(a1.deleted, false);
+    assert.deepEqual(calls.saveTx, []);
+
+    const snapKeys = ["A1"];
+    const snapOk = await mod.softDeletePaperAnnotations(attachment, snapKeys, {
+      confirm: () => {
+        snapKeys.push("A2");
+        return true;
+      },
+    });
+    assert.deepEqual(snapOk, { cancelled: false, deleted: ["A1"], failed: [] });
+    assert.equal(a1.deleted, true);
+    assert.equal(a2.deleted, false);
+    a1.deleted = false;
+    calls.saveTx.length = 0;
+
+    // 合法批量软删除：输入重复 key 去重后仅写入一次，绝不调用 erase。
+    const ok = await mod.softDeletePaperAnnotations(attachment, ["A1", "A1", "A2"], {
+      confirm: () => true,
+      beforeDelete: async () => {},
+    });
+    assert.deepEqual(ok, { cancelled: false, deleted: ["A1", "A2"], failed: [] });
+    assert.equal(a1.deleted, true);
+    assert.equal(a2.deleted, true);
+    assert.deepEqual(calls.saveTx, ["A1", "A2"]);
+    assert.deepEqual(calls.erase, []);
+  });
+
+  it("restores deleted flag, logs errors, and reports accurate counts on partial or total saveTx failure", async () => {
+    const mod = await loadGuardedAnnotateModule();
+    const g = globalThis as Record<string, unknown>;
+    const prevZotero = g["Zotero"];
+    const logged: unknown[] = [];
+    g["Zotero"] = { logError: (err: unknown) => logged.push(err) };
+    try {
+      const calls = { saveTx: [] as string[], erase: [] as string[] };
+      const a1 = makeEditableFixture("A1", {}, calls);
+      const a2 = makeEditableFixture(
+        "A2",
+        {
+          saveTx: async () => {
+            calls.saveTx.push("A2:fail");
+            throw new Error("disk full");
+          },
+        },
+        calls,
+      );
+      const a3 = makeEditableFixture("A3", {}, calls);
+      const attachment = {
+        id: 10,
+        isAttachment: () => true,
+        getAnnotations: () => [a1, a2, a3],
+      };
+
+      await assert.rejects(
+        () => mod.softDeletePaperAnnotations(attachment, ["A1", "A2", "A3"]),
+        /部分批注未能移入回收站（成功 2 条，失败 1 条：A2）/,
+      );
+      assert.equal(a1.deleted, true);
+      assert.equal(a2.deleted, false);
+      assert.equal(a3.deleted, true);
+      assert.deepEqual(calls.saveTx, ["A1", "A2:fail", "A3"]);
+      assert.deepEqual(calls.erase, []);
+      assert.equal(logged.length, 1);
+
+      await assert.rejects(
+        () => mod.softDeletePaperAnnotations(attachment, ["A2"]),
+        /未能将所选批注移入回收站（成功 0 条，失败 1 条：A2）/,
+      );
+      assert.equal(a2.deleted, false);
+      assert.equal(logged.length, 2);
+    } finally {
+      g["Zotero"] = prevZotero;
+    }
   });
 });

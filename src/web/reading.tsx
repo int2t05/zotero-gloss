@@ -105,7 +105,11 @@ export function Reading({
     try {
       if (await api.reading.remove(selected)) await load("批注", undefined, true);
     } catch (e) {
-      setMessage(String(e));
+      const text = String(e);
+      if (text.includes("部分批注未能移入回收站")) {
+        await load("批注", undefined, true);
+      }
+      setMessage(text);
     }
   }
 
