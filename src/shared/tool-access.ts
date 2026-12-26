@@ -8,7 +8,7 @@ export const writeToolLabels = {
   bash: "执行本机预设命令",
 };
 
-export function selectedWriteTools(value: string): string[] {
+export function selectedWriteTools(value: unknown): string[] {
   const names = typeof value === "string" ? value.split(",") : [];
   return Object.keys(writeToolLabels).filter((name) => names.includes(name));
 }

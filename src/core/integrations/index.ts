@@ -59,7 +59,7 @@ export function buildTools(ctx: ToolContext, extras: readonly Toolset[] = []): T
         ...tool,
         async execute(...args) {
           if (!canExecute(name, ctx))
-            throw new Error("工具未授权：" + name + "。请检查 Gloss 设置中的工具写入权限。");
+            throw new Error(`工具未授权：${name}。请检查 Gloss 设置中的工具写入权限。`);
           return tool.execute(...args);
         },
       });

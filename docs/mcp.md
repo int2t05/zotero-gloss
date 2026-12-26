@@ -27,7 +27,6 @@
 ## 安全与设计边界
 
 - 内置写工具默认拒绝执行。可在「工具权限与工作区」按名称授权，或开启 Turbo。批注批量变更（`change_annotations`）与单独删除（`delete_annotation`）分别授权。批量变更包含合并和重建，这两种操作会在核验目标后将来源移入回收站。详见 [工具执行授权](./adr/0013-tool-access.md)。
-
 - 对话栏不暴露手动「复制只读 MCP / 断开 MCP」按钮或地址文案。
 - `src/core/runtime/mcp/bridge.ts` 对 `agyBridgeToken` 执行非空校验，未知或空 token 统一返回 `404`。
 - 服务仅监听 `127.0.0.1`，不对外网暴露。

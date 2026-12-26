@@ -476,7 +476,13 @@ it("默认地址只在未选模型时使用内置目录，指定默认和 CLI �
       new Map([["./agents/runner", "export function cliComplete() {}"]]),
     );
     const ids = () => llm.listModels().map((m: { id: string }) => m.id);
-    assert.deepEqual(ids(), ["deepseek-flash", "deepseek-v4-pro"]);
+    const { deepseekProvider } = await import("@earendil-works/pi-ai/providers/deepseek");
+    assert.deepEqual(
+      ids(),
+      deepseekProvider()
+        .getModels()
+        .map((model) => model.id),
+    );
     assert.equal(llm.getModel().id, "deepseek-flash");
     fake.store.set("extensions.gloss.extraModels", "first, second, first");
     assert.deepEqual(ids(), ["first", "second"]);
@@ -525,7 +531,19 @@ it("同名模型切换网关后，旧流在注入密钥前终止", async () => {
   try {
     const llm = await bundleConfigModule(
       "src/core/runtime/llm.ts",
-      new Map([["./agents/runner", "export function cliComplete() {}"]]),
+      new Map([
+        ["./agents/runner", "export function cliComplete() {}"],
+        [
+          "./agents/providers",
+          `
+          export const CLI_PRESET_MODELS={}, CLI_PROVIDERS={}, EFFORT_ORDER=[];
+          export function parseCliModelId(){return null}
+          export function parseAgyCatalogJson(){throw Error("API 请求不应解析 CLI 目录")}
+          export function cliModelEfforts(){}
+          export function cliModelEntries(){}
+        `,
+        ],
+      ]),
     );
     const stale = llm.getModel();
     fake.store.set("extensions.gloss.baseUrl", "https://second.invalid/v1/");

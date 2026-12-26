@@ -3,19 +3,30 @@ import { describe, it } from "node:test";
 import type { Tool, ToolContext } from "../src/core/integrations/common.ts";
 import { bundleAndImport } from "./helpers/stub-bundle.ts";
 
-const access = { writeTools: "", turbo: false };
-Object.assign(globalThis, { access });
+function mockHost(t: import("node:test").TestContext) {
+  const access = { writeTools: "", turbo: false };
+  const Endpoints: Record<
+    string,
+    new () => { init(req: unknown): Promise<[number, unknown, string]> }
+  > = {};
+  const host = {
+    Prefs: { get: (key: string) => Reflect.get(access, key.replace(/^extensions\.gloss\./, "")) },
+    Server: { Endpoints },
+  };
+  for (const [key, value] of Object.entries({ Zotero: host, __PLUGIN_VERSION__: "test" })) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, key);
+    Reflect.set(globalThis, key, value);
+    t.after(() => {
+      if (previous) Object.defineProperty(globalThis, key, previous);
+      else Reflect.deleteProperty(globalThis, key);
+    });
+  }
+  return { host, access, Endpoints };
+}
+
 const { buildTools }: typeof import("../src/core/integrations/index.ts") = await bundleAndImport(
   "src/core/integrations/index.ts",
   new Map([
-    [
-      "../platform/config",
-      "export const getWebMcpConfig=()=>({}); export const getSettings = () => ({ searchEngine: 'bing', ...globalThis.access });",
-    ],
-    [
-      "../../platform/config",
-      "export const getWebMcpConfig=()=>({}); export const getSettings = () => ({ searchEngine: 'bing', ...globalThis.access });",
-    ],
     ["../runtime/llm", "module.exports = {};"],
     ["@earendil-works/pi-ai", "export const Type = new Proxy({}, { get: () => () => ({}) });"],
   ]),
@@ -68,7 +79,8 @@ function sessionToolset(name: string) {
 }
 
 describe("buildTools", () => {
-  it("默认只暴露按原顺序排列的内置工具", () => {
+  it("默认只暴露按原顺序排列的内置工具", (t) => {
+    mockHost(t);
     const tools = buildTools(context("A"));
     assert.deepEqual(
       tools.map((tool) => tool.name),
@@ -76,7 +88,8 @@ describe("buildTools", () => {
     );
   });
 
-  it("按注册顺序追加增强工具，未知工具禁止执行", async () => {
+  it("按注册顺序追加增强工具，未知工具禁止执行", async (t) => {
+    mockHost(t);
     const tools = buildTools(context("A"), [sessionToolset("first"), sessionToolset("second")]);
     assert.deepEqual(
       tools.map((tool) => tool.name),
@@ -87,7 +100,8 @@ describe("buildTools", () => {
     await assert.rejects(second.execute("call", {}), /未授权/);
   });
 
-  it("已有工具每次执行检查写权限，Turbo 不覆盖未知工具，关闭后恢复勾选", async () => {
+  it("已有工具每次执行检查写权限，Turbo 不覆盖未知工具，关闭后恢复勾选", async (t) => {
+    const { access } = mockHost(t);
     const tools = buildTools(context("A"), ["read", "edit", "bash", "unknown"].map(sessionToolset));
     const run = (name: string) => {
       const tool = tools.find((t) => t.name === name);
@@ -96,36 +110,78 @@ describe("buildTools", () => {
     };
     const allowed = async (name: string) =>
       assert.deepEqual((await run(name)).content, [{ type: "text", text: "A" }]);
+    await allowed("read");
+    for (const name of [
+      "edit",
+      "bash",
+      "memory_write",
+      "create_highlight",
+      "delete_annotation",
+      "update_annotation_comment",
+    ])
+      await assert.rejects(run(name), /未授权/);
+    access.writeTools = "edit,unknown";
+    await allowed("edit");
+    await assert.rejects(run("bash"), /未授权/);
+    access.turbo = true;
+    await allowed("bash");
+    await assert.rejects(run("unknown"), /未授权/);
+    await assert.rejects(run("memory_write"), /需用户明确/);
+    access.turbo = false;
+    await allowed("edit");
+    await assert.rejects(run("bash"), /未授权/);
+    access.writeTools = "";
+    await assert.rejects(run("edit"), /未授权/);
+  });
+
+  it("共享附件即使开启 Turbo 也拒绝写工具", async (t) => {
+    const { access } = mockHost(t);
+    access.turbo = true;
+    const tools = buildTools({ ...context("S"), sharedAttachmentID: 42 }, [sessionToolset("edit")]);
+    const write = tools.find((tool) => tool.name === "edit");
+    assert.ok(write);
+    await assert.rejects(write.execute("id", {}), /未授权/);
+  });
+
+  it("同一个 MCP run 在撤权后拒绝下一次调用", async (t) => {
+    const { access, Endpoints } = mockHost(t);
+    const bridge: typeof import("../src/core/runtime/mcp/bridge.ts") = await bundleAndImport(
+      "src/core/runtime/mcp/bridge.ts",
+    );
+    bridge.registerMcpEndpoint();
     try {
-      await allowed("read");
-      for (const name of [
-        "edit",
-        "bash",
-        "memory_write",
-        "create_highlight",
-        "delete_annotation",
-        "update_annotation_comment",
-      ])
-        await assert.rejects(run(name), /未授权/);
-      access.writeTools = "edit,unknown";
-      await allowed("edit");
-      await assert.rejects(run("bash"), /未授权/);
-      access.turbo = true;
-      await allowed("bash");
-      await assert.rejects(run("unknown"), /未授权/);
-      await assert.rejects(run("memory_write"), /需用户明确/);
-      access.turbo = false;
-      await allowed("edit");
-      await assert.rejects(run("bash"), /未授权/);
+      access.writeTools = "edit";
+      const run = bridge.openRun({ tools: buildTools(context("A"), [sessionToolset("edit")]) });
+      t.after(() => run.close());
+      const Endpoint = Endpoints["/gloss/mcp/:token"];
+      assert.ok(Endpoint);
+      const endpoint = new Endpoint();
+      async function call(id: number) {
+        const [status, , body] = await endpoint.init({
+          method: "POST",
+          pathParams: { token: run.token },
+          data: {
+            jsonrpc: "2.0",
+            id,
+            method: "tools/call",
+            params: { name: "edit", arguments: {} },
+          },
+        });
+        assert.equal(status, 200);
+        return JSON.parse(body).result;
+      }
+      assert.deepEqual((await call(1)).content, [{ type: "text", text: "A" }]);
       access.writeTools = "";
-      await assert.rejects(run("edit"), /未授权/);
+      const denied = await call(2);
+      assert.equal(denied.isError, true);
+      assert.match(denied.content[0].text, /未授权/);
     } finally {
-      access.turbo = false;
-      access.writeTools = "";
+      bridge.unregisterMcpEndpoint();
     }
   });
 
-  it("同一工厂绑定各自会话，未注册的会话不继承增强工具", async () => {
+  it("同一工厂绑定各自会话，未注册的会话不继承增强工具", async (t) => {
+    mockHost(t);
     const extra = sessionToolset("read");
     const a = buildTools(context("A"), [extra]).find((tool) => tool.name === "read");
     const b = buildTools(context("B"), [extra]).find((tool) => tool.name === "read");
@@ -139,16 +195,19 @@ describe("buildTools", () => {
     );
   });
 
-  it("拒绝与内置工具重名的增强工具", () => {
+  it("拒绝与内置工具重名的增强工具", (t) => {
+    mockHost(t);
     assert.throws(() => buildTools(context("A"), [sessionToolset("web_search")]));
   });
 
-  it("拒绝不同增强工具集中的重名工具", () => {
+  it("拒绝不同增强工具集中的重名工具", (t) => {
+    mockHost(t);
     const extras = [sessionToolset("duplicate"), sessionToolset("duplicate")];
     assert.throws(() => buildTools(context("A"), extras));
   });
 });
-it("安全变更默认拒写，单独授权不允许直接删除，撤权对已有实例立即生效", async () => {
+it("安全变更默认拒写，单独授权不允许直接删除，撤权对已有实例立即生效", async (t) => {
+  const { host, access } = mockHost(t);
   const tools = buildTools(context("P"));
   const change = tools.find((t) => t.name === "change_annotations");
   const remove = tools.find((t) => t.name === "delete_annotation");
@@ -167,32 +226,24 @@ it("安全变更默认拒写，单独授权不允许直接删除，撤权对已�
       return true;
     },
   };
-  const previous = Reflect.get(globalThis, "Zotero");
-  Reflect.set(globalThis, "Zotero", {
+  Object.assign(host, {
     Items: {
       getByLibraryAndKey: (_: number, key: string) => (key === "PAPER001" ? paper : annotation),
     },
   });
   const run = () =>
     change.execute("id", { changes: [{ action: "update", key: "A", color: "#123456" }] });
-  try {
-    await assert.rejects(run(), /未授权/);
-    access.writeTools = "change_annotations";
-    await run();
-    assert.equal(saves, 1);
-    await assert.rejects(remove.execute("id", { annotation_key: "A" }), /未授权/);
-    access.writeTools = "";
-    await assert.rejects(run(), /未授权/);
-    access.turbo = true;
-    await run();
-    assert.equal(saves, 2);
-    access.turbo = false;
-    await assert.rejects(run(), /未授权/);
-    assert.equal(saves, 2);
-  } finally {
-    access.writeTools = "";
-    access.turbo = false;
-    if (previous === undefined) Reflect.deleteProperty(globalThis, "Zotero");
-    else Reflect.set(globalThis, "Zotero", previous);
-  }
+  await assert.rejects(run(), /未授权/);
+  access.writeTools = "change_annotations";
+  await run();
+  assert.equal(saves, 1);
+  await assert.rejects(remove.execute("id", { annotation_key: "A" }), /未授权/);
+  access.writeTools = "";
+  await assert.rejects(run(), /未授权/);
+  access.turbo = true;
+  await run();
+  assert.equal(saves, 2);
+  access.turbo = false;
+  await assert.rejects(run(), /未授权/);
+  assert.equal(saves, 2);
 });

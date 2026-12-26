@@ -318,6 +318,7 @@ function App() {
         group={group}
         settings={s}
         set={(key, value) => {
+          // 权限变更立即生效，保存失败时不更新勾选状态。
           const next = { ...s, [key]: value };
           if (persistNow(next)) setS(next);
         }}
