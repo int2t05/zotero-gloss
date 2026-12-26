@@ -13,7 +13,7 @@ import { render } from "preact";
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { clone, getApi, subscribe } from "./api";
 import { ActivityBar, AutoScroll, Composer, MessageList, textOf } from "./components";
-import { LEVEL_LABELS } from "./thinking-levels";
+import { LEVEL_LABELS } from "../shared/thinking-levels";
 import {
   Button,
   Chip,

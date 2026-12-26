@@ -1,5 +1,5 @@
 import { Type } from "@earendil-works/pi-ai";
-import { readMemory, recordConclusion } from "../memory";
+import { appendMemoryEntry, readMemory } from "../memory";
 import { ok, tool, type Tool, type ToolContext } from "./common";
 
 export function memoryTools(ctx: ToolContext): Tool[] {
@@ -29,7 +29,7 @@ export function memoryTools(ctx: ToolContext): Tool[] {
         const conclusion = match?.[1]?.trim();
         if (!conclusion || /^[:：]$/.test(conclusion) || /[?？]$/.test(text))
           throw new Error("需用户明确要求「请记住：具体结论」");
-        await recordConclusion(ctx.paper, conclusion);
+        await appendMemoryEntry(ctx.paper, conclusion);
         return ok("已记下结论");
       },
     }),

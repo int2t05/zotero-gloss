@@ -104,9 +104,6 @@ async function loadSessionManager() {
         sessions.unshift(created);
         return created;
       };
-      export const kvSet = async (k, v) => { kv.set(k, v); };
-      export const kvGet = async (k) => kv.get(k) ?? null;
-      export const kvDelete = async (k) => { kv.delete(k); };
       export const getActiveSessionId = async (pk) => kv.get("active:" + pk) ?? null;
       export const setActiveSessionId = async (pk, id) => { kv.set("active:" + pk, id); };
       export const isTitleLocked = async (id) => kv.has("titleLocked:" + id);

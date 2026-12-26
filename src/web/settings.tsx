@@ -11,7 +11,7 @@ import {
   splitIds,
   type Status,
 } from "./settings/controls";
-import { LEVEL_LABELS, LEVEL_ORDER } from "./thinking-levels";
+import { LEVEL_LABELS, LEVEL_ORDER, THINKING_MENU_LABELS } from "../shared/thinking-levels";
 import { MinerSection } from "./settings/MinerSection";
 import { ReadingSection, type ReadingSectionProps } from "./settings/ReadingSection";
 import { SOURCES, sourceOf, type SourceDef, type SourceId } from "./settings/sources";
@@ -787,20 +787,14 @@ function App() {
               value={s.outlineThinking}
               onChange={(v) => set("outlineThinking", v)}
               options={[
-                { value: "off", label: "关闭" },
+                "off",
                 ...(outlineModelObj?.thinkingLevels?.length
-                  ? outlineModelObj.thinkingLevels
-                      .filter((l: string) => l !== "off")
-                      .map((l: string) => ({
-                        value: l,
-                        label: l === "medium" ? "中（默认）" : LEVEL_LABELS[l] || l,
-                      }))
-                  : [
-                      { value: "low", label: "低" },
-                      { value: "medium", label: "中（默认）" },
-                      { value: "high", label: "高" },
-                    ]),
-              ]}
+                  ? outlineModelObj.thinkingLevels.filter((l: string) => l !== "off")
+                  : ["low", "medium", "high"]),
+              ].map((l: string) => ({
+                value: l,
+                label: THINKING_MENU_LABELS[l] || l,
+              }))}
             />
           )}
         </Field>

@@ -68,7 +68,7 @@ it("仅当前轮明确要求时记录原话，不向临时共享暴露记忆", a
 it("两轮后防抖，仅发送增量；拒绝编造，冲突保留手动记录，取消后不再写入", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   fixture();
-  const { MemoryDistiller, readMemory, recordConclusion } =
+  const { MemoryDistiller, readMemory, appendMemoryEntry } =
     await bundleAndImport("src/core/memory.ts");
   const sent: string[] = [];
   let response = '[{"section":0,"quote":"结论"}]';
@@ -97,7 +97,7 @@ it("两轮后防抖，仅发送增量；拒绝编造，冲突保留手动记录�
   assert.ok(sent[1] && !sent[1].includes("第一问"));
   assert.equal(await readMemory(ref), md);
   response = '[{"section":1,"quote":"事实","replaces":"结论"}]';
-  beforeReturn = () => recordConclusion(ref, "并发写入");
+  beforeReturn = () => appendMemoryEntry(ref, "并发写入");
   job.flush();
   await tick();
   assert.match(await readMemory(ref), /并发写入/);

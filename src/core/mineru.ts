@@ -1,6 +1,16 @@
 import { getSettings } from "./config";
+import { kvDeletePrefix, kvGet, kvPrefixBytes, kvSet } from "./db";
 import { createMinerParser, ParseError } from "./mineru-parser";
-import { kvGet, kvSet } from "./store";
+
+const MINER_KV_PREFIX = "mineru:";
+
+export function minerCacheBytes(): Promise<number> {
+  return kvPrefixBytes(MINER_KV_PREFIX);
+}
+
+export function clearMinerCache(): Promise<void> {
+  return kvDeletePrefix(MINER_KV_PREFIX);
+}
 
 interface PdfAttachment {
   libraryID: number;
@@ -18,7 +28,7 @@ async function identify(att: PdfAttachment) {
   return {
     path,
     size,
-    key: "mineru:" + att.libraryID + "/" + att.key,
+    key: MINER_KV_PREFIX + att.libraryID + "/" + att.key,
     stamp: lastModified + ":" + size,
   };
 }

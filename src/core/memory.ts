@@ -85,11 +85,11 @@ function update(ref: PaperRef, transform: (current: string) => string): Promise<
   return task;
 }
 
-export function recordConclusion(ref: PaperRef, conclusion: string): Promise<void> {
+export function appendMemoryEntry(ref: PaperRef, entry: string): Promise<void> {
   return update(ref, (current) => {
     const source = current || headings.join("\n\n");
     validate(source);
-    const line = "- " + conclusion;
+    const line = "- " + entry;
     if (source.split("\n").includes(line)) return source;
     return source.replace(headings[0], () => headings[0] + "\n" + line);
   });

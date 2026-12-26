@@ -34,9 +34,9 @@ import {
 import { IMAGE_ACTIONS, QuickService, type Selection } from "./quick";
 import { ensureReader, findReader, navigateToPage, selectReaderTab } from "./reader-utils";
 import { SessionManager } from "./sessions";
-import { cancelMiner, parsePdf } from "./mineru";
+import { cancelMiner, clearMinerCache, minerCacheBytes, parsePdf } from "./mineru";
 import { ParseError } from "./mineru-parser";
-import { closeStore, openStore, minerCacheBytes, clearMinerCache } from "./store";
+import { closeStore, openStore } from "./store";
 import { ChatPanel } from "./ui/panel";
 import { OutlineService } from "./outline";
 import { OutlineGutter } from "./ui/outline/index";

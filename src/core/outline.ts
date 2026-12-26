@@ -28,7 +28,7 @@ import {
 } from "./paper";
 import { getPageData } from "./reader-utils";
 import { charsText } from "./annotate";
-import { kvDelete, kvGet, kvSet } from "./store";
+import { kvDelete, kvGet, kvSet } from "./db";
 import {
   buildCharIndex,
   findQuote,

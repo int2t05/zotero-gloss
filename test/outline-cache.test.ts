@@ -22,10 +22,12 @@ async function loadOutlineModule(Zotero: any, store: Map<string, string>) {
     write: false,
     plugins: [
       {
-        name: "mock-store-and-llm",
+        name: "mock-db-and-llm",
         setup(b) {
-          b.onResolve({ filter: /^\.\/store$/ }, () => ({ path: "mock-store", namespace: "mock" }));
-          b.onLoad({ filter: /^mock-store$/, namespace: "mock" }, () => ({
+          b.onResolve({ filter: /^\.\/db$/ }, (args) =>
+            args.importer.endsWith("outline.ts") ? { path: "mock-db", namespace: "mock" } : null,
+          );
+          b.onLoad({ filter: /^mock-db$/, namespace: "mock" }, () => ({
             contents: `
               export const kvGet = async (k) => globalThis.__kv.get(k) ?? null;
               export const kvSet = async (k, v) => { globalThis.__kv.set(k, v); };

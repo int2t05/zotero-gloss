@@ -1,5 +1,5 @@
 import { selectionToolbar, TOOLBAR_STYLE } from "../../shared/selection-toolbar";
-import { SIDEBAR_ICON_SVG } from "./outline/native-sidebar";
+import { SIDEBAR_ICON_SVG } from "./icons";
 import { buildOrthogonalTags, readingColors, colorRoles } from "../../shared/reading-colors";
 import { saveSelectionAsHighlight } from "../annotate";
 /**

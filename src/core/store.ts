@@ -1,7 +1,8 @@
 /**
- * Chat history storage in <Zotero data dir>/gloss.sqlite.
+ * Chat session storage in <Zotero data dir>/gloss.sqlite (sessions/messages tables).
  * Sessions belong to a paper (libraryID + item key of the parent item).
  */
+import { closeDb, kvDelete, kvGet, kvSet, openDb, requireDb } from "./db";
 
 const activeSessionKey = (paperKey: string) => `active:${paperKey}`;
 const titleLockedKey = (sessionId: string) => `titleLocked:${sessionId}`;
@@ -17,13 +18,6 @@ export interface SessionMeta {
   created: number;
   updated: number;
   messageCount: number;
-}
-
-let db: any = null;
-
-function requireDb(): any {
-  if (!db) throw new Error("Gloss store is not open");
-  return db;
 }
 
 const SCHEMA = [
@@ -48,45 +42,16 @@ const SCHEMA = [
      created INT NOT NULL,
      PRIMARY KEY (sessionID, seq)
    )`,
-  `CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT)`,
 ];
 
-let shutdownListenerAdded = false;
-
 export async function openStore(): Promise<void> {
-  if (db) return;
-  // If the last session didn't close cleanly (non-empty WAL), Zotero runs an integrity
-  // check while opening and shows "Checking database integrity…" over the Zotero pane, but
-  // never clears that overlay on success. Remove it if opening our database put it there.
-  const wasLocked = !!Zotero.locked;
-  db = new Zotero.DBConnection("gloss");
-  try {
-    for (const sql of SCHEMA) await db.queryAsync(sql);
-  } finally {
-    if (!wasLocked && Zotero.locked) {
-      try {
-        Zotero.hideZoteroPaneOverlays();
-      } catch (e) {
-        Zotero.logError(e);
-      }
-    }
-  }
-  // bootstrap shutdown() skips teardown on app quit, so close the database from Zotero's own
-  // shutdown sequence: this checkpoints the WAL and avoids the integrity check next start.
-  if (!shutdownListenerAdded) {
-    shutdownListenerAdded = true;
-    Zotero.addShutdownListener(() => closeStore());
-  }
+  await openDb();
+  const conn = requireDb();
+  for (const sql of SCHEMA) await conn.queryAsync(sql);
 }
 
 export async function closeStore(): Promise<void> {
-  if (!db) return;
-  try {
-    await db.closeDatabase(true);
-  } catch (e) {
-    Zotero.logError(e);
-  }
-  db = null;
+  await closeDb();
 }
 
 function rowToMeta(r: any): SessionMeta {
@@ -152,7 +117,8 @@ export async function countSessionsForPapers(
     [libraryID, ...itemKeys],
   );
   for (const r of rows) {
-    if (Number(r.cnt) > 0) map.set(String(r.itemKey), Number(r.cnt));
+    const cnt = Number(r["cnt"]);
+    if (cnt > 0) map.set(String(r["itemKey"]), cnt);
   }
   return map;
 }
@@ -219,7 +185,7 @@ export async function loadMessages(sessionID: string): Promise<any[]> {
   const out: any[] = [];
   for (const r of rows) {
     try {
-      out.push(JSON.parse(r.data));
+      out.push(JSON.parse(String(r["data"])));
     } catch {
       // skip corrupt row
     }
@@ -253,34 +219,6 @@ export async function saveMessages(
       sessionID,
     ]);
   });
-}
-
-export async function kvGet(key: string): Promise<string | null> {
-  const v = await requireDb().valueQueryAsync(`SELECT value FROM kv WHERE key = ?`, [key]);
-  return v === false || v === undefined ? null : v;
-}
-
-export async function kvSet(key: string, value: string): Promise<void> {
-  await requireDb().queryAsync(`INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)`, [
-    key,
-    value,
-  ]);
-}
-
-export async function minerCacheBytes(): Promise<number> {
-  return Number(
-    await requireDb().valueQueryAsync(
-      "SELECT COALESCE(SUM(length(CAST(value AS BLOB))),0) FROM kv WHERE key GLOB 'mineru:*'",
-    ),
-  );
-}
-
-export async function clearMinerCache(): Promise<void> {
-  await requireDb().queryAsync("DELETE FROM kv WHERE key GLOB 'mineru:*'");
-}
-
-export async function kvDelete(key: string): Promise<void> {
-  await requireDb().queryAsync(`DELETE FROM kv WHERE key = ?`, [key]);
 }
 
 export async function getActiveSessionId(paperKey: string): Promise<string | null> {
