@@ -1,0 +1,46 @@
+name: PR LLM Review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: pr-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  llm-review:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Skip external fork PR
+        if: github.event.pull_request.head.repo.full_name != github.repository
+        run: echo "外部 fork PR 无仓库 Secrets，跳过云端 LLM 审计（需维护者人工审查）。"
+
+      - uses: actions/checkout@v4
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        with:
+          node-version: 24
+
+      - name: Run LLM review
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          LLM_REVIEW_API_KEY: ${{ secrets.LLM_REVIEW_API_KEY }}
+          LLM_REVIEW_BASE_URL: ${{ secrets.LLM_REVIEW_BASE_URL }}
+          LLM_REVIEW_MODEL: ${{ secrets.LLM_REVIEW_MODEL }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: node scripts/ci-llm-review.mjs
