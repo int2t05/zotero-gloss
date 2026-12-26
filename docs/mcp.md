@@ -13,11 +13,11 @@
 
 ## 暴露工具集
 
-工具由 `src/core/integrations/index.ts#buildTools` 统一注册并校验重名，默认内置 18 个工具，按需启用 3 个本机工具，共 21 个：
+工具由 `src/core/integrations/index.ts#buildTools` 统一注册并校验重名，默认内置 19 个工具，按需启用 3 个本机工具，共 22 个：
 
 - **`paper`（3）**：`paper_overview`、`paper_read`、`paper_search`
 - **`vision`（1）**：`view_page_image`
-- **`annotation`（5）**：`get_annotations`、`search_annotations`、`create_highlight`、`update_annotation_comment`、`delete_annotation`
+- **`annotation`（6）**：`get_annotations`、`search_annotations`、`create_highlight`、`update_annotation_comment`、`delete_annotation`、`change_annotations`
 - **`navigation`（1）**：`go_to_page`
 - **`library`（1）**：`library_search`
 - **`memory`（2）**：`memory_read`、`memory_write`
@@ -25,6 +25,8 @@
 - **`local`（3，默认关闭）**：`read`、`edit`、`bash`
 
 ## 安全与设计边界
+
+- 内置写工具默认拒绝执行。可在「工具权限与工作区」按名称授权，或开启 Turbo。批注批量变更（`change_annotations`）与单独删除（`delete_annotation`）分别授权。批量变更包含合并和重建，这两种操作会在核验目标后将来源移入回收站。详见 [工具执行授权](./adr/0013-tool-access.md)。
 
 - 对话栏不暴露手动「复制只读 MCP / 断开 MCP」按钮或地址文案。
 - `src/core/runtime/mcp/bridge.ts` 对 `agyBridgeToken` 执行非空校验，未知或空 token 统一返回 `404`。

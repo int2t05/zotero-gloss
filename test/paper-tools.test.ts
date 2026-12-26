@@ -135,7 +135,7 @@ async function loadAnnotationTools(annotations: AnnotationFixture[]) {
       export const createHighlight = async () => ({});
       export const deleteAnnotation = async () => ({});
       export const getAnnotations = async () => globalThis.__paperAnns;
-      export const updateAnnotationComment = async () => {};
+      export const changeAnnotation=async()=>{}; export const updateAnnotationComment = async () => {};
       `,
     ],
     ["../pdf/paper", `export const paperTitle = () => ""; export const topLevelItem = (x) => x;`],

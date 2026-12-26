@@ -323,7 +323,7 @@ async function loadAnnotateHarness(
     }>;
     createNoteAnnotation?: unknown;
     deleteAnnotation: (
-      libraryID: number,
+      target: unknown,
       key: string,
     ) => Promise<{
       key: string;
@@ -461,6 +461,9 @@ describe("annotate explicit page guard and overlap reporting", () => {
     };
     const target = {
       key: "DEL00001",
+      libraryID: 1,
+      parentID: 2,
+      isEditable: () => true,
       deleted: false,
       annotationText: "deleted highlight",
       annotationPageLabel: "2",
@@ -473,7 +476,13 @@ describe("annotate explicit page guard and overlap reporting", () => {
     };
     const mod = await loadAnnotateHarness(["p1", "p2"], ["1", "2"], [target, other], saved);
 
-    const r = await mod.deleteAnnotation(1, "DEL00001");
+    Object.assign(Reflect.get(globalThis, "Zotero"), {
+      Items: { getByLibraryAndKey: () => target },
+    });
+    const r = await mod.deleteAnnotation(
+      { id: 2, libraryID: 1, isAttachment: () => true },
+      "DEL00001",
+    );
     assert.equal(saveTxCalled, true);
     assert.equal(target.deleted, true);
     assert.equal(r.key, "DEL00001");

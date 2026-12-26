@@ -96,7 +96,14 @@ export interface AnnotationEventFeedback {
 
 /** 将当前论文的批注增删改事件映射为刷新信号与提示文案；非匹配事件返回 null。 */
 export function resolveAnnotationEvent(
-  e: { type?: string; libraryID?: number; itemKey?: string; key?: string; page?: string },
+  e: {
+    type?: string;
+    libraryID?: number;
+    itemKey?: string;
+    key?: string;
+    page?: string;
+    batch?: boolean;
+  },
   paper: { libraryID: number; itemKey: string } | null | undefined,
 ): AnnotationEventFeedback | null {
   if (!paper || e.libraryID !== paper.libraryID || e.itemKey !== paper.itemKey) return null;
@@ -110,7 +117,7 @@ export function resolveAnnotationEvent(
   if (e.type === "annotation-updated") {
     return {
       refreshAnnotations: true,
-      toast: "已更新批注评论",
+      toast: e.batch ? "批注操作结束，请查看逐项结果" : "已更新批注评论",
       ...(e.key ? { viewKey: e.key } : {}),
     };
   }

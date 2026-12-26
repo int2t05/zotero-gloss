@@ -1,18 +1,17 @@
 import { Type } from "@earendil-works/pi-ai";
 import {
+  changeAnnotation,
   createHighlight,
   deleteAnnotation,
   getAnnotations,
   updateAnnotationComment,
 } from "./annotate";
 import {
-  assertEditablePaperAnnotation,
   checkAnnotationSemantics,
   formatAnnotationSummaryHeader,
   formatOverlapWarning,
   formatSemanticWarning,
   summarizeAnnotations,
-  type AnnotationLike,
 } from "./annotation-guard";
 import { paperTitle, topLevelItem } from "../pdf/paper";
 import {
@@ -33,6 +32,9 @@ import {
   type Tool,
   type ToolContext,
 } from "../integrations/common";
+
+const WRITE_SCOPE =
+  "Only act on the exact objects explicitly authorized in the current turn. Analysis questions are read-only. ‘可以’ covers only the immediately preceding pending list. Never reuse completed approvals. ";
 
 const COMMENT_STYLE = `Format: "${COMMENT_FORMAT_TEMPLATE}" (target ≤ ${COMMENT_TARGET_LENGTH} chars, hard limit ≤ ${COMMENT_LIMIT} characters). Avoid process-log wording (${COMMENT_PROCESS_LOG_WORDS.map((w) => `"${w}"`).join("/")}). **bold**, *italic* and ${COMMENT_MATH_ALLOWANCE} math are allowed (shown as Unicode); no headings, tables, code blocks, display math or nested lists. Put longer explanations in the chat reply instead.`;
 
@@ -57,23 +59,6 @@ const tagsParam = Type.Optional(
       "Optional orthogonal tags (section / evidence provenance / action, no leading #; merged and deduplicated with configured AI tag). Do not pass color-synonym tags or 脉络.",
   }),
 );
-
-/** 将 ZoteroItem 适配为 AnnotationLike，兼容 exactOptionalPropertyTypes 下 parentItem 可为 null/undefined。 */
-function toAnnotationLike(item: ZoteroItem | false | undefined): AnnotationLike | null {
-  if (!item) return null;
-  return {
-    ...(item.deleted !== undefined ? { deleted: item.deleted } : {}),
-    ...(item.annotationIsExternal !== undefined
-      ? { annotationIsExternal: item.annotationIsExternal }
-      : {}),
-    ...(item.parentID !== undefined ? { parentID: item.parentID } : {}),
-    ...(item.parentItem && item.parentItem.parentID !== undefined
-      ? { parentItem: { parentID: item.parentItem.parentID } }
-      : {}),
-    isAnnotation: () => item.isAnnotation(),
-    ...(item.isEditable ? { isEditable: () => item.isEditable?.() ?? false } : {}),
-  };
-}
 
 export function annotationTools(ctx: ToolContext): Tool[] {
   const getAnns = tool({
@@ -145,6 +130,7 @@ export function annotationTools(ctx: ToolContext): Tool[] {
     },
   });
 
+  if (ctx.sharedAttachmentID !== undefined) return [getAnns];
   const searchAnnotations = tool({
     name: "search_annotations",
     label: "搜索全库批注",
@@ -185,7 +171,8 @@ export function annotationTools(ctx: ToolContext): Tool[] {
     name: "create_highlight",
     label: "创建高亮",
     description:
-      "Highlight (or underline) a passage in the paper's PDF and optionally attach a comment. `quote` must be copied VERBATIM from paper_read/paper_search output and lie within one page (one to a few sentences). Give the 1-based page if known.",
+      WRITE_SCOPE +
+      "Highlight (or underline) a passage only in the current paper's PDF and optionally attach a comment. `quote` must be copied VERBATIM from paper_read/paper_search output and lie within one page (one to a few sentences). Give the 1-based page if known.",
     parameters: Type.Object({
       quote: Type.String({ description: "Exact text from the paper" }),
       page: Type.Optional(
@@ -202,12 +189,23 @@ export function annotationTools(ctx: ToolContext): Tool[] {
             "highlight: key conclusions, mechanisms, evidence, and gaps; underline: terms, definitions, citations, and secondary pointers.",
         }),
       ),
-      item_key: itemKeyParam,
+      item_key: Type.Optional(
+        Type.String({ description: "Current paper key only. Prefer omitting it." }),
+      ),
     }),
     executionMode: "sequential",
     async execute(_id, p) {
       checkComment(p.comment);
-      const item = resolvePaperItem(ctx, p.item_key);
+      if (p.item_key !== undefined && p.item_key !== ctx.paper.itemKey)
+        throw Error("仅可在当前论文创建批注");
+      const item = resolvePaperItem(ctx);
+      if (
+        item.deleted ||
+        item.parentItem?.deleted ||
+        item.libraryID !== ctx.paper.libraryID ||
+        (item.parentItem || item).key !== ctx.paper.itemKey
+      )
+        throw Error("仅可在当前论文创建批注");
       const r = await createHighlight(item, {
         quote: p.quote,
         ...(p.page !== undefined ? { page: p.page } : {}),
@@ -252,6 +250,7 @@ export function annotationTools(ctx: ToolContext): Tool[] {
     name: "update_annotation_comment",
     label: "修改批注评论",
     description:
+      WRITE_SCOPE +
       "Replace or append to the comment of an existing annotation (key from get_annotations).",
     parameters: Type.Object({
       annotation_key: Type.String(),
@@ -261,14 +260,7 @@ export function annotationTools(ctx: ToolContext): Tool[] {
     async execute(_id, p) {
       checkComment(p.comment);
       const target = resolvePaperItem(ctx);
-      const ann = Zotero.Items.getByLibraryAndKey(ctx.paper.libraryID, p.annotation_key);
-      assertEditablePaperAnnotation(toAnnotationLike(ann), target, "修改");
-      await updateAnnotationComment(
-        ctx.paper.libraryID,
-        p.annotation_key,
-        p.comment,
-        p.mode || "append",
-      );
+      await updateAnnotationComment(target, p.annotation_key, p.comment, p.mode || "append");
       ctx.notify({
         type: "annotation-updated",
         key: p.annotation_key,
@@ -283,16 +275,15 @@ export function annotationTools(ctx: ToolContext): Tool[] {
     name: "delete_annotation",
     label: "删除批注",
     description:
-      "Soft-delete an existing annotation in the current paper (moves it to Zotero Trash, recoverable). Confirm the key with get_annotations first; only use when the user explicitly asks to remove it or the annotation is clearly wrong or duplicated.",
+      WRITE_SCOPE +
+      "Soft-delete an existing annotation in the current paper (moves it to Zotero Trash, recoverable). Confirm the key with get_annotations first; only use when the user explicitly asks to remove it in this turn. Questions about duplicates or deletability are read-only. Never delete first to change style, merge or recolor.",
     parameters: Type.Object({
       annotation_key: Type.String({ description: "Annotation key from get_annotations" }),
     }),
     executionMode: "sequential",
     async execute(_id, p) {
       const target = resolvePaperItem(ctx);
-      const ann = Zotero.Items.getByLibraryAndKey(ctx.paper.libraryID, p.annotation_key);
-      assertEditablePaperAnnotation(toAnnotationLike(ann), target, "删除");
-      const r = await deleteAnnotation(ctx.paper.libraryID, p.annotation_key);
+      const r = await deleteAnnotation(target, p.annotation_key);
       ctx.notify({
         type: "annotation-deleted",
         key: p.annotation_key,
@@ -313,5 +304,67 @@ export function annotationTools(ctx: ToolContext): Tool[] {
     },
   });
 
-  return [getAnns, searchAnnotations, highlight, updateComment, removeAnnotation];
+  const change = tool({
+    name: "change_annotations",
+    label: "安全变更批注",
+    executionMode: "sequential",
+    description:
+      WRITE_SCOPE +
+      "After get_annotations, update color or replace the complete tag list in place, merge source key into target into, or rebuild text markup for a style change. Merge and rebuild move the source to Trash only after saving the destination. Stop on first failure.",
+    parameters: Type.Object({
+      changes: Type.Array(
+        Type.Union([
+          Type.Object({
+            action: Type.Literal("update"),
+            key: Type.String(),
+            color: colorParam,
+            tags: Type.Optional(Type.Array(Type.String())),
+          }),
+          Type.Object({ action: Type.Literal("merge"), key: Type.String(), into: Type.String() }),
+          Type.Object({
+            action: Type.Literal("rebuild"),
+            key: Type.String(),
+            style: Type.Union([Type.Literal("highlight"), Type.Literal("underline")]),
+          }),
+        ]),
+        { minItems: 1 },
+      ),
+    }),
+    async execute(_id, p) {
+      const target = resolvePaperItem(ctx);
+      const results: {
+        key: string;
+        action: string;
+        status: "success" | "failed" | "skipped";
+        destination?: string;
+        error?: string;
+      }[] = [];
+      let stopped = false;
+      for (const entry of p.changes) {
+        const { key, action } = entry;
+        if (stopped) {
+          results.push({ key, action, status: "skipped" });
+          continue;
+        }
+        try {
+          const destination = await changeAnnotation(target, entry);
+          results.push({ key, action, status: "success", destination });
+        } catch (error) {
+          stopped = true;
+          results.push({ key, action, status: "failed", error: String(error) });
+        }
+      }
+      const changed = results.findLast((r) => r.status === "success");
+      if (changed || stopped)
+        ctx.notify({
+          type: "annotation-updated",
+          key: changed?.destination,
+          libraryID: ctx.paper.libraryID,
+          itemKey: ctx.paper.itemKey,
+          batch: true,
+        });
+      return ok(JSON.stringify(results), results);
+    },
+  });
+  return [getAnns, searchAnnotations, highlight, updateComment, removeAnnotation, change];
 }

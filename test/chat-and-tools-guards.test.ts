@@ -105,7 +105,7 @@ describe("Ticket #119 空保护与已删除批注过滤", () => {
     const stubs = new Map<string, string>([
       [
         "./annotate",
-        `export const createHighlight = async () => ({}); export const deleteAnnotation = async () => ({}); export const getAnnotations = async () => []; export const updateAnnotationComment = async () => {};`,
+        `export const createHighlight = async () => ({}); export const deleteAnnotation = async () => ({}); export const getAnnotations = async () => []; export const changeAnnotation=async()=>{}; export const updateAnnotationComment = async () => {};`,
       ],
       ["../pdf/paper", `export const paperTitle = () => ""; export const topLevelItem = (x) => x;`],
       [

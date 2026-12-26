@@ -31,6 +31,7 @@ const defaults = [
   "create_highlight",
   "update_annotation_comment",
   "delete_annotation",
+  "change_annotations",
   "go_to_page",
   "library_search",
   "memory_read",
@@ -146,4 +147,52 @@ describe("buildTools", () => {
     const extras = [sessionToolset("duplicate"), sessionToolset("duplicate")];
     assert.throws(() => buildTools(context("A"), extras));
   });
+});
+it("安全变更默认拒写，单独授权不允许直接删除，撤权对已有实例立即生效", async () => {
+  const tools = buildTools(context("P"));
+  const change = tools.find((t) => t.name === "change_annotations");
+  const remove = tools.find((t) => t.name === "delete_annotation");
+  assert.ok(change && remove);
+  let saves = 0;
+  const paper = { id: 1, libraryID: 1, isAttachment: () => false };
+  const annotation = {
+    key: "A",
+    libraryID: 1,
+    parentItem: { parentID: 1 },
+    isAnnotation: () => true,
+    isEditable: () => true,
+    getTags: () => [],
+    async saveTx() {
+      saves++;
+      return true;
+    },
+  };
+  const previous = Reflect.get(globalThis, "Zotero");
+  Reflect.set(globalThis, "Zotero", {
+    Items: {
+      getByLibraryAndKey: (_: number, key: string) => (key === "PAPER001" ? paper : annotation),
+    },
+  });
+  const run = () =>
+    change.execute("id", { changes: [{ action: "update", key: "A", color: "#123456" }] });
+  try {
+    await assert.rejects(run(), /未授权/);
+    access.writeTools = "change_annotations";
+    await run();
+    assert.equal(saves, 1);
+    await assert.rejects(remove.execute("id", { annotation_key: "A" }), /未授权/);
+    access.writeTools = "";
+    await assert.rejects(run(), /未授权/);
+    access.turbo = true;
+    await run();
+    assert.equal(saves, 2);
+    access.turbo = false;
+    await assert.rejects(run(), /未授权/);
+    assert.equal(saves, 2);
+  } finally {
+    access.writeTools = "";
+    access.turbo = false;
+    if (previous === undefined) Reflect.deleteProperty(globalThis, "Zotero");
+    else Reflect.set(globalThis, "Zotero", previous);
+  }
 });
