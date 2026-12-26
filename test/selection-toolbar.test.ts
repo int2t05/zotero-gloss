@@ -3,6 +3,7 @@ import { afterEach, test } from "node:test";
 import { bundleAndImport } from "./helpers/stub-bundle.ts";
 
 class ElementStub extends EventTarget {
+  static focused: ElementStub | undefined;
   style = { cssText: "" };
   dataset: Record<string, string> = {};
   children: ElementStub[] = [];
@@ -21,14 +22,24 @@ class ElementStub extends EventTarget {
   }
   remove() {
     if (this.parent) this.parent.children = this.parent.children.filter((el) => el !== this);
+    if (this.contains(ElementStub.focused)) ElementStub.focused = undefined;
   }
   setAttribute(name: string, value: string) {
     this.attributes.set(name, value);
   }
+  toggleAttribute(name: string, force: boolean) {
+    if (force) this.attributes.set(name, "");
+    else this.attributes.delete(name);
+  }
+  contains(el: ElementStub | undefined): boolean {
+    return el === this || this.children.some((child) => child.contains(el));
+  }
   querySelector() {
     return this.children[0];
   }
-  focus() {}
+  focus() {
+    ElementStub.focused = this;
+  }
   click() {
     this.dispatchEvent(new Event("click"));
   }
@@ -106,6 +117,9 @@ async function popup(actions?: unknown[], storedActions?: unknown[], paper: Pape
     reader: {},
     doc: {
       head,
+      get activeElement() {
+        return ElementStub.focused;
+      },
       getElementById: () => null,
       createElement: () => new ElementStub(),
     },
@@ -138,6 +152,19 @@ test("已有标签建议的悬停提示给出完整名称，点选追加到标�
   root.get("作者原文").click();
   root.get(long).click();
   assert.equal(root.get("标签，逗号分隔").value, `${long}, 作者原文`);
+});
+
+test("按住按钮时标记按下态并保留原选区，松开或移出即清除", async () => {
+  const { root } = await popup();
+  const button = root.get("批注");
+  for (const end of ["mouseup", "mouseleave"]) {
+    const down = new Event("mousedown", { cancelable: true });
+    button.dispatchEvent(down);
+    assert.equal(down.defaultPrevented, true);
+    assert.equal(button.attributes.has("data-pressed"), true);
+    button.dispatchEvent(new Event(end));
+    assert.equal(button.attributes.has("data-pressed"), false);
+  }
 });
 
 test("批注颜色成组命名，默认选中方法色，改选后仅新颜色处于选中态", async () => {
@@ -193,6 +220,25 @@ test("保存批注时显示进行中并忽略重复点击，失败给出原因�
       ["underline", "#ffd400"],
     ],
   );
+});
+
+test("保存成功后焦点从消失的保存按钮回到「批注」，已移到输入框的焦点不被抢走", async () => {
+  const save = async (moveTo?: string) => {
+    let done!: () => void;
+    const { root } = await popup(undefined, undefined, {
+      save: () => new Promise((resolve) => (done = resolve)),
+    });
+    root.get("批注").click();
+    root.get("高亮").focus();
+    root.get("高亮").click();
+    if (moveTo) root.get(moveTo).focus();
+    done();
+    await new Promise(setImmediate);
+    const { focused } = ElementStub;
+    return focused && (focused.attributes.get("aria-label") ?? focused.textContent);
+  };
+  assert.equal(await save(), "批注");
+  assert.equal(await save("评论（可选）"), "评论（可选）");
 });
 
 test("划词按设置顺序呈现改名操作，重复翻译模式仍各自调用对应操作", async () => {

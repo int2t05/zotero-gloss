@@ -22,7 +22,6 @@ function ensureSelectionPopupStyle(doc: Document): void {
 .gl-sel-wrap {
   --gl-sel-accent: var(--accent-blue, AccentColor);
   --gl-sel-surface: var(--material-button, var(--color-background, Canvas));
-  --gl-sel-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.08), 0 0.5px 2px rgba(0, 0, 0, 0.28);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -63,11 +62,18 @@ function ensureSelectionPopupStyle(doc: Document): void {
   padding: 0 2px;
   border-radius: var(--gl-toolbar-radius);
   background: var(--gl-sel-surface);
-  box-shadow: var(--gl-sel-shadow);
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.08), 0 0.5px 2px rgba(0, 0, 0, 0.28);
   font-weight: 500;
 }
-.gl-sel-wrap :is(.gl-sel-btn, .gl-sel-tag):hover {
+.gl-sel-wrap :is(.gl-sel-btn, .gl-sel-tag):not([aria-disabled="true"]):hover {
   background-image: linear-gradient(var(--gl-toolbar-hover), var(--gl-toolbar-hover));
+}
+/* 鼠标按下已阻止默认行为，Gecko 不再进入 :active，由 data-pressed 补上。 */
+.gl-sel-wrap :is(.gl-sel-btn, .gl-sel-tag):not([aria-disabled="true"]):is(:active, [data-pressed]) {
+  background-image:
+    linear-gradient(var(--gl-toolbar-hover), var(--gl-toolbar-hover)),
+    linear-gradient(var(--gl-toolbar-hover), var(--gl-toolbar-hover));
+  box-shadow: inset 0 0 0 1px var(--gl-toolbar-hover);
 }
 .gl-sel-wrap .gl-sel-btn[aria-expanded="true"] {
   background-color: color-mix(in srgb, var(--gl-sel-accent) 16%, var(--gl-sel-surface));
@@ -88,7 +94,7 @@ function ensureSelectionPopupStyle(doc: Document): void {
 .gl-sel-wrap .gl-sel-palette {
   display: flex;
   justify-content: center;
-  gap: 4px;
+  gap: var(--gl-toolbar-gap);
 }
 /* 色点只填内容区，内边距留给同心选中环，对比度取决于弹窗底色而非色点颜色。 */
 .gl-sel-wrap .gl-sel-swatch {
@@ -121,7 +127,7 @@ function ensureSelectionPopupStyle(doc: Document): void {
 .gl-sel-wrap .gl-sel-tags {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: var(--gl-toolbar-gap);
 }
 .gl-sel-wrap .gl-sel-tags:empty { display: none; }
 .gl-sel-wrap .gl-sel-tag {
@@ -211,18 +217,24 @@ export function registerReaderHooks(host: ReaderHookHost): void {
       const wrap = doc.createElement("div");
       wrap.className = "gl-sel-wrap";
       wrap.style.cssText = TOOLBAR_STYLE;
-      const makeBtn = (text: string, title: string, fn: () => void) => {
+      const makeBtn = (text: string, title: string, fn: (e: MouseEvent) => void) => {
         const b = doc.createElement("button");
         b.className = "gl-sel-btn";
         b.type = "button";
         b.title = title;
         // 鼠标按下时保留阅读器原选区，避免弹窗先于 click 关闭。
-        b.addEventListener("mousedown", (e: MouseEvent) => e.preventDefault());
+        b.addEventListener("mousedown", (e: MouseEvent) => {
+          e.preventDefault();
+          b.toggleAttribute("data-pressed", true);
+        });
+        for (const end of ["mouseup", "mouseleave"]) {
+          b.addEventListener(end, () => b.toggleAttribute("data-pressed", false));
+        }
         b.textContent = text;
-        b.addEventListener("click", (e: Event) => {
+        b.addEventListener("click", (e: MouseEvent) => {
           e.preventDefault();
           e.stopPropagation();
-          fn();
+          fn(e);
         });
         return b;
       };
@@ -292,6 +304,7 @@ export function registerReaderHooks(host: ReaderHookHost): void {
               const names = buildOrthogonalTags({ extra: tags.value.split(/[,，]/) });
               await saveSelectionAsHighlight(att, sel, note.value, color, { type, tags: names });
               report("saved", "✓ 已保存");
+              if (saveRow.contains(doc.activeElement)) annotate.focus({ preventScroll: true });
               saveRow.remove();
             } catch (e) {
               report("error", `保存失败：${errorMessage(e)}`);
@@ -326,6 +339,11 @@ export function registerReaderHooks(host: ReaderHookHost): void {
       };
       let annotate: HTMLButtonElement;
       let options: HTMLButtonElement;
+      // 切换行后须把焦点留在浮条内以接收 Escape，仅键盘触发（detail 为 0）时显示焦点环。
+      const focusAfter = (e: MouseEvent, target: HTMLElement | null) => {
+        const how = { preventScroll: true, focusVisible: e.detail === 0 };
+        target?.focus(how);
+      };
       const commands = {
         ask: () => host.runQuickAction(reader, "ask", sel, anchorRect(reader, wrap)),
         quote: () => host.runQuickAction(reader, "quote", sel, null),
@@ -335,18 +353,18 @@ export function registerReaderHooks(host: ReaderHookHost): void {
           syncButtons();
         },
         // 原位切换，避免靠近视口下沿时二级菜单被原生弹窗裁掉。
-        more: () => {
+        more: (e: MouseEvent) => {
           editor.hidden = true;
           bar.hidden = true;
           more.hidden = false;
           syncButtons();
-          more.querySelector("button")?.focus({ preventScroll: true });
+          focusAfter(e, more.querySelector("button"));
         },
-        back: () => {
+        back: (e: MouseEvent) => {
           more.hidden = true;
           bar.hidden = false;
           syncButtons();
-          options.focus({ preventScroll: true });
+          focusAfter(e, options);
         },
       };
       for (const [row, buttons] of [

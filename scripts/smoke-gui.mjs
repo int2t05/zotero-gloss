@@ -1058,7 +1058,7 @@ async function main() {
 
           const pills = all(".gl-sel-tag");
           const rows = new Set(pills.map(el => Math.round(rect(el).top)));
-          if (pills.length !== 6 || rows.size >= pills.length) throw new Error("标签建议未横向换行排列");
+          if (pills.length !== 6 || rows.size > 4) throw new Error("标签建议未横向换行排列");
           for (const el of pills) {
             const box = rect(el);
             if (box.left < editor.left - 1 || box.right > editor.right + 1 || box.width > editor.width * 0.8)
