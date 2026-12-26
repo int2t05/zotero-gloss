@@ -59,12 +59,12 @@ flowchart LR
   - `src/core/selection/`：阅读器侧交互编排（`quick.ts`、`quickcard.ts`、`reader-hooks.ts`、`region-select.ts`、`selection-prompt.ts`），仅支持 PDF 区域框选。
   - `src/core/sessions/`：聊天会话持久化 `store.ts`（`gloss.sqlite` 的 `sessions` / `messages` 表，提供跨论文计数与检索 `countSessionsForPapers` / `searchSessions`）与流式运行时编排 `sessions.ts`（`SessionRuntime` / `SessionManager`，负责单空会话复用与自动生成标题；Markdown 导出 `outlineToMarkdown` 位于 `src/core/outline/outline-schema.ts`）。
   - `src/core/memory/`：按论文隔离的 Markdown 记忆读写与后台沉淀（`memory.ts`、`memory-tools.ts`）。
-  - `src/core/integrations/`：薄工具注册表 `index.ts`（`buildTools()` 校验重名）与共享类型 `common.ts`，下辖 `library/`（`library-tools.ts`）、`web/`（`web.ts`、`academic.ts`、出站 HTTP/SSE MCP 客户端 `web-client.ts`、`web-tools.ts`）与 `local/`（`local-tools.ts`、`local-process.ts`）。
+  - `src/core/integrations/`：薄工具注册表 `index.ts`（`buildTools()` 校验重名并在执行时检查[工具权限](./adr/0013-tool-access.md)）与共享类型 `common.ts`，下辖 `library/`（`library-tools.ts`）、`web/`（`web.ts`、`academic.ts`、出站 HTTP/SSE MCP 客户端 `web-client.ts`、`web-tools.ts`）与 `local/`（`local-tools.ts`、`local-process.ts`）。
   - `src/core/prompts/`：分层系统提示词装配（`index.ts`、`sections.ts`）。
 - **Web UI（`src/web/`）**：运行在独立 iframe/dialog 中的 Preact 界面，经强类型 `getApi(): GlossApi` 与核心通信。
   - 主界面与共享逻辑：`api.ts`、`chat.tsx`、`reading.tsx`（`正文` 只读 / `批注` 检索、编辑与软删除标签页）、`quick.tsx`、`markdown.tsx`、`mermaid.ts`、`session-hooks.ts`、`turn-groups.ts`。
   - 组件库：`ui/`（`Button`、`Chip`、`Collapsible`、`Dropdown`、`Icon`、`Menu`、`Notice`、`index.ts`）、`components/`（`Composer.tsx`、`tool-meta.ts`）与重导出入口 `components.tsx`。
-  - 设置页：`settings.tsx` 薄外壳将 `settings/` 下的 10 个独立 Section 组件组织为 6 个分组（模型与引擎：`ModelsSection`；对话与记忆：`ChatSection`；文章脉络：`OutlineSection`；划词与批注：`AnnotationSection`、`SelectionSection`；外部增强：`MinerSection`、`WebMcpSection`、`WebSearchSection`；本机工具与工作区：`LocalToolsSection`、`WorkspaceSection`），共享辅助为 `controls.tsx` 与 `sources.ts`。
+  - 设置页：`settings.tsx` 薄外壳将 `settings/` 下的 11 个独立 Section 组件组织为 6 个分组（模型与引擎：`ModelsSection`；对话与记忆：`ChatSection`；文章脉络：`OutlineSection`；划词与批注：`AnnotationSection`、`SelectionSection`；外部增强：`MinerSection`、`WebMcpSection`、`WebSearchSection`；工具权限与工作区：`ToolAccessSection`、`LocalToolsSection`、`WorkspaceSection`），共享辅助为 `controls.tsx` 与 `sources.ts`。
 - **单向依赖与工具集**：`src/core` 不依赖 `src/web`，`selection` 不依赖 `outline`，`pdf` 不依赖 `annotation`/`outline`/`sessions`/`memory`，`memory` 不依赖 `sessions`/`store`/`ui`，`outline` 零依赖 `annotation` 且零批注写入，全仓无文件级循环依赖；`src/core/platform/index.ts` 承担插件组合根角色，`.saveTx(` / `.erase(` 写口仅限 `src/core/annotation/annotate.ts`（硬禁边、零环与单点写口均由 `scripts/check-standards.mjs` AST 守卫校验；注：上方 Mermaid 图仅示主业务调用方向，`integrations/common.ts` 等共享契约存在目录级复用，`selection` → `sessions` 为纯类型依赖）。`buildTools()` 默认注册 18 个内置工具（`paper` 3、`vision` 1、`annotation` 5、`navigation` 1、`library` 1、`memory` 2、`web` 5），按需挂载 `local` 工具集 3 个工具（`read`、`edit`、`bash`），共 21 个。
 - **类型与静态检查**：全仓启用 TypeScript 全量严格模式（含 `verbatimModuleSyntax` 与 `noUncheckedSideEffectImports`）与 Biome 严格规则集（含 `noExplicitAny: "error"`，纳入 `typings/`），配合 `scripts/check-standards.mjs`（`SCAN_DIRS` 含 `typings/`）对 `src/`、`test/` 与 `typings/` 执行 AST 显式 `any` 零上限校验，保持 0 处显式 `any`。
 
@@ -81,7 +81,7 @@ flowchart LR
 
 `MemoryDistiller`（`src/core/memory/memory.ts`）按会话暂存新增文本问答，每轮最多保留问题前 4000 个字符、回答前 8000 个字符（按 UTF-16 代码单元计）。队列最多保留 16 轮，超出时移除最早一轮。个人库使用 Zotero 数据目录下的 `gloss/memory/<itemKey>.md`，群组库使用 `gloss/memory/<libraryID>/<itemKey>.md`，避免同名条目串读。记忆不写入 Zotero 数据库。API 和 Claude Code 在每次请求时把非空记忆加入系统提示。Codex 和 Antigravity 缺少可安全追加系统指令且保留原生续聊的已验证途径，仅提供显式记忆工具，不把记忆写入 CLI 工作区或拼接进用户消息。临时只读共享不提供记忆工具。
 
-当新增两轮问答、切换论文、新建前台会话或点击「沉淀记忆」时，后台防抖后用原轮次模型额外发起无工具的文本请求，可能产生费用。仅 API 和支持原生禁用工具的 Claude Code 可自动沉淀。Codex 和 Antigravity 跳过沉淀，不改用其他模型。请求只包含整理指令、当前记忆与同一模型的新增问答文本（含用户引用），不附图片、思考过程、工具结果或历史会话。配置变更或会话销毁时取消待处理任务。后台仅接受能在新增问答中逐字找到的摘录，写入前复查文件内容，避免覆盖并发记录。手动记录可发送「请记住：具体结论」。
+当新增两轮问答、切换论文、新建前台会话或点击「沉淀记忆」时，后台防抖后用原轮次模型额外发起无工具的文本请求，可能产生费用。仅 API 和支持原生禁用工具的 Claude Code 可自动沉淀。Codex 和 Antigravity 跳过沉淀，不改用其他模型。请求只包含整理指令、当前记忆与同一模型的新增问答文本（含用户引用），不附图片、思考过程、工具结果或历史会话。配置变更或会话销毁时取消待处理任务。后台仅接受能在新增问答中逐字找到的摘录，写入前复查文件内容，避免覆盖并发记录。单独授权 `memory_write` 或开启 Turbo 后，手动记录可发送「请记住：具体结论」。
 
 ## 3. PDF 正文、文章脉络与批注
 
@@ -119,3 +119,4 @@ npm run build:public # 公开分发包（不包含 .env API Key）
 - [0010 — Five-color orthogonal tags and methodology-driven Outline](./adr/0010-five-color-orthogonal-tags-and-methodology-outline.md)
 - [0011 — Per-paper Markdown Memory and Toolsets](./adr/0011-per-paper-md-memory-and-toolsets.md)
 - [0012 — Module boundaries and read-only Outline](./adr/0012-module-boundaries-and-read-only-outline.md)（当前模块边界与只读脉络基准）
+- [0013 — Gloss 内置工具执行授权](./adr/0013-tool-access.md)

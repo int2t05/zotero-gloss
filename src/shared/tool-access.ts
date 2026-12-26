@@ -1,0 +1,13 @@
+export const writeToolLabels = {
+  create_highlight: "创建高亮",
+  update_annotation_comment: "修改批注评论",
+  delete_annotation: "将批注移入回收站",
+  memory_write: "写入论文记忆",
+  edit: "新建或覆盖本机文件",
+  bash: "执行本机预设命令",
+};
+
+export function selectedWriteTools(value: string): string[] {
+  const names = typeof value === "string" ? value.split(",") : [];
+  return Object.keys(writeToolLabels).filter((name) => names.includes(name));
+}
