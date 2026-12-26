@@ -886,6 +886,7 @@ async function main() {
         if (toggle.dataset.on !== "true") toggle.click();
       `);
       await untilReader('return visibleLine(".glo-mark-line");', "首页重点句下划线");
+      await untilReader('return toggle.textContent === "重点 4/4";', "重点计数完成");
       await inReader(`
         if (win.document.querySelector(".glo-marks g :is(rect, circle, path)"))
           throw new Error("常驻重点包含色块、圆点或曲线");
@@ -896,7 +897,17 @@ async function main() {
       await sleep(600);
       await inReader(`
         if (win.document.querySelector(".glo-pop:not([hidden])")) throw new Error("悬停重点出现浮卡");
+        const kept = [toggle, doc.querySelector(".glo-head"), doc.querySelector(".glo-body")];
+        const look = () => {
+          const style = doc.defaultView.getComputedStyle(toggle);
+          return [style.color, style.backgroundColor, toggle.getAttribute("aria-pressed")];
+        };
+        const shown = look();
         toggle.click();
+        if (kept.some(el => !el.isConnected)) throw new Error("切换重点重建了顶栏或脉络树");
+        const hidden = look();
+        if (shown.some((v, i) => v === hidden[i]) || !toggle.title.includes("已隐藏"))
+          throw new Error("重点开关两态不可区分：" + [shown, hidden, toggle.title].join(" | "));
       `);
       await untilReader(
         'return toggle.dataset.on === "false" && !visibleLine(".glo-mark-line");',
@@ -1018,6 +1029,90 @@ async function main() {
         return buttons.map(el => el.textContent.trim());
       `);
       return { detail: selectionLabels.more.join(" / "), ...readerShot("05a-more.png") };
+    });
+
+    await runScenario("05a-annotate", "划词批注编辑器展开态", async () => {
+      // 只在展开的同步调用内替换标签来源，不向样例 PDF 写入批注。
+      await inReader(`
+        selectionButtons().find(el => el.textContent.trim() === "返回").click();
+        const attachment = Zotero.Items.get(reader.itemID);
+        const names = ["作者原文", "AI辅助", "S1-2", "实验事实", "Retrieval-augmented generation for knowledge-intensive tasks", "引"];
+        attachment.getAnnotations = () => [{ getTags: () => names.map(tag => ({ tag })) }];
+        try {
+          selectionButtons().find(el => el.textContent.trim() === "批注").click();
+        } finally {
+          delete attachment.getAnnotations;
+        }
+        doc.querySelector('.gl-sel-swatch[aria-label="核心结论"]').click();
+        doc.querySelector(".gl-sel-tag").click();
+      `);
+      const checkEditor = () =>
+        inReader(`
+          const rect = el => el.getBoundingClientRect();
+          const all = selector => Array.from(doc.querySelectorAll(".gl-sel-editor " + selector));
+          const near = (a, b) => Math.abs(a - b) < 0.6;
+          const editor = rect(doc.querySelector(".gl-sel-editor"));
+          const popup = rect(doc.querySelector(".selection-popup"));
+          const toolbar = rect(doc.querySelector(".gl-sel-grid"));
+          if (!near(editor.left, toolbar.left) || !near(editor.right, toolbar.right) || editor.right > popup.right)
+            throw new Error("批注编辑器未与顶行对齐或撑宽弹窗");
+
+          const swatches = all(".gl-sel-swatch");
+          const pressed = swatches.filter(el => el.getAttribute("aria-pressed") === "true");
+          if (swatches.length !== 5 || pressed.length !== 1 || pressed[0].getAttribute("aria-label") !== "核心结论")
+            throw new Error("颜色选中态异常");
+          for (const el of swatches) {
+            const box = rect(el);
+            const style = doc.defaultView.getComputedStyle(el);
+            const inset = ["Top", "Right", "Bottom", "Left"].map(side => parseFloat(style["padding" + side]));
+            // 内容区即色点：四边等距才与选中环同心。
+            if (!near(box.width, box.height) || !near(box.top, rect(swatches[0]).top) || inset.some(v => !near(v, inset[0])))
+              throw new Error("色点非正圆、未对齐或与选中环不同心：" + el.title);
+          }
+          const paletteCenter = (rect(swatches[0]).left + rect(swatches[4]).right) / 2;
+          if (!near(paletteCenter, (editor.left + editor.right) / 2)) throw new Error("色点行未居中");
+
+          const [tags, note] = all("input").map(rect);
+          if (!near(tags.height, note.height) || [tags, note].some(r => !near(r.left, editor.left) || !near(r.right, editor.right)))
+            throw new Error("标签与评论输入框尺寸不一致");
+
+          const pills = all(".gl-sel-tag");
+          const rows = new Set(pills.map(el => Math.round(rect(el).top)));
+          if (pills.length !== 6 || rows.size > 4) throw new Error("标签建议未横向换行排列");
+          for (const el of pills) {
+            const box = rect(el);
+            if (box.left < editor.left - 1 || box.right > editor.right + 1 || box.width > editor.width * 0.8)
+              throw new Error("标签建议溢出或占满整行：" + el.textContent);
+            if (!el.title.includes(el.textContent)) throw new Error("标签建议缺少完整名称提示");
+          }
+
+          const saves = all(".gl-sel-btn");
+          const [highlight, underline] = saves.map(rect);
+          if (saves.length !== 2 || !near(highlight.top, underline.top) || !near(highlight.width, underline.width) || !near(underline.right, editor.right))
+            throw new Error("保存按钮未对齐");
+          [...all("input"), ...saves].forEach(checkBounds);
+          return doc.querySelector(".gl-sel-editor input").value;
+        `);
+      const tag = await checkEditor();
+      if (tag !== "作者原文") throw new Error("点选标签建议未写入标签框：" + tag);
+      const shot = readerShot("05a-annotate.png");
+      const scheme = await inReader(`
+        const before = doc.documentElement.getAttribute("data-color-scheme");
+        doc.documentElement.setAttribute("data-color-scheme", "dark");
+        return before;
+      `);
+      try {
+        await sleep(300);
+        await checkEditor();
+        readerShot("05a-annotate-dark.png");
+      } finally {
+        await inReader(`
+          const before = ${JSON.stringify(scheme)};
+          if (before === null) doc.documentElement.removeAttribute("data-color-scheme");
+          else doc.documentElement.setAttribute("data-color-scheme", before);
+        `);
+      }
+      return { detail: "5 色点 / 6 标签 / 深浅色", ...shot };
     });
 
     await runScenario("05b-outline-menu", "脉络更多菜单", async () => {
@@ -1984,6 +2079,10 @@ async function main() {
           );
         }
 
+        await untilReader(
+          'if (toggle.dataset.on !== "true") toggle.click(); return toggle.dataset.on === "true";',
+          "暗色重点开启",
+        );
         await sleep(500);
         const stats = captureWindow({
           captureScript,
@@ -1992,6 +2091,10 @@ async function main() {
           outPath: path.join(outDir, file),
           titleContains: "Zotero",
         });
+        await inReader("toggle.click();");
+        await sleep(300);
+        readerShot("09-theme-dark-marks-off.png");
+        await inReader("toggle.click();");
         return {
           detail: `chat bg=${themeInfo.chatBg} fg=${themeInfo.chatFg} · 对比度=${themeInfo.contrast}:1 · media=${themeInfo.darkMedia} · gutter=${themeInfo.gutterBg || "inherit"}`,
           screenshot: file,

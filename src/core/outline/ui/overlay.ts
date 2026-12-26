@@ -1,5 +1,5 @@
 import { resolveAnchor, type AnchorRegion } from "../outline";
-import { flattenOutline, type PaperOutline } from "../outline-schema";
+import { flattenOutline, type OutlineAnchor, type PaperOutline } from "../outline-schema";
 import { getSdtView } from "../../platform/reader-utils";
 import { makeSvgEl } from "./outline-svg";
 import { cutHoles } from "./dom-helpers";
@@ -12,6 +12,8 @@ let nextOverlaySeq = 0;
 export interface MarksSummary {
   found: number;
   total: number;
+  /** 尚未轮到定位的锚点数。 */
+  pending: number;
   exact: number;
   ambiguous: number;
   fallback: number;
@@ -19,12 +21,14 @@ export interface MarksSummary {
 
 export interface OverlayCallbacks {
   getMode(): Mode;
-  getCurrentReader(): OutlineReader | null;
 }
 
 interface MarksLayer {
   key: string;
+  summary: MarksSummary;
   items: MarkItem[];
+  /** 节点 ID → 各锚点（按序）的定位状态。 */
+  statuses: Map<string, string[]>;
   svg: SVGSVGElement;
   raf: number;
   sig: string;
@@ -40,7 +44,6 @@ export class OutlineOverlay {
   private idPrefix: string;
   private guide: Guide | null = null;
   private marks: MarksLayer | null = null;
-  private marksToken = 0;
   private popupBoxes: Box[] = [];
   private popupSig = "";
   private holeSig = "";
@@ -67,6 +70,14 @@ export class OutlineOverlay {
 
   get marksKey(): string | null {
     return this.marks?.key ?? null;
+  }
+
+  get marksSummary(): MarksSummary | null {
+    return this.marks?.summary ?? null;
+  }
+
+  get marksStatuses(): ReadonlyMap<string, readonly string[]> {
+    return this.marks?.statuses ?? new Map();
   }
 
   get marksItems(): MarkItem[] {
@@ -128,9 +139,8 @@ export class OutlineOverlay {
     this.guideSvg.textContent = "";
   }
 
-  /** 移除“显示全部重点”图层。 */
+  /** 移除“显示全部重点”图层，并取消未完成的定位。 */
   removeMarks(): void {
-    this.marksToken++;
     if (!this.marks) return;
     const old = this.marks;
     this.marks = null;
@@ -139,83 +149,31 @@ export class OutlineOverlay {
   }
 
   /**
-   * 异步解析并绘制当前脉络的全部重点图层（跳过重复绘制，但保留每个锚点的反查关联）。
+   * 立即建立重点图层并逐条定位，定位到一条即绘制一条（跳过重复绘制，但保留每个锚点的反查关联）。
+   * 每条锚点处理完都会回调 `onProgress`，进度见 `marksSummary` 与 `marksStatuses`。
    */
   async buildMarks(
     key: string,
     reader: OutlineReader,
     o: PaperOutline,
-    getChipEls: (nodeId: string) => NodeListOf<Element> | undefined,
-    onSummary: (summary: MarksSummary) => void,
+    onProgress: () => void,
   ): Promise<void> {
-    const token = ++this.marksToken;
-    const found: { region: AnchorRegion; nodeId: string }[] = [];
-    let total = 0;
-    let exact = 0;
-    let ambiguous = 0;
-    let fallback = 0;
-    const sdt = getSdtView(reader) as OutlineSdtView | null;
-    for (const f of flattenOutline(o)) {
-      const chips = getChipEls(f.node.id);
-      for (const [index, a] of f.node.anchors.entries()) {
-        total++;
-        const describe = (status: string) =>
-          chips?.[index]?.setAttribute(
-            "title",
-            [status, a.quote || a.caption, `第 ${a.page} 页`].filter(Boolean).join(" · "),
-          );
-        describe("未定位，缺少引文或图号");
-        if (!a.quote && !a.figure) continue;
-        const region = await resolveAnchor(reader, a);
-        if (token !== this.marksToken || reader !== this.callbacks.getCurrentReader()) return;
-        if (!region) {
-          describe("未定位，未匹配原文或页码");
-          continue;
-        }
-        if (region.ambiguous) {
-          ambiguous++;
-          describe("未定位，同页有多处相同引文");
-          continue;
-        }
-        const target = sdt ? this.view.resolveSdtTarget(reader, sdt, region) : null;
-        if (sdt ? !target || target.pageFallback : !region.box) {
-          if (sdt && target?.pageFallback) {
-            fallback++;
-            describe("未定位，仅回退到来源页首");
-          } else {
-            describe("未定位，未匹配原文或页码");
-          }
-          continue;
-        }
-        if (sdt ? target?.focusRange : region.focus.length) {
-          exact++;
-          describe("已定位");
-        } else {
-          describe("近似定位，仅匹配到图表或段落");
-        }
-        found.push({ region, nodeId: f.node.id });
-      }
-    }
-    if (token !== this.marksToken) return;
-    onSummary({ found: found.length, total, exact, ambiguous, fallback });
-
     const doc = this.doc;
     const svg = makeSvgEl(doc, "svg", { class: "glo-marks" }) as SVGSVGElement;
     const { group, clip, holes } = this.createLayer(svg, "marks");
-    const items: MarkItem[] = found.map((f) => {
-      const item = makeSvgEl(doc, "g", { class: "glo-mark-item" });
-      group.append(item);
-      return { ...f, focus: [], group: item, lines: [] };
-    });
+    const nodes = flattenOutline(o).map((f) => f.node);
+    const total = nodes.reduce((sum, node) => sum + node.anchors.length, 0);
+    const summary = { found: 0, total, pending: total, exact: 0, ambiguous: 0, fallback: 0 };
 
     // 插入在 guideSvg 下方，确保新触发的跳转引导始终置顶。
     this.root.insertBefore(svg, this.guideSvg);
-    const marksLayer: MarksLayer = { key, items, svg, raf: 0, sig: "" };
+    const statuses = new Map<string, string[]>();
+    const marksLayer: MarksLayer = { key, summary, items: [], statuses, svg, raf: 0, sig: "" };
     this.marks = marksLayer;
 
     const frame = () => {
       const m = this.marks;
-      if (!m || m.svg !== svg) return;
+      if (m !== marksLayer) return;
       m.raf = this.win.requestAnimationFrame(frame);
       const sig = this.view.viewSignature(reader, this.popupSig);
       if (sig === m.sig) return;
@@ -234,6 +192,78 @@ export class OutlineOverlay {
       }
     };
     marksLayer.raf = this.win.requestAnimationFrame(frame);
+
+    for (const node of nodes) {
+      const nodeStatuses: string[] = [];
+      statuses.set(node.id, nodeStatuses);
+      for (const [index, a] of node.anchors.entries()) {
+        let region: AnchorRegion | null = null;
+        try {
+          region = await this.locateMark(marksLayer, reader, a, (status) => {
+            nodeStatuses[index] = status;
+          });
+        } catch (e) {
+          Zotero.debug(`[Gloss] outline mark: ${e}`);
+        }
+        // 图层被移除或替换即代表本次定位已取消
+        if (this.marks !== marksLayer) return;
+        if (region) {
+          const item = makeSvgEl(doc, "g", { class: "glo-mark-item" });
+          group.append(item);
+          marksLayer.items.push({ region, nodeId: node.id, focus: [], group: item, lines: [] });
+          marksLayer.sig = ""; // 视图未动也要在下一帧补画新条目
+          summary.found++;
+        }
+        summary.pending--;
+        try {
+          onProgress();
+        } catch (e) {
+          // 侧栏文档可能已销毁，重建后由调用方按图层补回
+          Zotero.debug(`[Gloss] outline marks progress: ${e}`);
+        }
+      }
+    }
+  }
+
+  /** 定位单条锚点并计入图层统计；返回可绘制的区域，无法定位或图层已取消时返回 null。 */
+  private async locateMark(
+    layer: MarksLayer,
+    reader: OutlineReader,
+    a: OutlineAnchor,
+    describe: (status: string) => void,
+  ): Promise<AnchorRegion | null> {
+    const { summary } = layer;
+    if (!a.quote && !a.figure) {
+      describe("未定位，缺少引文或图号");
+      return null;
+    }
+    // 同页锚点命中页面缓存时只走微任务，逐条让出事件循环才能绘制进度并响应点击
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const region = await resolveAnchor(reader, a);
+    if (this.marks !== layer) return null;
+    if (region?.ambiguous) {
+      describe("未定位，同页有多处相同引文");
+      summary.ambiguous++;
+      return null;
+    }
+    const sdt = getSdtView(reader) as OutlineSdtView | null;
+    const target = region && sdt ? this.view.resolveSdtTarget(reader, sdt, region) : null;
+    if (target?.pageFallback) {
+      describe("未定位，仅回退到来源页首");
+      summary.fallback++;
+      return null;
+    }
+    if (!region || (sdt ? !target : !region.box)) {
+      describe("未定位，未匹配原文或页码");
+      return null;
+    }
+    if (sdt ? target?.focusRange : region.focus.length) {
+      describe("已定位");
+      summary.exact++;
+    } else {
+      describe("近似定位，仅匹配到图表或段落");
+    }
+    return region;
   }
 
   private createLayer(svg: SVGSVGElement, name: "marks" | "guide") {

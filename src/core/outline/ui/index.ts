@@ -30,7 +30,7 @@ import {
   SIDEBAR_PANEL_ID,
   SIDEBAR_TAB_ID,
 } from "./native-sidebar";
-import { OutlineOverlay, type MarksSummary } from "./overlay";
+import { OutlineOverlay } from "./overlay";
 import { ReaderViewAdapter } from "./reader-view";
 import { OutlineTreeView } from "./tree-view";
 import { MAX_W, MIN_PDF_W, MIN_W, type Mode, type OutlineReader } from "./types";
@@ -158,7 +158,6 @@ export class OutlineGutter {
     this.bindGutterListeners(this.overlayGutter);
     this.overlay = new OutlineOverlay(this.win, doc, this.root, this.view, {
       getMode: () => this.mode,
-      getCurrentReader: () => this.reader,
     });
     this.resizer = h(doc, "div", {
       class: "glo-resizer",
@@ -351,7 +350,9 @@ export class OutlineGutter {
     if (!sameKey) {
       this.closeMenu();
       this.overlay.cancelGuide();
-      this.overlay.removeMarks();
+      // 侧栏内的脉络树会随阅读器整体重建，且旧文档可能已销毁，不回写索引提示
+      if (this.sidebarMounted) this.overlay.removeMarks();
+      else this.clearMarks();
       this.shell.renderedKey = "";
       this.lastPage = -1;
     }
@@ -600,7 +601,7 @@ export class OutlineGutter {
     if (this.marksOn()) {
       option("重新定位重点", () => {
         this.view.clearTargetCache();
-        this.overlay.removeMarks();
+        this.clearMarks();
         this.syncMarks();
       });
     }
@@ -652,7 +653,7 @@ export class OutlineGutter {
     const o = this.outline;
     const hasNodes = !!o?.sections.length;
 
-    const headSig = `${pk}|${state.status}|${this.marksOn()}|${this.view.viewMode}|${hasRmBtn}`;
+    const headSig = `${pk}|${state.status}|${this.view.viewMode}|${hasRmBtn}`;
     if (shell.headSig !== headSig || !shell.headEl) {
       this.closeMenu();
       shell.headSig = headSig;
@@ -763,13 +764,9 @@ export class OutlineGutter {
       head.append(rmBtn);
     }
     if (state.status === "ready") {
-      const on = this.marksOn();
-      const t = this.btn("重点", on ? "隐藏文中重点句下划线" : "显示文中重点句下划线", () =>
-        this.toggleMarks(),
-      );
-      t.classList.add("glo-btn-text");
-      t.setAttribute("data-on", String(on));
-      t.classList.add("glo-marks-toggle");
+      // 文案与开关态由 render 末尾的 syncMarks 写入
+      const t = this.btn("重点", "", () => this.toggleMarks());
+      t.classList.add("glo-btn-text", "glo-marks-toggle");
       head.append(t);
     }
     const more = this.btn("⋯", "更多操作", () => this.openActions(more, state.status));
@@ -845,10 +842,9 @@ export class OutlineGutter {
   }
 
   private toggleMarks(): void {
+    this.closeMenu();
     setPref("outlineMarksVisible", !this.marksOn());
-    this.shell.headSig = "";
-    this.shell.renderedKey = "";
-    if (this.ctx) this.render(this.service.state(this.ctx.ref));
+    this.syncMarks();
   }
 
   private syncMarks(): void {
@@ -856,34 +852,54 @@ export class OutlineGutter {
     const ctx = this.ctx;
     const ready = !!ctx && !!o && this.service.state(ctx.ref).status === "ready";
     if (!ready || !ctx || !o || !this.marksOn() || !this.reader) {
-      this.overlay.removeMarks();
+      this.clearMarks();
+      this.updateMarksToggle();
       return;
     }
     const key = `${paperKey(ctx.ref)}|${o.created}|${this.view.viewMode}`;
-    if (this.overlay.marksKey === key) return;
-    this.overlay.removeMarks();
-    void this.overlay.buildMarks(
-      key,
-      this.reader,
-      o,
-      (id) => this.shell.treeView.getChipElements(id),
-      (summary) => this.updateMarksToggle(summary),
-    );
+    if (this.overlay.marksKey !== key) {
+      this.clearMarks();
+      void this.overlay.buildMarks(key, this.reader, o, () => this.paintMarksState());
+    }
+    // 图层未变时侧栏也可能刚重建，需补回计数与索引状态
+    this.paintMarksState();
   }
 
-  private updateMarksToggle(summary: MarksSummary): void {
+  private clearMarks(): void {
+    const statuses = this.overlay.marksStatuses;
+    this.overlay.removeMarks();
+    for (const id of statuses.keys()) this.shell.treeView.setChipStatuses(id, []);
+  }
+
+  private paintMarksState(): void {
+    for (const [id, statuses] of this.overlay.marksStatuses)
+      this.shell.treeView.setChipStatuses(id, statuses);
+    this.updateMarksToggle();
+  }
+
+  /** 图层在即为开启，按钮状态、计数与提示都取自图层。 */
+  private updateMarksToggle(): void {
     const toggle = this.shell.headEl?.querySelector(".glo-marks-toggle");
     if (!toggle) return;
+    const summary = this.overlay.marksSummary;
+    toggle.setAttribute("data-on", String(!!summary));
+    toggle.setAttribute("aria-pressed", String(!!summary));
+    if (!summary) {
+      toggle.textContent = "重点";
+      toggle.setAttribute("title", "重点已隐藏，点击显示文中重点句下划线");
+      return;
+    }
     const reasons = [
       summary.ambiguous ? `重复 ${summary.ambiguous}` : "",
       summary.fallback ? `页首回退 ${summary.fallback}` : "",
     ].filter(Boolean);
-    const unlocated = summary.total - summary.found;
+    const unlocated = summary.total - summary.found - summary.pending;
     toggle.textContent = `重点 ${summary.found}/${summary.total}`;
     toggle.setAttribute(
       "title",
       `隐藏文中重点句下划线 · 已定位 ${summary.exact} · 近似 ${summary.found - summary.exact} · 未定位 ${unlocated}` +
-        (reasons.length ? `（${reasons.join("，")}）` : "（缺少坐标或未匹配原文）"),
+        (unlocated ? `（${reasons.join("，") || "缺少坐标或未匹配原文"}）` : "") +
+        (summary.pending ? ` · 待定位 ${summary.pending}` : ""),
     );
   }
 

@@ -3,11 +3,7 @@
  */
 import type { QuickAction } from "../../core/platform/config";
 import type { GlossApi } from "../../shared/protocol";
-import {
-  normalizeQuickActions,
-  selectionToolbar,
-  TOOLBAR_STYLE,
-} from "../../shared/selection-toolbar";
+import { selectionToolbar, TOOLBAR_STYLE } from "../../shared/selection-toolbar";
 import { Dropdown } from "../ui";
 import type { SetSetting, SettingsGroup } from "./controls";
 
@@ -28,7 +24,7 @@ export function SelectionSection({
   setAction,
   reset,
 }: SelectionSectionProps) {
-  const toolbar = selectionToolbar(actions.length ? normalizeQuickActions(actions) : []);
+  const toolbar = selectionToolbar(actions);
   const moveAction = (index: number, delta: -1 | 1) => {
     const nextIndex = index + delta;
     if (nextIndex < 0 || nextIndex >= actions.length) return;
@@ -58,9 +54,7 @@ export function SelectionSection({
         ))}
       </div>
       <div class="hint">
-        {actions.length
-          ? "首个有效操作显示在常用，其余收入更多。名称为空或缺少对话提示词的操作将被忽略。"
-          : "当前仅显示固定按钮。可添加操作或恢复默认操作。"}
+        首个有效操作显示在常用，其余收入更多。名称为空或缺少对话提示词的操作将被忽略。
       </div>
       {actions.map((a, i) => (
         <div class="action" key={a.id}>

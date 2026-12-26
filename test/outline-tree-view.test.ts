@@ -66,6 +66,13 @@ class FakeElement {
     this.classList = new FakeClassList(v);
   }
 
+  get id() {
+    return this.getAttribute("id") ?? "";
+  }
+  set id(v: string) {
+    this.setAttribute("id", v);
+  }
+
   get textContent(): string {
     if (this.children.length === 0) return this._text;
     return this._text + this.children.map((c) => c.textContent).join("");
@@ -89,6 +96,9 @@ class FakeElement {
   }
   getAttribute(k: string) {
     return this.attrs.get(k) ?? null;
+  }
+  hasAttribute(k: string) {
+    return this.attrs.has(k);
   }
   removeAttribute(k: string) {
     this.attrs.delete(k);
@@ -142,6 +152,12 @@ class FakeElement {
     for (const fn of this.listeners.get("click") ?? []) fn(ev);
   }
   matches(sel: string): boolean {
+    const [ancestor, descendant] = sel.split(" ");
+    if (ancestor && descendant) {
+      let p = this.parentElement;
+      while (p && !p.matches(ancestor)) p = p.parentElement;
+      return !!p && this.matches(descendant);
+    }
     if (sel.startsWith(".")) return this.classList.contains(sel.slice(1));
     if (sel.startsWith("#")) return this.getAttribute("id") === sel.slice(1);
     return this.tagName === sel.toLowerCase();
@@ -349,8 +365,46 @@ test("OutlineTreeView 原地渲染 sectionRef 与 evidenceType，忽略旧核查
   assert.equal(body.querySelector(".glo-meta-check"), null);
 });
 
+/** 每页正文都是同一句引文；`hold(page)` 让该页（从 1 起）的读取挂起，返回放行函数。 */
+function fakePdfReader() {
+  const quote = "Underlined sentence";
+  const held = new Map<number, Promise<void>>();
+  const pdfDocument = {
+    async getPageData({ pageIndex }: { pageIndex: number }) {
+      await held.get(pageIndex + 1);
+      return {
+        viewBox: [0, 0, 200, 300],
+        chars: Array.from(quote, (c, i) => ({ c, rect: [i, 0, i + 1, 10] })),
+      };
+    },
+  };
+  const viewerWin = {
+    PDFViewerApplication: { pdfDocument },
+    addEventListener() {},
+    removeEventListener() {},
+  };
+  return {
+    quote,
+    reader: {
+      itemID: 1,
+      type: "pdf",
+      _internalReader: { _primaryView: { _iframeWindow: viewerWin } },
+    },
+    hold(page: number) {
+      let release = () => {};
+      held.set(
+        page,
+        new Promise<void>((resolve) => {
+          release = resolve;
+        }),
+      );
+      return release;
+    },
+  };
+}
+
 function setupOverlay() {
-  const { OutlineOverlay } = loadOutlineModule("overlay");
+  const { OutlineOverlay } = loadOutlineModule("overlay", { debug() {} });
   const doc = new FakeDocument();
   const root = doc.createElement("div");
   let time = 0;
@@ -372,18 +426,8 @@ function setupOverlay() {
     }),
     viewSignature: () => "page",
   };
-  const quote = "Underlined sentence";
-  const pdfDocument = {
-    getPageData: async () => ({
-      viewBox: [0, 0, 200, 300],
-      chars: Array.from(quote, (c, i) => ({ c, rect: [i, 0, i + 1, 10] })),
-    }),
-  };
-  const reader = {
-    _internalReader: { _primaryView: { _iframeWindow: { PDFViewerApplication: { pdfDocument } } } },
-  };
+  const { reader, quote, hold } = fakePdfReader();
   const overlay = new OutlineOverlay(win, doc, root, view, {
-    getCurrentReader: () => reader,
     getMode: () => "sidebar",
   });
   root.append(overlay.guideSvg);
@@ -391,8 +435,10 @@ function setupOverlay() {
     overlay,
     box,
     root,
+    view,
     reader,
     quote,
+    hold,
     tick(ms: number) {
       time = ms;
       frame();
@@ -403,13 +449,7 @@ function setupOverlay() {
 test("常驻层只画重点句下划线，移除后不再绘制", async () => {
   const { overlay, root, reader, quote, tick } = setupOverlay();
   const outline = { sections: [{ id: "one", children: [], anchors: [{ page: 1, quote }] }] };
-  await overlay.buildMarks(
-    "key",
-    reader,
-    outline,
-    () => undefined,
-    () => {},
-  );
+  await overlay.buildMarks("key", reader, outline, () => {});
   tick(100);
   const item = root.querySelector(".glo-mark-item");
   assert.ok(item);
@@ -454,16 +494,47 @@ test("跳转仅在重点句下方短暂显示细线", () => {
   assert.equal(guide.children.length, 0);
 });
 
-function setupGutter(status = "ready") {
+/** 带原生侧栏的阅读器文档；`selected` 决定脉络标签是否默认选中。 */
+function fakeSidebar(selected: "native" | "gloss") {
+  const doc = new FakeDocument();
+  const el = (attrs: Record<string, string>, ...children: FakeElement[]) => {
+    const node = doc.createElement("div");
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+    node.append(...children);
+    return node;
+  };
+  doc.documentElement.append(
+    el(
+      { id: "sidebarContainer" },
+      el({ class: "sidebar-toolbar" }, el({ class: "start" })),
+      el({ id: "sidebarContent" }),
+    ),
+  );
+  return { doc, state: { sidebarOpen: selected === "native" } };
+}
+
+function setupGutter(
+  status = "ready",
+  sections: unknown[] = [],
+  sidebar?: ReturnType<typeof fakeSidebar>,
+  marksVisible = false,
+) {
+  const { reader, hold } = fakePdfReader();
+  if (sidebar) {
+    Object.assign(reader, { _iframeWindow: { document: sidebar.doc } });
+    Object.assign(reader._internalReader, { _state: sidebar.state });
+  }
   const prefs = new Map<string, unknown>([
+    ["extensions.gloss.outlineMarksVisible", marksVisible],
     ["extensions.gloss.extraModels", "test-model"],
     ["extensions.gloss.cliAgyEnabled", true],
     ["extensions.gloss.cliAgyModels", "gemini-pro-orchestrator-neon"],
   ]);
   const { OutlineGutter } = loadOutlineModule("index", {
     Prefs: prefs,
-    Reader: { _readers: [{ itemID: 1, type: "pdf" }] },
-    Items: { get: () => ({ libraryID: 1, key: "TEST" }) },
+    // 附件 3 与附件 1 是同一论文的另一个阅读器
+    Reader: { _readers: [reader, { ...reader, itemID: 2 }, { ...reader, itemID: 3 }] },
+    Items: { get: (id: number) => ({ libraryID: 1, key: `TEST${id === 3 ? 1 : id}` }) },
   });
   const doc = new FakeDocument();
   const win = {
@@ -473,12 +544,26 @@ function setupGutter(status = "ready") {
     requestAnimationFrame: () => 1,
     cancelAnimationFrame() {},
   };
-  const changes = { on: () => () => {} };
-  const state = () => ({ status, outline: { created: 1, sections: [] } });
+  const emitter = <T>() => {
+    let listener = (_data: T) => {};
+    return {
+      on(fn: (data: T) => void) {
+        listener = fn;
+        return () => {};
+      },
+      emit: (data: T) => listener(data),
+    };
+  };
+  const paper = (attachmentID: number) => ({ source: "reader", attachmentID });
+  const contextChanges = emitter<ReturnType<typeof paper>>();
+  const outlineChanges = emitter<{ key: string; state: ReturnType<typeof state> }>();
+  let created = 1;
+  let current = status;
+  const state = () => ({ status: current, outline: { created, relations: [], sections } });
   const gutter = new OutlineGutter(
     win,
-    { changes, state, load: async () => state() },
-    { changes, get: () => ({ source: "reader", attachmentID: 1 }) },
+    { changes: outlineChanges, state, load: async () => state() },
+    { changes: contextChanges, get: () => paper(1) },
   );
   const root = doc.documentElement;
   function more() {
@@ -492,7 +577,31 @@ function setupGutter(status = "ready") {
     assert.ok(menu);
     return menu;
   }
-  return { root, gutter, more };
+  function toggle() {
+    const btn = root.querySelector(".glo-marks-toggle");
+    assert.ok(btn);
+    return btn;
+  }
+  return {
+    root,
+    gutter,
+    more,
+    toggle,
+    hold,
+    openPaper: (attachmentID: number) => contextChanges.emit(paper(attachmentID)),
+    setReadingMode(on: boolean) {
+      Object.assign(reader._internalReader, {
+        _primarySDTView: on ? { _iframe: { isConnected: true } } : null,
+      });
+      contextChanges.emit(paper(1));
+    },
+    /** 模拟脉络服务对首篇论文重新分析的状态推送。 */
+    setOutline(nextStatus: string, nextCreated: number) {
+      current = nextStatus;
+      created = nextCreated;
+      outlineChanges.emit({ key: "1/TEST1", state: state() });
+    },
+  };
 }
 
 test("单行顶栏仅从更多菜单切换脉络模型和思考强度，重开显示已选值", (t) => {
@@ -546,17 +655,14 @@ test("分析中更多菜单禁用模型和思考强度并提示原因", (t) => {
 });
 
 test("脉络顶栏开关控制常驻下划线且无悬浮工具条", () => {
-  const { root, gutter } = setupGutter();
+  const { root, gutter, toggle } = setupGutter();
   try {
-    const toggle = () => {
-      const btn = root.querySelector(".glo-marks-toggle");
-      assert.ok(btn);
-      return btn;
-    };
     assert.equal(root.querySelector(".glo-pop"), null);
-    assert.match(toggle().getAttribute("title") ?? "", /显示文中重点句下划线/);
+    assert.match(toggle().getAttribute("title") ?? "", /已隐藏.*显示文中重点句下划线/);
+    assert.equal(toggle().getAttribute("aria-pressed"), "false");
     toggle().click();
     assert.equal(toggle().getAttribute("data-on"), "true");
+    assert.equal(toggle().getAttribute("aria-pressed"), "true");
     assert.match(toggle().getAttribute("title") ?? "", /隐藏文中重点句下划线/);
     assert.ok(root.querySelector(".glo-marks"));
     toggle().click();
@@ -565,4 +671,247 @@ test("脉络顶栏开关控制常驻下划线且无悬浮工具条", () => {
   } finally {
     gutter.destroy();
   }
+});
+
+const twoPages = [
+  {
+    id: "a",
+    title: "摘要",
+    children: [],
+    anchors: [
+      { page: 1, quote: "Underlined sentence" },
+      { page: 2, quote: "Underlined sentence" },
+    ],
+  },
+];
+
+test("点击重点开关只更新按钮，顶栏与脉络树保持原节点", (t) => {
+  const { root, gutter, more, toggle } = setupGutter("ready", twoPages);
+  t.after(() => gutter.destroy());
+  const nodes = () =>
+    [".glo-head", ".glo-body", ".glo-node", ".glo-chip", ".glo-marks-toggle"].map((sel) =>
+      root.querySelector(sel),
+    );
+  const before = nodes();
+  assert.ok(before.every(Boolean));
+  // 树协调会复用节点，另以节点 class 的写入次数判断整棵树是否被重新协调
+  const classes = root.querySelector(".glo-node")?.classList;
+  assert.ok(classes);
+  const treeWrites = t.mock.method(classes, "toggle").mock;
+  const menu = more();
+  toggle().click();
+  assert.equal(toggle().getAttribute("data-on"), "true");
+  assert.equal(menu.hidden, true);
+  nodes().forEach((el, i) => {
+    assert.ok(el === before[i], `开启后第 ${i} 个节点被重建`);
+  });
+  toggle().click();
+  assert.equal(toggle().getAttribute("data-on"), "false");
+  nodes().forEach((el, i) => {
+    assert.ok(el === before[i], `关闭后第 ${i} 个节点被重建`);
+  });
+  assert.equal(treeWrites.callCount(), 0);
+});
+
+/** 让页面读取与逐条定位推进到无事可做（挂起的页面除外）。 */
+async function settle() {
+  for (let i = 0; i < 20; i++) await new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+test("重点逐条定位逐条计数，定位途中重复同步不重来", async (t) => {
+  const { root, gutter, more, toggle, hold } = setupGutter("ready", twoPages);
+  t.after(() => gutter.destroy());
+  const release = hold(2);
+  toggle().click();
+  assert.equal(toggle().textContent, "重点 0/2");
+  const layer = root.querySelector(".glo-marks");
+  assert.ok(layer);
+  await settle();
+  assert.equal(toggle().textContent, "重点 1/2");
+  assert.match(toggle().getAttribute("title") ?? "", /未定位 0 · 待定位 1$/);
+  assert.equal(layer.querySelectorAll(".glo-mark-item").length, 1);
+
+  // 更改思考强度会广播 settings-changed，触发同一脉络的重复同步
+  const menu = more();
+  menu.querySelector(".glo-effort-btn")?.click();
+  menu
+    .querySelectorAll("button")
+    .find((b) => b.textContent === "high")
+    ?.click();
+  assert.equal(menu.hidden, true);
+  assert.ok(root.querySelector(".glo-marks") === layer);
+  assert.equal(toggle().textContent, "重点 1/2");
+
+  release();
+  await settle();
+  assert.equal(toggle().textContent, "重点 2/2");
+  assert.doesNotMatch(toggle().getAttribute("title") ?? "", /待定位/);
+  assert.equal(layer.querySelectorAll(".glo-mark-item").length, 2);
+});
+
+test("视图未变化时，后定位到的重点也会补画下划线", async () => {
+  const { overlay, root, reader, tick, hold } = setupOverlay();
+  const release = hold(2);
+  const build = overlay.buildMarks("key", reader, { sections: twoPages }, () => {});
+  const linesPerItem = () =>
+    root.querySelectorAll(".glo-mark-item").map((el) => el.querySelectorAll("line").length);
+  await settle();
+  tick(100);
+  assert.deepEqual(linesPerItem(), [1]);
+  release();
+  await build;
+  tick(200);
+  assert.deepEqual(linesPerItem(), [1, 1]);
+});
+
+test("页面数据已缓存时逐条让出事件循环，进度可被绘制", async () => {
+  const { overlay, reader } = setupOverlay();
+  const painted: (number | undefined)[] = [];
+  await overlay.buildMarks("key", reader, { sections: twoPages }, () =>
+    setTimeout(() => painted.push(overlay.marksSummary?.found), 0),
+  );
+  await settle();
+  assert.deepEqual(painted, [1, 2]);
+});
+
+test("单条重点定位出错不影响其余重点", async () => {
+  const { overlay, root, reader, view } = setupOverlay();
+  Object.assign(reader._internalReader, { _primarySDTView: { _iframe: { isConnected: true } } });
+  let calls = 0;
+  Object.assign(view, {
+    resolveSdtTarget() {
+      if (calls++ === 0) throw new TypeError("can't access dead object");
+      return { blockEl: null, focusRange: {} };
+    },
+  });
+  await overlay.buildMarks("key", reader, { sections: twoPages }, () => {});
+  assert.equal(root.querySelectorAll(".glo-mark-item").length, 1);
+  assert.equal(overlay.marksSummary?.found, 1);
+  assert.equal(overlay.marksSummary?.exact, 1);
+  assert.equal(overlay.marksSummary?.pending, 0);
+});
+
+test("定位途中关闭重点立即清空图层、计数与索引提示，再开可重新定位", async (t) => {
+  const { root, gutter, toggle, hold } = setupGutter("ready", twoPages);
+  t.after(() => gutter.destroy());
+  const chipTitles = () => root.querySelectorAll(".glo-chip").map((el) => el.getAttribute("title"));
+  const plain = ["“Underlined sentence”", "“Underlined sentence”"];
+  const release = hold(2);
+  toggle().click();
+  await settle();
+  assert.match(chipTitles()[0] ?? "", /^已定位/);
+
+  toggle().click();
+  const assertOff = () => {
+    assert.equal(root.querySelector(".glo-marks"), null);
+    assert.equal(toggle().textContent, "重点");
+    assert.deepEqual(chipTitles(), plain);
+  };
+  assertOff();
+  release();
+  await settle();
+  assertOff();
+
+  for (let i = 0; i < 3; i++) toggle().click();
+  await settle();
+  assert.equal(root.querySelectorAll(".glo-marks").length, 1);
+  assert.equal(toggle().textContent, "重点 2/2");
+  assert.ok(chipTitles().every((title) => title?.startsWith("已定位")));
+});
+
+test("重新定位、重新分析、切换视图与论文都会取消旧定位并从头开始", async (t) => {
+  const quoted = { page: 1, quote: "Underlined sentence" };
+  const sections = [{ id: "b", title: "引言", children: [], anchors: [quoted] }, ...twoPages];
+  const { root, gutter, more, toggle, hold, openPaper, setReadingMode, setOutline } = setupGutter(
+    "ready",
+    sections,
+  );
+  t.after(() => gutter.destroy());
+  const release = hold(2);
+  toggle().click();
+  await settle();
+  const restart = async (label: string, act: () => void) => {
+    const old = root.querySelector(".glo-marks");
+    assert.equal(toggle().textContent, "重点 2/3", label);
+    act();
+    assert.equal(toggle().textContent, "重点 0/3", label);
+    assert.equal(root.querySelectorAll(".glo-marks").length, 1, label);
+    assert.ok(root.querySelector(".glo-marks") !== old, label);
+    for (const chip of root.querySelectorAll(".glo-chip"))
+      assert.equal(chip.getAttribute("title"), "“Underlined sentence”", label);
+    await settle();
+  };
+  await restart("重新定位", () => {
+    more()
+      .querySelectorAll("button")
+      .find((b) => b.textContent === "重新定位重点")
+      ?.click();
+  });
+  await restart("重新分析", () => {
+    setOutline("loading", 1);
+    assert.equal(root.querySelector(".glo-marks"), null);
+    assert.equal(root.querySelector(".glo-marks-toggle"), null);
+    setOutline("ready", 2);
+  });
+  await restart("切换视图", () => {
+    const pdfLayer = root.querySelector(".glo-marks");
+    setReadingMode(true);
+    assert.ok(root.querySelector(".glo-marks") !== pdfLayer);
+    setReadingMode(false);
+  });
+  await restart("切换阅读器", () => openPaper(3));
+  await restart("切换论文", () => openPaper(2));
+  release();
+  await settle();
+  assert.equal(toggle().textContent, "重点 3/3");
+  assert.equal(root.querySelectorAll(".glo-mark-item").length, 3);
+});
+
+test("重开侧栏重建脉络树后，计数与索引提示从图层补回", async (t) => {
+  const sidebar = fakeSidebar("native");
+  const { gutter, hold } = setupGutter("ready", twoPages, sidebar);
+  t.after(() => gutter.destroy());
+  const panel = sidebar.doc.documentElement;
+  const toggle = () => panel.querySelector(".glo-marks-toggle");
+  const chipTitles = () =>
+    panel.querySelectorAll(".glo-chip").map((el) => el.getAttribute("title")?.split(" · ")[0]);
+  const reopen = () => {
+    const old = panel.querySelector(".glo-chip");
+    gutter.toggle();
+    assert.equal(panel.querySelector(".glo-chip"), null);
+    gutter.toggle();
+    assert.ok(panel.querySelector(".glo-chip") !== old);
+  };
+  gutter.toggle();
+  const release = hold(2);
+  toggle()?.click();
+  await settle();
+  reopen();
+  assert.equal(toggle()?.textContent, "重点 1/2");
+  assert.deepEqual(chipTitles(), ["已定位", "“Underlined sentence”"]);
+  release();
+  await settle();
+  reopen();
+  assert.equal(toggle()?.textContent, "重点 2/2");
+  assert.deepEqual(chipTitles(), ["已定位", "已定位"]);
+});
+
+test("首条锚点缺少引文时，初次挂载侧栏后仍保留其定位状态", async (t) => {
+  const sidebar = fakeSidebar("gloss");
+  const sections = [{ id: "a", title: "摘要", children: [], anchors: [{ page: 1 }] }];
+  const { gutter } = setupGutter("ready", sections, sidebar, true);
+  t.after(() => gutter.destroy());
+  await settle();
+  const chip = sidebar.doc.documentElement.querySelector(".glo-chip");
+  assert.equal(chip?.getAttribute("title"), "未定位，缺少引文或图号 · 第 1 页");
+});
+
+test("界面回写出错不影响定位、绘制与计数", async () => {
+  const { overlay, root, reader } = setupOverlay();
+  await overlay.buildMarks("key", reader, { sections: twoPages }, () => {
+    throw new TypeError("can't access dead object");
+  });
+  assert.equal(root.querySelectorAll(".glo-mark-item").length, 2);
+  assert.equal(overlay.marksSummary?.found, 2);
+  assert.equal(overlay.marksSummary?.pending, 0);
 });

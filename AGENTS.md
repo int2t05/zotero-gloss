@@ -42,7 +42,7 @@ Zotero 论文精读辅助插件（TypeScript + Preact + esbuild，Zotero 7–10�
 - **自动合入门禁（全过即自动合入，否则贴 `needs-human` 并附 `.xpi` 与要点）**：
   1. `npm run verify`（含 Biome 零报警：`--error-on-warnings`）与 CI 全绿；
   2. UI/交互/阅读器改动通过 Linux `Xvfb` 冒烟并逐图验收无异常；
-  3. 云端 CI `llm-review`（本仓 PR 触发）与独立双轴 `code-review` 无阻塞项，未跳过任何必需审查或 GUI 检查；
+  3. 云端 CI `llm-review`（所有 PR 触发，含 fork 贡献者）与独立双轴 `code-review` 无阻塞项，未跳过任何必需审查或 GUI 检查；
   4. `Door: two-way` 且 `Blast Radius` 低且可控。权限、向模型传递数据、批注清理、宿主注入的变更即使不破坏接口也属高风险，须人工合入；
   5. 无插件 ID / 配置前缀 / 数据迁移 / 对外接口破坏性变更，且涉及长期决策时已同步 ADR/文档提案。
 - **合入后清理**：若分支挂在 worktree 中，先断 `node_modules` 联接 → `git worktree remove` → `git branch -D`（再 `gh pr merge --squash`）；否则直接 `gh pr merge --squash --delete-branch` → `git worktree prune` → `git fetch --prune origin` → `git pull --ff-only origin main` → 删 `build/smoke*`（保留最新 `build/zotero-gloss-<version>.xpi`）。
