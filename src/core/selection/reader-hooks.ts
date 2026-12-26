@@ -1,3 +1,4 @@
+import { errorMessage } from "../../shared/error-message";
 import { selectionToolbar, TOOLBAR_STYLE } from "../../shared/selection-toolbar";
 import { SIDEBAR_ICON_SVG } from "../platform/ui/icons";
 import { buildOrthogonalTags, readingColors, colorRoles } from "../../shared/reading-colors";
@@ -19,44 +20,133 @@ function ensureSelectionPopupStyle(doc: Document): void {
   style.id = SEL_POPUP_STYLE_ID;
   style.textContent = `
 .gl-sel-wrap {
-  width: 100%;
-  box-sizing: border-box;
-  margin-top: 6px;
-  padding-top: 6px;
-  border-top: 1px solid var(--color-border50, rgba(127, 127, 127, 0.2));
+  --gl-sel-accent: var(--accent-blue, AccentColor);
+  --gl-sel-surface: var(--material-button, var(--color-background, Canvas));
+  --gl-sel-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.08), 0 0.5px 2px rgba(0, 0, 0, 0.28);
   display: flex;
   flex-direction: column;
-  gap: var(--gl-toolbar-gap);
+  gap: 8px;
+  color: var(--fill-primary, var(--color-text, CanvasText));
+  font-size: var(--gl-toolbar-font);
 }
-.gl-sel-wrap [hidden] { display:none !important; }
-.gl-sel-grid {
+.gl-sel-wrap [hidden] { display: none !important; }
+.gl-sel-wrap .gl-sel-grid {
   display: grid;
   gap: var(--gl-toolbar-gap);
-  width: 100%;
 }
-.gl-sel-btn {
+/* 盒模型与对齐在此写全，不依赖阅读器对裸控件的样式。 */
+.gl-sel-wrap :is(button, input) {
   appearance: none;
   box-sizing: border-box;
-  border: 1px solid var(--material-border, var(--color-border50, rgba(127, 127, 127, 0.2)));
-  background: transparent;
-  color: var(--fill-secondary, var(--color-text-secondary, inherit));
-  border-radius: var(--gl-toolbar-radius);
-  height: var(--gl-toolbar-size);
-  padding: 0 var(--gl-toolbar-padding);
-  font-size: var(--gl-toolbar-font);
-  line-height: normal;
-  font-family: inherit;
-  font-weight: 500;
-  cursor: pointer;
+  display: block;
+  width: auto;
   min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  box-shadow: none;
+  margin: 0;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  line-height: normal;
 }
-.gl-sel-btn:hover {
-  background: var(--gl-toolbar-hover);
-  color: var(--fill-primary, var(--color-text, inherit));
+.gl-sel-wrap button {
+  overflow: hidden;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.gl-sel-wrap :is(button, input):focus-visible {
+  outline: 2px solid var(--gl-sel-accent);
+  outline-offset: 1px;
+}
+.gl-sel-wrap .gl-sel-btn {
+  height: var(--gl-toolbar-size);
+  padding: 0 2px;
+  border-radius: var(--gl-toolbar-radius);
+  background: var(--gl-sel-surface);
+  box-shadow: var(--gl-sel-shadow);
+  font-weight: 500;
+}
+.gl-sel-wrap :is(.gl-sel-btn, .gl-sel-tag):hover {
+  background-image: linear-gradient(var(--gl-toolbar-hover), var(--gl-toolbar-hover));
+}
+.gl-sel-wrap .gl-sel-btn[aria-expanded="true"] {
+  background-color: color-mix(in srgb, var(--gl-sel-accent) 16%, var(--gl-sel-surface));
+  box-shadow: inset 0 0 0 1px var(--gl-sel-accent);
+}
+.gl-sel-wrap .gl-sel-btn[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
+}
+/* 零宽加满宽下限：长标签与报错只按弹窗现有宽度换行，不参与撑宽。 */
+.gl-sel-wrap .gl-sel-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 0;
+  min-width: 100%;
+}
+.gl-sel-wrap .gl-sel-palette {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+}
+/* 色点只填内容区，内边距留给同心选中环，对比度取决于弹窗底色而非色点颜色。 */
+.gl-sel-wrap .gl-sel-swatch {
+  width: 24px;
+  height: 24px;
+  padding: 4px;
+  border-radius: 50%;
+  background-clip: content-box;
+}
+.gl-sel-wrap .gl-sel-swatch:hover {
+  box-shadow: inset 0 0 0 2px var(--gl-toolbar-hover);
+}
+.gl-sel-wrap .gl-sel-swatch[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2px currentColor;
+}
+.gl-sel-wrap .gl-sel-input {
+  height: 24px;
+  padding: 0 7px;
+  border: var(--material-border, 1px solid rgba(127, 127, 127, 0.4));
+  border-radius: 5px;
+  background: var(--material-background, var(--color-background, Canvas));
+}
+.gl-sel-wrap .gl-sel-input::placeholder {
+  color: inherit;
+  opacity: 0.68;
+}
+.gl-sel-wrap .gl-sel-input:focus-visible {
+  outline-offset: -1px;
+}
+.gl-sel-wrap .gl-sel-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.gl-sel-wrap .gl-sel-tags:empty { display: none; }
+.gl-sel-wrap .gl-sel-tag {
+  height: 20px;
+  max-width: 112px;
+  padding: 0 8px;
+  border-radius: 10px;
+  background-color: var(--fill-quinary, rgba(127, 127, 127, 0.12));
+  font-size: 11px;
+}
+.gl-sel-wrap .gl-sel-editor .gl-sel-btn { height: 24px; }
+.gl-sel-wrap .gl-sel-status {
+  --gl-sel-tone: transparent;
+  padding: 4px 7px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--gl-sel-tone) 18%, transparent);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.gl-sel-wrap .gl-sel-status[data-state="saved"] { --gl-sel-tone: var(--accent-green, green); }
+.gl-sel-wrap .gl-sel-status[data-state="error"] { --gl-sel-tone: var(--accent-red, red); }
+/* 空状态仍留在无障碍树中，首条反馈才会被读出。 */
+.gl-sel-wrap .gl-sel-status:empty {
+  margin-top: -6px;
+  padding: 0;
 }
 `.trim();
   (doc.head || doc.documentElement)?.append(style);
@@ -147,58 +237,70 @@ export function registerReaderHooks(host: ReaderHookHost): void {
       more.style.gridTemplateColumns = "repeat(4, minmax(0,1fr))";
       more.hidden = true;
       const editor = doc.createElement("div");
+      editor.className = "gl-sel-editor";
       editor.hidden = true;
       const tags: HTMLInputElement = doc.createElement("input");
       tags.placeholder = "标签，逗号分隔";
       const note = doc.createElement("input");
       note.placeholder = "评论（可选）";
       for (const input of [tags, note]) {
-        input.style.cssText = "box-sizing:border-box;width:100%;margin-block:2px";
+        input.className = "gl-sel-input";
         input.setAttribute("aria-label", input.placeholder);
       }
       const colors = readingColors(settings.readingColors);
       const palette: HTMLElement = doc.createElement("div");
-      palette.style.cssText = "display:flex;gap:4px;margin:4px 0";
+      palette.className = "gl-sel-palette";
+      palette.setAttribute("role", "group");
+      palette.setAttribute("aria-label", "批注颜色");
       let color = colors["purple"];
       for (const [key, role] of Object.entries(colorRoles)) {
         const swatch = makeBtn("", role, () => {
           color = colors[key];
           for (const b of Array.from(palette.children)) {
-            b.textContent = b === swatch ? "✓" : "";
             b.setAttribute("aria-pressed", String(b === swatch));
           }
         });
+        swatch.className = "gl-sel-swatch";
         swatch.setAttribute("aria-label", role);
         swatch.setAttribute("aria-pressed", String(key === "purple"));
-        swatch.style.cssText = "flex:1;padding:0;color:#111;background:" + colors[key];
-        if (key === "purple") swatch.textContent = "✓";
+        swatch.style.backgroundColor = colors[key] ?? "";
         palette.append(swatch);
       }
       const saveRow = doc.createElement("div");
       saveRow.className = "gl-sel-grid";
       saveRow.style.gridTemplateColumns = "1fr 1fr";
-      const status = doc.createElement("span");
+      const status = doc.createElement("div");
+      status.className = "gl-sel-status";
+      status.setAttribute("role", "status");
       let saving = false;
+      const report = (state: "saving" | "saved" | "error", text: string) => {
+        saving = state === "saving";
+        status.dataset["state"] = state;
+        status.textContent = text;
+        // 不用 disabled：按钮失焦后 Escape 与重试都会断开。
+        for (const b of Array.from(saveRow.children))
+          b.setAttribute("aria-disabled", String(saving));
+      };
       for (const type of ["highlight", "underline"] as const) {
         saveRow.append(
           makeBtn(type === "highlight" ? "高亮" : "下划线", "保存到 Zotero", async () => {
             if (saving) return;
-            saving = true;
+            report("saving", "正在保存…");
             try {
               const att = Zotero.Items.get(reader.itemID);
               if (!att) throw new Error("原附件不存在或已被删除");
               const names = buildOrthogonalTags({ extra: tags.value.split(/[,，]/) });
               await saveSelectionAsHighlight(att, sel, note.value, color, { type, tags: names });
-              status.textContent = "✓ 已保存";
+              report("saved", "✓ 已保存");
               saveRow.remove();
             } catch (e) {
-              status.textContent = String(e);
-              saving = false;
+              report("error", `保存失败：${errorMessage(e)}`);
             }
           }),
         );
       }
       const suggestions = doc.createElement("div");
+      suggestions.className = "gl-sel-tags";
       editor.append(palette, tags, suggestions, note, saveRow, status);
       const toggleEditor = () => {
         editor.hidden = !editor.hidden;
@@ -211,15 +313,15 @@ export function registerReaderHooks(host: ReaderHookHost): void {
           }
         }
         for (const name of [...names].slice(0, 6)) {
-          suggestions.append(
-            makeBtn(name, "添加已有标签", () => {
-              const current = tags.value
-                .split(/[,，]/)
-                .map((t) => t.trim())
-                .filter(Boolean);
-              tags.value = [...new Set([...current, name])].join(", ");
-            }),
-          );
+          const pill = makeBtn(name, `添加已有标签：${name}`, () => {
+            const current = tags.value
+              .split(/[,，]/)
+              .map((t) => t.trim())
+              .filter(Boolean);
+            tags.value = [...new Set([...current, name])].join(", ");
+          });
+          pill.className = "gl-sel-tag";
+          suggestions.append(pill);
         }
       };
       let annotate: HTMLButtonElement;

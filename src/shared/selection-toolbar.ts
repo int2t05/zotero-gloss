@@ -5,7 +5,7 @@ export const TOOLBAR_STYLE = `
   --gl-toolbar-radius: var(--gl-r-sm, 6px);
   --gl-toolbar-gap: 4px;
   --gl-toolbar-padding: 6px;
-  --gl-toolbar-hover: var(--fill-quaternary, rgba(127, 127, 127, 0.16));
+  --gl-toolbar-hover: var(--fill-quarternary, rgba(127, 127, 127, 0.16));
 `;
 
 export interface QuickAction {
