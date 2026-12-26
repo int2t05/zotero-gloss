@@ -2,7 +2,7 @@
  * Chat sessions: each session wraps an engine bound to one paper, persists its
  * transcript to SQLite and exposes snapshots to the UI.
  */
-import type { AgentEvent } from "@earendil-works/pi-agent-core";
+import type { AgentEvent, AgentMessage } from "@earendil-works/pi-agent-core";
 import { EngineSession } from "../runtime/agents/engine-session";
 import {
   extractEngineSnapshot,
@@ -19,12 +19,12 @@ import { buildSystemPrompt } from "../prompts";
 import * as store from "./store";
 import { buildTools, localTools, type ToolContext } from "../integrations";
 import { visionModelId } from "../pdf/vision";
-import type { ImageContent } from "@earendil-works/pi-ai";
+import type { ImageContent, TextContent } from "@earendil-works/pi-ai";
 
 export interface SessionSnapshot {
   meta: store.SessionMeta;
-  messages: any[];
-  streaming: any | null;
+  messages: AgentMessage[];
+  streaming: AgentMessage | null;
   isStreaming: boolean;
   pendingTools: string[];
   /** Tools currently executing (for the live activity bar). */
@@ -44,7 +44,7 @@ export interface SessionSnapshot {
 export interface ActiveTool {
   id: string;
   name: string;
-  args: any;
+  args: unknown;
   startedAt: number;
 }
 
@@ -54,12 +54,12 @@ function clone<T>(x: T): T {
   return x == null ? x : JSON.parse(JSON.stringify(x));
 }
 
-function userText(m: any): string {
+function userText(m: AgentMessage | undefined): string {
   if (!m) return "";
   if (typeof m.content === "string") return m.content;
   return (m.content || [])
-    .filter((c: any) => c.type === "text")
-    .map((c: any) => c.text)
+    .filter((c): c is TextContent => c.type === "text")
+    .map((c) => c.text)
     .join("\n");
 }
 
@@ -95,11 +95,11 @@ export class SessionRuntime {
   private readonly ref: PaperRef;
   meta: store.SessionMeta;
   private persisted: number;
-  private committed: any[] = [];
+  private committed: AgentMessage[] = [];
   private version = 0;
-  private emitTimer: any = null;
+  private emitTimer: ReturnType<typeof setTimeout> | undefined;
   private persistChain: Promise<void> = Promise.resolve();
-  private titleTimer: any = null;
+  private titleTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly memory: MemoryDistiller;
   private turnModel = "";
   private turnQuestion = "";
@@ -116,7 +116,7 @@ export class SessionRuntime {
 
   constructor(
     meta: store.SessionMeta,
-    messages: any[],
+    messages: AgentMessage[],
     private readonly getContext: SessionContextGetter = () => Zotero.Gloss?.context.get() ?? null,
   ) {
     this.meta = meta;
@@ -164,7 +164,7 @@ export class SessionRuntime {
   }
 
   /** 过滤系统消息（加载时会按当前配置重建）。 */
-  private visibleMessages(): any[] {
+  private visibleMessages(): AgentMessage[] {
     return filterVisibleMessages(this.agent.state.messages);
   }
 
@@ -245,7 +245,7 @@ export class SessionRuntime {
   private scheduleEmit(): void {
     if (this.disposed || this.emitTimer) return;
     this.emitTimer = setTimeout(() => {
-      this.emitTimer = null;
+      this.emitTimer = undefined;
       this.changes.emit(this.snapshot());
     }, 40);
   }
@@ -253,10 +253,12 @@ export class SessionRuntime {
   snapshot(): SessionSnapshot {
     const st = this.agent.state;
     const snap = extractEngineSnapshot(st);
+    const streaming: AgentMessage | null =
+      snap.hasStreamingMessage && st.streamingMessage ? clone(st.streamingMessage) : null;
     return {
       meta: { ...this.meta },
       messages: this.committed,
-      streaming: snap.hasStreamingMessage ? clone(st.streamingMessage) : null,
+      streaming,
       isStreaming: snap.isStreaming,
       pendingTools: snap.pendingTools,
       activeTools: [...this.activeTools.values()],
@@ -393,7 +395,7 @@ export class SessionRuntime {
     this.turnQuestion = this.lastUser = userText(
       [...msgs].reverse().find((m) => m.role === "user"),
     );
-    const last = msgs[msgs.length - 1] as any;
+    const last = msgs[msgs.length - 1];
     if (
       last?.role === "assistant" &&
       (last.stopReason === "error" || last.stopReason === "aborted")
@@ -441,10 +443,10 @@ export class SessionRuntime {
       if (await store.isTitleLocked(this.meta.id)) return;
       if (ctrl.signal.aborted || this.disposed || this.isStreaming) return;
       const msgs = this.visibleMessages().filter(
-        (m: any) => m.role === "user" || m.role === "assistant",
+        (m) => m.role === "user" || m.role === "assistant",
       );
       const transcript = msgs
-        .map((m: any) => `${m.role === "user" ? "User" : "Assistant"}: ${userText(m)}`)
+        .map((m) => `${m.role === "user" ? "User" : "Assistant"}: ${userText(m)}`)
         .filter((s) => s.length > 12)
         .join("\n\n");
       if (transcript.length < 40) return;

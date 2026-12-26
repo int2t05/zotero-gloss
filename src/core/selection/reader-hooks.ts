@@ -65,24 +65,26 @@ function ensureSelectionPopupStyle(doc: Document): void {
 export interface ReaderHookHost {
   pluginID: string;
   runQuickAction(
-    reader: any,
+    reader: ZoteroReader,
     action: QuickAction | "ask" | "quote",
     sel: Selection,
     anchor: DOMRect | null,
   ): void;
   togglePanel(): void;
   toggleOutline(): void;
-  startRegionAsk(reader: any): void;
-  askImageAnnotation(reader: any, key: string): void;
+  startRegionAsk(reader: ZoteroReader): void;
+  askImageAnnotation(reader: ZoteroReader, key: string): void;
 }
 
-function anchorRect(reader: any, el: Element): DOMRect | null {
+function anchorRect(reader: ZoteroReader, el: Element): DOMRect | null {
   try {
     const r = el.getBoundingClientRect();
-    const iframe = reader._iframe as Element | undefined;
+    const iframe = reader._iframe;
     if (!iframe) return null;
+    const win = Zotero.getMainWindow();
+    if (!win) return null;
     const f = iframe.getBoundingClientRect();
-    return new (Zotero.getMainWindow().DOMRect)(f.left + r.left, f.top + r.top, r.width, r.height);
+    return new win.DOMRect(f.left + r.left, f.top + r.top, r.width, r.height);
   } catch {
     return null;
   }
@@ -91,11 +93,14 @@ function anchorRect(reader: any, el: Element): DOMRect | null {
 export function registerReaderHooks(host: ReaderHookHost): void {
   Zotero.Reader.registerEventListener(
     "renderTextSelectionPopup",
-    (event: any) => {
+    (event: ZoteroReaderEventParams) => {
       const { reader, doc, params, append } = event;
+      if (!params?.annotation || !append) return;
       let sel: Selection;
       try {
-        const a = waive(params.annotation);
+        const a = waive<NonNullable<NonNullable<ZoteroReaderEventParams["params"]>["annotation"]>>(
+          params.annotation,
+        );
         sel = JSON.parse(
           JSON.stringify({
             text: a.text,
@@ -103,7 +108,7 @@ export function registerReaderHooks(host: ReaderHookHost): void {
             sortIndex: a.sortIndex,
             pageLabel: a.pageLabel,
           }),
-        );
+        ) as Selection;
       } catch {
         return;
       }
@@ -180,14 +185,10 @@ export function registerReaderHooks(host: ReaderHookHost): void {
             if (saving) return;
             saving = true;
             try {
+              const att = Zotero.Items.get(reader.itemID);
+              if (!att) throw new Error("原附件不存在或已被删除");
               const names = buildOrthogonalTags({ extra: tags.value.split(/[,，]/) });
-              await saveSelectionAsHighlight(
-                Zotero.Items.get(reader.itemID),
-                sel,
-                note.value,
-                color,
-                { type, tags: names },
-              );
+              await saveSelectionAsHighlight(att, sel, note.value, color, { type, tags: names });
               status.textContent = "✓ 已保存";
               saveRow.remove();
             } catch (e) {
@@ -204,8 +205,10 @@ export function registerReaderHooks(host: ReaderHookHost): void {
         if (editor.hidden || suggestions.childElementCount) return;
         const attachment = Zotero.Items.get(reader.itemID);
         const names = new Set<string>();
-        for (const item of attachment?.getAnnotations?.() || []) {
-          for (const tag of item.getTags()) names.add(tag.tag);
+        if (attachment) {
+          for (const item of attachment.getAnnotations?.() || []) {
+            for (const tag of item.getTags()) names.add(tag.tag);
+          }
         }
         for (const name of [...names].slice(0, 6)) {
           suggestions.append(
@@ -286,21 +289,24 @@ export function registerReaderHooks(host: ReaderHookHost): void {
 
   Zotero.Reader.registerEventListener(
     "renderToolbar",
-    (event: any) => {
-      event.append(buildToolbarButtons(event.doc, host, event.reader));
+    (event: ZoteroReaderEventParams) => {
+      event.append?.(buildToolbarButtons(event.doc, host, event.reader));
     },
     host.pluginID,
   );
 
   Zotero.Reader.registerEventListener(
     "createAnnotationContextMenu",
-    (event: any) => {
+    (event: ZoteroReaderEventParams) => {
       const { reader, params, append } = event;
-      const libraryID = Zotero.Items.get(reader.itemID)?.libraryID;
-      const keys: string[] = Array.from(params.ids || []);
-      const imageKey = keys.find(
-        (k) => Zotero.Items.getByLibraryAndKey(libraryID, k)?.annotationType === "image",
-      );
+      const item = Zotero.Items.get(reader.itemID);
+      if (!item || !append) return;
+      const libraryID = item.libraryID;
+      const keys: string[] = Array.from(params?.ids || []);
+      const imageKey = keys.find((k) => {
+        const ann = Zotero.Items.getByLibraryAndKey(libraryID, k);
+        return ann ? ann.annotationType === "image" : false;
+      });
       if (!imageKey) return;
       append({
         label: `${BRAND_ZH} · 问 AI（这张图）`,
@@ -313,7 +319,11 @@ export function registerReaderHooks(host: ReaderHookHost): void {
 
 const TOOLBAR_CLASS = "gloss-toolbar";
 
-function buildToolbarButtons(doc: any, host: ReaderHookHost, _reader: any): any {
+function buildToolbarButtons(
+  doc: Document,
+  host: ReaderHookHost,
+  _reader: ZoteroReader,
+): HTMLElement {
   const wrap = doc.createElement("div");
   wrap.className = TOOLBAR_CLASS;
   wrap.style.cssText = "display:flex;align-items:center;gap:2px";
@@ -335,8 +345,8 @@ function buildToolbarButtons(doc: any, host: ReaderHookHost, _reader: any): any 
   return wrap;
 }
 
-function readerDocs(): { reader: any; doc: any }[] {
-  const out: { reader: any; doc: any }[] = [];
+function readerDocs(): { reader: ZoteroReader; doc: Document }[] {
+  const out: { reader: ZoteroReader; doc: Document }[] = [];
   for (const reader of Zotero.Reader._readers || []) {
     try {
       const doc = reader._iframeWindow?.document;
@@ -369,7 +379,7 @@ export function removeToolbarFromReaders(): void {
   for (const { doc } of readerDocs()) {
     doc.getElementById(SEL_POPUP_STYLE_ID)?.remove();
     for (const popup of doc.querySelectorAll(".gl-sel-wrap")) popup.remove();
-    for (const el of Array.from(doc.querySelectorAll(`.${TOOLBAR_CLASS}`)) as any[]) {
+    for (const el of Array.from(doc.querySelectorAll(`.${TOOLBAR_CLASS}`))) {
       const section = el.parentElement;
       el.remove();
       if (section?.classList?.contains("section") && !section.childElementCount) section.remove();

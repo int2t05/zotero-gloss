@@ -1,43 +1,40 @@
-# Module boundaries, read-only Outline, and retirement of overlapping layers
+# Module boundaries and read-only Outline
 
-Gloss separates its codebase into two foundations (`platform`, `runtime`) and focused business modules (`pdf`, `outline`, `annotation`, `selection`, `sessions`, `memory`, `integrations`, `chat`, `settings`) with strict one-way dependencies. To eliminate cross-module coupling and brittle host hacks, Gloss retires SDT reading-mode enhancements, Outline-to-annotation batch import, Outline audit/reading cards, right-docked/floating Outline positioning, automatic session conclusion summaries, and direct annotation writes that bypass `annotation` guards.
+Gloss separates its codebase into two foundations (`platform`, `runtime`) and focused business modules (`pdf`, `outline`, `annotation`, `selection`, `sessions`, `memory`, `integrations`, `chat`, `settings`) with strict one-way dependencies, keeping Outline read-only in Zotero's native left sidebar and routing all Zotero annotation mutations through `annotation`.
 
-> Status: Accepted (implemented on refactor branch; pending PR merge).
+> Status: Implemented.
 
-## Target Boundaries
+## Scope
+
+This ADR defines the module ownership boundaries, dependency rules, and type-safety baseline across `src/`, `test/`, and `typings/`.
+
+## Module Boundaries
 
 - **Foundations**:
-  - `platform` (`src/core/platform` + `src/shared`): plugin lifecycle, `extensions.gloss.*` config, global context/events, SQLite connection and shared `kv` store (extracted from `store.ts`), Zotero reader lookup/page navigation (including `go_to_page`), shared icons/host UI shells, `GlossApi` contract, and single-source thinking-level definitions.
-  - `runtime` (`src/core/runtime`): model catalog/invocation, unified `EngineSession` (`pi` and local CLIs), and the **inbound** local MCP bridge (`bridge.ts` / `protocol.ts`) exposed solely to CLI agents.
+  - `platform` (`src/core/platform` + `src/shared`): plugin lifecycle, `extensions.gloss.*` configuration, global context and events, SQLite connection and shared `kv` store, Zotero reader lookup and page navigation (including `go_to_page`), shared icons and host UI shells, the runtime-free `GlossApi` contract, and single-source thinking-level definitions.
+  - `runtime` (`src/core/runtime`): model catalog and invocation, unified `EngineSession` (`pi` and local CLIs), and the **inbound** local MCP bridge (`bridge.ts` and `protocol.ts`) exposed solely to CLI agents.
 - **Business Modules**:
-  - `pdf`: the sole channel for **raw PDF information** (text extraction, heading detection, in-paper search, optional MinerU parsing cache, page/region rendering). Excludes annotation reads, AI Outline, and session counts (`paper_overview` only returns raw PDF data).
-  - `outline`: strictly **read-only** AI structure tree and PDF underline overlay fixed in Zotero's native left sidebar (reinforcing ADR-0003). Retains only minimal navigation jump into Zotero's native reading mode.
-  - `annotation`: single entry point for reading, searching, creating, editing, soft-deleting, and auditing Zotero annotations (absorbs `getAnnotations`, `resolveAnnotation`, `get_annotations`, and `search_annotations`, plus `reading-colors` and `note-format` rules).
-  - `selection`: reader-side interactive entrypoints (selection toolbar, inline annotation editor, quick card, and **PDF-only** region capture) depending one-way on `annotation`, `sessions`, `pdf`, and `runtime`.
-  - `sessions`: chat session CRUD (`sessions`/`messages` tables only), runtime streaming orchestration, single empty-session reuse, automatic session titling, cross-paper session counting/search (Markdown export lives in `outline`; no cross-paper bulk delete). Calls `memory` one-way to trigger distillation.
-  - `memory`: isolated per-paper Markdown memory (`gloss/memory/<itemKey>.md`), `memory_read`/`memory_write`, and background distillation (ADR-0011).
-  - `integrations`: thin tool registry (`buildTools`, duplicate-name rejection) plus three independent sub-domains: `library` (`library_search`), `web` (web/academic search + **outbound** HTTP/SSE MCP client `web-client.ts` with built-in fallback), and `local` (default-off allowlisted `pi` file/command tools).
-  - `chat`: chat sidebar UI, read-only `正文` tab and `批注` tab with inline comment editing and guarded soft-delete, and layered system-prompt assembly referencing module-owned rules.
-  - `settings`: thin settings shell organizing independent per-module section components into 6 user-facing groups without changing `extensions.gloss.*` keys.
-
-## Retirements
-
-- **SDT reading-mode enhancements**: `reading-role.ts`, `sdt-reading.ts`, `sdt-formulas.ts`, `sdt-lightbox.ts`, `sdt-nav-patch.ts`, `sdt-regions.ts`, `captureSdtRegion`, redundant SDT geometry, and `readingStyle`/`Size`/`Leading`/`Spacing`/`Width` settings. Rely on Zotero's native reading mode instead; keep only minimal Outline-to-reading-mode jump lookup.
-- **Outline-to-annotation import**: `outline-import.ts` is removed so `outline` performs zero Zotero annotation writes.
-- **Outline right-docking/floating mode**: `outlineSide`, `outlineX`, `outlineY` docking/drag code is removed; Outline stays fixed in the native left sidebar.
-- **Outline audit/reading cards**: `surveyAudit`, `readingList`, and `readingCheck` are removed from prompts, schemas, exports, and sidebar rendering (superseding that portion of ADR-0010; cached legacy fields are ignored without migration).
-- **Automatic session conclusion summaries**: `autoConclusion` and summary generation in `conclusion.ts` are retired (only automatic session titling remains); durable reading takeaways live solely in per-paper `Memory` (ADR-0011).
-- **Direct annotation mutations outside `annotation`**: `ReadingAccess` is split into `pdf` reads and `annotation` operations, eliminating direct `saveTx()` and permanent `erase()` calls that bypass ADR-0005 soft-delete and guards (changing permanent deletion behavior requires human review).
+  - `pdf` (`src/core/pdf`): sole channel for raw PDF content (text extraction, heading detection, in-paper search, optional MinerU parsing cache, page and region rendering). `paper_overview` returns only raw PDF data and excludes annotations, Outline, and session counts.
+  - `outline` (`src/core/outline`): strictly read-only AI structure tree and PDF underline overlay fixed in Zotero's native left sidebar (falling back to left docking when native sidebars are unavailable), with minimal structure-tree lookup for jumping into Zotero's native reading mode. Performs zero Zotero annotation writes and contains no audit or reading-check cards.
+  - `annotation` (`src/core/annotation`): single entry point for reading, searching, creating, editing, soft-deleting, and auditing Zotero annotations, enforcing ownership guards, five-color semantics, and orthogonal tag rules.
+  - `selection` (`src/core/selection`): reader-side interactive entrypoints (selection toolbar, inline annotation editor, quick card, and PDF-only region capture), depending one-way on `annotation`, `sessions` (type-only), `pdf`, and `runtime`.
+  - `sessions` (`src/core/sessions`): `sessions` and `messages` SQLite tables, streaming runtime orchestration, single empty-session reuse, automatic session titling, and cross-paper session counting and search. Triggers `memory` distillation one-way; Outline Markdown export lives in `outline`.
+  - `memory` (`src/core/memory`): isolated per-paper Markdown memory (`gloss/memory/<itemKey>.md`; `gloss/memory/<libraryID>/<itemKey>.md` for group libraries), `memory_read` / `memory_write`, and background distillation (ADR-0011).
+  - `integrations` (`src/core/integrations`): thin tool registry (`buildTools` with duplicate-name rejection) across `library` (`library_search`), `web` (web/academic search and outbound HTTP/SSE MCP client `web-client.ts` with built-in fallback), and `local` (default-off allowlisted file/command tools).
+  - `chat` (`src/web/chat.tsx`, `src/web/reading.tsx`, `src/core/prompts`): chat sidebar UI, read-only `正文` tab, `批注` tab supporting inline comment editing and guarded soft-delete, and layered system-prompt assembly.
+  - `settings` (`src/web/settings.tsx`, `src/web/settings/`): thin settings shell grouping 10 independent per-module section components into 6 tabs over `extensions.gloss.*` preferences.
 
 ## Considered Options
 
-- **Keep SDT reading-mode enhancements as a separate module**: rejected because maintaining brittle DOM hacks against Zotero's evolving reflow reader carries high maintenance cost for limited gain.
-- **Keep `paper_overview` aggregating Outline, annotations, and sessions inside `pdf`**: rejected because mixing derived workspace state into the raw PDF channel blurs ownership and blocks clean module boundaries.
-- **Keep both `autoConclusion` summaries and per-paper `Memory`**: rejected because maintaining two overlapping distillation pipelines confuses users and duplicates LLM cost.
-- **Keep Selection and Annotation merged**: rejected because `annotation` is a strict data/safety core while `selection` is a reader UI orchestrator; splitting enforces a one-way `selection → annotation` dependency.
+- **Maintain custom enhancements over Zotero's reflow reading mode**: rejected because brittle DOM coupling against Zotero's evolving native reading mode adds maintenance cost for limited benefit; Gloss relies on Zotero's native reading mode and keeps only minimal Outline jump lookup.
+- **Allow Outline to write Zotero annotations, dock on the right/float, or generate audit/check cards**: rejected to keep Outline focused as a lightweight, read-only navigation aid anchored in the native left sidebar.
+- **Aggregate Outline, annotations, and sessions inside `pdf`**: rejected because mixing derived workspace state into the raw PDF channel blurs module ownership.
+- **Run automatic session conclusion summaries alongside per-paper `Memory`**: rejected to avoid duplicate distillation pipelines and redundant LLM cost; durable takeaways live solely in `Memory`.
+- **Keep `selection` and `annotation` merged or permit direct annotation writes outside `annotation`**: rejected because `annotation` is the safety boundary for ownership guards and soft-delete, while `selection` is a reader UI orchestrator.
 
 ## Consequences
 
-- `src/core` business modules must not depend on UI modules, and cross-module tool descriptions stay co-located with their owning modules rather than centralized in a shared descriptions file.
-- `docs/architecture.md` tracks the current layout alongside a link to this ADR.
-- `GLOSSARY.md` reflects the simplified read-only `Outline` definition; ADR-0010 notes the superseded Outline cards and import behavior.
+- `src/core` business modules do not depend on UI modules, `outline` performs zero Zotero annotation writes, and tool descriptions stay co-located with their owning modules.
+- All annotation creation, comment edits, and soft-deletes pass through `annotation` guards without bypassing them with direct `saveTx()` or permanent `erase()` calls.
+- TypeScript strict mode, Biome (`noExplicitAny: "error"`), and `scripts/check-standards.mjs` keep `src/`, `test/`, and `typings/` at zero explicit `any`.
+- `docs/architecture.md` and `GLOSSARY.md` document these boundaries as the current baseline.

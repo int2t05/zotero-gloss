@@ -5,7 +5,7 @@ import { makeSvgEl } from "./outline-svg";
 import { cutHoles } from "./dom-helpers";
 import { rectSig } from "./geometry-helpers";
 import type { ReaderViewAdapter } from "./reader-view";
-import type { Box, Guide, MarkItem, Mode } from "./types";
+import type { Box, Guide, MarkItem, Mode, OutlineReader, OutlineSdtView } from "./types";
 
 let nextOverlaySeq = 0;
 
@@ -19,7 +19,7 @@ export interface MarksSummary {
 
 export interface OverlayCallbacks {
   getMode(): Mode;
-  getCurrentReader(): any;
+  getCurrentReader(): OutlineReader | null;
 }
 
 interface MarksLayer {
@@ -32,7 +32,7 @@ interface MarksLayer {
 
 export class OutlineOverlay {
   readonly guideSvg: SVGSVGElement;
-  private win: any;
+  private win: Window;
   private doc: Document;
   private root: HTMLElement;
   private view: ReaderViewAdapter;
@@ -46,7 +46,7 @@ export class OutlineOverlay {
   private holeSig = "";
 
   constructor(
-    win: any,
+    win: Window,
     doc: Document,
     root: HTMLElement,
     view: ReaderViewAdapter,
@@ -76,10 +76,15 @@ export class OutlineOverlay {
   /**
    * 检测阅读器弹窗矩形变化并在需要挖洞的覆盖层元素上同步 clip-path。
    */
-  updatePopups(reader: any, readerDoc: Document | null, mode: Mode, holeEls: HTMLElement[]): void {
+  updatePopups(
+    reader: OutlineReader | null,
+    readerDoc: Document | null,
+    mode: Mode,
+    holeEls: HTMLElement[],
+  ): void {
     const boxes: Box[] = [];
     try {
-      const frame = reader?._iframe as Element | undefined;
+      const frame = reader?._iframe;
       if (readerDoc && frame && mode !== "none") {
         const R = frame.getBoundingClientRect();
         for (const p of Array.from(
@@ -138,7 +143,7 @@ export class OutlineOverlay {
    */
   async buildMarks(
     key: string,
-    reader: any,
+    reader: OutlineReader,
     o: PaperOutline,
     getChipEls: (nodeId: string) => NodeListOf<Element> | undefined,
     onSummary: (summary: MarksSummary) => void,
@@ -149,7 +154,7 @@ export class OutlineOverlay {
     let exact = 0;
     let ambiguous = 0;
     let fallback = 0;
-    const sdt = getSdtView(reader);
+    const sdt = getSdtView(reader) as OutlineSdtView | null;
     for (const f of flattenOutline(o)) {
       const chips = getChipEls(f.node.id);
       for (const [index, a] of f.node.anchors.entries()) {
@@ -257,7 +262,7 @@ export class OutlineOverlay {
   }
 
   /** 跳转时短暂加深重点句下划线，渐隐后停止跟踪视图。 */
-  showGuide(reader: any, region: AnchorRegion): void {
+  showGuide(reader: OutlineReader, region: AnchorRegion): void {
     this.cancelGuide();
     const { group, clip, holes } = this.createLayer(this.guideSvg, "guide");
     const lines: SVGElement[] = [];

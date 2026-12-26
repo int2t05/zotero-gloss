@@ -1,7 +1,7 @@
 /** Tiny event bus. Listeners may live in chrome iframes that get unloaded, so failures unsubscribe them. */
-export type Listener<T = any> = (data: T) => void;
+export type Listener<T = unknown> = (data: T) => void;
 
-export class Emitter<T = any> {
+export class Emitter<T = unknown> {
   private listeners = new Set<Listener<T>>();
 
   on(fn: Listener<T>): () => void {
@@ -13,9 +13,13 @@ export class Emitter<T = any> {
     for (const fn of [...this.listeners]) {
       try {
         fn(data);
-      } catch (e: any) {
+      } catch (e: unknown) {
         // "can't access dead object" when the subscriber's window is gone
-        if (/dead object/i.test(String(e?.message))) this.listeners.delete(fn);
+        const msg =
+          typeof e === "object" && e !== null && "message" in e
+            ? String((e as { message?: unknown }).message)
+            : "";
+        if (/dead object/i.test(msg)) this.listeners.delete(fn);
         else Zotero.logError(e);
       }
     }
@@ -32,7 +36,7 @@ export class Emitter<T = any> {
 
 export interface GlobalEvent {
   type: string;
-  [k: string]: any;
+  [k: string]: unknown;
 }
 
 /** App-wide events (annotation created, session list changed, settings changed…). */

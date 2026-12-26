@@ -17,7 +17,7 @@ interface PdfAttachment {
   key: string;
   deleted?: boolean;
   isPDFAttachment(): boolean;
-  getFilePathAsync(): Promise<string | false>;
+  getFilePathAsync(): Promise<string | false | null>;
 }
 
 async function identify(att: PdfAttachment) {

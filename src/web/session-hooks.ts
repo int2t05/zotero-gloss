@@ -1,17 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
+import type { PaperRef } from "../core/pdf/paper";
+import type { Settings } from "../core/platform/config";
+import type { GlobalEvent } from "../core/platform/events";
+import type { ModelInfo } from "../core/runtime/llm";
+import type { ActiveTool, SessionRuntime, SessionSnapshot } from "../core/sessions/sessions";
+import type { SessionMeta } from "../core/sessions/store";
 import { clone, getApi, subscribe } from "./api";
+import type { TranscriptMessage } from "./components/tool-meta";
 
 const api = getApi();
 
 // ---------------------------------------------------------------- hooks
 
 export interface Snap {
-  meta: any;
-  messages: any[];
-  streaming: any | null;
+  meta: SessionMeta;
+  messages: TranscriptMessage[];
+  streaming: TranscriptMessage | null;
   isStreaming: boolean;
   pendingTools: string[];
-  activeTools: any[];
+  activeTools: ActiveTool[];
   runStartedAt: number | null;
   runToolCount: number;
   streamDeltas: number;
@@ -22,9 +29,12 @@ export interface Snap {
 }
 
 /** Subscribe to a session runtime; messages are cloned only when the committed version changes. */
-export function useSession(sessionId: string | null): { snap: Snap | null; runtime: any } {
+export function useSession(sessionId: string | null): {
+  snap: Snap | null;
+  runtime: SessionRuntime | null;
+} {
   const [snap, setSnap] = useState<Snap | null>(null);
-  const [runtime, setRuntime] = useState<any>(null);
+  const [runtime, setRuntime] = useState<SessionRuntime | null>(null);
   useEffect(() => {
     setSnap(null);
     setRuntime(null);
@@ -32,8 +42,8 @@ export function useSession(sessionId: string | null): { snap: Snap | null; runti
     let cancelled = false;
     let off: (() => void) | null = null;
     let lastVersion = -1;
-    let lastMessages: any[] = [];
-    const apply = (s: any) => {
+    let lastMessages: TranscriptMessage[] = [];
+    const apply = (s: SessionSnapshot) => {
       if (cancelled) return;
       if (s.version !== lastVersion) {
         lastVersion = s.version;
@@ -57,13 +67,13 @@ export function useSession(sessionId: string | null): { snap: Snap | null; runti
     };
     api.sessions
       .open(sessionId)
-      .then((rt: any) => {
+      .then((rt) => {
         if (cancelled) return;
         setRuntime(rt);
         apply(rt.snapshot());
         off = subscribe(rt.changes, apply);
       })
-      .catch((e: any) => console.error(e));
+      .catch((e: unknown) => console.error(e));
     return () => {
       cancelled = true;
       off?.();
@@ -72,10 +82,10 @@ export function useSession(sessionId: string | null): { snap: Snap | null; runti
   return snap?.meta.id === sessionId ? { snap, runtime } : { snap: null, runtime: null };
 }
 
-export function useGlobalEvents(fn: (e: any) => void) {
+export function useGlobalEvents(fn: (e: GlobalEvent) => void) {
   const ref = useRef(fn);
   ref.current = fn;
-  useEffect(() => subscribe(api.events, (e: any) => ref.current(clone(e))), []);
+  useEffect(() => subscribe(api.events, (e) => ref.current(clone(e))), []);
 }
 
 export interface AnnotationEventFeedback {
@@ -114,8 +124,8 @@ export function resolveAnnotationEvent(
 }
 
 export function useSettings() {
-  const [settings, setSettings] = useState<any>(() => clone(api.getSettings()));
-  const [models, setModels] = useState<any[]>(() => clone(api.listModels()));
+  const [settings, setSettings] = useState<Settings>(() => clone(api.getSettings()));
+  const [models, setModels] = useState<ModelInfo[]>(() => clone(api.listModels()));
   useGlobalEvents((e) => {
     if (e.type === "settings-changed") {
       setSettings(clone(api.getSettings()));
@@ -126,7 +136,7 @@ export function useSettings() {
 }
 
 /** Handle clicks on links inside rendered markdown. */
-export function useLinkHandler(paperRef: () => any) {
+export function useLinkHandler(paperRef: () => PaperRef | null | undefined) {
   const fnRef = useRef(paperRef);
   fnRef.current = paperRef;
   return useCallback((e: MouseEvent) => {

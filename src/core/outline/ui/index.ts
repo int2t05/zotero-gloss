@@ -32,7 +32,7 @@ import {
 import { OutlineOverlay, type MarksSummary } from "./overlay";
 import { ReaderViewAdapter } from "./reader-view";
 import { OutlineTreeView } from "./tree-view";
-import { MAX_W, MIN_PDF_W, MIN_W, type Mode } from "./types";
+import { MAX_W, MIN_PDF_W, MIN_W, type Mode, type OutlineReader } from "./types";
 
 /** 随目标 Document 生命周期整体创建/销毁的侧栏 DOM 壳状态，避免跨 docgroup 手工逐字段清空。 */
 interface DocShell {
@@ -47,7 +47,7 @@ interface DocShell {
 }
 
 export class OutlineGutter {
-  private win: any;
+  private win: Window;
   private doc: Document;
   private root!: HTMLElement;
   private overlayGutter!: HTMLElement;
@@ -61,7 +61,7 @@ export class OutlineGutter {
   private nativeSidebar: NativeSidebarHost;
 
   private ctx: PaperContext | null = null;
-  private reader: any = null;
+  private reader: OutlineReader | null = null;
   private outline: PaperOutline | null = null;
   private mode: Mode = "none";
   private sidebarMounted = false;
@@ -78,14 +78,14 @@ export class OutlineGutter {
 
   private copyTimers = new Set<ReturnType<typeof setTimeout>>();
   private timer: ReturnType<typeof setInterval> | null = null;
-  private readerObs: { doc: any; mo: any } | null = null;
+  private readerObs: { doc: Document; mo: MutationObserver } | null = null;
   private popupRaf = 0;
   private viewerWin: Window | null = null;
   private resizeRaf = 0;
   private unsubs: (() => void)[] = [];
 
   constructor(
-    win: any,
+    win: Window,
     private service: OutlineService,
     context: ContextTracker,
   ) {
@@ -204,7 +204,7 @@ export class OutlineGutter {
   private gutterFrameOffset(): { x: number; y: number } {
     if (!this.sidebarMounted || !this.reader?._iframe) return { x: 0, y: 0 };
     try {
-      const r = (this.reader._iframe as Element).getBoundingClientRect();
+      const r = this.reader._iframe.getBoundingClientRect();
       return { x: r.left, y: r.top };
     } catch {
       return { x: 0, y: 0 };
@@ -330,14 +330,19 @@ export class OutlineGutter {
 
   // ------------------------------------------------------------------ 上下文与视图模式
 
-  private attach(ctx: PaperContext | null): void {
+  private attach(inputCtx: PaperContext | null): void {
     const reader =
-      ctx?.source === "reader" && ctx.attachmentID ? findReader(ctx.attachmentID) : null;
-    const isPdf = reader && (reader.type === "pdf" || reader._type === "pdf" || !reader.type);
+      inputCtx?.source === "reader" && inputCtx.attachmentID != null
+        ? (findReader(inputCtx.attachmentID) as OutlineReader | null)
+        : null;
+    const isPdf = !!(reader && (reader.type === "pdf" || reader._type === "pdf" || !reader.type));
     // 脉络和坐标跟随附件；保留对话和文献上下文的父条目引用。
-    const attachment = isPdf && ctx ? Zotero.Items.get(ctx.attachmentID) : null;
-    if (attachment && ctx)
-      ctx = { ...ctx, ref: { libraryID: attachment.libraryID, itemKey: attachment.key } };
+    const attachment =
+      isPdf && inputCtx?.attachmentID != null ? Zotero.Items.get(inputCtx.attachmentID) : null;
+    const ctx: PaperContext | null =
+      attachment && inputCtx
+        ? { ...inputCtx, ref: { libraryID: attachment.libraryID, itemKey: attachment.key } }
+        : inputCtx;
     const sameKey =
       reader === this.reader && ctx && this.ctx && paperKey(ctx.ref) === paperKey(this.ctx.ref);
     this.ctx = isPdf ? ctx : null;
@@ -466,8 +471,8 @@ export class OutlineGutter {
         mode = "docked";
       }
     }
-    this.view.releaseAll(mode === "docked" ? this.reader : undefined);
-    if (mode === "docked") this.view.reserve(this.reader, width);
+    this.view.releaseAll(mode === "docked" ? (this.reader ?? undefined) : undefined);
+    if (mode === "docked" && this.reader) this.view.reserve(this.reader, width);
     else if (this.reader) this.view.reserve(this.reader, 0);
     this.view.keepViewport(this.reader);
 
@@ -911,7 +916,7 @@ export class OutlineGutter {
   }
 
   private syncReaderObserver(): void {
-    let doc: any = null;
+    let doc: Document | null = null;
     try {
       doc = this.reader?._iframeWindow?.document || null;
     } catch {
@@ -919,7 +924,7 @@ export class OutlineGutter {
     }
     if (this.readerObs?.doc === doc) return;
     this.detachReaderObserver();
-    if (!doc?.body) {
+    if (!doc?.body || !doc.defaultView) {
       this.updatePopups();
       return;
     }
@@ -994,7 +999,7 @@ export class OutlineGutter {
       const ids = [...new Set(hits.map((it) => it.nodeId))];
       const nextId = ids[(ids.indexOf(this.activeId || "") + 1) % ids.length];
       const target = hits.find((item) => item.nodeId === nextId);
-      if (target) {
+      if (target && this.reader) {
         this.shell.treeView.reveal(target.nodeId);
         this.overlay.showGuide(this.reader, target.region);
         return;

@@ -3,18 +3,21 @@
  */
 import type { PdfChar } from "../pdf/text";
 
-export function waive<T = any>(x: any): T {
-  return x?.wrappedJSObject ? x.wrappedJSObject : x;
+export type ZoteroViewerWindow = Window & { PDFViewerApplication?: ZoteroPdfApp };
+
+export function waive<T>(x: T): T {
+  const wrapped = (x as { wrappedJSObject?: T } | null | undefined)?.wrappedJSObject;
+  return wrapped ? wrapped : x;
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-export function findReader(attachmentID: number): any {
-  return Zotero.Reader._readers.find((r: any) => r.itemID === attachmentID) || null;
+export function findReader(attachmentID: number): ZoteroReader | null {
+  return Zotero.Reader._readers.find((r) => r.itemID === attachmentID) || null;
 }
 
 /** Find or open (in background) a reader for the attachment. */
-export async function ensureReader(attachmentID: number): Promise<any> {
+export async function ensureReader(attachmentID: number): Promise<ZoteroReader> {
   let reader = findReader(attachmentID);
   if (!reader) {
     await Zotero.Reader.open(attachmentID, null, { openInBackground: true });
@@ -29,7 +32,9 @@ export async function ensureReader(attachmentID: number): Promise<any> {
 }
 
 /** 获取阅读器主视图（解包 Xray）。 */
-export function getPrimaryView(reader: any): any | null {
+export function getPrimaryView(
+  reader: ZoteroReader | null | undefined,
+): ZoteroReaderPrimaryView | null {
   try {
     return waive(waive(reader?._internalReader)?._primaryView) || null;
   } catch {
@@ -38,7 +43,9 @@ export function getPrimaryView(reader: any): any | null {
 }
 
 /** 获取阅读器主视图 iframe window（解包 Xray），用于跨上下文 cloneInto 与 canvas 操作。 */
-export function getViewerWindow(reader: any): any | null {
+export function getViewerWindow(
+  reader: ZoteroReader | null | undefined,
+): ZoteroViewerWindow | null {
   try {
     return waive(getPrimaryView(reader)?._iframeWindow) || null;
   } catch {
@@ -46,7 +53,7 @@ export function getViewerWindow(reader: any): any | null {
   }
 }
 
-export async function getPdfApp(reader: any): Promise<any> {
+export async function getPdfApp(reader: ZoteroReader): Promise<ZoteroPdfApp> {
   for (let i = 0; i < 150; i++) {
     try {
       const win = getViewerWindow(reader);
@@ -65,10 +72,10 @@ export interface PageData {
   viewBox: number[];
 }
 
-const pageDataCache = new WeakMap<any, Map<number, PageData>>();
-const pageDataInflight = new WeakMap<any, Map<number, Promise<PageData>>>();
+const pageDataCache = new WeakMap<ZoteroReader, Map<number, PageData>>();
+const pageDataInflight = new WeakMap<ZoteroReader, Map<number, Promise<PageData>>>();
 
-export async function getPageData(reader: any, pageIndex: number): Promise<PageData> {
+export async function getPageData(reader: ZoteroReader, pageIndex: number): Promise<PageData> {
   let cache = pageDataCache.get(reader);
   if (!cache) {
     cache = new Map();
@@ -87,6 +94,7 @@ export async function getPageData(reader: any, pageIndex: number): Promise<PageD
 
   const task = (async () => {
     const app = await getPdfApp(reader);
+    if (!app.pdfDocument) throw new Error("PDF 文档尚未加载完成（只支持 PDF 附件）");
     const doc = waive(app.pdfDocument);
     // pdf.js forwards the argument to its worker (structured clone), so it must
     // live in the viewer's compartment rather than ours.
@@ -98,7 +106,7 @@ export async function getPageData(reader: any, pageIndex: number): Promise<PageD
     );
     if (!data.viewBox) {
       const page = waive(await doc.getPage(pageIndex + 1));
-      data.viewBox = Array.from(page.view as number[]);
+      data.viewBox = Array.from(page.view);
     }
     cache.set(pageIndex, data);
     return data;
@@ -112,14 +120,16 @@ export async function getPageData(reader: any, pageIndex: number): Promise<PageD
   }
 }
 
-export async function getPageCount(reader: any): Promise<number> {
+export async function getPageCount(reader: ZoteroReader): Promise<number> {
   const app = await getPdfApp(reader);
+  if (!app.pdfDocument) throw new Error("PDF 文档尚未加载完成（只支持 PDF 附件）");
   return waive(app.pdfDocument).numPages;
 }
 
-export async function getPageLabel(reader: any, pageIndex: number): Promise<string> {
+export async function getPageLabel(reader: ZoteroReader, pageIndex: number): Promise<string> {
   try {
     const app = await getPdfApp(reader);
+    if (!app.pdfDocument) return String(pageIndex + 1);
     const labels = await waive(app.pdfDocument).getPageLabels();
     if (labels?.[pageIndex]) return String(labels[pageIndex]);
   } catch {
@@ -128,7 +138,7 @@ export async function getPageLabel(reader: any, pageIndex: number): Promise<stri
   return String(pageIndex + 1);
 }
 
-export function getSdtView(reader: any): any | null {
+export function getSdtView(reader: ZoteroReader | null | undefined): ZoteroReaderSdtView | null {
   try {
     const ir = waive(reader?._internalReader);
     const sdt = waive(ir?._primarySDTView);
@@ -140,33 +150,32 @@ export function getSdtView(reader: any): any | null {
   }
 }
 
-export function isReadingModeEnabled(reader: any): boolean {
+export function isReadingModeEnabled(reader: ZoteroReader | null | undefined): boolean {
   return !!getSdtView(reader);
 }
 
-export function getReadingModeButton(reader: any): HTMLElement | null {
+export function getReadingModeButton(reader: ZoteroReader | null | undefined): HTMLElement | null {
   try {
-    const btn = reader?._iframeWindow?.document?.getElementById(
-      "readingMode",
-    ) as HTMLElement | null;
-    return btn && (btn as any).isConnected ? btn : null;
+    const btn = reader?._iframeWindow?.document?.getElementById("readingMode") ?? null;
+    return btn?.isConnected ? btn : null;
   } catch {
     return null;
   }
 }
 
-export function toggleReadingMode(reader: any): boolean {
+export function toggleReadingMode(reader: ZoteroReader | null | undefined): boolean {
   const btn = getReadingModeButton(reader) as (HTMLElement & { disabled?: boolean }) | null;
   if (!btn || btn.disabled) return false;
   btn.click();
   return true;
 }
 
-export function getCurrentPageIndex(reader: any): number | null {
+export function getCurrentPageIndex(reader: ZoteroReader | null | undefined): number | null {
   const sdt = getSdtView(reader);
-  if (sdt && typeof sdt._getVisiblePageIndex === "function") {
+  const getVisible = sdt?.["_getVisiblePageIndex"];
+  if (typeof getVisible === "function") {
     try {
-      const idx = sdt._getVisiblePageIndex();
+      const idx = (getVisible as () => unknown).call(sdt);
       if (typeof idx === "number" && idx >= 0) return idx;
     } catch {
       // fall back to base PDF view
@@ -174,26 +183,31 @@ export function getCurrentPageIndex(reader: any): number | null {
   }
   try {
     const app = waive(getViewerWindow(reader)?.PDFViewerApplication);
-    return app.pdfViewer.currentPageNumber - 1;
+    const pageNum = app?.pdfViewer?.currentPageNumber;
+    return typeof pageNum === "number" ? pageNum - 1 : null;
   } catch {
     return null;
   }
 }
 
-export async function navigateToPage(reader: any, pageIndex: number): Promise<void> {
+export async function navigateToPage(reader: ZoteroReader, pageIndex: number): Promise<void> {
   const sdt = getSdtView(reader);
-  if (sdt && typeof sdt.navigate === "function") {
+  const navigate = sdt?.["navigate"];
+  if (typeof navigate === "function") {
     const irWin = waive(reader._iframeWindow);
-    sdt.navigate(Components.utils.cloneInto({ pageIndex }, irWin));
+    (navigate as (position: unknown) => void).call(
+      sdt,
+      Components.utils.cloneInto({ pageIndex }, irWin ?? null),
+    );
     return;
   }
   const app = await getPdfApp(reader);
-  app.pdfViewer.currentPageNumber = pageIndex + 1;
+  if (app.pdfViewer) app.pdfViewer.currentPageNumber = pageIndex + 1;
 }
 
-export function selectReaderTab(reader: any): void {
+export function selectReaderTab(reader: ZoteroReader): void {
   try {
-    if (reader.tabID) Zotero.getMainWindow()?.Zotero_Tabs.select(reader.tabID);
+    if (reader.tabID) Zotero.getMainWindow()?.Zotero_Tabs?.select(reader.tabID);
   } catch {
     // ignore
   }

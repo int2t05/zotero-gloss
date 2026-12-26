@@ -43,15 +43,40 @@ export function fractionToRect(
   return [x1, y2 - h * H, x1 + w * W, y2];
 }
 
-export async function getPageView(reader: any, pageIndex: number): Promise<number[]> {
+interface RenderViewport {
+  width: number;
+  height: number;
+  transform?: number[];
+  convertToViewportRectangle(rect: number[]): number[];
+}
+
+interface RenderPdfPage extends ZoteroPdfPage {
+  getViewport(params: {
+    scale: number;
+    rotation?: number;
+    offsetX?: number;
+    offsetY?: number;
+  }): RenderViewport;
+  render(params: { canvasContext: CanvasRenderingContext2D; viewport: RenderViewport }): {
+    promise: Promise<void>;
+  };
+}
+
+interface RenderCanvasContext extends CanvasRenderingContext2D {
+  skipBlender?: boolean;
+}
+
+export async function getPageView(reader: ZoteroReader, pageIndex: number): Promise<number[]> {
   const app = await getPdfApp(reader);
-  const page = waive(await waive(app.pdfDocument).getPage(pageIndex + 1));
-  return Array.from(page.view as number[]);
+  const doc = waive<ZoteroPdfDocument | undefined>(app.pdfDocument);
+  if (!doc) throw new Error("PDF 文档尚未加载完成");
+  const page = waive<ZoteroPdfPage>(await doc.getPage(pageIndex + 1));
+  return Array.from(page.view);
 }
 
 /** Render a page (or a rect of it) to PNG/JPEG. Longest side ≤ maxSide px. */
 export async function renderRegion(
-  reader: any,
+  reader: ZoteroReader,
   pageIndex: number,
   rect?: number[] | null,
   maxSide = 1600,
@@ -60,11 +85,12 @@ export async function renderRegion(
   const app = await getPdfApp(reader);
   const win = getViewerWindow(reader);
   if (!win) throw new Error("无法访问 PDF 视图窗口");
-  const doc = waive(app.pdfDocument);
+  const doc = waive<ZoteroPdfDocument | undefined>(app.pdfDocument);
+  if (!doc) throw new Error("PDF 文档尚未加载完成");
   if (pageIndex < 0 || pageIndex >= doc.numPages)
     throw new Error(`页码超出范围（共 ${doc.numPages} 页）`);
-  const page = waive(await doc.getPage(pageIndex + 1));
-  const view = Array.from(page.view as number[]);
+  const page = waive(await doc.getPage(pageIndex + 1)) as RenderPdfPage;
+  const view = Array.from(page.view);
   const rawRect = rect ? normalizeRect(rect) : normalizeRect(view);
   const viewRect = normalizeRect(view);
   const r: [number, number, number, number] = [
@@ -78,25 +104,32 @@ export async function renderRegion(
   if (wPt < 2 || hPt < 2) throw new Error("区域太小");
   const scale = Math.max(1, Math.min(4, maxSide / Math.max(wPt, hPt)));
 
-  const full = waive(page.getViewport(Cu.cloneInto({ scale }, win)));
-  const vr = Array.from(full.convertToViewportRectangle(Cu.cloneInto(r, win)) as number[]);
+  const full = waive<RenderViewport>(page.getViewport(Cu.cloneInto({ scale }, win)));
+  const vr = Array.from(full.convertToViewportRectangle(Cu.cloneInto(r, win)));
   const [vx1, vy1, vx2, vy2] = normalizeRect(vr);
-  const viewport = waive(
+  const viewport = waive<RenderViewport>(
     page.getViewport(Cu.cloneInto({ scale, offsetX: -vx1, offsetY: -vy1 }, win)),
   );
   const width = Math.max(1, Math.round(vx2 - vx1));
   const height = Math.max(1, Math.round(vy2 - vy1));
-  const canvas = waive(win.document.createElement("canvas"));
+  const canvas = waive<HTMLCanvasElement>(win.document.createElement("canvas"));
   canvas.width = width;
   canvas.height = height;
-  const ctx = canvas.getContext("2d", Cu.cloneInto({ alpha: false }, win));
+  const ctx = canvas.getContext(
+    "2d",
+    Cu.cloneInto({ alpha: false }, win),
+  ) as RenderCanvasContext | null;
+  if (!ctx) throw new Error("无法创建 PDF 渲染画布");
   ctx.skipBlender = true; // Zotero's pdf.js would otherwise apply the reader's (dark) theme
   ctx.fillStyle = "#ffffff";
   ctx.fillRect(0, 0, width, height);
-  const renderContext = waive(Cu.cloneInto({}, win));
+  const renderContext = waive(Cu.cloneInto({}, win)) as {
+    canvasContext: CanvasRenderingContext2D;
+    viewport: RenderViewport;
+  };
   renderContext.canvasContext = ctx;
   renderContext.viewport = viewport;
-  await waive(page.render(renderContext)).promise;
+  await waive<{ promise: Promise<void> }>(page.render(renderContext)).promise;
 
   const mimeType = width * height > 1_200_000 ? "image/jpeg" : "image/png";
   const dataUrl: string = canvas.toDataURL(mimeType, 0.9);
@@ -117,8 +150,10 @@ export function toImageContent(img: { data: string; mimeType: string }): ImageCo
   return { type: "image", data: img.data, mimeType: img.mimeType };
 }
 
-export function modelSupportsImages(model: any): boolean {
-  return Array.isArray(model?.input) && model.input.includes("image");
+export function modelSupportsImages(model: unknown): boolean {
+  if (!model || typeof model !== "object" || !("input" in model)) return false;
+  const input = (model as { input?: unknown }).input;
+  return Array.isArray(input) && input.includes("image");
 }
 
 function isModelConfigured(

@@ -115,7 +115,7 @@ export function Composer({
           title="Enter 发送 · Shift+Enter 换行"
           onInput={(e) => setText((e.target as HTMLTextAreaElement).value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey && !(e as any).isComposing) {
+            if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
               e.preventDefault();
               send();
             }

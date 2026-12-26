@@ -33,7 +33,7 @@ export function libraryTools(ctx: ToolContext): Tool[] {
       s.addCondition("deleted", "false");
       const ids: number[] = await s.search();
       const seen = new Set<number>();
-      const items: any[] = [];
+      const items: ZoteroItem[] = [];
       for (const it of Zotero.Items.get(ids)) {
         const top = topLevelItem(it);
         if (!top || top.isNote() || top.isAnnotation?.() || seen.has(top.id)) continue;

@@ -161,15 +161,17 @@ export async function listWorkspaces(): Promise<WorkspaceInfo[]> {
   for (const dir of await IOUtils.getChildren(root)) {
     const name = PathUtils.filename(dir);
     const m = name.match(/^(\d+)_([A-Za-z0-9]+)$/);
-    if (!m) continue;
-    const ref = { libraryID: Number(m[1]), itemKey: m[2] };
+    const libPart = m?.[1];
+    const itemKey = m?.[2];
+    if (!libPart || !itemKey) continue;
+    const ref: PaperRef = { libraryID: Number(libPart), itemKey };
     const item = getItem(ref);
     out.push({
       dir,
       name,
       ...ref,
       title: item ? paperTitle(item) : "",
-      orphan: !item || item.deleted,
+      orphan: !item || Boolean(item.deleted),
       ...(await dirUsage(dir)),
     });
   }
@@ -238,8 +240,10 @@ export async function getCliState(sessionId: string): Promise<CliSessionState | 
   const raw = await kvGet(cliStateKey(sessionId));
   if (!raw) return null;
   try {
-    const v = JSON.parse(raw);
-    return v && typeof v.nativeId === "string" ? v : null;
+    const v: unknown = JSON.parse(raw);
+    return typeof v === "object" && v !== null && "nativeId" in v && typeof v.nativeId === "string"
+      ? (v as CliSessionState)
+      : null;
   } catch {
     return null;
   }

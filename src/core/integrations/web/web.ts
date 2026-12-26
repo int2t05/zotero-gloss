@@ -11,6 +11,34 @@ export interface SearchResult {
 
 const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:140.0) Gecko/20100101 Firefox/140.0";
 
+function normalizeHeaders(headers?: HeadersInit): Record<string, string> {
+  if (!headers) return {};
+  if (headers instanceof Headers) return Object.fromEntries(headers.entries());
+  if (Array.isArray(headers)) return Object.fromEntries(headers);
+  return { ...headers };
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === "object" ? (value as Record<string, unknown>) : null;
+}
+
+function asRecordArray(value: unknown): Record<string, unknown>[] {
+  return Array.isArray(value)
+    ? value.filter((item): item is Record<string, unknown> =>
+        Boolean(item && typeof item === "object"),
+      )
+    : [];
+}
+
+class HttpStatusError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
 export async function httpGet(
   url: string,
   init: RequestInit = {},
@@ -24,9 +52,9 @@ export async function httpGet(
     return await fetch(url, {
       ...init,
       signal: ctrl.signal,
-      headers: { "User-Agent": UA, ...((init.headers as any) || {}) },
+      headers: { "User-Agent": UA, ...normalizeHeaders(init.headers) },
     });
-  } catch (e: any) {
+  } catch (e: unknown) {
     if (ctrl.signal.aborted && !outer?.aborted) throw new Error(`请求超时: ${url}`);
     throw e;
   } finally {
@@ -163,10 +191,10 @@ function deepseekToolsBase(): string {
 
 async function deepseekPost(
   path: string,
-  body: any,
+  body: Record<string, unknown>,
   signal?: AbortSignal,
   timeoutMs = 45000,
-): Promise<any> {
+): Promise<unknown> {
   const key = getSettings().apiKey.trim();
   if (!key) throw new Error("未配置 DeepSeek API Key");
   const res = await httpGet(
@@ -183,15 +211,16 @@ async function deepseekPost(
   if (!res.ok) {
     let msg = text.slice(0, 300);
     try {
-      msg = JSON.parse(text).error?.message || msg;
+      const errorObj = asRecord(asRecord(JSON.parse(text))?.["error"]);
+      if (typeof errorObj?.["message"] === "string" && errorObj["message"]) {
+        msg = errorObj["message"];
+      }
     } catch {
       // keep raw
     }
-    const err: any = new Error(`DeepSeek ${path} HTTP ${res.status}: ${msg}`);
-    err.status = res.status;
-    throw err;
+    throw new HttpStatusError(`DeepSeek ${path} HTTP ${res.status}: ${msg}`, res.status);
   }
-  return JSON.parse(text);
+  return JSON.parse(text) as unknown;
 }
 
 async function searchDeepSeek(
@@ -200,17 +229,27 @@ async function searchDeepSeek(
   signal?: AbortSignal,
   originalQuestion?: string,
 ): Promise<SearchResult[]> {
-  const body: any = { query: query.slice(0, 128), count: Math.min(Math.max(max, 1), 50) };
-  if (originalQuestion) body.ori_question = originalQuestion.slice(0, 128);
+  const body: Record<string, unknown> = {
+    query: query.slice(0, 128),
+    count: Math.min(Math.max(max, 1), 50),
+  };
+  if (originalQuestion) body["ori_question"] = originalQuestion.slice(0, 128);
   const data = await deepseekPost("search", body, signal);
-  return (data.results || []).map((r: any) => ({
-    title: r.title || "",
-    url: r.url || "",
-    // summary (600-800 chars) is intended for model consumption
-    snippet: r.summary || r.snippet || "",
-    date: r.date ? String(r.date).slice(0, 10) : undefined,
-    site: r.site_name || undefined,
-  }));
+  return asRecordArray(asRecord(data)?.["results"]).map((r) => {
+    const date = r["date"] ? String(r["date"]).slice(0, 10) : undefined;
+    const site = typeof r["site_name"] === "string" && r["site_name"] ? r["site_name"] : undefined;
+    return {
+      title: typeof r["title"] === "string" ? r["title"] : "",
+      url: typeof r["url"] === "string" ? r["url"] : "",
+      // summary (600-800 chars) is intended for model consumption
+      snippet:
+        (typeof r["summary"] === "string" && r["summary"]) ||
+        (typeof r["snippet"] === "string" && r["snippet"]) ||
+        "",
+      ...(date !== undefined ? { date } : {}),
+      ...(site !== undefined ? { site } : {}),
+    };
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -297,11 +336,11 @@ async function searchTavily(
     ...(signal ? { signal } : {}),
   });
   if (!res.ok) throw new Error(`Tavily HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
-  const data = await res.json();
-  return (data.results || []).map((r: any) => ({
-    title: r.title,
-    url: r.url,
-    snippet: r.content || "",
+  const data: unknown = await res.json();
+  return asRecordArray(asRecord(data)?.["results"]).map((r) => ({
+    title: typeof r["title"] === "string" ? r["title"] : "",
+    url: typeof r["url"] === "string" ? r["url"] : "",
+    snippet: typeof r["content"] === "string" ? r["content"] : "",
   }));
 }
 
@@ -319,11 +358,12 @@ async function searchBrave(
     },
   );
   if (!res.ok) throw new Error(`Brave HTTP ${res.status}`);
-  const data = await res.json();
-  return (data.web?.results || []).map((r: any) => ({
-    title: r.title,
-    url: r.url,
-    snippet: String(r.description || "").replace(/<[^>]+>/g, ""),
+  const data: unknown = await res.json();
+  const web = asRecord(asRecord(data)?.["web"]);
+  return asRecordArray(web?.["results"]).map((r) => ({
+    title: typeof r["title"] === "string" ? r["title"] : "",
+    url: typeof r["url"] === "string" ? r["url"] : "",
+    snippet: String(r["description"] ?? "").replace(/<[^>]+>/g, ""),
   }));
 }
 
@@ -338,10 +378,14 @@ async function searchSearxng(
     signal ? { signal } : {},
   );
   if (!res.ok) throw new Error(`SearXNG HTTP ${res.status}`);
-  const data = await res.json();
-  return (data.results || [])
+  const data: unknown = await res.json();
+  return asRecordArray(asRecord(data)?.["results"])
     .slice(0, max)
-    .map((r: any) => ({ title: r.title, url: r.url, snippet: r.content || "" }));
+    .map((r) => ({
+      title: typeof r["title"] === "string" ? r["title"] : "",
+      url: typeof r["url"] === "string" ? r["url"] : "",
+      snippet: typeof r["content"] === "string" ? r["content"] : "",
+    }));
 }
 
 export async function webSearch(
@@ -366,8 +410,9 @@ export async function webSearch(
         engine: "deepseek",
         results: await searchDeepSeek(query, max, signal, originalQuestion),
       };
-    } catch (e: any) {
+    } catch (e: unknown) {
       if (signal?.aborted) throw e;
+      const msg = e instanceof Error ? e.message : String(e);
       const results = await searchDuckDuckGo(
         query.replace(/\b(lang|after|before):\S+/g, "").trim(),
         max,
@@ -376,7 +421,7 @@ export async function webSearch(
       return {
         engine: "duckduckgo",
         results,
-        note: `DeepSeek 搜索失败（${e.message}），已回退到 DuckDuckGo`,
+        note: `DeepSeek 搜索失败（${msg}），已回退到 DuckDuckGo`,
       };
     }
   }
@@ -413,15 +458,15 @@ export async function fetchPage(
   const s = getSettings();
   if (mode === "configured" && s.fetchEngine === "deepseek" && s.apiKey) {
     try {
-      const data = await deepseekPost("fetch", { url }, signal, 60000);
-      if (data.content)
+      const data = asRecord(await deepseekPost("fetch", { url }, signal, 60000));
+      if (typeof data?.["content"] === "string" && data["content"])
         return {
           url,
-          title: data.title || "",
-          text: unescapeMarkdown(data.content),
+          title: typeof data["title"] === "string" ? data["title"] : "",
+          text: unescapeMarkdown(data["content"]),
           engine: "deepseek",
         };
-    } catch (e: any) {
+    } catch (e: unknown) {
       if (signal?.aborted) throw e;
       // fall through to local fetch
     }

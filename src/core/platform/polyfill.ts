@@ -36,14 +36,16 @@ const NAMES = [
   "btoa",
 ];
 
-let windowless: any = null;
+let windowless: GeckoWindowlessBrowser | null = null;
 const installed = new Set<string>();
+
+type GlobalRecord = Record<string, unknown>;
 
 /**
  * A long-lived DOM window to borrow constructors from: the hidden window when
  * the platform has one, else a private windowless browser, else the main window.
  */
-function sourceWindow(): any {
+function sourceWindow(): Window | null {
   try {
     const w = Services.appShell.hiddenDOMWindow;
     if (w) return w;
@@ -61,12 +63,13 @@ function sourceWindow(): any {
 }
 
 /** Fill in missing globals. Safe to call repeatedly (e.g. again once the main window exists). */
-export function installPolyfills(win: any = sourceWindow()): void {
+export function installPolyfills(win: Window | null = sourceWindow()): void {
   if (!win) return;
-  const g = globalThis as any;
+  const g = globalThis as unknown as GlobalRecord;
+  const src = win as unknown as GlobalRecord;
   for (const name of NAMES) {
-    if (typeof g[name] === "undefined" && typeof win[name] !== "undefined") {
-      const v = win[name];
+    if (typeof g[name] === "undefined" && typeof src[name] !== "undefined") {
+      const v = src[name];
       g[name] = typeof v === "function" && /^[a-z]/.test(name) ? v.bind(win) : v;
       installed.add(name);
     }
@@ -75,7 +78,7 @@ export function installPolyfills(win: any = sourceWindow()): void {
 
 /** Remove what we installed (the sandbox is reused if the plugin is re-enabled). */
 export function disposePolyfills(): void {
-  const g = globalThis as any;
+  const g = globalThis as unknown as GlobalRecord;
   for (const name of installed) delete g[name];
   installed.clear();
   try {

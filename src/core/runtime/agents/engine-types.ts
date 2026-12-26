@@ -2,7 +2,7 @@
  * 统一的 AgentEngine 最小契约与纯快照辅助函数。
  * 供 `SessionRuntime`、`CliAgentEngine` 与 pi `Agent` 适配器共享，解耦具体后端实现。
  */
-import type { AgentEvent } from "@earendil-works/pi-agent-core";
+import type { AgentEvent, AgentMessage } from "@earendil-works/pi-agent-core";
 import type { Api, ImageContent, Model } from "@earendil-works/pi-ai";
 import type { Tool } from "../../integrations/common";
 
@@ -11,9 +11,9 @@ export interface AgentEngineState {
   model: Model<Api>;
   thinkingLevel: string;
   tools: Tool[];
-  messages: any[];
+  messages: AgentMessage[];
   isStreaming: boolean;
-  streamingMessage?: any | null;
+  streamingMessage?: AgentMessage | null;
   pendingToolCalls: ReadonlySet<string>;
 }
 
@@ -22,14 +22,17 @@ export interface AgentEngine {
   readonly state: AgentEngineState;
   subscribe(fn: (e: AgentEvent) => void): () => void;
   prompt(text: string, images?: ImageContent[]): Promise<void>;
-  followUp(msg: any): void;
+  followUp(msg: AgentMessage): void;
   continue(): Promise<void>;
   abort(): void;
 }
 
 /** 从引擎实时状态提取可序列化的运行时字段（纯函数，便于单测）。 */
 export function extractEngineSnapshot(
-  state: Omit<AgentEngineState, "model"> & { model: { id: string } | undefined },
+  state: Omit<AgentEngineState, "model" | "streamingMessage"> & {
+    model: { id: string } | undefined;
+    streamingMessage?: unknown;
+  },
 ): {
   isStreaming: boolean;
   hasStreamingMessage: boolean;

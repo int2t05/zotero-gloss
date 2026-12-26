@@ -2,6 +2,7 @@
  * Chat session storage in <Zotero data dir>/gloss.sqlite (sessions/messages tables).
  * Sessions belong to a paper (libraryID + item key of the parent item).
  */
+import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import { closeDb, kvGet, kvSet, openDb, requireDb } from "../platform/db";
 
 const activeSessionKey = (paperKey: string) => `active:${paperKey}`;
@@ -55,17 +56,17 @@ export async function closeStore(): Promise<void> {
   await closeDb();
 }
 
-function rowToMeta(r: any): SessionMeta {
+function rowToMeta(r: ZoteroDbRow): SessionMeta {
   return {
-    id: r.id,
-    libraryID: r.libraryID,
-    itemKey: r.itemKey,
-    paperTitle: r.paperTitle,
-    title: r.title,
-    model: r.model,
-    created: r.created,
-    updated: r.updated,
-    messageCount: r.messageCount,
+    id: String(r["id"] ?? ""),
+    libraryID: Number(r["libraryID"] ?? 0),
+    itemKey: String(r["itemKey"] ?? ""),
+    paperTitle: String(r["paperTitle"] ?? ""),
+    title: String(r["title"] ?? ""),
+    model: String(r["model"] ?? ""),
+    created: Number(r["created"] ?? 0),
+    updated: Number(r["updated"] ?? 0),
+    messageCount: Number(r["messageCount"] ?? 0),
   };
 }
 
@@ -91,7 +92,8 @@ export async function createSession(
 
 export async function getSession(id: string): Promise<SessionMeta | null> {
   const rows = await requireDb().queryAsync(`SELECT ${META_COLS} FROM sessions WHERE id = ?`, [id]);
-  return rows.length ? rowToMeta(rows[0]) : null;
+  const first = rows[0];
+  return first ? rowToMeta(first) : null;
 }
 
 export async function listSessionsForPaper(
@@ -130,7 +132,7 @@ export async function searchSessions(opts: {
   limit?: number;
 }): Promise<SessionMeta[]> {
   const where: string[] = ["messageCount > 0"];
-  const params: any[] = [];
+  const params: unknown[] = [];
   if (opts.excludeItemKey) {
     where.push("itemKey != ?");
     params.push(opts.excludeItemKey);
@@ -154,11 +156,11 @@ export async function updateSession(
   id: string,
   patch: Partial<Pick<SessionMeta, "title" | "model" | "paperTitle">>,
 ): Promise<void> {
-  const keys = Object.keys(patch);
+  const keys = Object.keys(patch) as Array<keyof typeof patch>;
   if (!keys.length) return;
   await requireDb().queryAsync(
     `UPDATE sessions SET ${keys.map((k) => `${k} = ?`).join(", ")}, updated = ? WHERE id = ?`,
-    [...keys.map((k) => (patch as any)[k]), Date.now(), id],
+    [...keys.map((k) => patch[k]), Date.now(), id],
   );
 }
 
@@ -178,15 +180,22 @@ export async function deleteSession(id: string, paperKey: string): Promise<void>
   });
 }
 
-export async function loadMessages(sessionID: string): Promise<any[]> {
+function isAgentMessage(value: unknown): value is AgentMessage {
+  return (
+    typeof value === "object" && value !== null && "role" in value && typeof value.role === "string"
+  );
+}
+
+export async function loadMessages(sessionID: string): Promise<AgentMessage[]> {
   const rows = await requireDb().queryAsync(
     `SELECT data FROM messages WHERE sessionID = ? ORDER BY seq`,
     [sessionID],
   );
-  const out: any[] = [];
+  const out: AgentMessage[] = [];
   for (const r of rows) {
     try {
-      out.push(JSON.parse(String(r["data"])));
+      const parsed: unknown = JSON.parse(String(r["data"]));
+      if (isAgentMessage(parsed)) out.push(parsed);
     } catch {
       // skip corrupt row
     }
@@ -197,7 +206,7 @@ export async function loadMessages(sessionID: string): Promise<any[]> {
 /** Replace messages from index `from` onward with `messages.slice(from)`. */
 export async function saveMessages(
   sessionID: string,
-  messages: any[],
+  messages: AgentMessage[],
   from: number,
 ): Promise<void> {
   const conn = requireDb();
@@ -209,6 +218,7 @@ export async function saveMessages(
     ]);
     for (let i = from; i < messages.length; i++) {
       const m = messages[i];
+      if (!m) continue;
       await conn.queryAsync(
         `INSERT INTO messages (sessionID, seq, role, data, created) VALUES (?, ?, ?, ?, ?)`,
         [sessionID, i, m.role, JSON.stringify(m), m.timestamp || now],

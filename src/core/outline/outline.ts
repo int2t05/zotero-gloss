@@ -58,21 +58,31 @@ export interface OutlineChange {
 
 const KV_PREFIX = "outline:v1:";
 
-function legacyOutlineCacheKey(att: any): string | null {
+function errorMessage(err: unknown): string {
+  if (err instanceof Error) return err.message;
+  if (typeof err === "object" && err !== null && "message" in err) {
+    return String((err as { message: unknown }).message);
+  }
+  return String(err);
+}
+
+function legacyOutlineCacheKey(att: ZoteroItem | null): string | null {
   const parent = att?.parentItem;
   if (!parent || !att?.isPDFAttachment?.()) return null;
   const pdfs = Zotero.Items.get(parent.getAttachments()).filter(
-    (a: any) => !a.deleted && a.isPDFAttachment?.(),
+    (a) => !a.deleted && a.isPDFAttachment?.(),
   );
-  if (pdfs.length !== 1 || pdfs[0].id !== att.id) return null;
+  if (pdfs.length !== 1 || pdfs[0]?.id !== att.id) return null;
   const parentRef = refFromItem(parent);
   return parentRef ? KV_PREFIX + paperKey(parentRef) : null;
 }
 
 /** 解析脉络缓存的唯一权威键（PDF 优先绑定附件键，避免多附件串读；否则回退到 ref）。 */
-async function resolveOutlineCacheKey(ref: PaperRef): Promise<{ att: any; cacheKey: string }> {
+async function resolveOutlineCacheKey(
+  ref: PaperRef,
+): Promise<{ att: ZoteroItem | null; cacheKey: string }> {
   const item = getItem(ref);
-  const att = await getMainAttachment(item);
+  const att = (await getMainAttachment(item)) as ZoteroItem | null;
   const target: PaperRef = att?.isPDFAttachment?.()
     ? { libraryID: att.libraryID, itemKey: att.key }
     : ref;
@@ -157,11 +167,11 @@ export class OutlineService {
           const { cacheKey } = await resolveOutlineCacheKey(ref);
           await kvSet(cacheKey, JSON.stringify(outline));
           this.set(ref, { status: "ready", outline });
-        } catch (e: any) {
+        } catch (e: unknown) {
           if (this.disposed) return;
           if (job.ctrl.signal.aborted) continue; // cancelled: cancel() already reset the state
           Zotero.logError(e);
-          this.set(ref, { status: "error", message: String(e?.message || e) });
+          this.set(ref, { status: "error", message: errorMessage(e) });
         } finally {
           this.current = null;
         }
@@ -182,7 +192,8 @@ export class OutlineService {
     const text = await getPaperText(item);
     if (!text.pages.some((p) => p.trim()))
       throw new Error("没有可读取的全文（需要带文字层的 PDF）");
-    const meta = paperMetadata(topLevelItem(item));
+    const top = topLevelItem(item) ?? item;
+    const meta = paperMetadata(top);
     const settings = getSettings();
     const modelId = settings.outlineModel || settings.quickModel;
     const abstract = meta["abstract"];
@@ -193,13 +204,13 @@ export class OutlineService {
       text: buildOutlineInput(text.pages, text.headings, OUTLINE_INPUT_BUDGET),
     });
     const totalPages = text.totalPages || text.pages.length;
-    let lastErr: any = null;
+    let lastErr: unknown = null;
     for (let attempt = 0; attempt < 2; attempt++) {
       stage(attempt ? "重新梳理…" : "思考中…");
       // 重试时附带上一次解析/校验失败原因，减少模型重复输出无效 JSON 的概率。
       const retryPrompt =
         attempt && lastErr
-          ? `${prompt}\n\nPrevious attempt failed (${String(lastErr?.message || lastErr).slice(0, 200)}). Return ONLY a valid JSON object matching the schema.`
+          ? `${prompt}\n\nPrevious attempt failed (${errorMessage(lastErr).slice(0, 200)}). Return ONLY a valid JSON object matching the schema.`
           : prompt;
       let rev = 0;
       let lastEmit = 0;
@@ -267,7 +278,7 @@ export class OutlineService {
         lastErr = e;
       }
     }
-    throw new Error(`脉络生成失败：${lastErr?.message || lastErr}`);
+    throw new Error(`脉络生成失败：${errorMessage(lastErr)}`);
   }
 
   dispose(): void {
@@ -291,8 +302,8 @@ export async function loadCachedOutline(ref: PaperRef): Promise<PaperOutline | n
         if (raw) await kvSet(cacheKey, raw);
       }
     }
-    const o = raw ? (JSON.parse(raw) as PaperOutline) : null;
-    return o?.version === 1 && Array.isArray(o.sections) ? o : null;
+    const o = raw ? (JSON.parse(raw) as Partial<PaperOutline>) : null;
+    return o?.version === 1 && Array.isArray(o.sections) ? (o as PaperOutline) : null;
   } catch {
     return null;
   }
@@ -318,10 +329,10 @@ export interface AnchorRegion {
   query?: string;
 }
 
-const regionCache = new WeakMap<any, Map<string, AnchorRegion>>();
+const regionCache = new WeakMap<ZoteroReader, Map<string, AnchorRegion>>();
 
 export async function resolveAnchor(
-  reader: any,
+  reader: ZoteroReader,
   anchor: OutlineAnchor,
 ): Promise<AnchorRegion | null> {
   if (!anchor.page) return null;

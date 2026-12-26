@@ -329,9 +329,9 @@ test("parsePartialJson parses streamed prefixes", async () => {
   let lastSections = 0;
   for (let i = 1; i <= full.length; i++) {
     const v = parsePartialJson(full.slice(0, i));
-    if (v && Array.isArray(v.sections)) {
-      assert.ok(v.sections.length >= lastSections, "monotonic");
-      lastSections = v.sections.length;
+    if (v && Array.isArray(v["sections"])) {
+      assert.ok(v["sections"].length >= lastSections, "monotonic");
+      lastSections = v["sections"].length;
     }
   }
   assert.deepEqual(parsePartialJson(full), JSON.parse(full));

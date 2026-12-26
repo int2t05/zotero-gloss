@@ -3,13 +3,29 @@
  * gets a minimal PATH, so executables are looked up on the login shell's PATH
  * plus the usual install locations (Homebrew, npm/bun/volta globals, ~/.local).
  */
-let subprocessModule: any = null;
-function sp(): any {
-  if (!subprocessModule)
-    subprocessModule = ChromeUtils.importESModule(
-      "resource://gre/modules/Subprocess.sys.mjs",
-    ).Subprocess;
+interface SubprocessModule {
+  call(options: Record<string, unknown>): Promise<GeckoSubprocessProcess>;
+  pathSearch(command: string, environment?: Record<string, string>): Promise<string>;
+  // typings/globals.d.ts 尚未声明 getEnvironment 与 ERROR_BAD_EXECUTABLE。
+  getEnvironment(): Record<string, string | undefined>;
+  readonly ERROR_BAD_EXECUTABLE: number;
+}
+
+let subprocessModule: SubprocessModule | null = null;
+function sp(): SubprocessModule {
+  if (!subprocessModule) {
+    const mod = ChromeUtils.importESModule("resource://gre/modules/Subprocess.sys.mjs").Subprocess;
+    if (!mod) throw new Error("Subprocess module unavailable");
+    subprocessModule = mod as SubprocessModule;
+  }
   return subprocessModule;
+}
+
+function errorMessage(err: unknown): string {
+  if (err !== null && typeof err === "object" && "message" in err && err.message) {
+    return String(err.message);
+  }
+  return String(err);
 }
 
 export interface ChildProcess {
@@ -150,7 +166,7 @@ async function winNpmPrefix(
       environmentAppend: true,
       stderr: "ignore",
     });
-    await proc.stdin.close().catch(() => undefined);
+    await proc.stdin?.close().catch(() => undefined);
     let out = "";
     let exitCode = -1;
     await withProcessTimeout(
@@ -230,7 +246,7 @@ async function isRegularExecutable(path: string): Promise<boolean> {
   }
 }
 
-async function readAll(pipe: any, limit = 1 << 20): Promise<string> {
+async function readAll(pipe: GeckoSubprocessProcess["stdout"], limit = 1 << 20): Promise<string> {
   let out = "";
   for (;;) {
     const chunk = await pipe.readString();
@@ -244,14 +260,15 @@ async function readAll(pipe: any, limit = 1 << 20): Promise<string> {
 async function loginShellPath(): Promise<string> {
   if (isWindows()) return "";
   const env = sp().getEnvironment();
-  const shell = env.SHELL && /^\/[\w/.-]+$/.test(env.SHELL) ? env.SHELL : "/bin/zsh";
+  const envShell = env["SHELL"];
+  const shell = envShell && /^\/[\w/.-]+$/.test(envShell) ? envShell : "/bin/zsh";
   try {
     const proc = await sp().call({
       command: shell,
       arguments: ["-ilc", 'printf "__ZPATH__%s__ZPATH__" "$PATH"'],
       stderr: "ignore",
     });
-    await proc.stdin.close().catch(() => undefined);
+    await proc.stdin?.close().catch(() => undefined);
     const out = await withProcessTimeout(
       () => proc.kill(),
       8000,
@@ -272,7 +289,7 @@ export async function searchPath(): Promise<string> {
   if (!pathPromise) {
     pathPromise = (async () => {
       const env = sp().getEnvironment();
-      const envPath = String(env.PATH || "");
+      const envPath = String(env["PATH"] || "");
       if (isWindows()) {
         const h = home();
         const prelim = [
@@ -298,7 +315,7 @@ export async function resolveExecutable(name: string, configured?: string): Prom
   const custom = (configured || "").trim();
   if (custom) {
     if (isWindows() && !WIN_EXEC_EXT_RE.test(custom)) {
-      for (const ext of winExecExtensions(sp().getEnvironment().PATHEXT)) {
+      for (const ext of winExecExtensions(sp().getEnvironment()["PATHEXT"])) {
         if (await isRegularExecutable(custom + ext)) return custom + ext;
       }
     }
@@ -307,18 +324,20 @@ export async function resolveExecutable(name: string, configured?: string): Prom
   }
   const path = await searchPath();
   if (isWindows()) {
-    for (const candidate of winSearchCandidates(name, path, sp().getEnvironment().PATHEXT)) {
+    for (const candidate of winSearchCandidates(name, path, sp().getEnvironment()["PATHEXT"])) {
       if (await isRegularExecutable(candidate)) return candidate;
     }
     throw new Error(`在 PATH 中找不到 ${name}`);
   }
   try {
     return await sp().pathSearch(name, { PATH: path });
-  } catch (e: any) {
-    if (e?.errorCode === sp().ERROR_BAD_EXECUTABLE) {
+  } catch (e: unknown) {
+    const errCode =
+      typeof e === "object" && e !== null && "errorCode" in e ? e.errorCode : undefined;
+    if (errCode === sp().ERROR_BAD_EXECUTABLE) {
       throw new Error(`在 PATH 中找不到 ${name}`);
     }
-    throw new Error(`查找 ${name} 失败：${e?.message || e}`);
+    throw new Error(`查找 ${name} 失败：${errorMessage(e)}`);
   }
 }
 
@@ -365,8 +384,8 @@ async function startProcess(
       }
     }
   })();
-  if (opts.stdin) await proc.stdin.write(opts.stdin).catch(() => undefined);
-  if (!keepStdinOpen) await proc.stdin.close().catch(() => undefined);
+  if (opts.stdin) await proc.stdin?.write(opts.stdin).catch(() => undefined);
+  if (!keepStdinOpen) await proc.stdin?.close().catch(() => undefined);
   return {
     async wait() {
       const { exitCode } = await proc.wait();
@@ -382,10 +401,10 @@ async function startProcess(
     },
     stderr: () => stderr,
     async write(data: string) {
-      await proc.stdin.write(data);
+      await proc.stdin?.write(data);
     },
     async closeStdin() {
-      await proc.stdin.close().catch(() => undefined);
+      await proc.stdin?.close().catch(() => undefined);
     },
   };
 }

@@ -7,7 +7,7 @@ const NS = "http://www.w3.org/2000/svg";
 export const BRAND = "Gloss";
 export const BRAND_ZH = "笺注";
 
-export function logoMark(doc: any, size = 14): any {
+export function logoMark(doc: Document, size = 14): SVGSVGElement {
   const svg = doc.createElementNS(NS, "svg");
   svg.setAttribute("viewBox", "0 0 24 24");
   svg.setAttribute("width", String(size));

@@ -41,7 +41,7 @@ const MIN_W = 320;
 const MIN_H = 280;
 
 export class ChatPanel {
-  private win: any;
+  private win: ZoteroMainWindow;
   private doc: Document;
   private root!: HTMLElement;
   private panel!: HTMLElement;
@@ -59,7 +59,7 @@ export class ChatPanel {
     }
   };
 
-  constructor(win: any) {
+  constructor(win: ZoteroMainWindow) {
     this.win = win;
     this.doc = win.document;
     this.state = this.loadState();

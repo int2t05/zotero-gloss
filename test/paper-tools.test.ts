@@ -54,6 +54,44 @@ const commonStub = String.raw`
   };
 `;
 
+interface ToolContextFixture {
+  paper: { libraryID: number; itemKey: string };
+  sessionId: string;
+  notify: () => void;
+}
+
+interface ToolResultFixture {
+  content: Array<{ type: string; text: string }>;
+  details?: Record<string, unknown>;
+}
+
+interface ToolFixture {
+  name: string;
+  description: string;
+  parameters: {
+    properties?: Record<string, { type?: string; minimum?: number }>;
+    required?: string[];
+  };
+  execute: (callId: string, params: Record<string, unknown>) => Promise<ToolResultFixture>;
+}
+
+interface AnnotationFixture {
+  key: string;
+  pageIndex: number;
+  page: string;
+  type: string;
+  color: string;
+  tags: string[];
+  text: string;
+  comment: string;
+}
+
+function firstText(res: ToolResultFixture): string {
+  const part = res.content[0];
+  assert.ok(part !== undefined);
+  return part.text;
+}
+
 async function loadPaperTools(paperPages: string[]) {
   const stubs = new Map<string, string>([
     ["../platform/config", `export const getSettings = () => ({ maxReadChars: 5000 });`],
@@ -80,7 +118,7 @@ async function loadPaperTools(paperPages: string[]) {
   const g = globalThis as Record<string, unknown>;
   g["__paperPages"] = paperPages;
   const mod = (await bundleTools("src/core/pdf/paper-tools.ts", stubs)) as {
-    paperTools: (ctx: any) => any[];
+    paperTools: (ctx: ToolContextFixture) => ToolFixture[];
   };
   return mod.paperTools({
     paper: { libraryID: 1, itemKey: "PAPER1" },
@@ -89,7 +127,7 @@ async function loadPaperTools(paperPages: string[]) {
   });
 }
 
-async function loadAnnotationTools(annotations: any[]) {
+async function loadAnnotationTools(annotations: AnnotationFixture[]) {
   const stubs = new Map<string, string>([
     [
       "./annotate",
@@ -106,7 +144,7 @@ async function loadAnnotationTools(annotations: any[]) {
   const g = globalThis as Record<string, unknown>;
   g["__paperAnns"] = annotations;
   const mod = (await bundleTools("src/core/annotation/annotation-tools.ts", stubs)) as {
-    annotationTools: (ctx: any) => any[];
+    annotationTools: (ctx: ToolContextFixture) => ToolFixture[];
   };
   return mod.annotationTools({
     paper: { libraryID: 1, itemKey: "PAPER1" },
@@ -127,7 +165,7 @@ describe("paper_overview pure raw PDF contract", () => {
     assert.equal("include_outline" in (overview.parameters.properties ?? {}), false);
 
     const res = await overview.execute("1", {});
-    const text = res.content[0].text as string;
+    const text = firstText(res);
     assert.match(text, /title: Demo Paper/);
     assert.match(text, /abstract: Short abstract\./);
     assert.match(text, /text source: pdf, pages: 2, characters: 14/);
@@ -146,20 +184,20 @@ describe("paper_read progressive reading reminder", () => {
 
     // 1–3 页无提醒，重复读同一页不重复计数
     const r1 = await read.execute("1", { pages: "1" });
-    assert.doesNotMatch(r1.content[0].text, /paper_search/);
+    assert.doesNotMatch(firstText(r1), /paper_search/);
     const r1Dup = await read.execute("2", { pages: "1", offset: 0 });
-    assert.doesNotMatch(r1Dup.content[0].text, /paper_search/);
+    assert.doesNotMatch(firstText(r1Dup), /paper_search/);
     const r23 = await read.execute("3", { pages: "2,3" });
-    assert.doesNotMatch(r23.content[0].text, /paper_search/);
+    assert.doesNotMatch(firstText(r23), /paper_search/);
 
     // 读到第 4 个不同物理页触发非阻塞提醒
     const r4 = await read.execute("4", { pages: "4" });
-    assert.match(r4.content[0].text, /已读取 4 个不同物理页且尚未调用 paper_search/);
+    assert.match(firstText(r4), /已读取 4 个不同物理页且尚未调用 paper_search/);
 
     // 调用 paper_search 后解除提醒
     await search.execute("5", { query: "target" });
     const r5 = await read.execute("6", { pages: "5" });
-    assert.doesNotMatch(r5.content[0].text, /尚未调用 paper_search/);
+    assert.doesNotMatch(firstText(r5), /尚未调用 paper_search/);
   });
 });
 
@@ -169,7 +207,7 @@ describe("get_annotations deterministic summary header", () => {
     const getAnns = tools.find((t) => t.name === "get_annotations");
     assert.ok(getAnns);
     const res = await getAnns.execute("1", {});
-    assert.equal(res.content[0].text, "No annotations.");
+    assert.equal(firstText(res), "No annotations.");
   });
 
   it("summarizes full non-deleted set even when paginated with limit/offset", async () => {
@@ -200,7 +238,7 @@ describe("get_annotations deterministic summary header", () => {
     assert.ok(getAnns);
 
     const res = await getAnns.execute("1", { limit: 1, offset: 0 });
-    const text = res.content[0].text as string;
+    const text = firstText(res);
     assert.match(text, /total=2/);
     assert.match(text, /yellow=1, blue=1/);
     assert.match(text, /max=52, over50=1/);
@@ -229,22 +267,21 @@ describe("get_annotations deterministic summary header", () => {
       ["../integrations/common", commonStub],
     ]);
     const mod = (await bundleTools("src/core/pdf/vision-tools.ts", stubs)) as {
-      visionTools: (ctx: any) => any[];
+      visionTools: (ctx: ToolContextFixture) => ToolFixture[];
     };
     const [view] = mod.visionTools({
       paper: { libraryID: 1, itemKey: "PAPER1" },
       sessionId: "s1",
       notify: () => {},
     });
+    assert.ok(view);
     assert.equal(view.name, "view_page_image");
     assert.doesNotMatch(view.description, /annotation_key/);
-    const schema = view.parameters as {
-      properties: Record<string, { type?: string; minimum?: number }>;
-      required?: string[];
-    };
-    assert.equal(schema.properties["page"]?.type, "integer");
-    assert.equal(schema.properties["page"]?.minimum, 1);
-    assert.ok(schema.required?.includes("page"));
-    assert.equal("annotation_key" in schema.properties, false);
+    const props = view.parameters.properties;
+    assert.ok(props);
+    assert.equal(props["page"]?.type, "integer");
+    assert.equal(props["page"]?.minimum, 1);
+    assert.ok(view.parameters.required?.includes("page"));
+    assert.equal("annotation_key" in props, false);
   });
 });

@@ -193,9 +193,10 @@ export async function scholarSearch(
     } else {
       blocked = `Google Scholar 拒绝了请求（HTTP ${res.status}，可能需要人机验证）`;
     }
-  } catch (e: any) {
+  } catch (e: unknown) {
     if (opts.signal?.aborted) throw e;
-    blocked = `Google Scholar 无法访问：${e.message}`;
+    const msg = e instanceof Error ? e.message : String(e);
+    blocked = `Google Scholar 无法访问：${msg}`;
   }
   // Fallback: Semantic Scholar Graph API
   const ss = new URLSearchParams({
@@ -209,20 +210,48 @@ export async function scholarSearch(
     opts.signal ? { signal: opts.signal } : {},
   );
   if (!res.ok) throw new Error(`${blocked}；Semantic Scholar 回退也失败（HTTP ${res.status}）`);
-  const data = await res.json();
+  const data: unknown = await res.json();
+  const rawItems =
+    data && typeof data === "object" && "data" in data && Array.isArray(data.data) ? data.data : [];
+  const results: ScholarResult[] = [];
+  for (const raw of rawItems) {
+    if (!raw || typeof raw !== "object") continue;
+    const p = raw as Record<string, unknown>;
+    const externalIds =
+      p["externalIds"] && typeof p["externalIds"] === "object"
+        ? (p["externalIds"] as Record<string, unknown>)
+        : undefined;
+    const doi = typeof externalIds?.["DOI"] === "string" ? externalIds["DOI"] : "";
+    const authors = Array.isArray(p["authors"])
+      ? p["authors"]
+          .slice(0, 5)
+          .map((a) =>
+            a && typeof a === "object" && "name" in a && typeof a.name === "string" ? a.name : "",
+          )
+          .join(", ")
+      : "";
+    const citedBy = typeof p["citationCount"] === "number" ? p["citationCount"] : undefined;
+    const openAccessPdf =
+      p["openAccessPdf"] && typeof p["openAccessPdf"] === "object"
+        ? (p["openAccessPdf"] as Record<string, unknown>)
+        : undefined;
+    const pdf = typeof openAccessPdf?.["url"] === "string" ? openAccessPdf["url"] : undefined;
+    const venue = typeof p["venue"] === "string" ? p["venue"] : "";
+    const year =
+      typeof p["year"] === "number" || typeof p["year"] === "string" ? String(p["year"]) : "";
+    results.push({
+      title: typeof p["title"] === "string" ? p["title"] : "",
+      url:
+        typeof p["url"] === "string" && p["url"] ? p["url"] : doi ? `https://doi.org/${doi}` : "",
+      authorsVenue: `${authors} - ${venue} ${year}`.trim(),
+      snippet: String(p["abstract"] ?? "").slice(0, 400),
+      ...(citedBy !== undefined ? { citedBy } : {}),
+      ...(pdf !== undefined ? { pdf } : {}),
+    });
+  }
   return {
     source: "semantic_scholar",
     note: `${blocked}，已改用 Semantic Scholar`,
-    results: (data.data || []).map((p: any) => ({
-      title: p.title,
-      url: p.url || (p.externalIds?.DOI ? `https://doi.org/${p.externalIds.DOI}` : ""),
-      authorsVenue: `${(p.authors || [])
-        .slice(0, 5)
-        .map((a: any) => a.name)
-        .join(", ")} - ${p.venue || ""} ${p.year || ""}`.trim(),
-      snippet: String(p.abstract || "").slice(0, 400),
-      citedBy: p.citationCount,
-      pdf: p.openAccessPdf?.url,
-    })),
+    results,
   };
 }

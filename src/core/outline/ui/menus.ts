@@ -184,7 +184,7 @@ export function populateModelMenu(
   cfgBtn.addEventListener("click", (e) => {
     e.stopPropagation();
     opts.closeMenu();
-    (Zotero as any).Gloss?.openSettings?.();
+    Zotero.Gloss?.openSettings?.();
   });
   menu.append(cfgBtn);
 }

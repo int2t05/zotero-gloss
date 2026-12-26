@@ -2,6 +2,51 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { build } from "esbuild";
 
+interface FakeItem {
+  id: number;
+  libraryID: number;
+  key: string;
+  itemTypeID?: number;
+  parentItem?: FakeItem;
+  deleted?: boolean;
+  isAttachment: () => boolean;
+  isAnnotation?: () => boolean;
+  isNote?: () => boolean;
+  isPDFAttachment?: () => boolean;
+  isFileAttachment?: () => boolean;
+  getAttachments?: () => number[];
+  getBestAttachment?: () => Promise<FakeItem | null>;
+  getCreators?: () => unknown[];
+  getField?: (field: string) => string;
+  getTags?: () => unknown[];
+}
+
+interface FakeZotero {
+  Items: {
+    get: (ids: number | number[]) => FakeItem | FakeItem[] | undefined;
+    getByLibraryAndKey: (lib: number, key: string) => FakeItem | null;
+  };
+  ItemTypes?: { getName: () => string };
+  PDFWorker?: {
+    getFullText: (id: number) => Promise<{ text: string; totalPages: number }>;
+  };
+  Reader?: { _readers: unknown[] };
+  Prefs: { get: () => unknown };
+  logError?: (e: unknown) => never;
+}
+
+interface FakeOutlineChange {
+  state: { status: string };
+}
+
+interface FakeTool {
+  name: string;
+  execute: (
+    callId: string,
+    args: Record<string, unknown>,
+  ) => Promise<{ content: Array<{ text: string }> }>;
+}
+
 function makeOutline(label: string) {
   return {
     version: 1,
@@ -14,7 +59,7 @@ function makeOutline(label: string) {
   };
 }
 
-async function loadOutlineModule(Zotero: any, store: Map<string, string>) {
+async function loadOutlineModule(zotero: FakeZotero, store: Map<string, string>) {
   const { outputFiles } = await build({
     entryPoints: ["src/core/outline/outline.ts"],
     bundle: true,
@@ -56,15 +101,15 @@ async function loadOutlineModule(Zotero: any, store: Map<string, string>) {
       },
     ],
   });
-  (globalThis as any).__kv = store;
+  Reflect.set(globalThis, "__kv", store);
   const outFile = outputFiles[0];
   assert.ok(outFile !== undefined);
-  return new Function("module", "Zotero", outFile.text + "\nreturn module.exports")({}, Zotero);
+  return new Function("module", "Zotero", outFile.text + "\nreturn module.exports")({}, zotero);
 }
 
 test("单 PDF 文献：loadCachedOutline 迁移旧父条目键，clear 同步清理附件键与旧父键", async () => {
   const store = new Map<string, string>();
-  const parent: any = {
+  const parent: FakeItem = {
     id: 1,
     libraryID: 1,
     key: "PARENT1",
@@ -73,7 +118,7 @@ test("单 PDF 文献：loadCachedOutline 迁移旧父条目键，clear 同步清
     isNote: () => false,
     getAttachments: () => [2],
   };
-  const att: any = {
+  const att: FakeItem = {
     id: 2,
     libraryID: 1,
     key: "ATT1",
@@ -83,22 +128,25 @@ test("单 PDF 文献：loadCachedOutline 迁移旧父条目键，clear 同步清
     isPDFAttachment: () => true,
     isFileAttachment: () => true,
   };
-  const items = new Map<number, any>([
+  const items = new Map<number, FakeItem>([
     [1, parent],
     [2, att],
   ]);
-  const byKey = new Map<string, any>([
+  const byKey = new Map<string, FakeItem>([
     ["1/PARENT1", parent],
     ["1/ATT1", att],
   ]);
-  const Zotero = {
+  const zotero: FakeZotero = {
     Items: {
-      get: (ids: number[]) => ids.map((id) => items.get(id)).filter(Boolean),
+      get: (ids: number | number[]) =>
+        Array.isArray(ids)
+          ? ids.map((id) => items.get(id)).filter((x): x is FakeItem => x !== undefined)
+          : items.get(ids),
       getByLibraryAndKey: (lib: number, key: string) => byKey.get(`${lib}/${key}`) || null,
     },
     Prefs: { get: () => undefined },
   };
-  const { OutlineService, loadCachedOutline } = await loadOutlineModule(Zotero, store);
+  const { OutlineService, loadCachedOutline } = await loadOutlineModule(zotero, store);
   const legacy = makeOutline("legacy");
   store.set("outline:v1:1/PARENT1", JSON.stringify(legacy));
 
@@ -115,7 +163,7 @@ test("单 PDF 文献：loadCachedOutline 迁移旧父条目键，clear 同步清
 
 test("多 PDF 文献：pump 写入权威主附件键，不迁移旧父键，clear 仅删除主附件键", async () => {
   const store = new Map<string, string>();
-  const parent: any = {
+  const parent: FakeItem = {
     id: 1,
     libraryID: 1,
     key: "PARENT2",
@@ -127,7 +175,7 @@ test("多 PDF 文献：pump 写入权威主附件键，不迁移旧父键，clea
     getField: (f: string) => (f === "title" ? "Multi PDF" : ""),
     getTags: () => [],
   };
-  const att1: any = {
+  const att1: FakeItem = {
     id: 2,
     libraryID: 1,
     key: "ATT_A",
@@ -137,7 +185,7 @@ test("多 PDF 文献：pump 写入权威主附件键，不迁移旧父键，clea
     isPDFAttachment: () => true,
     isFileAttachment: () => true,
   };
-  const att2: any = {
+  const att2: FakeItem = {
     id: 3,
     libraryID: 1,
     key: "ATT_B",
@@ -147,19 +195,22 @@ test("多 PDF 文献：pump 写入权威主附件键，不迁移旧父键，clea
     isPDFAttachment: () => true,
     isFileAttachment: () => true,
   };
-  const items = new Map<number, any>([
+  const items = new Map<number, FakeItem>([
     [1, parent],
     [2, att1],
     [3, att2],
   ]);
-  const byKey = new Map<string, any>([
+  const byKey = new Map<string, FakeItem>([
     ["1/PARENT2", parent],
     ["1/ATT_A", att1],
     ["1/ATT_B", att2],
   ]);
-  const Zotero = {
+  const zotero: FakeZotero = {
     Items: {
-      get: (ids: number[]) => ids.map((id) => items.get(id)).filter(Boolean),
+      get: (ids: number | number[]) =>
+        Array.isArray(ids)
+          ? ids.map((id) => items.get(id)).filter((x): x is FakeItem => x !== undefined)
+          : items.get(ids),
       getByLibraryAndKey: (lib: number, key: string) => byKey.get(`${lib}/${key}`) || null,
     },
     ItemTypes: { getName: () => "journalArticle" },
@@ -169,7 +220,7 @@ test("多 PDF 文献：pump 写入权威主附件键，不迁移旧父键，clea
       throw e;
     },
   };
-  const { OutlineService, loadCachedOutline } = await loadOutlineModule(Zotero, store);
+  const { OutlineService, loadCachedOutline } = await loadOutlineModule(zotero, store);
   store.set("outline:v1:1/PARENT2", JSON.stringify(makeOutline("legacy")));
   store.set("outline:v1:1/ATT_B", JSON.stringify(makeOutline("att-b")));
 
@@ -182,7 +233,7 @@ test("多 PDF 文献：pump 写入权威主附件键，不迁移旧父键，clea
 
   const service = new OutlineService();
   const done = new Promise<void>((resolve) => {
-    service.changes.on((ch: any) => {
+    service.changes.on((ch: FakeOutlineChange) => {
       if (ch.state.status === "ready" || ch.state.status === "error") resolve();
     });
   });
@@ -206,7 +257,7 @@ test("多 PDF 文献：pump 写入权威主附件键，不迁移旧父键，clea
 
 test("无 PDF 附件时回退使用 ref 键读写与清除", async () => {
   const store = new Map<string, string>();
-  const item: any = {
+  const item: FakeItem = {
     id: 10,
     libraryID: 2,
     key: "NO_PDF",
@@ -216,7 +267,7 @@ test("无 PDF 附件时回退使用 ref 键读写与清除", async () => {
     getAttachments: () => [],
     getBestAttachment: async () => null,
   };
-  const Zotero = {
+  const zotero: FakeZotero = {
     Items: {
       get: () => [],
       getByLibraryAndKey: (lib: number, key: string) =>
@@ -224,7 +275,7 @@ test("无 PDF 附件时回退使用 ref 键读写与清除", async () => {
     },
     Prefs: { get: () => undefined },
   };
-  const { OutlineService, loadCachedOutline } = await loadOutlineModule(Zotero, store);
+  const { OutlineService, loadCachedOutline } = await loadOutlineModule(zotero, store);
   store.set("outline:v1:2/NO_PDF", JSON.stringify(makeOutline("fallback")));
   assert.equal((await loadCachedOutline({ libraryID: 2, itemKey: "NO_PDF" }))?.oneLine, "fallback");
 
@@ -234,7 +285,7 @@ test("无 PDF 附件时回退使用 ref 键读写与清除", async () => {
 });
 
 test("paper_overview 在多 PDF 场景下仅返回当前附件的纯原始 PDF 信息", async () => {
-  const parent: any = {
+  const parent: FakeItem = {
     id: 1,
     libraryID: 1,
     key: "PARENT_KEY",
@@ -247,7 +298,7 @@ test("paper_overview 在多 PDF 场景下仅返回当前附件的纯原始 PDF �
     getField: (f: string) => (f === "title" ? "Test Paper" : ""),
     getTags: () => [],
   };
-  const attA: any = {
+  const attA: FakeItem = {
     id: 2,
     libraryID: 1,
     key: "ATT_A",
@@ -257,7 +308,7 @@ test("paper_overview 在多 PDF 场景下仅返回当前附件的纯原始 PDF �
     isPDFAttachment: () => true,
     isFileAttachment: () => true,
   };
-  const attB: any = {
+  const attB: FakeItem = {
     id: 3,
     libraryID: 1,
     key: "ATT_B",
@@ -267,16 +318,18 @@ test("paper_overview 在多 PDF 场景下仅返回当前附件的纯原始 PDF �
     isPDFAttachment: () => true,
     isFileAttachment: () => true,
   };
-  const items = new Map<number, any>([
+  const items = new Map<number, FakeItem>([
     [1, parent],
     [2, attA],
     [3, attB],
   ]);
   const fullTextCalls: number[] = [];
-  const Zotero = {
+  const zotero: FakeZotero = {
     Items: {
-      get: (ids: number[]) =>
-        Array.isArray(ids) ? ids.map((id) => items.get(id)).filter(Boolean) : items.get(ids),
+      get: (ids: number | number[]) =>
+        Array.isArray(ids)
+          ? ids.map((id) => items.get(id)).filter((x): x is FakeItem => x !== undefined)
+          : items.get(ids),
       getByLibraryAndKey: (lib: number, key: string) =>
         lib === 1 && key === "PARENT_KEY" ? parent : null,
     },
@@ -300,14 +353,15 @@ test("paper_overview 在多 PDF 场景下仅返回当前附件的纯原始 PDF �
   assert.ok(outFile !== undefined);
   const { paperTools } = new Function("module", "Zotero", outFile.text + "\nreturn module.exports")(
     {},
-    Zotero,
+    zotero,
   );
-  const tools = paperTools({
+  const tools: FakeTool[] = paperTools({
     paper: { libraryID: 1, itemKey: "PARENT_KEY" },
     currentAttachment: () => attB,
   });
-  const overview = tools.find((t: any) => t.name === "paper_overview");
+  const overview = tools.find((t) => t.name === "paper_overview");
+  assert.ok(overview);
   const res = await overview.execute("call-1", {});
   assert.deepEqual(fullTextCalls, [3]);
-  assert.doesNotMatch(res.content[0].text, /Paper outline|annotations:|AI chat sessions/i);
+  assert.doesNotMatch(res.content[0]?.text ?? "", /Paper outline|annotations:|AI chat sessions/i);
 });

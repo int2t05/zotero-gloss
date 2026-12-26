@@ -8,7 +8,19 @@ import { findNormalizedQuoteRange, mergeClientRects } from "../outline-geometry"
 import { findSdtBlockForRect } from "../sdt-jump";
 import { getSdtView, isReadingModeEnabled, waive } from "../../platform/reader-utils";
 import { findDomRangeInElement, getPageCandidateBlocks, viewerBackground } from "./dom-helpers";
-import type { Box, Geometry, SdtTarget, ViewMode } from "./types";
+import type {
+  Box,
+  Geometry,
+  OutlineInternalReader,
+  OutlinePdfApp,
+  OutlinePdfPageView,
+  OutlinePdfViewer,
+  OutlinePrimaryView,
+  OutlineReader,
+  OutlineSdtView,
+  SdtTarget,
+  ViewMode,
+} from "./types";
 
 export interface ViewerOffset {
   ox: number;
@@ -28,20 +40,20 @@ function regionKey(region: AnchorRegion): string {
 
 export class ReaderViewAdapter {
   private _viewMode: ViewMode = "pdf";
-  private _activeSdt: any = null;
+  private _activeSdt: OutlineSdtView | null = null;
   private _modeRev = 0;
   private _vo: ViewerOffset = { ox: 0, oy: 0, sx: 1, sy: 1 };
-  private sdtTargetCache = new WeakMap<object, Map<string, SdtTarget>>();
+  private sdtTargetCache = new WeakMap<OutlineSdtView, Map<string, SdtTarget>>();
   /** 已为脉络栏预留宽度的阅读器集合。 */
-  private reserved = new Set<any>();
+  private reserved = new Set<OutlineReader>();
   private lastViewW = 0;
-  private lastViewReader: any = null;
+  private lastViewReader: OutlineReader | null = null;
 
   get viewMode(): ViewMode {
     return this._viewMode;
   }
 
-  get activeSdt(): any {
+  get activeSdt(): OutlineSdtView | null {
     return this._activeSdt;
   }
 
@@ -63,12 +75,26 @@ export class ReaderViewAdapter {
     this.lastViewW = 0;
   }
 
+  private getSdt(reader: OutlineReader | null | undefined): OutlineSdtView | null {
+    return reader ? (getSdtView(reader) as OutlineSdtView | null) : null;
+  }
+
+  private getPrimaryView(reader: OutlineReader | null | undefined): OutlinePrimaryView | null {
+    const ir = waive<OutlineInternalReader | null | undefined>(reader?._internalReader);
+    return waive<OutlinePrimaryView | null | undefined>(ir?._primaryView) || null;
+  }
+
+  private getPdfApp(pv: OutlinePrimaryView | null | undefined): OutlinePdfApp | null {
+    const pvWin = waive<OutlinePrimaryView["_iframeWindow"]>(pv?._iframeWindow);
+    return waive<OutlinePdfApp | null | undefined>(pvWin?.PDFViewerApplication) || null;
+  }
+
   /**
    * 探测 Zotero PDF 视图与阅读模式（SDTView）的切换；
    * 返回 true 表示模式或活跃 SDT 实例已变化。
    */
-  syncViewMode(reader: any): boolean {
-    const sdt = reader ? getSdtView(reader) : null;
+  syncViewMode(reader: OutlineReader | null): boolean {
+    const sdt = this.getSdt(reader);
     const nextMode: ViewMode = sdt ? "sdt" : "pdf";
     if (nextMode === this._viewMode && sdt === this._activeSdt) return false;
     this._viewMode = nextMode;
@@ -79,25 +105,25 @@ export class ReaderViewAdapter {
   }
 
   /** 计算当前活跃阅读器视图的主窗口几何，同时刷新坐标换算偏移 `vo`。 */
-  geometry(reader: any): Geometry | null {
+  geometry(reader: OutlineReader | null): Geometry | null {
     if (!reader) return null;
     try {
-      const frame: Element | undefined = reader._iframe;
-      if (!frame || !(frame as HTMLElement).isConnected) return null;
+      const frame = reader._iframe;
+      if (!frame?.isConnected) return null;
       const R = frame.getBoundingClientRect();
       if (R.width < 80 || R.height < 80) return null;
-      const pv = waive(waive(reader._internalReader)?._primaryView);
-      const sdt = getSdtView(reader);
+      const pv = this.getPrimaryView(reader);
+      const sdt = this.getSdt(reader);
       if (sdt) {
-        const inner: Element | undefined = sdt._iframe;
-        const host: Element | null | undefined = inner?.parentElement;
+        const inner = sdt._iframe;
+        const host = inner?.parentElement;
         if (!inner || !host) return null;
         const I = inner.getBoundingClientRect();
         const H = host.getBoundingClientRect();
         if (I.width < 40 || I.height < 40) return null;
         const ox = R.left + I.left;
         const oy = R.top + I.top;
-        const sw = waive(sdt._iframeWindow);
+        const sw = waive<Window | null | undefined>(sdt._iframeWindow);
         const sx = I.width / Math.max(1, Number(sw?.innerWidth) || I.width);
         const sy = I.height / Math.max(1, Number(sw?.innerHeight) || I.height);
         const view: Box = { left: ox, top: oy, right: ox + I.width, bottom: oy + I.height };
@@ -110,18 +136,18 @@ export class ReaderViewAdapter {
           ox,
           oy,
           app: null,
-          pv: pv || null,
+          pv,
           sdt,
         };
       }
-      const inner: Element | undefined = pv?._iframe;
-      const host: Element | null | undefined = inner?.parentElement;
-      const app = waive(waive(pv?._iframeWindow)?.PDFViewerApplication);
-      const viewer = waive(app?.pdfViewer);
-      if (!inner || !host || !viewer?.pagesCount) return null;
+      const inner = pv?._iframe;
+      const host = inner?.parentElement;
+      const app = this.getPdfApp(pv);
+      const viewer = waive<OutlinePdfViewer | null | undefined>(app?.pdfViewer);
+      const container = waive<HTMLElement | null | undefined>(viewer?.container);
+      if (!inner || !host || !viewer?.pagesCount || !container) return null;
       const I = inner.getBoundingClientRect();
       const H = host.getBoundingClientRect();
-      const container = waive(viewer.container);
       const C = container.getBoundingClientRect();
       const ox = R.left + I.left;
       const oy = R.top + I.top;
@@ -149,19 +175,22 @@ export class ReaderViewAdapter {
   }
 
   /** 生成影响高亮位置的廉价视口签名（滚动、缩放、布局与弹窗）。 */
-  viewSignature(reader: any, popupSig: string): string {
+  viewSignature(reader: OutlineReader, popupSig: string): string {
     try {
-      const f = (reader._iframe as Element).getBoundingClientRect();
-      const sdt = getSdtView(reader);
+      const frame = reader._iframe;
+      if (!frame) return "";
+      const f = frame.getBoundingClientRect();
+      const sdt = this.getSdt(reader);
       if (sdt) {
-        const w = waive(sdt._iframeWindow);
-        const d = waive(sdt._iframeDocument);
+        const w = waive<Window | null | undefined>(sdt._iframeWindow);
+        const d = waive<Document | null | undefined>(sdt._iframeDocument);
         if (!w || !d) return "";
         return `sdt|${this._modeRev}|${Math.round(w.scrollY)}|${Math.round(w.scrollX)}|${w.innerWidth}|${w.innerHeight}|${sdt.scale || 1}|${d.body?.scrollHeight || 0}|${Math.round(f.left)}|${Math.round(f.top)}|${Math.round(f.width)}|${popupSig}`;
       }
-      const pv = waive(waive(reader._internalReader)._primaryView);
-      const viewer = waive(waive(waive(pv._iframeWindow).PDFViewerApplication).pdfViewer);
-      const c = waive(viewer.container);
+      const pv = this.getPrimaryView(reader);
+      const viewer = waive<OutlinePdfViewer | null | undefined>(this.getPdfApp(pv)?.pdfViewer);
+      const c = waive<HTMLElement | null | undefined>(viewer?.container);
+      if (!viewer || !c) return "";
       return `pdf|${this._modeRev}|${c.scrollTop}|${c.scrollLeft}|${c.clientWidth}|${c.clientHeight}|${viewer.currentScale}|${f.left}|${f.top}|${f.width}|${popupSig}`;
     } catch {
       return "";
@@ -169,12 +198,12 @@ export class ReaderViewAdapter {
   }
 
   /** 获取当前活跃查看器窗口（已 unwaiveXrays，供事件监听绑定）。 */
-  activeViewerWindow(reader: any): Window | null {
+  activeViewerWindow(reader: OutlineReader | null): Window | null {
     try {
-      const sdt = getSdtView(reader);
+      const sdt = this.getSdt(reader);
       const raw = sdt
-        ? waive(sdt._iframeWindow)
-        : waive(waive(waive(reader?._internalReader)?._primaryView)?._iframeWindow);
+        ? waive<Window | null | undefined>(sdt._iframeWindow)
+        : waive<Window | null | undefined>(this.getPrimaryView(reader)?._iframeWindow);
       return raw ? Components.utils.unwaiveXrays(raw) : null;
     } catch {
       return null;
@@ -188,7 +217,11 @@ export class ReaderViewAdapter {
    * Tier 2b: 页内候选块归一化引文匹配
    * Tier 3: 页首元素回退 (`sdt._getPageStartElement`)
    */
-  resolveSdtTarget(reader: any, sdt: any, region: AnchorRegion): SdtTarget | null {
+  resolveSdtTarget(
+    reader: OutlineReader,
+    sdt: OutlineSdtView,
+    region: AnchorRegion,
+  ): SdtTarget | null {
     const key = regionKey(region);
     let cache = this.sdtTargetCache.get(sdt);
     if (!cache) {
@@ -196,16 +229,12 @@ export class ReaderViewAdapter {
       this.sdtTargetCache.set(sdt, cache);
     }
     const hit = cache.get(key);
-    if (
-      hit &&
-      ((hit.blockEl as HTMLElement | null)?.isConnected ||
-        hit.focusRange?.startContainer?.isConnected)
-    ) {
+    if (hit && (hit.blockEl?.isConnected || hit.focusRange?.startContainer?.isConnected)) {
       return hit;
     }
     try {
-      const irWin = waive(reader?._iframeWindow);
-      const sdtDoc: Document | undefined = waive(sdt?._iframeDocument);
+      const irWin = waive<Window | null | undefined>(reader._iframeWindow);
+      const sdtDoc = waive<Document | null | undefined>(sdt._iframeDocument);
       if (!irWin || !sdtDoc) return null;
 
       const quote = region.query || region.text || "";
@@ -213,10 +242,10 @@ export class ReaderViewAdapter {
       const rects = region.focus.length ? region.focus : region.box ? [region.box] : [];
       if (rects.length && typeof sdt.toDisplayedRange === "function") {
         try {
-          const range: Range | null = sdt.toDisplayedRange(
+          const range = sdt.toDisplayedRange(
             Components.utils.cloneInto({ pageIndex: region.pageIndex, rects }, irWin),
           );
-          if (range?.startContainer && (range.startContainer as Node).isConnected) {
+          if (range?.startContainer?.isConnected) {
             const sc: Node = range.startContainer;
             const startEl: Element | null = sc.nodeType === 1 ? (sc as Element) : sc.parentElement;
             if (region.isFigure) {
@@ -249,7 +278,7 @@ export class ReaderViewAdapter {
         );
         if (refPath) {
           const el = sdtDoc.querySelector(`[data-ref-path="${refPath}"]`);
-          if (el && (el as HTMLElement).isConnected) {
+          if (el?.isConnected) {
             const focusRange =
               !region.isFigure && quote ? findDomRangeInElement(sdtDoc, el, quote) : null;
             if (region.isFigure || focusRange || !quote) {
@@ -289,7 +318,7 @@ export class ReaderViewAdapter {
         typeof sdt._getPageStartElement === "function"
           ? sdt._getPageStartElement(region.pageIndex)
           : null;
-      if (pageEl && (pageEl as HTMLElement).isConnected) {
+      if (pageEl?.isConnected) {
         const res: SdtTarget = { blockEl: pageEl, focusRange: null, pageFallback: true };
         cache.set(key, res);
         return res;
@@ -301,7 +330,7 @@ export class ReaderViewAdapter {
   }
 
   /** 将 AnchorRegion 映射为当前活动视图（PDF 或阅读模式）的主窗口叠加层坐标。 */
-  resolveOverlayBoxes(reader: any, g: Geometry, region: AnchorRegion): OverlayBoxes {
+  resolveOverlayBoxes(reader: OutlineReader, g: Geometry, region: AnchorRegion): OverlayBoxes {
     if (g.viewMode === "sdt" && g.sdt) {
       const target = this.resolveSdtTarget(reader, g.sdt, region);
       if (!target) return { box: null, focus: [] };
@@ -364,11 +393,12 @@ export class ReaderViewAdapter {
   regionBox(g: Geometry, region: AnchorRegion, rect: number[] | null): Box | null {
     if (g.viewMode !== "pdf" || !g.app) return null;
     try {
-      const page = waive(
-        waive(g.app.pdfViewer)._pages?.[region.pageIndex] ??
-          waive(g.app.pdfViewer).getPageView(region.pageIndex),
+      const viewer = waive<OutlinePdfViewer | null | undefined>(g.app.pdfViewer);
+      const page = waive<OutlinePdfPageView | null | undefined>(
+        viewer?._pages?.[region.pageIndex] ?? viewer?.getPageView?.(region.pageIndex),
       );
-      const div = waive(page.div);
+      const div = waive<HTMLElement | null | undefined>(page?.div);
+      if (!div) return null;
       const D = div.getBoundingClientRect();
       if (!rect)
         return {
@@ -377,9 +407,14 @@ export class ReaderViewAdapter {
           right: g.ox + D.right,
           bottom: g.oy + D.bottom,
         };
-      const vp = waive(page.viewport);
-      const p1 = Array.from(waive(vp.convertToViewportPoint(rect[0], rect[1])) as number[]);
-      const p2 = Array.from(waive(vp.convertToViewportPoint(rect[2], rect[3])) as number[]);
+      const [rx1, ry1, rx2, ry2] = rect;
+      if (rx1 === undefined || ry1 === undefined || rx2 === undefined || ry2 === undefined) {
+        return null;
+      }
+      const vp = waive<OutlinePdfPageView["viewport"]>(page?.viewport);
+      if (!vp?.convertToViewportPoint) return null;
+      const p1 = Array.from(waive<number[]>(vp.convertToViewportPoint(rx1, ry1)));
+      const p2 = Array.from(waive<number[]>(vp.convertToViewportPoint(rx2, ry2)));
       const [x1, y1] = p1;
       const [x2, y2] = p2;
       if (x1 === undefined || y1 === undefined || x2 === undefined || y2 === undefined) return null;
@@ -395,13 +430,14 @@ export class ReaderViewAdapter {
   }
 
   /** 在当前阅读器视图（PDF 或阅读模式）中滚动跳转到目标区域。 */
-  jumpTo(reader: any, region: AnchorRegion): boolean {
+  jumpTo(reader: OutlineReader, region: AnchorRegion): boolean {
     const g = this.geometry(reader);
     if (!g) return false;
     try {
       if (g.viewMode === "sdt" && g.sdt) {
-        const irWin = waive(reader._iframeWindow);
-        const sdtWin = waive(g.sdt._iframeWindow);
+        const irWin = waive<Window | null | undefined>(reader._iframeWindow);
+        const sdtWin = waive<Window | null | undefined>(g.sdt._iframeWindow);
+        if (!irWin || !sdtWin) return false;
         const target = this.resolveSdtTarget(reader, g.sdt, region);
         const rects = region.focus.length ? region.focus : region.box ? [region.box] : [];
         if (
@@ -449,8 +485,9 @@ export class ReaderViewAdapter {
           );
         }
       } else {
-        const viewWin = waive(g.pv._iframeWindow);
-        if (region.box && typeof g.pv.navigateToPosition === "function") {
+        const viewWin = waive<Window | null | undefined>(g.pv?._iframeWindow);
+        if (!viewWin) return false;
+        if (region.box && typeof g.pv?.navigateToPosition === "function") {
           g.pv.navigateToPosition(
             Components.utils.cloneInto(
               { pageIndex: region.pageIndex, rects: [region.box] },
@@ -459,7 +496,9 @@ export class ReaderViewAdapter {
             Components.utils.cloneInto({ block: "center" }, viewWin),
           );
         } else {
-          waive(g.app.pdfViewer).scrollPageIntoView(
+          const viewer = waive<OutlinePdfViewer | null | undefined>(g.app?.pdfViewer);
+          if (!viewer?.scrollPageIntoView) return false;
+          viewer.scrollPageIntoView(
             Components.utils.cloneInto({ pageNumber: region.pageIndex + 1 }, viewWin),
           );
         }
@@ -476,15 +515,15 @@ export class ReaderViewAdapter {
    * 注意：Zotero SDTView 在宿主 resize 时会同时写像素宽度到 `sdt._iframe` 与 `documentElement`，
    * 因此两侧须同步为 `host.clientWidth - px` 以保持正文居中。
    */
-  reserve(reader: any, px: number): void {
+  reserve(reader: OutlineReader, px: number): void {
     try {
-      const pv = waive(waive(reader?._internalReader)?._primaryView);
-      const sdt = getSdtView(reader);
-      const pdfIframe = pv?._iframe as HTMLElement | undefined;
-      const sdtIframe = sdt?._iframe as HTMLElement | undefined;
+      const pv = this.getPrimaryView(reader);
+      const sdt = this.getSdt(reader);
+      const pdfIframe = pv?._iframe ?? undefined;
+      const sdtIframe = sdt?._iframe ?? undefined;
       const activeIframe = sdtIframe || pdfIframe;
       const inactiveIframe = sdtIframe ? pdfIframe : null;
-      const host = activeIframe?.parentElement as HTMLElement | null | undefined;
+      const host = activeIframe?.parentElement;
       if (inactiveIframe) {
         if (inactiveIframe.style.marginInlineStart) inactiveIframe.style.marginInlineStart = "";
         if (inactiveIframe.style.width) inactiveIframe.style.width = "";
@@ -498,7 +537,7 @@ export class ReaderViewAdapter {
         const dpr = Number(host.ownerDocument?.defaultView?.devicePixelRatio) || 1;
         const wantW =
           hostW > 0 ? `${Math.max(1, Math.floor((hostW - reservePx) * dpr) / dpr)}px` : "";
-        const sdtRoot = waive(sdt._iframeDocument)?.documentElement as HTMLElement | undefined;
+        const sdtRoot = waive<Document | null | undefined>(sdt._iframeDocument)?.documentElement;
         let sdtChanged = false;
         if (sdtIframe.style.marginInlineStart !== want) {
           sdtIframe.style.marginInlineStart = want;
@@ -557,20 +596,21 @@ export class ReaderViewAdapter {
   }
 
   /** 恢复除 `except` 外所有曾被预留宽度的阅读器。 */
-  releaseAll(except?: any): void {
+  releaseAll(except?: OutlineReader): void {
     for (const r of [...this.reserved]) if (r !== except) this.reserve(r, 0);
   }
 
   /** 阅读区域宽度变化时按比例缩放固定 zoom 的 PDF，保持垂直中心点与水平居中。 */
-  keepViewport(reader: any): void {
-    if (isReadingModeEnabled(reader)) return;
+  keepViewport(reader: OutlineReader | null): void {
+    if (!reader || isReadingModeEnabled(reader)) return;
     try {
-      const pv = waive(waive(reader?._internalReader)?._primaryView);
-      const viewer = waive(waive(waive(pv?._iframeWindow)?.PDFViewerApplication)?.pdfViewer);
-      if (!viewer?.pagesCount) return;
-      const c = waive(viewer.container);
-      const w = c.clientWidth;
-      if (!w) return;
+      const pv = this.getPrimaryView(reader);
+      const viewer = waive<OutlinePdfViewer | null | undefined>(this.getPdfApp(pv)?.pdfViewer);
+      const pagesCount = viewer?.pagesCount;
+      if (!viewer || !pagesCount) return;
+      const c = waive<HTMLElement | null | undefined>(viewer.container);
+      const w = c?.clientWidth;
+      if (!c || !w) return;
       if (this.lastViewReader !== reader || !this.lastViewW) {
         this.lastViewReader = reader;
         this.lastViewW = w;
@@ -582,7 +622,8 @@ export class ReaderViewAdapter {
       const preset = String(viewer.currentScaleValue);
       if (preset === "page-width" || preset === "page-fit" || preset === "auto") return;
       const cur = Number(viewer.currentScale) || 1;
-      const page = waive(viewer.getPageView(viewer.currentPageNumber - 1));
+      const curPage = viewer.currentPageNumber ?? 1;
+      const page = waive<OutlinePdfPageView | null | undefined>(viewer.getPageView?.(curPage - 1));
       const widthAt1 = (Number(page?.width) || 0) / cur;
       if (!widthAt1) return;
       const fit = (w - 40) / widthAt1;
@@ -590,14 +631,13 @@ export class ReaderViewAdapter {
       if (Math.abs(next - cur) < 0.004) return;
       const cy = c.scrollTop + c.clientHeight / 2;
       let anchor: { idx: number; y: number } | null = null;
-      for (let i = 0; i < viewer.pagesCount; i++) {
-        const div = waive(waive(viewer.getPageView(i)).div);
-        if (cy >= div.offsetTop && cy < div.offsetTop + div.offsetHeight) {
-          const pt = Array.from(
-            waive(
-              waive(waive(viewer.getPageView(i)).viewport).convertToPdfPoint(0, cy - div.offsetTop),
-            ) as number[],
-          );
+      for (let i = 0; i < pagesCount; i++) {
+        const pageView = waive<OutlinePdfPageView | null | undefined>(viewer.getPageView?.(i));
+        const div = waive<HTMLElement | null | undefined>(pageView?.div);
+        if (div && cy >= div.offsetTop && cy < div.offsetTop + div.offsetHeight) {
+          const vp = waive<OutlinePdfPageView["viewport"]>(pageView?.viewport);
+          if (!vp?.convertToPdfPoint) break;
+          const pt = Array.from(waive<number[]>(vp.convertToPdfPoint(0, cy - div.offsetTop)));
           const y = pt[1];
           if (y !== undefined) anchor = { idx: i, y };
           break;
@@ -605,11 +645,13 @@ export class ReaderViewAdapter {
       }
       viewer.currentScale = next;
       if (anchor) {
-        const pv2 = waive(viewer.getPageView(anchor.idx));
-        const vy = Array.from(
-          waive(waive(pv2.viewport).convertToViewportPoint(0, anchor.y)) as number[],
-        )[1];
-        c.scrollTop = waive(pv2.div).offsetTop + vy - c.clientHeight / 2;
+        const pv2 = waive<OutlinePdfPageView | null | undefined>(viewer.getPageView?.(anchor.idx));
+        const vp2 = waive<OutlinePdfPageView["viewport"]>(pv2?.viewport);
+        const div2 = waive<HTMLElement | null | undefined>(pv2?.div);
+        if (vp2?.convertToViewportPoint && div2) {
+          const vy = Array.from(waive<number[]>(vp2.convertToViewportPoint(0, anchor.y)))[1];
+          if (vy !== undefined) c.scrollTop = div2.offsetTop + vy - c.clientHeight / 2;
+        }
       }
       c.scrollLeft = Math.max(0, (c.scrollWidth - c.clientWidth) / 2);
     } catch (e) {
@@ -618,31 +660,30 @@ export class ReaderViewAdapter {
   }
 
   /** 读取当前可见页码（1-indexed），失败返回 -1。 */
-  currentPageNumber(reader: any): number {
+  currentPageNumber(reader: OutlineReader | null): number {
+    if (!reader) return -1;
     try {
-      const sdt = getSdtView(reader);
+      const sdt = this.getSdt(reader);
       if (sdt && typeof sdt._getVisiblePageIndex === "function") {
         const idx = sdt._getVisiblePageIndex();
         return typeof idx === "number" && idx >= 0 ? idx + 1 : -1;
       }
-      const viewer = waive(
-        waive(waive(waive(reader._internalReader)._primaryView)._iframeWindow).PDFViewerApplication
-          .pdfViewer,
+      const viewer = waive<OutlinePdfViewer | null | undefined>(
+        this.getPdfApp(this.getPrimaryView(reader))?.pdfViewer,
       );
-      return Number(viewer.currentPageNumber) || -1;
+      return Number(viewer?.currentPageNumber) || -1;
     } catch {
       return -1;
     }
   }
 
   /** 同步读取指定页码的显示标签，失败时回退到 1-indexed 页码字符串。 */
-  pageLabel(reader: any, pageIndex: number): string {
+  pageLabel(reader: OutlineReader | null, pageIndex: number): string {
     try {
-      const viewer = waive(
-        waive(waive(waive(reader?._internalReader)?._primaryView)?._iframeWindow)
-          ?.PDFViewerApplication?.pdfViewer,
+      const viewer = waive<OutlinePdfViewer | null | undefined>(
+        this.getPdfApp(this.getPrimaryView(reader))?.pdfViewer,
       );
-      const label = waive(
+      const label = waive<OutlinePdfPageView | null | undefined>(
         viewer?._pages?.[pageIndex] ?? viewer?.getPageView?.(pageIndex),
       )?.pageLabel;
       if (label) return String(label);
@@ -653,20 +694,22 @@ export class ReaderViewAdapter {
   }
 
   /** 将脉络栏无法继续滚动时的滚轮事件透传给当前活跃查看器。 */
-  scrollWheel(reader: any, e: WheelEvent): void {
+  scrollWheel(reader: OutlineReader | null, e: WheelEvent): void {
+    if (!reader) return;
     try {
-      const sdt = getSdtView(reader);
+      const sdt = this.getSdt(reader);
       if (sdt) {
-        const sw = waive(sdt._iframeWindow);
+        const sw = waive<Window | null | undefined>(sdt._iframeWindow);
         if (!sw) return;
         const line = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? sw.innerHeight : 1;
         sw.scrollBy(e.deltaX * line, e.deltaY * line);
         return;
       }
-      const pv = waive(waive(reader?._internalReader)?._primaryView);
-      const container = waive(
-        waive(waive(pv?._iframeWindow)?.PDFViewerApplication)?.pdfViewer?.container,
+      const pv = this.getPrimaryView(reader);
+      const container = waive<HTMLElement | null | undefined>(
+        this.getPdfApp(pv)?.pdfViewer?.container,
       );
+      if (!container) return;
       const line = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? container.clientHeight : 1;
       container.scrollBy(e.deltaX * line, e.deltaY * line);
     } catch {

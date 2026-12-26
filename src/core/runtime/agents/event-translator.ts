@@ -3,7 +3,16 @@
  * 翻译为 pi `AgentEvent` 序列，并维护交错文本/思考/工具调用的消息切分与配对。
  * 不依赖 Zotero 全局或任何 I/O，便于直接进行单元测试。
  */
-import type { AgentEvent } from "@earendil-works/pi-agent-core";
+import type { AgentEvent, AgentMessage } from "@earendil-works/pi-agent-core";
+import type {
+  AssistantMessage,
+  ImageContent,
+  JsonObject,
+  JsonValue,
+  TextContent,
+  ToolCall,
+  ToolResultMessage,
+} from "@earendil-works/pi-ai";
 import type { ToolCallInfo } from "../mcp/bridge";
 import type { CliEvent } from "./parsers";
 
@@ -28,8 +37,8 @@ export class CliEventTranslator {
   private readonly modelId: string;
   private readonly pending: Set<string>;
   private readonly now: () => number;
-  private readonly results = new Map<string, any>();
-  private cur: any = null;
+  private readonly results = new Map<string, ToolResultMessage>();
+  private cur: AssistantMessage | null = null;
 
   constructor(opts: CliEventTranslatorOptions) {
     this.provider = opts.provider;
@@ -38,28 +47,28 @@ export class CliEventTranslator {
     this.now = opts.now ?? Date.now;
   }
 
-  private newAssistant(): any {
+  private newAssistant(): AssistantMessage {
     return {
       role: "assistant",
       content: [],
       api: "cli",
       provider: this.provider,
       model: this.modelId,
-      usage: { ...ZERO_USAGE },
+      usage: { ...ZERO_USAGE, cost: { ...ZERO_USAGE.cost } },
       stopReason: "stop",
       timestamp: this.now(),
     };
   }
 
   /** 开启一轮对话；传入 `userMsg` 时同步产生用户消息的 start/end 事件。 */
-  start(userMsg?: any): AgentEvent[] {
-    const out: AgentEvent[] = [{ type: "agent_start" } as AgentEvent];
+  start(userMsg?: AgentMessage): AgentEvent[] {
+    const out: AgentEvent[] = [{ type: "agent_start" }];
     if (userMsg) {
-      out.push({ type: "message_start", message: userMsg } as AgentEvent);
-      out.push({ type: "message_end", message: userMsg } as AgentEvent);
+      out.push({ type: "message_start", message: userMsg });
+      out.push({ type: "message_end", message: userMsg });
     }
     this.cur = this.newAssistant();
-    out.push({ type: "message_start", message: this.cur } as AgentEvent);
+    out.push({ type: "message_start", message: this.cur });
     return out;
   }
 
@@ -91,7 +100,7 @@ export class CliEventTranslator {
       type: "toolCall",
       id: call.id,
       name: call.name,
-      arguments: call.args || {},
+      arguments: (call.args || {}) as JsonObject,
     });
     this.pending.add(call.id);
     return [
@@ -100,13 +109,18 @@ export class CliEventTranslator {
         toolCallId: call.id,
         toolName: call.name,
         args: call.args,
-      } as AgentEvent,
+      },
       { type: "message_update", message: cur } as AgentEvent,
     ];
   }
 
   /** 记录一次工具调用结束；若当前消息内全部工具均已返回则立即切分提交。 */
-  toolEnd(call: ToolCallInfo, content: any[], details: any, isError: boolean): AgentEvent[] {
+  toolEnd(
+    call: ToolCallInfo,
+    content: (TextContent | ImageContent)[],
+    details: unknown,
+    isError: boolean,
+  ): AgentEvent[] {
     const cur = this.ensureCur();
     this.pending.delete(call.id);
     this.results.set(call.id, {
@@ -114,7 +128,7 @@ export class CliEventTranslator {
       toolCallId: call.id,
       toolName: call.name,
       content,
-      details,
+      details: details as JsonValue,
       isError,
       timestamp: this.now(),
     });
@@ -125,10 +139,10 @@ export class CliEventTranslator {
         toolName: call.name,
         result: { content, details },
         isError,
-      } as AgentEvent,
+      },
     ];
-    const calls = cur.content.filter((c: any) => c.type === "toolCall");
-    if (calls.length && calls.every((c: any) => this.results.has(c.id))) {
+    const calls = cur.content.filter((c): c is ToolCall => c.type === "toolCall");
+    if (calls.length && calls.every((c) => this.results.has(c.id))) {
       out.push(...this.flush());
     } else {
       out.push({ type: "message_update", message: cur } as AgentEvent);
@@ -144,7 +158,7 @@ export class CliEventTranslator {
     const cur = this.ensureCur();
 
     for (const id of [...this.pending]) {
-      const call = cur.content.find((c: any) => c.type === "toolCall" && c.id === id);
+      const call = cur.content.find((c): c is ToolCall => c.type === "toolCall" && c.id === id);
       if (call) {
         this.results.set(id, {
           role: "toolResult",
@@ -161,23 +175,25 @@ export class CliEventTranslator {
 
     if (aborted || error) {
       // 保留部分文本到失败消息中；若有未提交的工具调用则先独立落盘。
-      if (cur.content.some((c: any) => c.type === "toolCall")) {
+      if (cur.content.some((c) => c.type === "toolCall")) {
         out.push(...this.flush());
       }
-      this.cur.stopReason = aborted ? "aborted" : "error";
-      if (error) this.cur.errorMessage = error;
+      const tail = this.ensureCur();
+      tail.stopReason = aborted ? "aborted" : "error";
+      if (error) tail.errorMessage = error;
     }
 
-    if (this.cur.content.length || this.cur.stopReason !== "stop") {
-      out.push(...this.emitMessageEndWithResults(this.cur));
+    const finalMsg = this.ensureCur();
+    if (finalMsg.content.length || finalMsg.stopReason !== "stop") {
+      out.push(...this.emitMessageEndWithResults(finalMsg));
     }
 
     this.cur = null;
-    out.push({ type: "agent_end", messages: [] } as AgentEvent);
+    out.push({ type: "agent_end", messages: [] });
     return out;
   }
 
-  private ensureCur(): any {
+  private ensureCur(): AssistantMessage {
     if (!this.cur) this.cur = this.newAssistant();
     return this.cur;
   }
@@ -185,39 +201,37 @@ export class CliEventTranslator {
   private appendBlock(type: "text" | "thinking", delta: string): AgentEvent[] {
     if (!delta) return [];
     const out: AgentEvent[] = [];
-    if (this.ensureCur().content.some((c: any) => c.type === "toolCall")) {
+    if (this.ensureCur().content.some((c) => c.type === "toolCall")) {
       out.push(...this.flush());
     }
     const cur = this.ensureCur();
     // 新消息不保留解析器插在两段消息之间的前导空白。
-    if (!cur.content.length) delta = delta.replace(/^\s+/, "");
-    if (!delta) return out;
+    const text = cur.content.length ? delta : delta.replace(/^\s+/, "");
+    if (!text) return out;
     const last = cur.content[cur.content.length - 1];
-    if (last && last.type === type) {
-      if (type === "text") last.text += delta;
-      else last.thinking += delta;
+    if (last && last.type === "text" && type === "text") {
+      last.text += text;
+    } else if (last && last.type === "thinking" && type === "thinking") {
+      last.thinking += text;
     } else {
       cur.content.push(
-        type === "text" ? { type: "text", text: delta } : { type: "thinking", thinking: delta },
+        type === "text" ? { type: "text", text } : { type: "thinking", thinking: text },
       );
     }
     out.push({ type: "message_update", message: cur } as AgentEvent);
     return out;
   }
 
-  private emitMessageEndWithResults(message: {
-    content: Array<{ type: string; id?: string }>;
-  }): AgentEvent[] {
-    const out: AgentEvent[] = [{ type: "message_end", message } as unknown as AgentEvent];
-    for (const c of message.content.filter((x) => x.type === "toolCall")) {
-      if (!c.id) continue;
+  private emitMessageEndWithResults(message: AssistantMessage): AgentEvent[] {
+    const out: AgentEvent[] = [{ type: "message_end", message }];
+    for (const c of message.content.filter((x): x is ToolCall => x.type === "toolCall")) {
       const r = this.results.get(c.id);
       if (r) {
-        out.push({ type: "message_end", message: r } as AgentEvent);
+        out.push({ type: "message_end", message: r });
         this.results.delete(c.id);
       }
     }
-    out.push({ type: "turn_end", message, toolResults: [] } as unknown as AgentEvent);
+    out.push({ type: "turn_end", message, toolResults: [] });
     return out;
   }
 
@@ -226,11 +240,11 @@ export class CliEventTranslator {
     const out: AgentEvent[] = [];
     const cur = this.ensureCur();
     if (cur.content.length) {
-      if (cur.content.some((c: any) => c.type === "toolCall")) cur.stopReason = "toolUse";
+      if (cur.content.some((c) => c.type === "toolCall")) cur.stopReason = "toolUse";
       out.push(...this.emitMessageEndWithResults(cur));
     }
     this.cur = this.newAssistant();
-    out.push({ type: "message_start", message: this.cur } as AgentEvent);
+    out.push({ type: "message_start", message: this.cur });
     return out;
   }
 }

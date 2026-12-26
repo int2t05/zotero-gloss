@@ -24,24 +24,27 @@ export function paperKey(ref: PaperRef): string {
 }
 
 /** Top-level item for any item (attachment → parent, annotation → paper). */
-export function topLevelItem(item: any): any {
-  let it = item;
+export function topLevelItem(item: ZoteroItem | null | undefined): ZoteroItem | null {
+  let it: ZoteroItem | null | undefined = item;
   if (it?.isAnnotation?.()) it = it.parentItem;
   if (it && (it.isAttachment?.() || it.isNote?.()) && it.parentItem) it = it.parentItem;
-  return it;
+  return it ?? null;
 }
 
-export function refFromItem(item: any): PaperRef | null {
+export function refFromItem(item: ZoteroItem | null | undefined): PaperRef | null {
   const top = topLevelItem(item);
   if (!top || top.isNote?.()) return null;
   return { libraryID: top.libraryID, itemKey: top.key };
 }
 
-export function getItem(ref: PaperRef): any {
+export function getItem(ref: PaperRef): ZoteroItem | null {
   return Zotero.Items.getByLibraryAndKey(ref.libraryID, ref.itemKey) || null;
 }
 
-export function findByKeyAcrossLibraries(rawKey: string, defaultLibraryID: number) {
+export function findByKeyAcrossLibraries(
+  rawKey: string,
+  defaultLibraryID: number,
+): ZoteroItem | null {
   const key = rawKey.trim().replace(/^.*\//, "");
   let item = Zotero.Items.getByLibraryAndKey(defaultLibraryID, key);
   if (!item) {
@@ -53,42 +56,64 @@ export function findByKeyAcrossLibraries(rawKey: string, defaultLibraryID: numbe
   return item || null;
 }
 
-export function resolveItemKey(itemKey: string, defaultLibraryID: number): any {
+export function resolveItemKey(itemKey: string, defaultLibraryID: number): ZoteroItem | null {
   const item = findByKeyAcrossLibraries(itemKey, defaultLibraryID);
   return item ? topLevelItem(item) : null;
 }
 
+export interface PaperTextTarget {
+  id: number;
+  key?: string;
+  libraryID?: number;
+  deleted?: boolean;
+  isAttachment(): boolean;
+  isPDFAttachment?(): boolean;
+  isFileAttachment?(): boolean;
+  getAttachments?(): number[];
+  getBestAttachment?(): Promise<ZoteroItem | null>;
+  getFilePathAsync?(): Promise<string | false | null>;
+  attachmentText?: Promise<string>;
+}
+
 /** Best readable attachment of a paper (PDF preferred). */
-export async function getMainAttachment(item: any): Promise<any> {
+export async function getMainAttachment(
+  item: ZoteroItem | null | undefined,
+): Promise<ZoteroItem | null>;
+export async function getMainAttachment(
+  item: PaperTextTarget | null | undefined,
+): Promise<PaperTextTarget | null>;
+export async function getMainAttachment(
+  item: PaperTextTarget | null | undefined,
+): Promise<PaperTextTarget | null> {
   if (!item) return null;
   if (item.isAttachment()) return item;
-  const ids: number[] = item.getAttachments();
-  const atts = Zotero.Items.get(ids).filter((a: any) => !a.deleted);
-  const pdf = atts.find((a: any) => a.isPDFAttachment?.() && a.isFileAttachment());
+  const ids = item.getAttachments?.() ?? [];
+  const atts = Zotero.Items.get(ids).filter((a) => !a.deleted);
+  const pdf = atts.find((a) => a.isPDFAttachment?.() && a.isFileAttachment());
   if (pdf) return pdf;
   try {
-    const best = await item.getBestAttachment();
+    const best = await item.getBestAttachment?.();
     if (best) return best;
   } catch {
     // ignore
   }
-  return atts.find((a: any) => a.isFileAttachment()) || null;
+  return atts.find((a) => a.isFileAttachment()) || null;
 }
 
-export function creatorsString(item: any, max = 6): string {
+export function creatorsString(item: ZoteroItem, max = 6): string {
   const creators = item.getCreators?.() || [];
   const names = creators
     .slice(0, max)
-    .map((c: any) => (c.firstName ? `${c.firstName} ${c.lastName}` : c.lastName));
+    .map((c) => (c.firstName ? `${c.firstName} ${c.lastName}` : c.lastName));
   if (creators.length > max) names.push("et al.");
   return names.join(", ");
 }
 
-export function paperTitle(item: any): string {
+export function paperTitle(item: ZoteroItem | null | undefined): string {
   return item?.getDisplayTitle?.() || item?.getField?.("title") || "(untitled)";
 }
 
-export function paperMetadata(item: any): Record<string, string> {
+export function paperMetadata(item: ZoteroItem): Record<string, string> {
   const get = (f: string) => {
     try {
       return item.getField(f) || "";
@@ -113,7 +138,7 @@ export function paperMetadata(item: any): Record<string, string> {
     url: get("url"),
     abstract: get("abstractNote"),
   };
-  const tags = (item.getTags?.() || []).map((t: any) => t.tag);
+  const tags = (item.getTags?.() || []).map((t) => t.tag);
   if (tags.length) meta["tags"] = tags.join(", ");
   for (const k of Object.keys(meta)) if (!meta[k]) delete meta[k];
   return meta;
@@ -126,11 +151,25 @@ const textCache = new Map<number, { at: number; text: PaperText }>();
 const textInflight = new Map<number, Promise<PaperText>>();
 const CACHE_MAX = 12;
 
-export async function getPaperText(item: any): Promise<PaperText> {
+export async function getPaperText(item: PaperTextTarget): Promise<PaperText> {
   const att = await getMainAttachment(item);
   if (!att) return { pages: [], headings: [], totalPages: 0, source: "none" };
-  if (att.isPDFAttachment?.()) {
-    const pages = await cachedPdf(att);
+  if (
+    att.isPDFAttachment?.() &&
+    typeof att.libraryID === "number" &&
+    typeof att.key === "string" &&
+    typeof att.getFilePathAsync === "function"
+  ) {
+    const filePathFn = att.getFilePathAsync;
+    // 适配 mineru.ts 的 PdfAttachment 签名（其 getFilePathAsync 未包含 null）。
+    const pdfAtt = {
+      libraryID: att.libraryID,
+      key: att.key,
+      ...(att.deleted !== undefined ? { deleted: att.deleted } : {}),
+      isPDFAttachment: () => Boolean(att.isPDFAttachment?.()),
+      getFilePathAsync: async () => (await filePathFn.call(att)) || false,
+    };
+    const pages = await cachedPdf(pdfAtt);
     if (pages)
       return { pages, totalPages: pages.length, source: "mineru", headings: detectHeadings(pages) };
   }
@@ -198,7 +237,7 @@ export interface ContextAttachmentLike {
   key: string;
   libraryID: number;
   deleted?: boolean;
-  parentItem?: { key?: string } | null;
+  parentItem?: { key?: string } | null | undefined;
   isAttachment(): boolean;
   isPDFAttachment?(): boolean;
   isFileAttachment?(): boolean;

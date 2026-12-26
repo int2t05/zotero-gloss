@@ -196,6 +196,14 @@ function scanJson(s: string): {
   return { inString, escaped, stack, strStart };
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === "object" && !Array.isArray(value);
+}
+
+function isRelationType(value: unknown): value is RelationType {
+  return typeof value === "string" && (RELATION_TYPES as readonly string[]).includes(value);
+}
+
 /**
  * Parse the prefix of a streamed JSON object: close an open string, drop a dangling key /
  * comma, and close open containers. Returns null when the prefix isn't parseable yet.
@@ -203,7 +211,7 @@ function scanJson(s: string): {
 export function parsePartialJson(
   text: string,
   opts: { completeStringsOnly?: boolean } = {},
-): any | null {
+): Record<string, unknown> | null {
   let s = String(text || "");
   const fence = s.indexOf("```");
   if (fence !== -1 && s.indexOf("{") > fence) s = s.slice(s.indexOf("{"));
@@ -238,46 +246,50 @@ export function parsePartialJson(
       .map((c) => (c === "{" ? "}" : "]"))
       .join("");
   try {
-    return JSON.parse(closed);
+    const parsed: unknown = JSON.parse(closed);
+    return isRecord(parsed) ? parsed : null;
   } catch {
     return null;
   }
 }
 
-function clipText(s: any, n: number): string {
+function clipText(s: unknown, n: number): string {
   const t = String(s ?? "")
     .replace(/\s+/g, " ")
     .trim();
   return t.length > n ? t.slice(0, n - 1) + "…" : t;
 }
 
-function normAnchor(a: any, totalPages: number): OutlineAnchor | null {
-  if (!a || typeof a !== "object") return null;
-  const page = Math.round(Number(a.page));
+function normAnchor(a: unknown, totalPages: number): OutlineAnchor | null {
+  if (!isRecord(a)) return null;
+  const page = Math.round(Number(a["page"]));
   const out: OutlineAnchor = { page: page >= 1 && page <= Math.max(1, totalPages) ? page : 0 };
-  if (typeof a.quote === "string" && a.quote.trim()) out.quote = a.quote.trim().slice(0, 300);
-  if (out.quote && typeof a.comment === "string" && a.comment.trim())
-    out.comment = clipText(a.comment, 240);
-  if (typeof a.figure === "string" && a.figure.trim()) out.figure = clipText(a.figure, 24);
-  if (typeof a.caption === "string" && a.caption.trim())
-    out.caption = a.caption.trim().slice(0, 200);
+  const quote = a["quote"];
+  const comment = a["comment"];
+  const figure = a["figure"];
+  const caption = a["caption"];
+  if (typeof quote === "string" && quote.trim()) out.quote = quote.trim().slice(0, 300);
+  if (out.quote && typeof comment === "string" && comment.trim())
+    out.comment = clipText(comment, 240);
+  if (typeof figure === "string" && figure.trim()) out.figure = clipText(figure, 24);
+  if (typeof caption === "string" && caption.trim()) out.caption = caption.trim().slice(0, 200);
   if (!out.page && !out.quote && !out.figure) return null;
   return out;
 }
 
 /** `partial`: a streamed prefix — no error for missing sections. */
 export function normalizeOutline(
-  raw: any,
+  raw: unknown,
   totalPages: number,
   model = "",
   partial = false,
 ): PaperOutline {
-  if (!raw || typeof raw !== "object") throw new Error("脉络格式无效");
-  const kind: PaperKind = raw.kind === "survey" ? "survey" : "research";
+  if (!isRecord(raw)) throw new Error("脉络格式无效");
+  const kind: PaperKind = raw["kind"] === "survey" ? "survey" : "research";
   const defs = sectionDefs(kind);
   const used = new Set<string>();
   let auto = 0;
-  const uniqueId = (id: any): string => {
+  const uniqueId = (id: unknown): string => {
     let s = String(id ?? "")
       .trim()
       .slice(0, 24);
@@ -288,47 +300,55 @@ export function normalizeOutline(
     used.add(s);
     return s;
   };
-  const node = (n: any, depth: number): OutlineNode | null => {
-    if (!n || typeof n !== "object") return null;
-    const title = clipText(n.title, TITLE_MAX);
-    const summary = clipText(n.summary, SUMMARY_MAX);
+  const node = (n: unknown, depth: number): OutlineNode | null => {
+    if (!isRecord(n)) return null;
+    const title = clipText(n["title"], TITLE_MAX);
+    const summary = clipText(n["summary"], SUMMARY_MAX);
     if (!title && !summary) return null;
-    const anchors = (Array.isArray(n.anchors) ? n.anchors : [])
-      .map((a: any) => normAnchor(a, totalPages))
-      .filter(Boolean)
-      .slice(0, MAX_ANCHORS) as OutlineAnchor[];
+    const rawAnchors: unknown[] = Array.isArray(n["anchors"]) ? n["anchors"] : [];
+    const anchors = rawAnchors
+      .map((a) => normAnchor(a, totalPages))
+      .filter((a): a is OutlineAnchor => a !== null)
+      .slice(0, MAX_ANCHORS);
+    const rawChildren: unknown[] = Array.isArray(n["children"]) ? n["children"] : [];
     const children =
-      depth < MAX_DEPTH && Array.isArray(n.children)
-        ? (n.children.map((c: any) => node(c, depth + 1)).filter(Boolean) as OutlineNode[]).slice(
-            0,
-            MAX_CHILDREN,
-          )
+      depth < MAX_DEPTH
+        ? rawChildren
+            .map((c) => node(c, depth + 1))
+            .filter((c): c is OutlineNode => c !== null)
+            .slice(0, MAX_CHILDREN)
         : [];
     const out: OutlineNode = {
-      id: uniqueId(n.id),
+      id: uniqueId(n["id"]),
       title: title || clipText(summary, 14),
       summary,
       anchors,
       children,
     };
-    if (n.period) out.period = clipText(n.period, 16);
-    if (typeof n.sectionRef === "string") {
-      const ref = clipText(n.sectionRef, SECTION_REF_MAX);
+    const period = n["period"];
+    if (period) out.period = clipText(period, 16);
+    const sectionRef = n["sectionRef"];
+    if (typeof sectionRef === "string") {
+      const ref = clipText(sectionRef, SECTION_REF_MAX);
       if (ref) out.sectionRef = ref;
     }
-    if (typeof n.evidenceType === "string") {
-      const tag = n.evidenceType.trim();
+    const evidenceType = n["evidenceType"];
+    if (typeof evidenceType === "string") {
+      const tag = evidenceType.trim();
       if (isEvidenceTag(tag)) out.evidenceType = tag;
     }
     return out;
   };
 
-  const rawSections: any[] = Array.isArray(raw.sections) ? raw.sections : [];
+  const rawSections: unknown[] = Array.isArray(raw["sections"]) ? raw["sections"] : [];
   const sections: OutlineSection[] = [];
   for (const def of defs) {
-    const r = rawSections.find((s) => s && String(s.key).toLowerCase() === def.key);
+    const r = rawSections.find(
+      (s): s is Record<string, unknown> =>
+        isRecord(s) && String(s["key"]).toLowerCase() === def.key,
+    );
     if (!r) continue;
-    const n = node({ ...r, id: `sec:${def.key}`, title: r.title || def.title }, 1);
+    const n = node({ ...r, id: `sec:${def.key}`, title: r["title"] || def.title }, 1);
     if (!n) continue;
     n.title = def.title;
     sections.push({ ...n, key: def.key });
@@ -341,27 +361,28 @@ export function normalizeOutline(
     n.children.forEach(walk);
   };
   sections.forEach(walk);
-  const relations: OutlineRelation[] = (Array.isArray(raw.relations) ? raw.relations : [])
+  const rawRelations: unknown[] = Array.isArray(raw["relations"]) ? raw["relations"] : [];
+  const relations: OutlineRelation[] = rawRelations
     .filter(
-      (r: any) =>
-        r &&
-        ids.has(String(r.from)) &&
-        ids.has(String(r.to)) &&
-        String(r.from) !== String(r.to) &&
-        RELATION_TYPES.includes(r.type),
+      (r): r is Record<string, unknown> =>
+        isRecord(r) &&
+        ids.has(String(r["from"])) &&
+        ids.has(String(r["to"])) &&
+        String(r["from"]) !== String(r["to"]) &&
+        isRelationType(r["type"]),
     )
-    .map((r: any) => ({
-      from: String(r.from),
-      to: String(r.to),
-      type: r.type as RelationType,
-      ...(r.label ? { label: clipText(r.label, 12) } : {}),
+    .map((r) => ({
+      from: String(r["from"]),
+      to: String(r["to"]),
+      type: r["type"] as RelationType,
+      ...(r["label"] ? { label: clipText(r["label"], 12) } : {}),
     }))
     .slice(0, 20);
 
   const outline: PaperOutline = {
     version: 1,
     kind,
-    oneLine: clipText(raw.one_line ?? raw.oneLine, 120),
+    oneLine: clipText(raw["one_line"] ?? raw["oneLine"], 120),
     sections,
     relations: kind === "survey" ? relations : [],
     model,

@@ -14,14 +14,29 @@ interface FakeSessionMeta {
   messageCount: number;
 }
 
+interface FakeMessage {
+  role: string;
+  content: string | Array<{ type: string; thinking?: string; text?: string }>;
+  stopReason?: string;
+}
+
+interface FakeAgentEvent {
+  type: string;
+  message?: FakeMessage;
+}
+
+interface CompleteTextInput {
+  messages: Array<{ content: string }>;
+}
+
 /** 构造内存版 store/Agent/LLM 测试桩，暴露外部状态观测口。 */
 function createSessionHarness() {
   const sessions = new Map<string, FakeSessionMeta>();
   const activeByPaper = new Map<string, string>();
   const titleLocks = new Set<string>();
-  const messagesBySession = new Map<string, any[]>();
+  const messagesBySession = new Map<string, FakeMessage[]>();
   const appliedTitles: Array<{ id: string; title: string }> = [];
-  const agentListeners = new Set<(e: any) => void>();
+  const agentListeners = new Set<(e: FakeAgentEvent) => void>();
   let seq = 0;
 
   let settings = {
@@ -30,8 +45,10 @@ function createSessionHarness() {
     thinkingLevel: "low",
     replyLanguage: "简体中文",
   };
-  let completeTextImpl: (input: any, opts?: { signal?: AbortSignal }) => Promise<string> =
-    async () => JSON.stringify({ title: "自动标题" });
+  let completeTextImpl: (
+    input: CompleteTextInput,
+    opts?: { signal?: AbortSignal },
+  ) => Promise<string> = async () => JSON.stringify({ title: "自动标题" });
 
   const state = {
     sessions,
@@ -46,20 +63,21 @@ function createSessionHarness() {
     setCompleteText: (fn: typeof completeTextImpl) => {
       completeTextImpl = fn;
     },
-    emitAgentEvent: (ev: any) => {
+    emitAgentEvent: (ev: FakeAgentEvent) => {
       for (const fn of [...agentListeners]) fn(ev);
     },
-    registerAgentListener: (fn: (e: any) => void) => {
+    registerAgentListener: (fn: (e: FakeAgentEvent) => void) => {
       agentListeners.add(fn);
       return () => {
         agentListeners.delete(fn);
       };
     },
     newId: () => `s${++seq}`,
-    runCompleteText: (input: any, opts?: { signal?: AbortSignal }) => completeTextImpl(input, opts),
+    runCompleteText: (input: CompleteTextInput, opts?: { signal?: AbortSignal }) =>
+      completeTextImpl(input, opts),
   };
 
-  (globalThis as any).__glossSessionHarness = state;
+  Reflect.set(globalThis, "__glossSessionHarness", state);
 
   const stubs = new Map<string, string>([
     [
@@ -184,22 +202,24 @@ function createSessionHarness() {
     ],
   ]);
 
-  const prevZotero = (globalThis as any).Zotero;
-  (globalThis as any).Zotero = {
+  const hadPrevZotero = Object.hasOwn(globalThis, "Zotero");
+  const prevZotero: unknown = Reflect.get(globalThis, "Zotero");
+  Reflect.set(globalThis, "Zotero", {
     Items: { get: () => null },
     logError: () => {},
     debug: () => {},
-  };
+  });
 
   const cleanup = () => {
-    delete (globalThis as any).__glossSessionHarness;
-    (globalThis as any).Zotero = prevZotero;
+    Reflect.deleteProperty(globalThis, "__glossSessionHarness");
+    if (hadPrevZotero) Reflect.set(globalThis, "Zotero", prevZotero);
+    else Reflect.deleteProperty(globalThis, "Zotero");
   };
 
   return { state, stubs, cleanup };
 }
 
-function makeTranscript(): any[] {
+function makeTranscript(): FakeMessage[] {
   return [
     {
       role: "user",
@@ -422,7 +442,9 @@ it("新建会话仅用当前记忆和新增的完整文本轮次沉淀", async (
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const h = createSessionHarness();
   try {
-    Object.assign((globalThis as any).Zotero, {
+    const zotero = Reflect.get(globalThis, "Zotero");
+    assert.ok(typeof zotero === "object" && zotero !== null);
+    Object.assign(zotero, {
       Libraries: { userLibraryID: 1 },
       File: { pathToFile: () => ({ exists: () => false }) },
       DataDirectory: { dir: "data" },
@@ -441,7 +463,9 @@ it("新建会话仅用当前记忆和新增的完整文本轮次沉淀", async (
     h.state.titleLocks.add(id);
     const sent: string[] = [];
     h.state.setCompleteText(async (input) => {
-      sent.push(input.messages[0].content);
+      const first = input.messages[0];
+      assert.ok(first !== undefined);
+      sent.push(first.content);
       return "[]";
     });
     await runtime.send("新增问题");

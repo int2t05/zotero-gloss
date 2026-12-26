@@ -79,15 +79,39 @@ export function invalidateAgyPluginReady(): void {
   agyPluginReady = false;
 }
 
+interface AgyPluginEntry {
+  name?: string;
+  enabled?: boolean;
+  status?: string;
+}
+
+function errorMessage(err: unknown): string {
+  if (err !== null && typeof err === "object" && "message" in err && err.message) {
+    return String(err.message);
+  }
+  return String(err);
+}
+
 /** 查询当前 agy Zotero 工具插件安装与启用状态。 */
 export async function queryAgyPluginStatus(): Promise<AgyPluginStatus> {
   const agy = await executableFor("agy");
   const r = await runCapture(agy, ["plugin", "list", "--json"]);
-  let entry: any = null;
+  let entry: AgyPluginEntry | null = null;
   try {
-    const data = JSON.parse(r.stdout);
-    const list: any[] = Array.isArray(data) ? data : data.plugins || [];
-    entry = list.find((p) => p?.name === AGY_PLUGIN_NAME) || null;
+    const data: unknown = JSON.parse(r.stdout);
+    const list: unknown[] = Array.isArray(data)
+      ? data
+      : data !== null &&
+          typeof data === "object" &&
+          "plugins" in data &&
+          Array.isArray(data.plugins)
+        ? data.plugins
+        : [];
+    const found = list.find(
+      (p): p is AgyPluginEntry =>
+        typeof p === "object" && p !== null && "name" in p && p.name === AGY_PLUGIN_NAME,
+    );
+    entry = found ?? null;
   } catch {
     // 兼容不支持 --json 的旧版 agy：回退到文本列表解析
     if (r.stdout.includes(`- ${AGY_PLUGIN_NAME} `))
@@ -129,7 +153,7 @@ interface PersistentAgy {
     onExit: (code: number) => void;
   } | null;
   dead: boolean;
-  idleTimer: any;
+  idleTimer: ReturnType<typeof setTimeout> | null;
 }
 
 let persistentAgy: PersistentAgy | null = null;
@@ -138,8 +162,10 @@ function disposePersistentAgy(target?: PersistentAgy | null): void {
   const w = target === undefined ? persistentAgy : target;
   if (!w) return;
   if (persistentAgy === w) persistentAgy = null;
-  clearTimeout(w.idleTimer);
-  w.idleTimer = null;
+  if (w.idleTimer !== null) {
+    clearTimeout(w.idleTimer);
+    w.idleTimer = null;
+  }
   if (!w.dead) {
     w.dead = true;
     void w.child.closeStdin();
@@ -235,34 +261,39 @@ async function runPersistentAgyTurn(spec: CliTurnSpec, opts: CliRunOptions): Pro
       cachedAgy.conversationId === spec.resumeId;
     if (reusing && cachedAgy) {
       worker = cachedAgy;
-      clearTimeout(worker.idleTimer);
-      worker.idleTimer = null;
+      if (worker.idleTimer !== null) {
+        clearTimeout(worker.idleTimer);
+        worker.idleTimer = null;
+      }
     } else {
       disposePersistentAgy();
       const splitter = new LineSplitter();
+      let workerRef: PersistentAgy | null = null;
+      const child = await spawnInteractive(command, buildAgyStreamArgs(spec), {
+        cwd: opts.cwd,
+        env: { NO_COLOR: "1" },
+        onStdout: (chunk) => {
+          for (const line of splitter.push(chunk)) workerRef?.active?.onLine(line);
+        },
+      });
       worker = {
         configKey,
         ...(spec.resumeId !== undefined ? { conversationId: spec.resumeId } : {}),
-        child: null as any,
+        child,
         splitter,
         active: null,
         dead: false,
         idleTimer: null,
       };
-      const child = await spawnInteractive(command, buildAgyStreamArgs(spec), {
-        cwd: opts.cwd,
-        env: { NO_COLOR: "1" },
-        onStdout: (chunk) => {
-          for (const line of worker.splitter.push(chunk)) worker.active?.onLine(line);
-        },
-      });
-      worker.child = child;
+      workerRef = worker;
       persistentAgy = worker;
       void child.wait().then((code) => {
         worker.dead = true;
         if (persistentAgy === worker) persistentAgy = null;
-        clearTimeout(worker.idleTimer);
-        worker.idleTimer = null;
+        if (worker.idleTimer !== null) {
+          clearTimeout(worker.idleTimer);
+          worker.idleTimer = null;
+        }
         const active = worker.active;
         worker.active = null;
         active?.onExit(code);
@@ -371,12 +402,12 @@ async function runUnlocked(
   const inv = buildInvocation(provider, spec);
   const parser = CLI_PROVIDERS[provider].parser();
   const splitter = new LineSplitter();
-  let done: CliEvent | null = null;
+  const doneRef: { event: Extract<CliEvent, { type: "done" }> | null } = { event: null };
   const handle = (line: string) => {
     for (const e of parser.line(line)) {
       if (e.type === "session") result.sessionId = e.id;
       else if (e.type === "text") result.text += e.delta;
-      else if (e.type === "done") done = e;
+      else if (e.type === "done") doneRef.event = e;
       opts.onEvent?.(e);
     }
   };
@@ -398,12 +429,11 @@ async function runUnlocked(
     opts.signal?.removeEventListener("abort", onAbort);
   }
   splitter.flush().forEach(handle);
-  const d = done as (CliEvent & { type: "done" }) | null;
   if (result.aborted) {
     result.error = ABORTED_ERROR;
-  } else if (d) {
-    result.ok = d.ok;
-    if (!d.ok && d.error !== undefined) result.error = d.error;
+  } else if (doneRef.event) {
+    result.ok = doneRef.event.ok;
+    if (!doneRef.event.ok && doneRef.event.error !== undefined) result.error = doneRef.event.error;
   } else {
     result.ok = code === 0;
     if (!result.ok) {
@@ -512,11 +542,11 @@ export async function detectCli(provider: CliProviderId): Promise<CliStatus> {
         message: `运行 --version 失败（代码 ${r.code}）：${r.stderr.trim().slice(0, 200)}`,
       };
     return { provider, ok: true, path, version, message: `${version} · ${path}` };
-  } catch (e: any) {
+  } catch (e: unknown) {
     return {
       provider,
       ok: false,
-      message: `${e?.message || e}。${CLI_PROVIDERS[provider].install}`,
+      message: `${errorMessage(e)}。${CLI_PROVIDERS[provider].install}`,
     };
   }
 }

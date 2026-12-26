@@ -5,7 +5,7 @@ import { findNormalizedQuoteRange } from "../outline-geometry";
 import { readingPageSpan } from "../sdt-jump";
 import { waive } from "../../platform/reader-utils";
 import { buildEvenOddHolePath } from "./geometry-helpers";
-import type { Box } from "./types";
+import type { Box, OutlinePrimaryView, OutlineSdtView } from "./types";
 
 /** 在覆盖层元素上挖去阅读器弹窗重叠区域，使弹窗可见且点击可穿透。 */
 export function cutHoles(el: HTMLElement, boxes: Box[]): void {
@@ -19,10 +19,13 @@ export function cutHoles(el: HTMLElement, boxes: Box[]): void {
 }
 
 /** 读取当前查看器（pdf.js 或阅读模式 SDTView）的背景色，用于侧栏留白条带着色。 */
-export function viewerBackground(view: any, isSdt = false): string {
+export function viewerBackground(
+  view: OutlinePrimaryView | OutlineSdtView | null | undefined,
+  isSdt = false,
+): string {
   try {
-    const win = waive(view?._iframeWindow);
-    const doc = waive(win?.document);
+    const win = waive<Window | null | undefined>(view?._iframeWindow);
+    const doc = waive<Document | null | undefined>(win?.document);
     if (!win || !doc) return "";
     const candidates = isSdt
       ? [doc.getElementById("sdt-content"), doc.body, doc.documentElement]
@@ -44,7 +47,11 @@ export function viewerBackground(view: any, isSdt = false): string {
 }
 
 /** 通过目录 contentRange 收集覆盖指定页码的候选 SDT 块。 */
-export function getPageCandidateBlocks(sdt: any, sdtDoc: Document, pageIndex: number): Element[] {
+export function getPageCandidateBlocks(
+  sdt: OutlineSdtView | null | undefined,
+  sdtDoc: Document,
+  pageIndex: number,
+): Element[] {
   const range = sdt?._structure?.catalog?.pages?.[pageIndex]?.contentRange;
   const span = readingPageSpan(range);
   if (!span) return [];

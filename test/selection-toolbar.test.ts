@@ -23,14 +23,24 @@ class ElementStub extends EventTarget {
   }
 }
 
+interface VNodeLike {
+  type?: unknown;
+  props?: {
+    children?: unknown;
+    onClick?: () => void;
+    "data-group"?: string;
+  };
+}
+
 async function popup(actions?: unknown[]) {
   const { registerReaderHooks } = await bundleAndImport("src/core/selection/reader-hooks.ts");
   const cfg = await bundleAndImport("src/core/platform/config.ts");
   const prefs = new Map<string, unknown>();
-  const prev = (globalThis as any).Zotero;
+  const hadPrev = Object.hasOwn(globalThis, "Zotero");
+  const prev: unknown = Reflect.get(globalThis, "Zotero");
   let render!: (event: unknown) => void;
   const calls: unknown[] = [];
-  (globalThis as any).Zotero = {
+  Reflect.set(globalThis, "Zotero", {
     Reader: {
       registerEventListener(name: string, handler: typeof render) {
         if (name === "renderTextSelectionPopup") render = handler;
@@ -40,7 +50,7 @@ async function popup(actions?: unknown[]) {
       get: (k: string) => prefs.get(k),
       set: (k: string, v: unknown) => prefs.set(k, v),
     },
-  };
+  });
   try {
     if (actions) cfg.saveSettings({ quickActions: actions });
     registerReaderHooks({
@@ -64,7 +74,8 @@ async function popup(actions?: unknown[]) {
     assert.ok(bar && more);
     return { bar, more, calls, root, head, reopened: cfg.getSettings().quickActions };
   } finally {
-    (globalThis as any).Zotero = prev;
+    if (hadPrev) Reflect.set(globalThis, "Zotero", prev);
+    else Reflect.deleteProperty(globalThis, "Zotero");
   }
 }
 
@@ -118,20 +129,23 @@ test("设置预览与保存重开后的划词浮条一致，过滤为空时只�
   let resetGroup = "";
   function preview(actions: unknown[]) {
     const groups: Record<string, string[]> = {};
-    function visit(node: any, group?: string) {
+    function visit(node: unknown, group?: string) {
       if (Array.isArray(node)) {
         for (const child of node) visit(child, group);
         return;
       }
-      if (!node?.props) return;
-      if (node.type === "button" && node.props.children === "恢复默认")
-        removeLast = node.props.onClick;
-      const row = node.props["data-group"] ?? group;
-      if (row && node.type === "button") {
+      if (typeof node !== "object" || node === null) return;
+      const vnode = node as VNodeLike;
+      if (!vnode.props) return;
+      if (vnode.type === "button" && vnode.props.children === "恢复默认" && vnode.props.onClick)
+        removeLast = vnode.props.onClick;
+      const row = vnode.props["data-group"] ?? group;
+      if (row && vnode.type === "button") {
+        assert.ok(typeof vnode.props.children === "string");
         groups[row] ??= [];
-        groups[row].push(node.props.children);
+        groups[row].push(vnode.props.children);
       }
-      visit(node.props.children, row);
+      visit(vnode.props.children, row);
     }
     visit(
       SelectionSection({

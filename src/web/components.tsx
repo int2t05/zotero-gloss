@@ -8,17 +8,40 @@ import {
   imagesOf,
   textOf,
   fmtSecs,
+  type ActiveToolData,
+  type TranscriptMessage,
 } from "./components/tool-meta";
+import type { Snap } from "./session-hooks";
 import {
   buildProcessItems,
   groupTurns,
   shouldShowWaiting,
   splitAssistantTurn,
+  type ContentPart,
+  type MessageLike,
   type ProcItem,
 } from "./turn-groups";
 import { Button, Icon, Notice } from "./ui";
 export { textOf } from "./components/tool-meta";
 export { Composer } from "./components/Composer";
+
+/** 与 `turn-groups.ts` 的 `MessageLike` 兼容的数组内容消息视图。 */
+interface TurnMessage extends MessageLike {
+  role?: string;
+  content?: ContentPart[];
+  toolCallId?: string;
+  isError?: boolean;
+  durationMs?: number;
+  stopReason?: string;
+  errorMessage?: string;
+  timestamp?: number;
+}
+
+interface ToolCallViewData {
+  id: string;
+  name: string;
+  arguments?: unknown;
+}
 
 export function Thumb({
   img,
@@ -71,10 +94,10 @@ function ToolCallView({
   active,
   preparing,
 }: {
-  call: any;
-  result?: any;
+  call: ToolCallViewData;
+  result?: TranscriptMessage | undefined;
   pending: boolean;
-  active?: any;
+  active?: ActiveToolData | undefined;
   preparing?: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -122,7 +145,7 @@ function ToolCallView({
           <pre>{JSON.stringify(call.arguments, null, 2)}</pre>
           {result && imagesOf(result).length > 0 && (
             <div class="thumbs">
-              {imagesOf(result).map((im: any, i: number) => (
+              {imagesOf(result).map((im, i) => (
                 <Thumb key={i} img={im} />
               ))}
             </div>
@@ -161,13 +184,13 @@ function Thinking({ text, live }: { text: string; live: boolean }) {
   );
 }
 
-export function UserMessage({ message }: { message: any }) {
+export function UserMessage({ message }: { message: TranscriptMessage }) {
   return (
     <div class="msg user">
       <div class="bubble">
         {imagesOf(message).length > 0 && (
           <div class="thumbs">
-            {imagesOf(message).map((im: any, i: number) => (
+            {imagesOf(message).map((im, i) => (
               <Thumb key={i} img={im} />
             ))}
           </div>
@@ -186,18 +209,18 @@ export function AssistantMessage({
   onRetry,
   active,
 }: {
-  message: any;
-  results: Map<string, any>;
+  message: TranscriptMessage;
+  results: Map<string, TranscriptMessage>;
   pending: Set<string>;
   live: boolean;
   onRetry?: (() => void) | undefined;
-  active?: Map<string, any>;
+  active?: Map<string, ActiveToolData>;
 }) {
-  const parts = message.content || [];
-  const hasText = parts.some((c: any) => c.type === "text" && c.text.trim());
+  const parts = Array.isArray(message.content) ? message.content : [];
+  const hasText = parts.some((c) => c.type === "text" && !!c.text?.trim());
   return (
     <div class="amsg">
-      {parts.map((c: any, i: number) => {
+      {parts.map((c, i) => {
         if (c.type === "thinking")
           return (
             <Thinking
@@ -208,11 +231,15 @@ export function AssistantMessage({
           );
         if (c.type === "text")
           return c.text ? <Markdown key={i} text={c.text} live={live} /> : null;
-        if (c.type === "toolCall")
+        if (c.type === "toolCall" && typeof c.id === "string")
           return (
             <ToolCallView
               key={c.id}
-              call={c}
+              call={{
+                id: c.id,
+                name: typeof c.name === "string" ? c.name : "",
+                arguments: c.arguments,
+              }}
               result={results.get(c.id)}
               pending={pending.has(c.id) || (live && !results.has(c.id))}
               active={active?.get(c.id)}
@@ -231,7 +258,13 @@ export function AssistantMessage({
   );
 }
 
-function ErrorBox({ message, onRetry }: { message: any; onRetry?: (() => void) | undefined }) {
+function ErrorBox({
+  message,
+  onRetry,
+}: {
+  message: TranscriptMessage | undefined;
+  onRetry?: (() => void) | undefined;
+}) {
   if (message?.stopReason !== "error" && message?.stopReason !== "aborted") return null;
   const isError = message.stopReason === "error";
   return (
@@ -262,13 +295,13 @@ function ProcessGroup({
   tailError,
   onRetry,
 }: {
-  msgs: any[];
-  liveMsg: any | null;
+  msgs: TurnMessage[];
+  liveMsg: TurnMessage | null;
   live: boolean;
-  results: Map<string, any>;
+  results: Map<string, TranscriptMessage>;
   pending: Set<string>;
-  active: Map<string, any>;
-  tailError?: any;
+  active: Map<string, ActiveToolData>;
+  tailError?: TranscriptMessage | undefined;
   onRetry?: (() => void) | undefined;
 }) {
   const [open, setOpen] = useState(false);
@@ -299,7 +332,11 @@ function ProcessGroup({
     return (
       <ToolCallView
         key={it.key}
-        call={c}
+        call={{
+          id: c.id,
+          name: typeof c["name"] === "string" ? c["name"] : "",
+          arguments: c["arguments"],
+        }}
         result={results.get(c.id)}
         pending={pending.has(c.id) || (it.live && !results.has(c.id))}
         active={active.get(c.id)}
@@ -360,14 +397,14 @@ function AssistantTurn({
   active,
   onRetry,
 }: {
-  msgs: any[];
-  liveMsg: any | null;
+  msgs: TurnMessage[];
+  liveMsg: TurnMessage | null;
   live: boolean;
   isLastTurn: boolean;
   isStreaming: boolean;
-  results: Map<string, any>;
+  results: Map<string, TranscriptMessage>;
   pending: Set<string>;
-  active: Map<string, any>;
+  active: Map<string, ActiveToolData>;
   onRetry?: (() => void) | undefined;
 }) {
   const { process, rest, finalMsg } = splitAssistantTurn(msgs, liveMsg);
@@ -411,24 +448,29 @@ export function MessageList({
   empty,
   activeTools = [],
 }: {
-  messages: any[];
-  streaming: any | null;
+  messages: TranscriptMessage[];
+  streaming: TranscriptMessage | null;
   pendingTools: string[];
   isStreaming: boolean;
   onRetry?: () => void;
   empty?: ComponentChildren;
-  activeTools?: any[];
+  activeTools?: ActiveToolData[];
 }) {
-  const active = new Map<string, any>(activeTools.map((t) => [t.id, t]));
-  const results = new Map<string, any>();
-  for (const m of messages) if (m.role === "toolResult") results.set(m.toolCallId, m);
+  const active = new Map<string, ActiveToolData>(activeTools.map((t) => [t.id, t]));
+  const results = new Map<string, TranscriptMessage>();
+  for (const m of messages) {
+    if (m.role === "toolResult" && typeof m.toolCallId === "string") results.set(m.toolCallId, m);
+  }
   const pending = new Set(pendingTools);
   const visible = messages.filter((m) => m.role === "user" || m.role === "assistant");
   if (!visible.length && !streaming && !isStreaming) return <>{empty}</>;
 
-  const turns = groupTurns(messages, streaming);
+  // turn-groups.ts 的 MessageLike.content 仅声明为数组且含索引签名，此处按既有契约桥接。
+  const turnMessages = messages as unknown as TurnMessage[];
+  const turnStreaming = streaming as unknown as TurnMessage | null;
+  const turns = groupTurns(turnMessages, turnStreaming);
   const lastTurn = turns.length - 1;
-  const showWaiting = shouldShowWaiting(isStreaming, streaming, messages, pending);
+  const showWaiting = shouldShowWaiting(isStreaming, turnStreaming, turnMessages, pending);
 
   return (
     <div class="messages">
@@ -439,7 +481,7 @@ export function MessageList({
             <div class="msg assistant">
               <AssistantTurn
                 msgs={t.assistants}
-                liveMsg={streaming}
+                liveMsg={turnStreaming}
                 live={isStreaming && ti === lastTurn}
                 isLastTurn={ti === lastTurn}
                 isStreaming={isStreaming}
@@ -464,7 +506,7 @@ export function MessageList({
 }
 
 /** Scroll container that sticks to the bottom while content streams in. */
-export function AutoScroll({ children, dep }: { children: ComponentChildren; dep: any }) {
+export function AutoScroll({ children, dep }: { children: ComponentChildren; dep: unknown }) {
   const ref = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   useLayoutEffect(() => {
@@ -486,12 +528,19 @@ export function AutoScroll({ children, dep }: { children: ComponentChildren; dep
 }
 
 /** Live status of the current run: phase, running tools with timers, run totals. */
-export function ActivityBar({ snap }: { snap: any }) {
+export function ActivityBar({
+  snap,
+}: {
+  snap:
+    | Pick<Snap, "isStreaming" | "activeTools" | "streaming" | "runStartedAt" | "runToolCount">
+    | null
+    | undefined;
+}) {
   const busy = !!snap?.isStreaming;
   const now = useTicker(busy);
   if (!busy) return null;
-  const tools: any[] = snap.activeTools || [];
-  const parts: any[] = snap.streaming?.content || [];
+  const tools: ActiveToolData[] = snap.activeTools || [];
+  const parts = Array.isArray(snap.streaming?.content) ? snap.streaming.content : [];
   const last = parts[parts.length - 1];
   let phase: ComponentChildren;
   if (tools.length) {
@@ -505,12 +554,13 @@ export function ActivityBar({ snap }: { snap: any }) {
       </div>
     ));
   } else if (last?.type === "toolCall") {
+    const lastName = typeof last.name === "string" ? last.name : "";
     phase = (
       <div class="act-tool">
         <span class="spinner" />
-        <span class="act-icon">{TOOL_ICONS[last.name] || <Icon name="wrench" size={13} />}</span>
-        <span class="act-name">准备调用 {TOOL_LABELS[last.name] || last.name}</span>
-        <span class="act-arg">{argSummary(last.name, last.arguments)}</span>
+        <span class="act-icon">{TOOL_ICONS[lastName] || <Icon name="wrench" size={13} />}</span>
+        <span class="act-name">准备调用 {TOOL_LABELS[lastName] || lastName}</span>
+        <span class="act-arg">{argSummary(lastName, last.arguments)}</span>
       </div>
     );
   } else if (last?.type === "text") {

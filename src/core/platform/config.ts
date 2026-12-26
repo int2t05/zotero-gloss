@@ -120,27 +120,37 @@ export function readingDefaults() {
   };
 }
 
-export function getPref<T = any>(key: string): T {
+export type PrefValue = string | number | boolean;
+
+function isPrefValue(v: unknown): v is PrefValue {
+  return typeof v === "string" || typeof v === "number" || typeof v === "boolean";
+}
+
+export function getPref<T = unknown>(key: string): T {
   return Zotero.Prefs.get(PREFIX + key, true) as T;
 }
 
-export function setPref(key: string, value: any): void {
+export function setPref(key: string, value: PrefValue): void {
   Zotero.Prefs.set(PREFIX + key, value, true);
 }
 
 export function getSettings(): Settings {
-  const out: any = {};
-  for (const [k, def] of Object.entries(DEFAULTS)) {
+  const out: Record<keyof Omit<Settings, "quickActions">, PrefValue> = { ...DEFAULTS };
+  for (const [k, def] of Object.entries(DEFAULTS) as Array<
+    [keyof Omit<Settings, "quickActions">, PrefValue]
+  >) {
     const v = getPref(k);
-    out[k] = v === undefined || v === null ? def : v;
+    out[k] = v === undefined || v === null || !isPrefValue(v) ? def : v;
   }
   out.maxReadChars = Math.max(1000, Math.min(50000, Number(out.maxReadChars) || 8000));
-  out.quickActions = parseQuickActions(getPref("quickActions"));
-  return out as Settings;
+  return {
+    ...(out as Omit<Settings, "quickActions">),
+    quickActions: parseQuickActions(getPref<string | undefined>("quickActions")),
+  };
 }
 
-function parseQuickActions(raw: string | undefined): QuickAction[] {
-  if (!raw) return DEFAULT_QUICK_ACTIONS;
+function parseQuickActions(raw: unknown): QuickAction[] {
+  if (typeof raw !== "string" || !raw) return DEFAULT_QUICK_ACTIONS;
   try {
     const list = JSON.parse(raw);
     return normalizeQuickActions(list);
@@ -154,8 +164,8 @@ export function saveSettings(patch: Partial<Settings>): void {
   for (const [k, v] of Object.entries(patch)) {
     if (k === "quickActions") {
       setPref(k, JSON.stringify(v));
-    } else if (k in DEFAULTS) {
-      setPref(k, v as any);
+    } else if (k in DEFAULTS && isPrefValue(v)) {
+      setPref(k, v);
     }
   }
 }
@@ -232,7 +242,9 @@ export function getWebMcpDraft(): WebMcpConfig {
 
 export function applyWebMcpDraft({ enabled, url, headerName, headerValue }: WebMcpConfig): void {
   const saved = getWebMcpConfig();
-  if (headerValue === "" && url === saved.url && headerName === saved.headerName)
-    headerValue = saved.headerValue;
-  saveWebMcpConfig({ enabled, url, headerName, headerValue });
+  const resolvedValue =
+    headerValue === "" && url === saved.url && headerName === saved.headerName
+      ? saved.headerValue
+      : headerValue;
+  saveWebMcpConfig({ enabled, url, headerName, headerValue: resolvedValue });
 }

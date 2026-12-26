@@ -2,7 +2,7 @@
  * 仓库机械规范检查脚本：
  * 1. 禁止旧命名空间与品牌硬编码紫色回流；
  * 2. 禁止过程性文档进入 docs/，拦截已退役标识与 Markdown 相对死链；
- * 3. 对 src/ 下的 TypeScript 文件执行显式 any 棘轮上限（只降不升）；
+ * 3. 对 src/、test/ 与 typings/ 下的 TypeScript 文件执行显式 any 零上限校验；
  * 4. 禁止 src/web/ 回流 alert() / window.alert() / globalThis.alert()，并禁止 chat.tsx / quick.tsx 回流原生 <select> / <details>。
  */
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
@@ -34,62 +34,8 @@ const MARKDOWN_LINK_PATTERN = /\[[^\]]*\]\(([^)#?\s]+)(?:[?#][^)]*)?\)/g;
 // docs/ 仅保留正式长期文档，拦截常见过程性文件名
 const PROCESS_DOC_PATTERN = /(^|[-_.])(plan|spec|ticket|todo|wip|notes)([-_.]|\.md$)/i;
 
-// 显式 any 棘轮上限（减少后请同步下调）
-const ANY_RATCHET = new Map([
-  ["src/core/annotation/annotate.ts", 13],
-  ["src/core/annotation/annotation-tools.ts", 1],
-  ["src/core/integrations/common.ts", 9],
-  ["src/core/integrations/library/library-tools.ts", 1],
-  ["src/core/integrations/web/academic.ts", 3],
-  ["src/core/integrations/web/web.ts", 12],
-  ["src/core/outline/outline-schema.ts", 11],
-  ["src/core/outline/outline.ts", 7],
-  ["src/core/outline/sdt-jump.ts", 5],
-  ["src/core/outline/ui/dom-helpers.ts", 2],
-  ["src/core/outline/ui/index.ts", 6],
-  ["src/core/outline/ui/menus.ts", 1],
-  ["src/core/outline/ui/native-sidebar.ts", 13],
-  ["src/core/outline/ui/overlay.ts", 6],
-  ["src/core/outline/ui/reader-view.ts", 18],
-  ["src/core/outline/ui/types.ts", 3],
-  ["src/core/pdf/paper.ts", 16],
-  ["src/core/pdf/vision.ts", 3],
-  ["src/core/platform/config.ts", 4],
-  ["src/core/platform/context.ts", 1],
-  ["src/core/platform/dev.ts", 3],
-  ["src/core/platform/events.ts", 4],
-  ["src/core/platform/index.ts", 12],
-  ["src/core/platform/polyfill.ts", 5],
-  ["src/core/platform/reader-utils.ts", 25],
-  ["src/core/platform/ui/mark.ts", 2],
-  ["src/core/platform/ui/panel.ts", 2],
-  ["src/core/runtime/agents/engine-types.ts", 3],
-  ["src/core/runtime/agents/engine.ts", 13],
-  ["src/core/runtime/agents/event-translator.ts", 13],
-  ["src/core/runtime/agents/parsers.ts", 6],
-  ["src/core/runtime/agents/proc.ts", 4],
-  ["src/core/runtime/agents/providers.ts", 3],
-  ["src/core/runtime/agents/runner.ts", 5],
-  ["src/core/runtime/llm.ts", 12],
-  ["src/core/runtime/mcp/bridge.ts", 10],
-  ["src/core/runtime/mcp/protocol.ts", 14],
-  ["src/core/selection/quick.ts", 3],
-  ["src/core/selection/quickcard.ts", 2],
-  ["src/core/selection/reader-hooks.ts", 15],
-  ["src/core/selection/region-select.ts", 4],
-  ["src/core/sessions/sessions.ts", 14],
-  ["src/core/sessions/store.ts", 6],
-  ["src/shared/protocol.ts", 1],
-  ["src/web/api.ts", 4],
-  ["src/web/chat.tsx", 9],
-  ["src/web/components.tsx", 30],
-  ["src/web/components/Composer.tsx", 1],
-  ["src/web/components/tool-meta.ts", 7],
-  ["src/web/mermaid.ts", 5],
-  ["src/web/quick.tsx", 5],
-  ["src/web/session-hooks.ts", 15],
-  ["src/web/settings/controls.tsx", 4],
-]);
+// 显式 any 零容忍基线（所有 src/ 与 test/ 文件上限均为 0）
+const ANY_RATCHET = new Map();
 
 // 已收口到 <Dropdown> / <Menu> 原语的入口文件，禁止原生 <select> / <details> 回流
 const NO_NATIVE_MENU_FILES = new Set([
@@ -234,26 +180,28 @@ function runCli() {
     }
   }
 
-  // 3. 只统计类型节点，未列入基线的文件上限为 0
-  for (const rel of walk("src")) {
-    if (!/\.tsx?$/.test(rel)) continue;
-    const file = rel.split(path.sep).join("/");
-    const maxCount = ANY_RATCHET.get(file) ?? 0;
-    const source = ts.createSourceFile(
-      file,
-      readFileSync(path.join(ROOT, rel), "utf8"),
-      ts.ScriptTarget.Latest,
-    );
-    let count = 0;
-    function visit(node) {
-      if (node.kind === ts.SyntaxKind.AnyKeyword) count++;
-      ts.forEachChild(node, visit);
-    }
-    visit(source);
-    if (count > maxCount) {
-      errors.push(`[any-ratchet] ${file} 显式 any 数量 ${count} 超过上限 ${maxCount}`);
-    } else if (count < maxCount) {
-      console.log(`[any-ratchet] ${file} 已降至 ${count}/${maxCount}，请下调上限`);
+  // 3. 显式 any 零上限校验（覆盖 src/、test/ 与 typings/）
+  for (const dir of ["src", "test", "typings"]) {
+    for (const rel of walk(dir)) {
+      if (!/\.tsx?$/.test(rel)) continue;
+      const file = rel.split(path.sep).join("/");
+      const maxCount = ANY_RATCHET.get(file) ?? 0;
+      const source = ts.createSourceFile(
+        file,
+        readFileSync(path.join(ROOT, rel), "utf8"),
+        ts.ScriptTarget.Latest,
+      );
+      let count = 0;
+      function visit(node) {
+        if (node.kind === ts.SyntaxKind.AnyKeyword) count++;
+        ts.forEachChild(node, visit);
+      }
+      visit(source);
+      if (count > maxCount) {
+        errors.push(`[any-ratchet] ${file} 显式 any 数量 ${count} 超过上限 ${maxCount}`);
+      } else if (count < maxCount) {
+        console.log(`[any-ratchet] ${file} 已降至 ${count}/${maxCount}，请下调上限`);
+      }
     }
   }
 

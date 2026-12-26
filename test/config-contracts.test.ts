@@ -8,23 +8,39 @@ import { bundleAndImport } from "./helpers/stub-bundle.ts";
 const bundleConfigModule = (entry: string, stubs: Map<string, string>) =>
   bundleAndImport(entry, stubs, { jsx: true, fresh: true });
 
+interface FakeVNode {
+  type?: ((props: Record<string, unknown>) => unknown) | string | symbol;
+  props?: Record<string, unknown>;
+}
+
+interface ReadingProps {
+  set: (key: string, value: unknown) => void;
+}
+
+function setTempGlobal(key: string, value: unknown): () => void {
+  const hadOwn = Object.hasOwn(globalThis, key);
+  const prev: unknown = Reflect.get(globalThis, key);
+  Reflect.set(globalThis, key, value);
+  return () => {
+    if (hadOwn) Reflect.set(globalThis, key, prev);
+    else Reflect.deleteProperty(globalThis, key);
+  };
+}
+
 /** 构造最小内存 Zotero.Prefs 替身。 */
-function withFakePrefs(initial: Record<string, any> = {}) {
-  const store = new Map<string, any>(Object.entries(initial));
-  const prevZotero = (globalThis as any).Zotero;
-  (globalThis as any).Zotero = {
+function withFakePrefs(initial: Record<string, unknown> = {}) {
+  const store = new Map<string, unknown>(Object.entries(initial));
+  const restoreZotero = setTempGlobal("Zotero", {
     Prefs: {
       get: (key: string) => store.get(key),
-      set: (key: string, value: any) => {
+      set: (key: string, value: unknown) => {
         store.set(key, value);
       },
     },
-  };
+  });
   return {
     store,
-    restore: () => {
-      (globalThis as any).Zotero = prevZotero;
-    },
+    restore: restoreZotero,
   };
 }
 
@@ -90,7 +106,7 @@ describe("config.ts 默认值与无效值回退契约", () => {
         outlineWidth: 360,
         quickActions: [{ id: "q1", label: "总结", mode: "agent", prompt: "{text}" }],
         unknownSecret: "should-not-be-written",
-      } as any);
+      } as Record<string, unknown>);
 
       assert.equal(fake.store.get("extensions.gloss.outlineWidth"), 360);
       assert.equal(fake.store.has("extensions.gloss.unknownSecret"), false);
@@ -125,40 +141,41 @@ describe("config.ts 默认值与无效值回退契约", () => {
 });
 
 /** 构造用于驱动 Settings 组件自动保存契约的最小 Preact + DOM/window 替身。 */
-function createSettingsAppHarness(initial: Record<string, any>) {
-  const saved: any[] = [];
-  const windowListeners = new Map<string, Set<(...args: any[]) => void>>();
+function createSettingsAppHarness(initial: Record<string, unknown>) {
+  const saved: Array<Record<string, unknown>> = [];
+  const windowListeners = new Map<string, Set<(...args: unknown[]) => void>>();
   let statusUpdates = 0;
 
-  const states: any[] = [];
-  const refs: Array<{ current: any }> = [];
+  const states: unknown[] = [];
+  const refs: Array<{ current: unknown }> = [];
   const effects: Array<{
-    deps: any[] | undefined;
+    deps: unknown[] | undefined;
     cleanup?: (() => void) | undefined;
     fn: (() => (() => void) | undefined) | null;
   }> = [];
   let stateCursor = 0;
   let refCursor = 0;
   let effectCursor = 0;
-  let rootComponent: ((props: any) => any) | null = null;
-  let lastReadingProps: any = null;
+  let rootComponent: ((props: Record<string, unknown>) => unknown) | null = null;
+  let lastReadingProps: ReadingProps | null = null;
   let disposed = false;
 
-  const depsEqual = (a?: any[], b?: any[]) =>
+  const depsEqual = (a?: unknown[], b?: unknown[]) =>
     !!a && !!b && a.length === b.length && a.every((v, i) => Object.is(v, b[i]));
 
   /** 递归展开最小 vnode 树，使函数子组件（如 ChatSection）得以收到 props。 */
-  function walkVNode(node: any) {
+  function walkVNode(node: unknown): void {
     if (!node || typeof node !== "object") return;
     if (Array.isArray(node)) {
       for (const item of node) walkVNode(item);
       return;
     }
-    if (typeof node.type === "function") {
-      walkVNode(node.type(node.props ?? {}));
+    const vnode = node as FakeVNode;
+    if (typeof vnode.type === "function") {
+      walkVNode(vnode.type(vnode.props ?? {}));
       return;
     }
-    walkVNode(node.props?.children);
+    walkVNode(vnode.props?.["children"]);
   }
 
   function renderTree() {
@@ -172,7 +189,7 @@ function createSettingsAppHarness(initial: Record<string, any>) {
     for (const eff of effects) {
       if (eff.fn) {
         const fn = eff.fn;
-        eff.fn = null as any;
+        eff.fn = null;
         if (typeof eff.cleanup === "function") eff.cleanup();
         eff.cleanup = fn();
       }
@@ -183,7 +200,7 @@ function createSettingsAppHarness(initial: Record<string, any>) {
     saved,
     getStatusUpdates: () => statusUpdates,
     getReadingProps: () => lastReadingProps,
-    setReadingProps: (p: any) => {
+    setReadingProps: (p: ReadingProps) => {
       lastReadingProps = p;
     },
     triggerWindowEvent: (type: string) => {
@@ -196,18 +213,19 @@ function createSettingsAppHarness(initial: Record<string, any>) {
         eff.cleanup = undefined;
       }
     },
-    render: (vnode: any) => {
-      rootComponent = vnode.type;
+    render: (vnode: FakeVNode) => {
+      rootComponent = typeof vnode.type === "function" ? vnode.type : null;
       renderTree();
     },
-    useState: (init: any) => {
+    useState: (init: unknown) => {
       const idx = stateCursor++;
       if (idx >= states.length) {
-        states.push(typeof init === "function" ? init() : init);
+        states.push(typeof init === "function" ? (init as () => unknown)() : init);
       }
-      const setState = (val: any) => {
+      const setState = (val: unknown) => {
         if (idx === 2) statusUpdates++;
-        const next = typeof val === "function" ? val(states[idx]) : val;
+        const next =
+          typeof val === "function" ? (val as (prev: unknown) => unknown)(states[idx]) : val;
         if (!Object.is(states[idx], next)) {
           states[idx] = next;
           renderTree();
@@ -215,13 +233,13 @@ function createSettingsAppHarness(initial: Record<string, any>) {
       };
       return [states[idx], setState];
     },
-    useRef: (init: any) => {
+    useRef: (init: unknown) => {
       const idx = refCursor++;
       if (idx >= refs.length) refs.push({ current: init });
       return refs[idx];
     },
-    useMemo: (fn: () => any) => fn(),
-    useEffect: (fn: () => (() => void) | undefined, deps?: any[]) => {
+    useMemo: <T>(fn: () => T) => fn(),
+    useEffect: (fn: () => (() => void) | undefined, deps?: unknown[]) => {
       const idx = effectCursor++;
       const prev = effects[idx];
       if (!prev || !deps || !depsEqual(prev.deps, deps)) {
@@ -231,7 +249,7 @@ function createSettingsAppHarness(initial: Record<string, any>) {
     api: {
       getSettings: () => initial,
       getWebMcpDraft: () => ({ enabled: false, url: "", headerName: "", headerValue: "" }),
-      saveSettings: (next: any) => {
+      saveSettings: (next: Record<string, unknown>) => {
         saved.push(next);
       },
       readingDefaults: () => ({ outline: { outlineWidth: 300, outlineVisible: true } }),
@@ -252,18 +270,15 @@ function createSettingsAppHarness(initial: Record<string, any>) {
     },
   };
 
-  (globalThis as any).__glossSettingsHarness = harness;
-  const prevWindow = (globalThis as any).window;
-  const prevDocument = (globalThis as any).document;
-
-  (globalThis as any).window = {
+  const restoreHarness = setTempGlobal("__glossSettingsHarness", harness);
+  const restoreWindow = setTempGlobal("window", {
     matchMedia: () => ({
       matches: false,
       media: "(prefers-color-scheme: dark)",
       addEventListener() {},
       removeEventListener() {},
     }),
-    addEventListener: (type: string, fn: (...args: any[]) => void) => {
+    addEventListener: (type: string, fn: (...args: unknown[]) => void) => {
       let set = windowListeners.get(type);
       if (!set) {
         set = new Set();
@@ -271,16 +286,16 @@ function createSettingsAppHarness(initial: Record<string, any>) {
       }
       set.add(fn);
     },
-    removeEventListener: (type: string, fn: (...args: any[]) => void) => {
+    removeEventListener: (type: string, fn: (...args: unknown[]) => void) => {
       windowListeners.get(type)?.delete(fn);
     },
-  };
-  (globalThis as any).document = {
+  });
+  const restoreDocument = setTempGlobal("document", {
     getElementById: () => ({}),
     querySelectorAll: () => [],
     querySelector: () => null,
     documentElement: { toggleAttribute() {} },
-  };
+  });
 
   const stubs = new Map<string, string>([
     [
@@ -333,9 +348,9 @@ function createSettingsAppHarness(initial: Record<string, any>) {
   ]);
 
   const restore = () => {
-    delete (globalThis as any).__glossSettingsHarness;
-    (globalThis as any).window = prevWindow;
-    (globalThis as any).document = prevDocument;
+    restoreHarness();
+    restoreWindow();
+    restoreDocument();
   };
 
   return { harness, stubs, restore };
@@ -356,20 +371,21 @@ describe("Settings 自动保存契约", () => {
       assert.equal(ctx.harness.saved.length, 0);
 
       // 连续修改两次，每次间隔不足 300ms
-      const { set } = ctx.harness.getReadingProps();
-      set("outlineWidth", 320);
+      const readingProps = ctx.harness.getReadingProps();
+      assert.ok(readingProps);
+      readingProps.set("outlineWidth", 320);
       mock.timers.tick(200);
       assert.equal(ctx.harness.saved.length, 0);
 
-      set("outlineWidth", 360);
+      readingProps.set("outlineWidth", 360);
       mock.timers.tick(250);
       assert.equal(ctx.harness.saved.length, 0);
 
       mock.timers.tick(50);
       assert.equal(ctx.harness.saved.length, 1);
-      assert.equal(ctx.harness.saved[0].outlineWidth, 360);
+      assert.equal(ctx.harness.saved[0]?.["outlineWidth"], 360);
       assert.ok(
-        !("quickActions" in ctx.harness.saved[0]),
+        ctx.harness.saved[0] !== undefined && !("quickActions" in ctx.harness.saved[0]),
         "无关设置不能把过滤后的空列表写回为默认操作",
       );
     } finally {
@@ -390,25 +406,26 @@ describe("Settings 自动保存契约", () => {
     });
     try {
       await bundleConfigModule("src/web/settings.tsx", ctx.stubs);
-      const { set } = ctx.harness.getReadingProps();
+      const readingProps = ctx.harness.getReadingProps();
+      assert.ok(readingProps);
 
       // 1) 未满 300ms 触发 pagehide，立即冲刷一次
-      set("outlineWidth", 340);
+      readingProps.set("outlineWidth", 340);
       assert.equal(ctx.harness.saved.length, 0);
       ctx.harness.triggerWindowEvent("pagehide");
       assert.equal(ctx.harness.saved.length, 1);
-      assert.equal(ctx.harness.saved[0].outlineWidth, 340);
+      assert.equal(ctx.harness.saved[0]?.["outlineWidth"], 340);
 
       // 已落盘后到定时器周期不再重复保存
       mock.timers.tick(500);
       assert.equal(ctx.harness.saved.length, 1);
 
       // 2) 再次修改后立即卸载，静默落盘且不增加 status 更新
-      set("outlineWidth", 380);
+      readingProps.set("outlineWidth", 380);
       const statusBeforeUnmount = ctx.harness.getStatusUpdates();
       ctx.harness.unmount();
       assert.equal(ctx.harness.saved.length, 2);
-      assert.equal(ctx.harness.saved[1].outlineWidth, 380);
+      assert.equal(ctx.harness.saved[1]?.["outlineWidth"], 380);
       assert.equal(ctx.harness.getStatusUpdates(), statusBeforeUnmount);
 
       // 3) 再次调用卸载清理不会重复写入

@@ -134,7 +134,7 @@ export interface GlossApi {
   openAnnotation(libraryID: number, key: string): Promise<void>;
   captureRegion(): Promise<RenderedRegion | null>;
   runQuickAction(
-    reader: any,
+    reader: ZoteroReader,
     action: QuickAction | "ask" | "quote",
     sel: Selection,
     anchor: DOMRect | null,

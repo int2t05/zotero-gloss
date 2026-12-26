@@ -57,7 +57,7 @@ Gloss（笺注）围绕论文结构引导注意力，在 PDF 阅读器中支持�
 ## 独立标识与主题约定
 
 - **插件 ID**：`gloss@gloss.local`
-- **配置前缀**：`extensions.gloss.*`（不提供旧前缀自动迁移）
+- **配置前缀**：`extensions.gloss.*`
 - **样式命名空间**：`.gl-*` / `--gl-*`（面板与划词 UI）、`.glo-*` / `--glo-*`（文章脉络）
 - **全局对象**：`Zotero.Gloss`
 - **主题策略**：优先使用 Zotero 7+ 原生语义变量（`--material-background`、`--material-toolbar`、`--fill-primary`、`--fill-secondary`、`--material-border`、`--accent-blue` / `AccentColor`）与系统字体（`message-box`），并为独立 iframe 与弹窗提供亮/暗 fallback。

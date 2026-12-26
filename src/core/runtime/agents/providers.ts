@@ -186,18 +186,27 @@ export function parseAgyModelsOutput(raw: string): DiscoveredCliModel[] {
   });
 }
 
+const EFFORT_SET = new Set<string>(EFFORT_ORDER);
+
 export function parseAgyCatalogJson(raw?: string | null): DiscoveredCliModel[] {
   if (!raw) return [];
   try {
-    const arr = JSON.parse(raw);
+    const arr: unknown = JSON.parse(raw);
     if (!Array.isArray(arr)) return [];
     return arr
-      .filter((x) => x && typeof x.id === "string" && x.id.trim())
+      .filter(
+        (x): x is Record<string, unknown> & { id: string } =>
+          typeof x === "object" &&
+          x !== null &&
+          "id" in x &&
+          typeof x.id === "string" &&
+          !!x.id.trim(),
+      )
       .map((x) => ({
-        id: String(x.id).trim(),
-        label: String(x.label || x.id).trim(),
-        efforts: Array.isArray(x.efforts)
-          ? x.efforts.filter((e: any) => EFFORT_ORDER.includes(e))
+        id: x.id.trim(),
+        label: String(x["label"] || x.id).trim(),
+        efforts: Array.isArray(x["efforts"])
+          ? x["efforts"].filter((e): e is string => typeof e === "string" && EFFORT_SET.has(e))
           : [],
       }));
   } catch {
@@ -245,7 +254,7 @@ export function mapEffort(
   if (!levels.length) return undefined;
   if (level === "off" || level === "minimal") return levels[0];
   if (levels.includes(level)) return level;
-  const idx = EFFORT_ORDER.indexOf(level as any);
+  const idx = (EFFORT_ORDER as readonly string[]).indexOf(level);
   if (idx !== -1) {
     for (let j = idx - 1; j >= 0; j--) {
       const e = EFFORT_ORDER[j];
@@ -346,7 +355,9 @@ export interface CliInvocation {
   stdin: string;
 }
 
-function inlineInstructions(spec: CliTurnSpec): string {
+function inlineInstructions(
+  spec: Pick<CliTurnSpec, "prompt" | "systemPrompt" | "resumeId" | "instructionsInWorkspace">,
+): string {
   if (!spec.systemPrompt || spec.resumeId || spec.instructionsInWorkspace) return spec.prompt;
   return `<instructions>\n${spec.systemPrompt.trim()}\n</instructions>\n\n${spec.prompt}`;
 }
@@ -371,7 +382,7 @@ export function formatAgyStreamTurn(
     "prompt" | "systemPrompt" | "resumeId" | "instructionsInWorkspace" | "imagePaths"
   >,
 ): string {
-  let prompt = inlineInstructions(spec as CliTurnSpec);
+  let prompt = inlineInstructions(spec);
   if (spec.imagePaths?.length)
     prompt += `\n\n(Attached image files: ${spec.imagePaths.join(", ")})`;
   return JSON.stringify({ event: "user", message: { content: prompt } }) + "\n";
@@ -409,7 +420,10 @@ export function buildInvocation(provider: CliProviderId, spec: CliTurnSpec): Cli
       if (spec.ephemeral) args.push("--no-session-persistence");
       else if (spec.resumeId) args.push("--resume", spec.resumeId);
       else if (spec.newSessionId) args.push("--session-id", spec.newSessionId);
-      const content: any[] = [{ type: "text", text: spec.prompt }];
+      type ClaudeInputBlock =
+        | { type: "text"; text: string }
+        | { type: "image"; source: { type: "base64"; media_type: string; data: string } };
+      const content: ClaudeInputBlock[] = [{ type: "text", text: spec.prompt }];
       for (const img of spec.images || [])
         content.push({
           type: "image",

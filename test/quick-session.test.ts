@@ -5,8 +5,98 @@ import * as esbuild from "esbuild";
 
 const root = path.resolve(import.meta.dirname, "..");
 
+interface PaperRefFixture {
+  libraryID: number;
+  itemKey: string;
+}
+
+interface SessionCreateOpts {
+  activate?: boolean;
+}
+
+interface FakeItem {
+  libraryID: number;
+  parentKey: string;
+  deleted?: boolean;
+}
+
+interface QuickSessionsStub {
+  activeSessionId?: () => Promise<string>;
+  create: (ref: PaperRefFixture, opts?: SessionCreateOpts) => Promise<{ id: string }>;
+  open: (id: string) => Promise<{ send: (prompt: string) => Promise<number> }>;
+  remove: (id: string) => Promise<void>;
+}
+
+interface QuickJobSnapshot {
+  sessionId?: string;
+  savedAnnotationKey?: string;
+  annotationKey?: string;
+}
+
+interface QuickActionFixture {
+  id: string;
+  label: string;
+  mode: "agent";
+  prompt: string;
+}
+
+interface QuickSelectionFixture {
+  text: string;
+  pageLabel: string;
+}
+
+interface QuickImageFixture {
+  pageIndex: number;
+  pageLabel: string;
+  rect: [number, number, number, number];
+  data: string;
+  mimeType: string;
+}
+
+interface QuickServiceFixture {
+  readonly job: QuickJobSnapshot | null;
+  start: (
+    action: QuickActionFixture,
+    attId: number,
+    sel: QuickSelectionFixture,
+  ) => Promise<QuickJobSnapshot | null>;
+  startImage: (attId: number, img: QuickImageFixture, annotationKey?: string) => void;
+  submitAsk: (prompt: string) => Promise<void>;
+  saveAsAnnotation: (markdown: string) => Promise<string>;
+  cancel: () => void;
+}
+
+interface QuickServiceModule {
+  QuickService: new (sessions: QuickSessionsStub) => QuickServiceFixture;
+}
+
+interface SessionMetaFixture {
+  id: string;
+  messageCount: number;
+}
+
+interface SessionManagerFixture {
+  create: (ref: PaperRefFixture, opts?: SessionCreateOpts) => Promise<SessionMetaFixture>;
+  activeSessionId: (ref: PaperRefFixture, create?: boolean) => Promise<string | null>;
+  list: (ref: PaperRefFixture) => Promise<SessionMetaFixture[]>;
+}
+
+interface SessionManagerModule {
+  SessionManager: new () => SessionManagerFixture;
+}
+
+function setGlobalZotero(value: unknown): () => void {
+  const existed = Object.hasOwn(globalThis, "Zotero");
+  const prev: unknown = Reflect.get(globalThis, "Zotero");
+  Reflect.set(globalThis, "Zotero", value);
+  return () => {
+    if (existed) Reflect.set(globalThis, "Zotero", prev);
+    else Reflect.deleteProperty(globalThis, "Zotero");
+  };
+}
+
 /** 通过 esbuild 内存打包真实模块，仅 stub 宿主/外部依赖以便在 Node 中验证核心生命周期。 */
-async function loadQuickService() {
+async function loadQuickService(): Promise<QuickServiceModule> {
   const stubs = new Map<string, string>([
     [
       "../platform/config",
@@ -68,7 +158,7 @@ async function loadQuickService() {
   return import(`data:text/javascript;base64,${Buffer.from(code).toString("base64")}`);
 }
 
-async function loadSessionManager() {
+async function loadSessionManager(): Promise<SessionManagerModule> {
   const stubs = new Map<string, string>([
     [
       "@earendil-works/pi-agent-core",
@@ -160,25 +250,28 @@ async function loadSessionManager() {
 }
 
 test("划词 agent 动作新建独立后台会话，追问复用，二次触发再次新建", async () => {
-  const prevZotero = (globalThis as any).Zotero;
-  (globalThis as any).Zotero = {
+  const restoreZotero = setGlobalZotero({
     Items: { get: (id: number) => (id === 10 ? { libraryID: 1, parentKey: "PAPER1" } : null) },
-  };
+  });
   try {
     const { QuickService } = await loadQuickService();
     let seq = 0;
-    const created: Array<{ ref: any; opts: any; id: string }> = [];
+    const created: Array<{
+      ref: PaperRefFixture;
+      opts: SessionCreateOpts | undefined;
+      id: string;
+    }> = [];
     const opened: string[] = [];
     const sent: Array<{ id: string; prompt: string }> = [];
     const removed: string[] = [];
     let activeSessionCalls = 0;
 
-    const sessions = {
+    const sessions: QuickSessionsStub = {
       async activeSessionId() {
         activeSessionCalls++;
         return "panel_active";
       },
-      async create(ref: any, opts?: { activate?: boolean }) {
+      async create(ref: PaperRefFixture, opts?: SessionCreateOpts) {
         const id = `quick_${++seq}`;
         created.push({ ref, opts, id });
         return { id };
@@ -197,7 +290,7 @@ test("划词 agent 动作新建独立后台会话，追问复用，二次触发�
       },
     };
 
-    const quick = new QuickService(sessions as any);
+    const quick = new QuickService(sessions);
     const action = { id: "explain", label: "解释", mode: "agent" as const, prompt: "解释：{text}" };
     const sel = { text: "attention is all you need", pageLabel: "1" };
 
@@ -232,22 +325,21 @@ test("划词 agent 动作新建独立后台会话，追问复用，二次触发�
     assert.equal(sent[2].id, "quick_2");
     assert.deepEqual(removed, []);
   } finally {
-    (globalThis as any).Zotero = prevZotero;
+    restoreZotero();
   }
 });
 
 test("划词建会话期间关闭浮卡时清理空会话，不继续打开或发送", async () => {
-  const prevZotero = (globalThis as any).Zotero;
-  (globalThis as any).Zotero = {
+  const restoreZotero = setGlobalZotero({
     Items: { get: (id: number) => (id === 10 ? { libraryID: 1, parentKey: "PAPER1" } : null) },
-  };
+  });
   try {
     const { QuickService } = await loadQuickService();
     let resolveCreate!: (meta: { id: string }) => void;
     let openCalls = 0;
     const removed: string[] = [];
 
-    const sessions = {
+    const sessions: QuickSessionsStub = {
       create() {
         return new Promise<{ id: string }>((resolve) => {
           resolveCreate = resolve;
@@ -262,7 +354,7 @@ test("划词建会话期间关闭浮卡时清理空会话，不继续打开或�
       },
     };
 
-    const quick = new QuickService(sessions as any);
+    const quick = new QuickService(sessions);
     const pending = quick.start(
       { id: "explain", label: "解释", mode: "agent", prompt: "{text}" },
       10,
@@ -276,7 +368,7 @@ test("划词建会话期间关闭浮卡时清理空会话，不继续打开或�
     assert.equal(openCalls, 0);
     assert.equal(quick.job, null);
   } finally {
-    (globalThis as any).Zotero = prevZotero;
+    restoreZotero();
   }
 });
 
@@ -309,19 +401,20 @@ test("SessionManager.create 在 activate: false 时不覆盖活跃会话指针",
 });
 
 test("QuickService.saveAsAnnotation 在附件缺失或已删除时抛出明确错误", async () => {
-  const prevZotero = (globalThis as any).Zotero;
-  const items = new Map<number, any>([[10, { libraryID: 1, parentKey: "PAPER1", deleted: false }]]);
-  (globalThis as any).Zotero = {
+  const items = new Map<number, FakeItem>([
+    [10, { libraryID: 1, parentKey: "PAPER1", deleted: false }],
+  ]);
+  const restoreZotero = setGlobalZotero({
     Items: { get: (id: number) => items.get(id) ?? null },
-  };
+  });
   try {
     const { QuickService } = await loadQuickService();
-    const sessions = {
+    const sessions: QuickSessionsStub = {
       create: async () => ({ id: "q1" }),
       open: async () => ({ send: async () => 0 }),
       remove: async () => {},
     };
-    const quick = new QuickService(sessions as any);
+    const quick = new QuickService(sessions);
     quick.startImage(
       10,
       { pageIndex: 0, pageLabel: "1", rect: [0, 0, 10, 10], data: "", mimeType: "image/png" },
@@ -336,7 +429,7 @@ test("QuickService.saveAsAnnotation 在附件缺失或已删除时抛出明确�
     items.delete(10);
     await assert.rejects(() => quick.saveAsAnnotation("笔记内容"), /附件不存在或已被删除/);
   } finally {
-    (globalThis as any).Zotero = prevZotero;
+    restoreZotero();
   }
 });
 
@@ -362,13 +455,13 @@ test("QuickService.saveAsAnnotation 图片批注经 appendPaperAnnotationComment
   };
   try {
     const { QuickService } = await loadQuickService();
-    const sessions = {
+    const sessions: QuickSessionsStub = {
       create: async () => ({ id: "q1" }),
       open: async () => ({ send: async () => 0 }),
       remove: async () => {},
     };
-    const quick = new QuickService(sessions as any);
-    const img = {
+    const quick = new QuickService(sessions);
+    const img: QuickImageFixture = {
       pageIndex: 0,
       pageLabel: "1",
       rect: [0, 0, 10, 10],

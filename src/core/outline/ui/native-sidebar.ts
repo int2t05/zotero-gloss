@@ -12,6 +12,7 @@
 import { ensureStylesheet } from "../../platform/ui/dom.ts";
 import { SIDEBAR_ICON_SVG } from "../../platform/ui/icons.ts";
 import { waive } from "../../platform/reader-utils.ts";
+import type { OutlineInternalReader, OutlineReader } from "./types.ts";
 
 export const SIDEBAR_TAB_ID = "viewGlossOutline";
 export const SIDEBAR_PANEL_ID = "glossOutlineView";
@@ -64,7 +65,7 @@ const SIDEBAR_CSS = `
 
 export interface NativeSidebarCallbacks {
   /** 用户在原生侧栏点击「脉络」标签或原生标签导致激活态变化时触发。 */
-  onActiveChange(reader: any, active: boolean): void;
+  onActiveChange(reader: OutlineReader, active: boolean): void;
 }
 
 export interface NativeSidebarSyncResult {
@@ -83,9 +84,9 @@ interface BoundListener {
   onClick: (e: Event) => void;
 }
 
-function getReaderDoc(reader: any): Document | null {
+function getReaderDoc(reader: OutlineReader | null | undefined): Document | null {
   try {
-    return (reader?._iframeWindow?.document as Document | undefined) || null;
+    return reader?._iframeWindow?.document || null;
   } catch {
     return null;
   }
@@ -101,11 +102,13 @@ function ensureSidebarStyle(doc: Document): void {
 }
 
 /** 获取阅读器原生左侧边栏的展开状态；未知返回 null。 */
-export function getNativeSidebarOpenState(reader: any): boolean | null {
+export function getNativeSidebarOpenState(
+  reader: OutlineReader | null | undefined,
+): boolean | null {
   try {
-    const ir = waive(reader?._internalReader);
-    const state = waive(ir?._state);
-    if (typeof state?.sidebarOpen === "boolean") return state.sidebarOpen;
+    const ir = waive<OutlineInternalReader | null | undefined>(reader?._internalReader);
+    const state = waive<Record<string, unknown> | null | undefined>(ir?._state);
+    if (typeof state?.["sidebarOpen"] === "boolean") return state["sidebarOpen"];
   } catch {
     // ignore cross-frame errors
   }
@@ -115,7 +118,7 @@ export function getNativeSidebarOpenState(reader: any): boolean | null {
 }
 
 /** 判断阅读器是否具备可接入的原生左侧边栏机制。 */
-export function isNativeSidebarSupported(reader: any): boolean {
+export function isNativeSidebarSupported(reader: OutlineReader | null | undefined): boolean {
   if (!reader) return false;
   if (getNativeSidebarOpenState(reader) !== null) return true;
   const doc = getReaderDoc(reader);
@@ -123,7 +126,10 @@ export function isNativeSidebarSupported(reader: any): boolean {
 }
 
 /** 打开或关闭 Zotero 阅读器原生左侧边栏。 */
-export function setNativeSidebarOpen(reader: any, open: boolean): boolean {
+export function setNativeSidebarOpen(
+  reader: OutlineReader | null | undefined,
+  open: boolean,
+): boolean {
   if (getNativeSidebarOpenState(reader) === open) return true;
   try {
     // 原生点击还通知 Zotero 同步布局和跨标签状态，并触发茉莉花的挂载监听。
@@ -132,7 +138,7 @@ export function setNativeSidebarOpen(reader: any, open: boolean): boolean {
       button.click();
       return true;
     }
-    const ir = waive(reader?._internalReader);
+    const ir = waive<OutlineInternalReader | null | undefined>(reader?._internalReader);
     if (typeof ir?.toggleSidebar !== "function") return false;
     ir.toggleSidebar(open);
     return true;
@@ -143,9 +149,9 @@ export function setNativeSidebarOpen(reader: any, open: boolean): boolean {
 
 export class NativeSidebarHost {
   // borrowed 表示临时使用已展开的侧栏，退出时应还原原视图。
-  private selection = new WeakMap<object, "native" | "gloss" | "borrowed">();
-  private listeners = new Map<object, BoundListener>();
-  private trackedDocs = new Map<object, Document>();
+  private selection = new WeakMap<OutlineReader, "native" | "gloss" | "borrowed">();
+  private listeners = new Map<OutlineReader, BoundListener>();
+  private trackedDocs = new Map<OutlineReader, Document>();
 
   private callbacks: NativeSidebarCallbacks;
 
@@ -154,15 +160,17 @@ export class NativeSidebarHost {
   }
 
   /** 判断指定阅读器当前是否激活了「脉络」原生侧栏标签。 */
-  isActive(reader: any): boolean {
+  isActive(reader: OutlineReader | null | undefined): boolean {
+    if (!reader) return false;
     const mode = this.selection.get(reader);
     return mode === "gloss" || mode === "borrowed";
   }
 
   /** 为所有已打开的 PDF 阅读器预注入标签按钮，保证切换标签页时图标立即可见。 */
   syncAll(): void {
-    const readers: any[] = typeof Zotero !== "undefined" ? Zotero.Reader?._readers || [] : [];
-    const alive = new Set<object>(readers);
+    const readers: OutlineReader[] =
+      typeof Zotero !== "undefined" ? Zotero.Reader?._readers || [] : [];
+    const alive = new Set<OutlineReader>(readers);
     for (const [reader] of [...this.listeners]) {
       if (!alive.has(reader)) this.detachReaderListener(reader);
     }
@@ -180,7 +188,7 @@ export class NativeSidebarHost {
   }
 
   /** 确保指定阅读器的原生左侧边栏中已注入「脉络」标签与面板，并返回当前状态。 */
-  sync(reader: any): NativeSidebarSyncResult {
+  sync(reader: OutlineReader | null | undefined): NativeSidebarSyncResult {
     const doc = getReaderDoc(reader);
     const openState = getNativeSidebarOpenState(reader);
     if (!reader || !doc) {
@@ -253,7 +261,11 @@ export class NativeSidebarHost {
   }
 
   /** 设置指定阅读器的「脉络」标签激活态并立即同步 DOM。 */
-  setActive(reader: any, active: boolean, notify = false): NativeSidebarSyncResult {
+  setActive(
+    reader: OutlineReader | null | undefined,
+    active: boolean,
+    notify = false,
+  ): NativeSidebarSyncResult {
     if (!reader) return { supported: false, open: false, active: false, panel: null };
     if (!active) this.selection.set(reader, "native");
     else if (!this.isActive(reader)) {
@@ -265,7 +277,7 @@ export class NativeSidebarHost {
   }
 
   /** 只在借用已打开的侧栏时切回原视图，折叠本身不改变选中的标签。 */
-  setExpanded(reader: any, expanded: boolean): void {
+  setExpanded(reader: OutlineReader, expanded: boolean): void {
     if (expanded) {
       if (getNativeSidebarOpenState(reader)) {
         this.setActive(reader, true);
@@ -309,7 +321,7 @@ export class NativeSidebarHost {
     }
   }
 
-  private bindTablistListener(reader: any, tablist: Element): void {
+  private bindTablistListener(reader: OutlineReader, tablist: Element): void {
     const existing = this.listeners.get(reader);
     if (existing && existing.tablist === tablist) return;
     if (existing) this.detachReaderListener(reader);
@@ -335,7 +347,7 @@ export class NativeSidebarHost {
     this.listeners.set(reader, { tablist, onClick });
   }
 
-  private detachReaderListener(reader: any): void {
+  private detachReaderListener(reader: OutlineReader): void {
     const bound = this.listeners.get(reader);
     if (!bound) return;
     try {
@@ -352,7 +364,8 @@ export class NativeSidebarHost {
       this.detachReaderListener(reader);
     }
     const docs = new Set<Document>(this.trackedDocs.values());
-    const readers: any[] = typeof Zotero !== "undefined" ? Zotero.Reader?._readers || [] : [];
+    const readers: OutlineReader[] =
+      typeof Zotero !== "undefined" ? Zotero.Reader?._readers || [] : [];
     for (const reader of readers) {
       const doc = getReaderDoc(reader);
       if (doc) docs.add(doc);

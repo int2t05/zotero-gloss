@@ -13,7 +13,7 @@ export interface AnnotationLike {
   deleted?: boolean;
   annotationIsExternal?: boolean;
   parentID?: number;
-  parentItem?: { parentID?: number };
+  parentItem?: { parentID?: number | undefined } | null | undefined;
   isAnnotation?(): boolean;
   isEditable?(): boolean;
 }

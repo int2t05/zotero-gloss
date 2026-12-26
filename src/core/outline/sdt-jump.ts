@@ -6,16 +6,41 @@
 import { normalizeRect } from "../pdf/text.ts";
 import type { Rect } from "./outline-geometry.ts";
 
+export interface SdtPageCatalogEntry {
+  contentRange?: unknown;
+}
+
+export interface SdtNode {
+  type?: string;
+  image?: unknown;
+  sourceCrop?: unknown;
+  caption?: unknown;
+  anchor?: { pageRects?: unknown };
+  pageRects?: unknown;
+  content?: unknown;
+}
+
+export interface SdtStructure {
+  catalog?: {
+    pages?:
+      | readonly (SdtPageCatalogEntry | null | undefined)[]
+      | Record<number, SdtPageCatalogEntry | null | undefined>;
+  };
+  content?: readonly unknown[];
+}
+
 /** 将 SDT `catalog.pages[pageIndex].contentRange` 裁剪到有效的根内容索引区间。 */
 function resolvePageContentRange(
-  structure: any,
+  structure: SdtStructure | null | undefined,
   pageIndex: number,
   contentLength: number,
 ): [number, number] {
   const range = structure?.catalog?.pages?.[pageIndex]?.contentRange;
   if (Array.isArray(range) && range.length >= 2) {
-    const s = Array.isArray(range[0]) ? Number(range[0][0]) : Number(range[0]);
-    const e = Array.isArray(range[1]) ? Number(range[1][0]) : Number(range[1]);
+    const r0: unknown = range[0];
+    const r1: unknown = range[1];
+    const s = Array.isArray(r0) ? Number(r0[0]) : Number(r0);
+    const e = Array.isArray(r1) ? Number(r1[0]) : Number(r1);
     if (Number.isInteger(s) && Number.isInteger(e) && e >= s) {
       return [Math.max(0, s), Math.min(contentLength - 1, e)];
     }
@@ -44,10 +69,10 @@ function pdfCenterDistSq(a: Rect, b: Rect): number {
   return (ax - bx) ** 2 + (ay - by) ** 2;
 }
 
-function isMediaSdtNode(node: any): boolean {
-  const type = typeof node?.type === "string" ? node.type : "";
+function isMediaSdtNode(node: SdtNode): boolean {
+  const type = typeof node.type === "string" ? node.type : "";
   if (/^(figure|image|table|crop|math|diagram|equation)$/i.test(type)) return true;
-  return !!(node?.image || node?.sourceCrop || node?.caption);
+  return !!(node.image || node.sourceCrop || node.caption);
 }
 
 /**
@@ -55,7 +80,7 @@ function isMediaSdtNode(node: any): boolean {
  * Scopes traversal to `catalog.pages[pageIndex].contentRange` when available.
  */
 export function findSdtBlockForRect(
-  structure: any,
+  structure: SdtStructure | null | undefined,
   pageIndex: number,
   targetRect: Rect,
   preferMedia = false,
@@ -69,9 +94,10 @@ export function findSdtBlockForRect(
   let bestScore = 0;
   let bestDist = Infinity;
 
-  const visit = (node: any, path: string, depth: number) => {
+  const visit = (node: unknown, path: string, depth: number) => {
     if (!node || typeof node !== "object") return;
-    const pageRects = node.anchor?.pageRects ?? node.pageRects;
+    const sdtNode = node as SdtNode;
+    const pageRects = sdtNode.anchor?.pageRects ?? sdtNode.pageRects;
     if (Array.isArray(pageRects)) {
       let maxOverlap = 0;
       let minDist = Infinity;
@@ -87,7 +113,7 @@ export function findSdtBlockForRect(
         }
       }
       if (maxOverlap > 0) {
-        const mediaBonus = preferMedia && isMediaSdtNode(node) ? 1.5 : 0;
+        const mediaBonus = preferMedia && isMediaSdtNode(sdtNode) ? 1.5 : 0;
         const depthBonus = preferMedia ? 0 : Math.min(0.15, depth * 0.03);
         const score = maxOverlap + mediaBonus + depthBonus;
         if (
@@ -100,9 +126,9 @@ export function findSdtBlockForRect(
         }
       }
     }
-    if (Array.isArray(node.content)) {
-      for (let i = 0; i < node.content.length; i++) {
-        visit(node.content[i], `${path}.${i}`, depth + 1);
+    if (Array.isArray(sdtNode.content)) {
+      for (let i = 0; i < sdtNode.content.length; i++) {
+        visit(sdtNode.content[i], `${path}.${i}`, depth + 1);
       }
     }
   };
@@ -113,12 +139,18 @@ export function findSdtBlockForRect(
   return bestPath;
 }
 
-export function readingPageSpan(range: any): [number, number] | null {
+export function readingPageSpan(range: unknown): [number, number] | null {
   if (!Array.isArray(range) || range.length !== 2) return null;
-  const [a, b] = range;
-  const first = Array.isArray(a) ? a[0] : a;
-  const last = Array.isArray(b) ? b[0] - (b.length === 1 ? 1 : 0) : b;
+  const [a, b] = range as [unknown, unknown];
+  const first: unknown = Array.isArray(a) ? a[0] : a;
+  const last: unknown = Array.isArray(b)
+    ? typeof b[0] === "number"
+      ? b[0] - (b.length === 1 ? 1 : 0)
+      : NaN
+    : b;
   if (
+    typeof first !== "number" ||
+    typeof last !== "number" ||
     !Number.isInteger(first) ||
     !Number.isInteger(last) ||
     last < first ||

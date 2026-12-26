@@ -2,6 +2,21 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { bundleAndImport } from "./helpers/stub-bundle.ts";
 
+interface SavedAnnotationFixture {
+  type?: string;
+  comment?: string;
+}
+
+function setGlobalZotero(value: unknown): () => void {
+  const existed = Object.hasOwn(globalThis, "Zotero");
+  const prev: unknown = Reflect.get(globalThis, "Zotero");
+  Reflect.set(globalThis, "Zotero", value);
+  return () => {
+    if (existed) Reflect.set(globalThis, "Zotero", prev);
+    else Reflect.deleteProperty(globalThis, "Zotero");
+  };
+}
+
 test("store 显式校验 db 已打开，且原子事务更新自动/手动标题并清理旧表引用", async () => {
   const store = await bundleAndImport("src/core/sessions/store.ts", new Map());
   await assert.rejects(() => store.getSession("s1"), /not open/i);
@@ -14,29 +29,31 @@ test("store 显式校验 db 已打开，且原子事务更新自动/手动标题
   sessions.set("s1", { title: "旧标题", updated: 0 });
   let txDepth = 0;
 
-  const prevZotero = (globalThis as any).Zotero;
-  (globalThis as any).Zotero = {
+  const restoreZotero = setGlobalZotero({
     locked: false,
     addShutdownListener() {},
     logError() {},
     DBConnection: class {
-      async queryAsync(sql: string, params: any[] = []) {
+      async queryAsync(sql: string, params: readonly unknown[] = []) {
         ops.push(`tx=${txDepth}:${sql.replace(/\s+/g, " ").trim()}`);
         if (sql.startsWith("INSERT OR REPLACE INTO kv")) {
-          kv.set(params[0], params[1]);
+          const [key, val] = params;
+          if (typeof key === "string" && typeof val === "string") kv.set(key, val);
         } else if (sql.startsWith("DELETE FROM kv WHERE key = ?")) {
-          kv.delete(params[0]);
+          const [key] = params;
+          if (typeof key === "string") kv.delete(key);
         } else if (sql.startsWith("UPDATE sessions SET title = ?, updated = ?")) {
-          const row = sessions.get(params[2]);
-          if (row) {
-            row.title = params[0];
-            row.updated = params[1];
+          const [title, updated, id] = params;
+          const row = typeof id === "string" ? sessions.get(id) : undefined;
+          if (row && typeof title === "string" && typeof updated === "number") {
+            row.title = title;
+            row.updated = updated;
           }
         }
         return [];
       }
-      async valueQueryAsync(sql: string, params: any[] = []) {
-        if (sql.includes("FROM kv")) return kv.get(params[0]);
+      async valueQueryAsync(sql: string, params: readonly unknown[] = []) {
+        if (sql.includes("FROM kv") && typeof params[0] === "string") return kv.get(params[0]);
         return undefined;
       }
       async executeTransaction(fn: () => Promise<void>) {
@@ -49,7 +66,7 @@ test("store 显式校验 db 已打开，且原子事务更新自动/手动标题
       }
       async closeDatabase() {}
     },
-  };
+  });
 
   try {
     await store.openStore();
@@ -108,7 +125,7 @@ test("store 显式校验 db 已打开，且原子事务更新自动/手动标题
     );
   } finally {
     await store.closeStore();
-    (globalThis as any).Zotero = prevZotero;
+    restoreZotero();
   }
 });
 
@@ -160,16 +177,15 @@ test("workspace.getCliState / setCliState 直接经 platform/db 读写并校验�
 });
 
 test("annotate.saveSelectionAsHighlight 与 saveImageAnnotation 内置 markdownToComment", async () => {
-  const saved: any[] = [];
-  const prevZotero = (globalThis as any).Zotero;
-  (globalThis as any).Zotero = {
+  const saved: SavedAnnotationFixture[] = [];
+  const restoreZotero = setGlobalZotero({
     DataObjectUtilities: { generateKey: () => "ANNKEY1" },
     Annotations: {
-      saveFromJSON: async (_att: any, json: any) => {
+      saveFromJSON: async (_att: unknown, json: SavedAnnotationFixture) => {
         saved.push(json);
       },
     },
-  };
+  });
   try {
     const annotate = await bundleAndImport(
       "src/core/annotation/annotate.ts",
@@ -205,12 +221,12 @@ test("annotate.saveSelectionAsHighlight 与 saveImageAnnotation 内置 markdownT
     );
 
     assert.equal(saved.length, 2);
-    assert.equal(saved[0].type, "highlight");
-    assert.equal(saved[0].comment, "<b>重点</b> 内容");
-    assert.equal(saved[1].type, "image");
-    assert.equal(saved[1].comment, "<b>图注</b> 内容");
+    assert.equal(saved[0]?.type, "highlight");
+    assert.equal(saved[0]?.comment, "<b>重点</b> 内容");
+    assert.equal(saved[1]?.type, "image");
+    assert.equal(saved[1]?.comment, "<b>图注</b> 内容");
   } finally {
-    (globalThis as any).Zotero = prevZotero;
+    restoreZotero();
   }
 });
 
@@ -270,8 +286,7 @@ test("SessionRuntime.send 使用注入的 getContext 而非直接依赖全局 Zo
 
   const { SessionRuntime } = await bundleAndImport("src/core/sessions/sessions.ts", stubs);
   const lookedUpIds: number[] = [];
-  const prevZotero = (globalThis as any).Zotero;
-  (globalThis as any).Zotero = {
+  const restoreZotero = setGlobalZotero({
     Items: {
       get: (id: number) => {
         lookedUpIds.push(id);
@@ -279,7 +294,7 @@ test("SessionRuntime.send 使用注入的 getContext 而非直接依赖全局 Zo
       },
     },
     logError() {},
-  };
+  });
 
   try {
     const rt = new SessionRuntime(
@@ -301,7 +316,7 @@ test("SessionRuntime.send 使用注入的 getContext 而非直接依赖全局 Zo
     assert.equal(idx, 0);
     assert.deepEqual(lookedUpIds, [42]);
   } finally {
-    (globalThis as any).Zotero = prevZotero;
+    restoreZotero();
   }
 });
 
@@ -333,6 +348,6 @@ test("libraryTools 仅暴露 library_search（search_annotations 已迁入 annot
     sessionId: "s1",
     notify: () => {},
   });
-  const names = tools.map((t: any) => t.name).sort();
+  const names = tools.map((t: { name: string }) => t.name).sort();
   assert.deepEqual(names, ["library_search"]);
 });

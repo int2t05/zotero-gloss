@@ -12,6 +12,7 @@ import {
   formatOverlapWarning,
   formatSemanticWarning,
   summarizeAnnotations,
+  type AnnotationLike,
 } from "./annotation-guard";
 import { paperTitle, topLevelItem } from "../pdf/paper";
 import {
@@ -56,6 +57,23 @@ const tagsParam = Type.Optional(
       "Optional orthogonal tags (section / evidence provenance / action, no leading #; merged and deduplicated with configured AI tag). Do not pass color-synonym tags or 脉络.",
   }),
 );
+
+/** 将 ZoteroItem 适配为 AnnotationLike，兼容 exactOptionalPropertyTypes 下 parentItem 可为 null/undefined。 */
+function toAnnotationLike(item: ZoteroItem | false | undefined): AnnotationLike | null {
+  if (!item) return null;
+  return {
+    ...(item.deleted !== undefined ? { deleted: item.deleted } : {}),
+    ...(item.annotationIsExternal !== undefined
+      ? { annotationIsExternal: item.annotationIsExternal }
+      : {}),
+    ...(item.parentID !== undefined ? { parentID: item.parentID } : {}),
+    ...(item.parentItem && item.parentItem.parentID !== undefined
+      ? { parentItem: { parentID: item.parentItem.parentID } }
+      : {}),
+    isAnnotation: () => item.isAnnotation(),
+    ...(item.isEditable ? { isEditable: () => item.isEditable?.() ?? false } : {}),
+  };
+}
 
 export function annotationTools(ctx: ToolContext): Tool[] {
   const getAnns = tool({
@@ -151,7 +169,7 @@ export function annotationTools(ctx: ToolContext): Tool[] {
       );
       if (!ids?.length) return ok(`No annotations match "${p.query}".`, { count: 0 });
       const anns = await Zotero.Items.getAsync(ids);
-      const lines = anns.map((a: any) => {
+      const lines = anns.map((a) => {
         const paper = topLevelItem(a);
         return (
           `- [${a.key}] ${clip(paperTitle(paper), 70)} (item_key=${paper?.key}) p.${a.annotationPageLabel || "?"} ${a.annotationType}` +
@@ -244,7 +262,7 @@ export function annotationTools(ctx: ToolContext): Tool[] {
       checkComment(p.comment);
       const target = resolvePaperItem(ctx);
       const ann = Zotero.Items.getByLibraryAndKey(ctx.paper.libraryID, p.annotation_key);
-      assertEditablePaperAnnotation(ann, target, "修改");
+      assertEditablePaperAnnotation(toAnnotationLike(ann), target, "修改");
       await updateAnnotationComment(
         ctx.paper.libraryID,
         p.annotation_key,
@@ -273,7 +291,7 @@ export function annotationTools(ctx: ToolContext): Tool[] {
     async execute(_id, p) {
       const target = resolvePaperItem(ctx);
       const ann = Zotero.Items.getByLibraryAndKey(ctx.paper.libraryID, p.annotation_key);
-      assertEditablePaperAnnotation(ann, target, "删除");
+      assertEditablePaperAnnotation(toAnnotationLike(ann), target, "删除");
       const r = await deleteAnnotation(ctx.paper.libraryID, p.annotation_key);
       ctx.notify({
         type: "annotation-deleted",

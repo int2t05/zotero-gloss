@@ -83,7 +83,7 @@ function confirmOnce(detail: string): void {
       win,
       "Gloss · 本机工具",
       detail,
-      prompt.STD_YES_NO_BUTTONS | prompt.BUTTON_POS_1_DEFAULT | prompt.BUTTON_DELAY_ENABLE,
+      prompt.STD_YES_NO_BUTTONS | prompt.BUTTON_POS_1_DEFAULT | (prompt.BUTTON_DELAY_ENABLE ?? 0),
       null,
       null,
       null,
@@ -99,12 +99,6 @@ type Request = { path: string } & (
   | { kind: "edit"; content: string; exists: boolean }
   | { kind: "directory"; args: string[] }
 );
-interface Process {
-  stdout: { readString(): Promise<string> };
-  stdin: { write(data: string): Promise<void>; close(): Promise<void> };
-  wait(): Promise<{ exitCode: number }>;
-  kill(delay: number): void;
-}
 
 async function runLocal(
   request: Request,
@@ -113,7 +107,8 @@ async function runLocal(
 ): Promise<string> {
   const limit = request.kind === "read" ? readBytes + truncation.length : 16384;
   const { Subprocess } = ChromeUtils.importESModule("resource://gre/modules/Subprocess.sys.mjs");
-  let child: Process | undefined;
+  if (!Subprocess) throw new Error("Subprocess 模块不可用");
+  let child: GeckoSubprocessProcess | undefined;
   let stopped = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let abort: (() => void) | undefined;
@@ -123,7 +118,7 @@ async function runLocal(
     timer = setTimeout(() => reject(new Error("本机操作超时")), 10000);
   });
   const run = async () => {
-    const proc: Process = await Subprocess.call({
+    const proc: GeckoSubprocessProcess = await Subprocess.call({
       command: python,
       arguments: ["-I", "-S", "-B", "-c", localScript],
       workdir: "/",
@@ -132,11 +127,12 @@ async function runLocal(
       stderr: "stdout",
     });
     if (stopped) {
-      proc.kill(0);
+      void proc.kill(0);
       return "";
     }
     child = proc;
     recheck();
+    if (!proc.stdin) throw new Error("子进程标准输入不可用");
     await proc.stdin.write(JSON.stringify(request));
     await proc.stdin.close();
     let output = "";
@@ -153,7 +149,7 @@ async function runLocal(
     return await Promise.race([run(), interrupted]);
   } catch (error) {
     stopped = true;
-    child?.kill(0);
+    void child?.kill(0);
     throw error;
   } finally {
     clearTimeout(timer);

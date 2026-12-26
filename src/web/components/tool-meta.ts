@@ -1,6 +1,49 @@
 /**
  * 聊天界面共享的工具元数据、消息内容提取与时间格式化工具。
  */
+
+/** 同时兼容 pi-ai 消息片段与 `turn-groups.ts` 的 `ContentPart` 的结构类型。 */
+export interface TranscriptContentPart {
+  type?: string;
+  id?: string;
+  name?: unknown;
+  arguments?: unknown;
+  text?: string;
+  thinking?: string;
+  data?: unknown;
+  mimeType?: unknown;
+  dataUrl?: unknown;
+}
+
+export interface ImagePart {
+  type: "image";
+  data?: string;
+  mimeType?: string;
+  dataUrl?: string;
+}
+
+export interface ActiveToolData {
+  id: string;
+  name: string;
+  args?: unknown;
+  startedAt: number;
+}
+
+export interface MessageContentLike {
+  content?: string | readonly TranscriptContentPart[];
+}
+
+export interface TranscriptMessage {
+  role?: string;
+  content?: string | readonly TranscriptContentPart[];
+  toolCallId?: string;
+  isError?: boolean;
+  durationMs?: number;
+  stopReason?: string;
+  errorMessage?: string;
+  timestamp?: number;
+}
+
 export const TOOL_LABELS: Record<string, string> = {
   paper_overview: "论文概览",
   paper_search: "论文内搜索",
@@ -39,38 +82,45 @@ export const TOOL_ICONS: Record<string, string> = {
   scholar_search: "🎓",
 };
 
-export function argSummary(name: string, args: any): string {
-  if (!args) return "";
+export function argSummary(name: string, args: unknown): string {
+  if (!args || typeof args !== "object") return "";
+  const a = args as Record<string, unknown>;
   const v =
-    args.query ??
-    args.quote ??
-    args.section ??
-    (args.pages ? `p.${args.pages}` : undefined) ??
-    args.url ??
-    args.id ??
-    args.comment ??
-    args.session_id ??
-    args.item_key ??
-    (args.page ? `p.${args.page}` : "");
+    a["query"] ??
+    a["quote"] ??
+    a["section"] ??
+    (a["pages"] ? `p.${String(a["pages"])}` : undefined) ??
+    a["url"] ??
+    a["id"] ??
+    a["comment"] ??
+    a["session_id"] ??
+    a["item_key"] ??
+    (a["page"] ? `p.${String(a["page"])}` : "");
   const s = String(v ?? "");
-  const extra = args.item_key && name.startsWith("paper_") ? ` [${args.item_key}]` : "";
+  const itemKey = a["item_key"];
+  const extra = itemKey && name.startsWith("paper_") ? ` [${String(itemKey)}]` : "";
   return (s.length > 60 ? s.slice(0, 60) + "…" : s) + extra;
 }
 
-export function imagesOf(m: any): any[] {
-  return Array.isArray(m?.content) ? m.content.filter((c: any) => c.type === "image") : [];
+export function imagesOf(m: MessageContentLike | null | undefined): ImagePart[] {
+  return Array.isArray(m?.content)
+    ? m.content.filter((c): c is ImagePart => c.type === "image")
+    : [];
 }
 
-export function textOf(m: any): string {
+export function textOf(m: MessageContentLike | null | undefined): string {
   if (!m) return "";
   if (typeof m.content === "string") return m.content;
   return (m.content || [])
-    .filter((c: any) => c.type === "text")
-    .map((c: any) => c.text)
+    .filter(
+      (c): c is TranscriptContentPart & { type: "text"; text: string } =>
+        c.type === "text" && typeof c.text === "string",
+    )
+    .map((c) => c.text)
     .join("");
 }
 
 export function fmtSecs(ms: number): string {
-  ms = Math.max(0, ms);
-  return ms < 10000 ? `${(ms / 1000).toFixed(1)}s` : `${Math.round(ms / 1000)}s`;
+  const clamped = Math.max(0, ms);
+  return clamped < 10000 ? `${(clamped / 1000).toFixed(1)}s` : `${Math.round(clamped / 1000)}s`;
 }

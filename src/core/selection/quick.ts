@@ -36,9 +36,28 @@ export const IMAGE_ACTIONS = [
 
 export interface Selection {
   text: string;
-  position: any;
+  position: ZoteroAnnotationPosition | null;
   sortIndex?: string;
   pageLabel?: string;
+}
+
+function quoteInput(sel: Selection): {
+  text: string;
+  pageLabel?: string;
+  position?: { pageIndex?: number };
+} {
+  return {
+    text: sel.text,
+    ...(sel.pageLabel !== undefined ? { pageLabel: sel.pageLabel } : {}),
+    ...(sel.position ? { position: sel.position } : {}),
+  };
+}
+
+function errorMessage(e: unknown): string {
+  if (typeof e === "object" && e !== null && "message" in e && e.message) {
+    return String(e.message);
+  }
+  return String(e);
 }
 
 export interface QuickJob {
@@ -122,7 +141,8 @@ export class QuickService {
     };
     this.set(job);
     if (kind === "translate") void this.translate(job);
-    else if (kind === "agent") await this.runAgent(job, quotePrompt(selection, action.prompt));
+    else if (kind === "agent")
+      await this.runAgent(job, quotePrompt(quoteInput(selection), action.prompt));
     return job;
   }
 
@@ -168,7 +188,7 @@ export class QuickService {
     if (!job || !question.trim()) return;
     if (job.kind === "translate") {
       if (job.status !== "done") return;
-      const context = quotePrompt(job.selection, "以下是论文原文及其译文。");
+      const context = quotePrompt(quoteInput(job.selection), "以下是论文原文及其译文。");
       const { savedAnnotationKey: _saved, ...rest } = job;
       const next: QuickJob = {
         ...rest,
@@ -186,7 +206,7 @@ export class QuickService {
     if (job.kind === "image") return this.runImage(question.trim());
     return this.runAgent(
       job,
-      job.sessionId ? question.trim() : quotePrompt(job.selection, question.trim()),
+      job.sessionId ? question.trim() : quotePrompt(quoteInput(job.selection), question.trim()),
     );
   }
 
@@ -221,9 +241,9 @@ export class QuickService {
       const images = isNew && job.image ? [toImageContent(job.image)] : [];
       const startIndex = await rt.send(prompt, images, job.attachmentID);
       if (this.job?.id === job.id && isNew && startIndex !== 0) this.patch({ startIndex });
-    } catch (e: any) {
+    } catch (e: unknown) {
       if (!job.sessionId) await discardCreated();
-      if (this.job?.id === job.id) this.patch({ status: "error", error: String(e?.message || e) });
+      if (this.job?.id === job.id) this.patch({ status: "error", error: errorMessage(e) });
     }
   }
 
@@ -265,9 +285,9 @@ export class QuickService {
       if (ctrl.signal.aborted || this.job?.id !== job.id) return;
       if (!result.trim()) throw new Error("模型未返回译文");
       this.patch({ status: "done", output: result.trim() });
-    } catch (e: any) {
+    } catch (e: unknown) {
       if (this.job?.id === job.id && !ctrl.signal.aborted)
-        this.patch({ status: "error", error: String(e?.message || e) });
+        this.patch({ status: "error", error: errorMessage(e) });
     } finally {
       if (this.abortCtrl === ctrl) this.abortCtrl = null;
     }

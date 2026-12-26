@@ -33,13 +33,13 @@ export class QuickCard {
   private frame: HTMLIFrameElement | null = null;
   /** Auto-fit mode (translations): size follows the content until the user resizes. */
   private fit = false;
-  private fitTimer: any = null;
+  private fitTimer: ReturnType<typeof setInterval> | undefined;
   private onKey = (e: KeyboardEvent) => {
     if (e.key === "Escape" && !this.card.hidden) this.close();
   };
 
   constructor(
-    private win: any,
+    private win: ZoteroMainWindow,
     private onClose: () => void,
     private onOpenPanel: () => void,
   ) {
@@ -122,7 +122,7 @@ export class QuickCard {
 
   private stopFit(): void {
     clearInterval(this.fitTimer);
-    this.fitTimer = null;
+    this.fitTimer = undefined;
   }
 
   /** Grow / shrink the card to its content (header + quote + translation + actions). */
@@ -158,8 +158,19 @@ export class QuickCard {
 
   private savedSize(): { w: number; h: number } {
     try {
-      const v = JSON.parse(getPref<string>("cardSize") || "{}");
-      if (v.w && v.h) return v;
+      const v: unknown = JSON.parse(getPref<string>("cardSize") || "{}");
+      if (
+        typeof v === "object" &&
+        v !== null &&
+        "w" in v &&
+        "h" in v &&
+        typeof v.w === "number" &&
+        typeof v.h === "number" &&
+        v.w &&
+        v.h
+      ) {
+        return { w: v.w, h: v.h };
+      }
     } catch {
       // ignore
     }

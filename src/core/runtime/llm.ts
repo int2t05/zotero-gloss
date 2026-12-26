@@ -4,6 +4,9 @@ import {
   type Api,
   type Context,
   type AssistantMessage,
+  type TextContent,
+  type ThinkingLevel,
+  type ThinkingLevelMap,
 } from "@earendil-works/pi-ai";
 import { deepseekProvider } from "@earendil-works/pi-ai/providers/deepseek";
 import type { StreamFn } from "@earendil-works/pi-agent-core";
@@ -37,6 +40,17 @@ export interface ModelInfo {
 }
 
 const API_SOURCE = "deepseek";
+
+function errorMessage(err: unknown): string {
+  if (err !== null && typeof err === "object" && "message" in err && err.message) {
+    return String(err.message);
+  }
+  return String(err);
+}
+
+function toApiThinkingLevel(level: string): ThinkingLevel | undefined {
+  return (EFFORT_ORDER as readonly string[]).includes(level) ? (level as ThinkingLevel) : undefined;
+}
 
 /** DeepSeek models known to pi, user-configured extra model ids, then the enabled CLI agents. */
 export function listModels(override?: Partial<ReturnType<typeof getSettings>>): ModelInfo[] {
@@ -101,13 +115,13 @@ function cliModel(id: string): Model<Api> {
   const known = (provider === "agy" ? agyCatalog : CLI_PRESET_MODELS[provider]).find(
     (c) => c.id === model,
   );
-  const thinkingLevelMap: Record<string, string | null> = {};
+  const thinkingLevelMap: ThinkingLevelMap = {};
   for (const l of EFFORT_ORDER) thinkingLevelMap[l] = efforts.includes(l) ? l : null;
   return {
     id,
     name: model ? `${def.label} · ${known?.label || model}` : `${def.label}（默认模型）`,
-    api: "cli" as any,
-    provider: provider as any,
+    api: "cli",
+    provider,
     baseUrl: "",
     reasoning: efforts.length > 0,
     thinkingLevelMap,
@@ -115,7 +129,7 @@ function cliModel(id: string): Model<Api> {
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     contextWindow: 200000,
     maxTokens: 32000,
-  } as any;
+  };
 }
 
 function extraModelIds(raw = getSettings().extraModels): string[] {
@@ -127,7 +141,7 @@ function extraModelIds(raw = getSettings().extraModels): string[] {
 
 function thinkingLevelsOf(m: Model<Api>): string[] {
   if (!m.reasoning) return ["off"];
-  const map: Record<string, string | null> = (m as any).thinkingLevelMap || {};
+  const map: ThinkingLevelMap = m.thinkingLevelMap ?? {};
   const levels = ["off"];
   for (const l of EFFORT_ORDER) {
     if (map[l] !== null && (map[l] !== undefined || l in map)) levels.push(l);
@@ -144,7 +158,8 @@ export function getModel(id?: string): Model<Api> {
   if (!model) {
     // Unknown DeepSeek id (e.g. a newer model): reuse the flash definition.
     const base = models.getModel("deepseek", "deepseek-flash") || models.getModels("deepseek")[0];
-    model = { ...base, id: wanted, name: wanted } as Model<Api>;
+    if (!base) throw new Error("未找到可用的 DeepSeek 模型定义");
+    model = { ...base, id: wanted, name: wanted };
   }
   const baseUrl = settings.baseUrl.trim().replace(/\/+$/, "");
   if (baseUrl && baseUrl !== model.baseUrl) model = { ...model, baseUrl };
@@ -222,12 +237,13 @@ function prepareCall(context: Context, opts: TextCallOpts) {
       },
     };
   }
+  const apiReasoning = reasoning !== undefined ? toApiThinkingLevel(reasoning) : undefined;
   return {
     kind: "api" as const,
     model,
     options: {
       apiKey: requireApiKey(),
-      ...(reasoning !== undefined ? { reasoning: reasoning as any } : {}),
+      ...(apiReasoning !== undefined ? { reasoning: apiReasoning } : {}),
       ...(opts.signal ? { signal: opts.signal } : {}),
       ...(opts.maxTokens !== undefined ? { maxTokens: opts.maxTokens } : {}),
     },
@@ -236,7 +252,7 @@ function prepareCall(context: Context, opts: TextCallOpts) {
 
 /** streamFn for pi Agent instances: injects the API key on every request. */
 export const streamFn: StreamFn = (model, context, options) =>
-  models.streamSimple(model, context as any, { ...options, apiKey: requireApiKey() });
+  models.streamSimple(model, context, { ...options, apiKey: requireApiKey() });
 
 export async function completeText(context: Context, opts: TextCallOpts = {}): Promise<string> {
   const call = prepareCall(context, opts);
@@ -246,8 +262,8 @@ export async function completeText(context: Context, opts: TextCallOpts = {}): P
     throw new Error(msg.errorMessage || `请求失败 (${msg.stopReason})`);
   }
   return msg.content
-    .filter((c) => c.type === "text")
-    .map((c: any) => c.text)
+    .filter((c): c is TextContent => c.type === "text")
+    .map((c) => c.text)
     .join("");
 }
 
@@ -273,7 +289,7 @@ export async function streamText(
   const stream = models.streamSimple(call.model, context, call.options);
   let text = "";
   let thinking = "";
-  for await (const ev of stream as any) {
+  for await (const ev of stream) {
     if (ev.type === "text_delta") {
       text += ev.delta;
       onEvent({ type: "text", text, thinking });
@@ -297,7 +313,7 @@ function contextToPrompt(context: Context): {
   const images: { data: string; mimeType: string }[] = [];
   const parts: string[] = [];
   const multi = context.messages.length > 1;
-  for (const m of context.messages as any[]) {
+  for (const m of context.messages) {
     let text = "";
     if (typeof m.content === "string") text = m.content;
     else
@@ -327,8 +343,8 @@ export async function testModel(id: string): Promise<{ ok: boolean; message: str
       ok: true,
       message: `${getModel(id).name} 回复：${text.trim().slice(0, 50)}（${((Date.now() - t0) / 1000).toFixed(1)} 秒）`,
     };
-  } catch (e: any) {
-    return { ok: false, message: String(e?.message || e) };
+  } catch (e: unknown) {
+    return { ok: false, message: errorMessage(e) };
   }
 }
 
@@ -341,9 +357,15 @@ export async function fetchRemoteModels(): Promise<string[]> {
   if (!res.ok) {
     throw new Error(`HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`);
   }
-  const data = await res.json();
-  const remoteModels: string[] = (data.data || [])
-    .map((m: any) => String(m?.id || "").trim())
+  const data: unknown = await res.json();
+  const list =
+    typeof data === "object" && data !== null && "data" in data && Array.isArray(data.data)
+      ? data.data
+      : [];
+  const remoteModels: string[] = list
+    .map((m: unknown) =>
+      typeof m === "object" && m !== null && "id" in m ? String(m.id || "").trim() : "",
+    )
     .filter(Boolean);
   saveSettings({ deepseekCatalog: JSON.stringify(remoteModels) });
   globalEvents.emit({ type: "settings-changed" });
@@ -365,7 +387,7 @@ export async function testConnection(): Promise<{
       { model: settings.model, maxTokens: 20 },
     );
     return { ok: true, message: `连接成功，模型回复：${text.trim().slice(0, 50)}`, remoteModels };
-  } catch (e: any) {
-    return { ok: false, message: String(e?.message || e), remoteModels };
+  } catch (e: unknown) {
+    return { ok: false, message: errorMessage(e), remoteModels };
   }
 }

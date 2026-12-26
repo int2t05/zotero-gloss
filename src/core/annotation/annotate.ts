@@ -36,34 +36,58 @@ export interface AnnotationInfo {
   dateModified: string;
 }
 
-export function resolveAnnotation(annotationKey: string, defaultLibraryID: number): any {
+export function resolveAnnotation(
+  annotationKey: string,
+  defaultLibraryID: number,
+): ZoteroItem | null {
   const item = findByKeyAcrossLibraries(annotationKey, defaultLibraryID);
   return item?.isAnnotation?.() ? item : null;
 }
 
-export async function getAnnotations(item: any): Promise<AnnotationInfo[]> {
+type ZoteroAnnotationItem = ZoteroItem & { dateModified?: string };
+type AnnotationTarget =
+  | ZoteroItem
+  | {
+      deleted?: boolean;
+      isAttachment(): boolean;
+      isFileAttachment?(): boolean;
+      getAttachments?(): number[];
+      getAnnotations?(): ZoteroAnnotationItem[];
+    };
+
+export async function getAnnotations(item: AnnotationTarget): Promise<AnnotationInfo[]> {
   const out: AnnotationInfo[] = [];
-  const atts = item.isAttachment() ? [item] : Zotero.Items.get(item.getAttachments());
+  const atts: AnnotationTarget[] = item.isAttachment()
+    ? [item]
+    : Zotero.Items.get(item.getAttachments?.() ?? []);
   for (const att of atts) {
     if (att.deleted || !att.isFileAttachment?.()) continue;
-    for (const a of att.getAnnotations()) {
+    for (const a of att.getAnnotations?.() ?? []) {
       if (a.deleted) continue;
       let pageIndex: number | null = null;
       try {
-        pageIndex = JSON.parse(a.annotationPosition).pageIndex ?? null;
+        const parsed: unknown = JSON.parse(a.annotationPosition || "");
+        if (
+          parsed &&
+          typeof parsed === "object" &&
+          "pageIndex" in parsed &&
+          typeof parsed.pageIndex === "number"
+        ) {
+          pageIndex = parsed.pageIndex;
+        }
       } catch {
         // ignore
       }
       out.push({
         key: a.key,
-        type: a.annotationType,
+        type: a.annotationType || "",
         text: a.annotationText || "",
         comment: a.annotationComment || "",
         color: a.annotationColor || "",
         page: a.annotationPageLabel || (pageIndex !== null ? String(pageIndex + 1) : ""),
         pageIndex,
-        tags: a.getTags().map((t: any) => t.tag),
-        dateModified: a.dateModified,
+        tags: a.getTags().map((t) => t.tag),
+        dateModified: (a as ZoteroAnnotationItem).dateModified ?? "",
       });
     }
   }
@@ -119,15 +143,15 @@ export function countAnnotationDensity(
   return { pageCount, totalCount };
 }
 
-async function pdfAttachmentOf(item: any): Promise<any> {
+async function pdfAttachmentOf(item: ZoteroItem): Promise<ZoteroItem> {
   const att = await getMainAttachment(item);
   if (!att?.isPDFAttachment?.()) throw new Error("该文献没有 PDF 附件，无法创建批注");
   return att;
 }
 
 interface Located {
-  reader: any;
-  attachment: any;
+  reader: ZoteroReader;
+  attachment: ZoteroItem;
   pageIndex: number;
   start: number;
   end: number;
@@ -136,7 +160,7 @@ interface Located {
   viewBox: number[];
 }
 
-async function locate(item: any, quote: string, page?: number): Promise<Located> {
+async function locate(item: ZoteroItem, quote: string, page?: number): Promise<Located> {
   const attachment = await pdfAttachmentOf(item);
   const reader = await ensureReader(attachment.id);
   const count = await getPageCount(reader);
@@ -235,7 +259,7 @@ export interface DeletedAnnotationSummary {
 }
 
 export async function createHighlight(
-  item: any,
+  item: ZoteroItem,
   opts: {
     quote: string;
     page?: number;
@@ -256,7 +280,7 @@ export async function createHighlight(
     existing,
   );
   const { pageCount, totalCount } = countAnnotationDensity(existing, loc.pageIndex);
-  const json = {
+  const json: ZoteroAnnotationJSON = {
     key: Zotero.DataObjectUtilities.generateKey(),
     type: opts.type === "underline" ? "underline" : "highlight",
     text,
@@ -282,7 +306,7 @@ export async function createHighlight(
 
 /** Highlight an already-located passage (e.g. the key sentence of an outline jump). */
 export async function saveRegionHighlight(
-  attachment: any,
+  attachment: ZoteroItem,
   r: {
     pageIndex: number;
     rects: number[][];
@@ -296,7 +320,7 @@ export async function saveRegionHighlight(
   comment = "",
 ): Promise<string> {
   const top = r.rects.reduce((m, x) => Math.max(m, x[3] ?? -Infinity), -Infinity);
-  const json = {
+  const json: ZoteroAnnotationJSON = {
     key: Zotero.DataObjectUtilities.generateKey(),
     type: "highlight",
     text: r.text,
@@ -313,8 +337,13 @@ export async function saveRegionHighlight(
 
 /** Save the user's current text selection (from the reader popup) as a highlight. */
 export async function saveSelectionAsHighlight(
-  attachment: any,
-  selection: { text: string; position: any; sortIndex?: string; pageLabel?: string },
+  attachment: ZoteroItem,
+  selection: {
+    text: string;
+    position: ZoteroAnnotationPosition | unknown;
+    sortIndex?: string;
+    pageLabel?: string;
+  },
   comment: string,
   color?: string,
   manual?: { type: "highlight" | "underline"; tags: string[] },
@@ -322,8 +351,15 @@ export async function saveSelectionAsHighlight(
   if (!selection.position) {
     throw new Error("当前选区无法映射为 PDF 批注位置（可复制结果或切回 PDF 视图标注）");
   }
-  const pageIndex = selection.position?.pageIndex ?? 0;
-  const json = {
+  const rawPos = selection.position;
+  const pageIndex =
+    rawPos &&
+    typeof rawPos === "object" &&
+    "pageIndex" in rawPos &&
+    typeof rawPos.pageIndex === "number"
+      ? rawPos.pageIndex
+      : 0;
+  const json: ZoteroAnnotationJSON = {
     key: Zotero.DataObjectUtilities.generateKey(),
     type: manual?.type || "highlight",
     text: selection.text,
@@ -331,7 +367,7 @@ export async function saveSelectionAsHighlight(
     color: resolveColor(color),
     pageLabel: selection.pageLabel || String(pageIndex + 1),
     sortIndex: selection.sortIndex || sortIndex(pageIndex, 0, 0),
-    position: selection.position,
+    position: rawPos,
     tags: manual ? buildOrthogonalTags({ extra: manual.tags }).map((name) => ({ name })) : aiTags(),
   };
   await Zotero.Annotations.saveFromJSON(attachment, json);
@@ -340,7 +376,7 @@ export async function saveSelectionAsHighlight(
 
 /** Create an image (area) annotation for a rendered region; Zotero renders its preview itself. */
 export async function saveImageAnnotation(
-  attachment: any,
+  attachment: ZoteroItem,
   img: { pageIndex: number; pageLabel: string; rect?: number[]; pageView?: number[] },
   comment: string,
 ): Promise<string> {
@@ -352,7 +388,7 @@ export async function saveImageAnnotation(
   const settings = getSettings();
   const top = Math.max(0, Math.floor((img.pageView[3] ?? 0) - (img.rect[3] ?? 0)));
   const formatted = markdownToComment(comment);
-  const json = {
+  const json: ZoteroAnnotationJSON = {
     key: Zotero.DataObjectUtilities.generateKey(),
     type: "image",
     comment: formatted,

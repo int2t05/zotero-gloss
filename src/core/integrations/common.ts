@@ -1,5 +1,5 @@
 import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
-import { Type, type TSchema } from "@earendil-works/pi-ai";
+import { Type, type Api, type Model, type TSchema } from "@earendil-works/pi-ai";
 import { getItem, resolveItemKey, type PaperRef } from "../pdf/paper";
 
 export const itemKeyParam = Type.Optional(
@@ -13,34 +13,34 @@ export interface ToolContext {
   paper: PaperRef;
   /** 临时只读 MCP 连接限定到所选附件。 */
   sharedAttachmentID?: number;
-  currentAttachment?(): any;
+  currentAttachment?(): ZoteroItem | null;
   sessionId: string;
   /** Text of the latest user message (helps search query understanding). */
   lastUserText(): string;
   /** The session's current model (to know whether it can see images). */
-  currentModel(): any;
+  currentModel(): Model<Api> | null;
   /** Notify UI about side effects (annotation created, etc.). */
-  notify(event: { type: string; [k: string]: any }): void;
+  notify(event: { type: string; [k: string]: unknown }): void;
 }
 
-export type Tool = AgentTool<any, any>;
+export type Tool = AgentTool<TSchema, unknown>;
 
 /** Identity helper so tool params are inferred from the schema. */
-export function tool<T extends TSchema>(def: AgentTool<T, any>): Tool {
-  return def as Tool;
+export function tool<T extends TSchema, D = unknown>(def: AgentTool<T, D>): Tool {
+  return def as unknown as Tool;
 }
 
-export function ok(text: string, details: any = {}): AgentToolResult<any> {
+export function ok(text: string, details: unknown = {}): AgentToolResult<unknown> {
   return { content: [{ type: "text", text }], details };
 }
 
 export function clip(s: string, n: number): string {
-  s = String(s ?? "");
-  return s.length > n ? s.slice(0, n) + "…" : s;
+  const text = String(s ?? "");
+  return text.length > n ? text.slice(0, n) + "…" : text;
 }
 
 /** 解析工具目标论文或当前活动附件，统一处理只读共享附件边界校验。 */
-export function resolvePaperItem(ctx: ToolContext, itemKey?: string): any {
+export function resolvePaperItem(ctx: ToolContext, itemKey?: string): ZoteroItem {
   if (ctx.sharedAttachmentID) {
     if (itemKey && itemKey !== ctx.paper.itemKey) throw new Error("只允许读取当前论文");
     const attachment = Zotero.Items.get(ctx.sharedAttachmentID);

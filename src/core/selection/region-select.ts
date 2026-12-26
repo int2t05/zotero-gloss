@@ -19,13 +19,16 @@ export function cancelRegionSelect(): void {
   active?.();
 }
 
-export async function selectRegion(win: any, reader: any): Promise<SelectedRegion | null> {
+export async function selectRegion(
+  win: ZoteroMainWindow,
+  reader: ZoteroReader,
+): Promise<SelectedRegion | null> {
   cancelRegionSelect();
   if (getSdtView(reader)) {
     throw new Error("框选提问仅支持 PDF 原版视图，请先切回 PDF 视图");
   }
   const app = await getPdfApp(reader);
-  const readerFrame: Element | undefined = reader._iframe;
+  const readerFrame = reader._iframe;
   if (!readerFrame) throw new Error("找不到阅读器窗口");
   const doc: Document = win.document;
   const rr = readerFrame.getBoundingClientRect();
@@ -101,12 +104,12 @@ export async function selectRegion(win: any, reader: any): Promise<SelectedRegio
 }
 
 function mapToPdf(
-  reader: any,
-  app: any,
+  reader: ZoteroReader,
+  app: ZoteroPdfApp,
   rr: DOMRect,
   b: { x1: number; y1: number; x2: number; y2: number },
 ): SelectedRegion | null {
-  const view = getPrimaryView(reader);
+  const view = getPrimaryView(reader) as ZoteroReaderPrimaryView | null;
   if (!view?._iframe) return null;
   const inner: Element = view._iframe;
   const ir = inner.getBoundingClientRect(); // in reader-document coordinates
@@ -117,25 +120,29 @@ function mapToPdf(
   const vy1 = b.y1 - oy;
   const vx2 = b.x2 - ox;
   const vy2 = b.y2 - oy;
-  const viewer = waive(app.pdfViewer);
-  const n: number = viewer.pagesCount;
+  const viewer = waive<ZoteroPdfApp["pdfViewer"]>(app.pdfViewer);
+  if (!viewer?.pagesCount || !viewer.getPageView) return null;
+  const n = viewer.pagesCount;
   let best: { idx: number; area: number; div: DOMRect } | null = null;
   for (let i = 0; i < n; i++) {
-    const pv = waive(viewer.getPageView(i));
-    const d = waive(pv.div).getBoundingClientRect();
+    const pv = waive<ZoteroPdfPageView | undefined>(viewer.getPageView(i));
+    const div = pv?.div ? waive<HTMLElement>(pv.div) : null;
+    if (!div) continue;
+    const d = div.getBoundingClientRect();
     const w = Math.min(vx2, d.right) - Math.max(vx1, d.left);
     const hgt = Math.min(vy2, d.bottom) - Math.max(vy1, d.top);
     if (w > 0 && hgt > 0 && (!best || w * hgt > best.area))
       best = { idx: i, area: w * hgt, div: d };
   }
   if (!best) return null;
-  const pv = waive(viewer.getPageView(best.idx));
-  const vp = waive(pv.viewport);
+  const pv = waive<ZoteroPdfPageView | undefined>(viewer.getPageView(best.idx));
+  const vp = pv?.viewport ? waive<ZoteroPdfPageView["viewport"]>(pv.viewport) : undefined;
+  if (!vp?.convertToPdfPoint) return null;
   const d = best.div;
   const clampX = (x: number) => Math.max(0, Math.min(d.width, x - d.left));
   const clampY = (y: number) => Math.max(0, Math.min(d.height, y - d.top));
-  const p1 = Array.from(vp.convertToPdfPoint(clampX(vx1), clampY(vy1)) as number[]);
-  const p2 = Array.from(vp.convertToPdfPoint(clampX(vx2), clampY(vy2)) as number[]);
+  const p1 = Array.from(vp.convertToPdfPoint(clampX(vx1), clampY(vy1)));
+  const p2 = Array.from(vp.convertToPdfPoint(clampX(vx2), clampY(vy2)));
   const [p1x, p1y] = p1;
   const [p2x, p2y] = p2;
   if (p1x === undefined || p1y === undefined || p2x === undefined || p2y === undefined) return null;

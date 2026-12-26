@@ -10,8 +10,8 @@
  * its own conversation (resumed by id); when a session switches source, the
  * part of the transcript the CLI hasn't seen is passed along as context.
  */
-import type { AgentEvent } from "@earendil-works/pi-agent-core";
-import type { ImageContent } from "@earendil-works/pi-ai";
+import type { AgentEvent, AgentMessage } from "@earendil-works/pi-agent-core";
+import type { ImageContent, TextContent } from "@earendil-works/pi-ai";
 import { getSettings } from "../../platform/config";
 import type { BridgeRun } from "../mcp/bridge";
 import { readPromptMemory } from "../../memory/memory";
@@ -32,23 +32,29 @@ import type { AgentEngine, AgentEngineState } from "./engine-types";
 
 type Listener = (e: AgentEvent) => void;
 
-function userText(m: any): string {
-  if (!m) return "";
+function errorMessage(err: unknown): string {
+  if (err !== null && typeof err === "object" && "message" in err && err.message) {
+    return String(err.message);
+  }
+  return String(err);
+}
+
+function userText(m: AgentMessage | undefined): string {
+  if (m?.role !== "user") return "";
   if (typeof m.content === "string") return m.content;
-  return (m.content || [])
-    .filter((c: any) => c.type === "text")
-    .map((c: any) => c.text)
+  return m.content
+    .filter((c): c is TextContent => c.type === "text")
+    .map((c) => c.text)
     .join("\n");
 }
 
-function userImages(m: any): ImageContent[] {
-  return typeof m?.content === "string"
-    ? []
-    : (m?.content || []).filter((c: any) => c.type === "image");
+function userImages(m: AgentMessage | undefined): ImageContent[] {
+  if (m?.role !== "user" || typeof m.content === "string") return [];
+  return m.content.filter((c): c is ImageContent => c.type === "image");
 }
 
 /** Compact text transcript for handing earlier turns to a CLI session that hasn't seen them. */
-function transcriptForContext(messages: any[], maxChars = 16000): string {
+function transcriptForContext(messages: AgentMessage[], maxChars = 16000): string {
   const lines: string[] = [];
   for (const m of messages) {
     if (m.role === "user") {
@@ -56,7 +62,7 @@ function transcriptForContext(messages: any[], maxChars = 16000): string {
       if (t) lines.push(`User: ${t}`);
     } else if (m.role === "assistant") {
       const parts: string[] = [];
-      for (const c of m.content || []) {
+      for (const c of m.content) {
         if (c.type === "text" && c.text.trim()) parts.push(c.text.trim());
         else if (c.type === "toolCall")
           parts.push(`[called ${c.name}(${JSON.stringify(c.arguments || {}).slice(0, 160)})]`);
@@ -72,7 +78,7 @@ function transcriptForContext(messages: any[], maxChars = 16000): string {
 export class CliAgentEngine implements AgentEngine {
   readonly state: AgentEngineState & { pendingToolCalls: Set<string> };
   private listeners = new Set<Listener>();
-  private queue: any[] = [];
+  private queue: AgentMessage[] = [];
   private ctrl: AbortController | null = null;
   private running: Promise<void> | null = null;
 
@@ -84,7 +90,7 @@ export class CliAgentEngine implements AgentEngine {
       model: AgentEngineState["model"];
       thinkingLevel: string;
       tools: Tool[];
-      messages: any[];
+      messages: AgentMessage[];
     },
   ) {
     this.state = {
@@ -100,10 +106,10 @@ export class CliAgentEngine implements AgentEngine {
     return () => this.listeners.delete(fn);
   }
 
-  private emit(e: any): void {
+  private emit(e: AgentEvent): void {
     for (const fn of [...this.listeners]) {
       try {
-        fn(e as AgentEvent);
+        fn(e);
       } catch (err) {
         Zotero.logError(err);
       }
@@ -111,7 +117,7 @@ export class CliAgentEngine implements AgentEngine {
   }
 
   async prompt(text: string, images: ImageContent[] = []): Promise<void> {
-    const msg = {
+    const msg: AgentMessage = {
       role: "user",
       content: images.length ? [{ type: "text", text }, ...images] : text,
       timestamp: Date.now(),
@@ -123,7 +129,7 @@ export class CliAgentEngine implements AgentEngine {
     await this.start(msg, true);
   }
 
-  followUp(msg: any): void {
+  followUp(msg: AgentMessage): void {
     if (this.state.isStreaming) this.queue.push(msg);
     else void this.start(msg, true);
   }
@@ -141,7 +147,7 @@ export class CliAgentEngine implements AgentEngine {
     this.ctrl?.abort();
   }
 
-  private async start(userMsg: any, append: boolean): Promise<void> {
+  private async start(userMsg: AgentMessage, append: boolean): Promise<void> {
     this.running = this.turn(userMsg, append);
     await this.running;
     this.running = null;
@@ -149,7 +155,7 @@ export class CliAgentEngine implements AgentEngine {
     if (next) await this.start(next, true);
   }
 
-  private async turn(userMsg: any, append: boolean): Promise<void> {
+  private async turn(userMsg: AgentMessage, append: boolean): Promise<void> {
     const st = this.state;
     const parsed = parseCliModelId(st.model.id);
     if (!parsed) throw new Error(`不是 CLI 模型：${st.model.id}`);
@@ -247,8 +253,8 @@ export class CliAgentEngine implements AgentEngine {
         // The CLI may have lost that session: start fresh (with the transcript as context) next time.
         await setCliState(this.sessionId, null);
       }
-    } catch (e: any) {
-      error = String(e?.message || e);
+    } catch (e: unknown) {
+      error = errorMessage(e);
     } finally {
       this.ctrl = null;
     }

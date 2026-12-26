@@ -25,7 +25,7 @@ function sameCtx(a: PaperContext | null, b: PaperContext | null): boolean {
 export class ContextTracker {
   readonly changes = new Emitter<PaperContext | null>();
   private current: PaperContext | null = null;
-  private timer: any = null;
+  private timer: ReturnType<typeof setInterval> | undefined;
   private pending: ReturnType<typeof setTimeout> | undefined;
   private notifierID: string | null = null;
 
@@ -74,10 +74,15 @@ export class ContextTracker {
     const win = Zotero.getMainWindow();
     if (!win?.Zotero_Tabs) return null;
     try {
-      const tabs = win.Zotero_Tabs;
+      const tabs = win.Zotero_Tabs as ZoteroTabsGlobal & { selectedType?: string };
+      const selectedID = tabs.selectedID;
       if (tabs.selectedType === "reader" || tabs.selectedType === "reader-unloaded") {
-        const reader = Zotero.Reader.getByTabID(tabs.selectedID);
-        const itemID = reader?.itemID ?? tabs._getTab?.(tabs.selectedID)?.tab?.data?.itemID;
+        if (!selectedID) return null;
+        const reader = Zotero.Reader.getByTabID(selectedID);
+        const tabRecord = tabs._getTab?.(selectedID)?.["tab"] as
+          | { data?: { itemID?: number } }
+          | undefined;
+        const itemID = reader?.itemID ?? tabRecord?.data?.itemID;
         if (!itemID) return null;
         const att = Zotero.Items.get(itemID);
         const ref = att && refFromItem(att);

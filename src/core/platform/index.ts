@@ -72,7 +72,7 @@ function requireAnnotationAttachment(attachment: ContextAttachmentLike): Editabl
 }
 
 function showNotice(headline: string, description?: string, closeMs = 1600): void {
-  const pw = new (Zotero as any).ProgressWindow({ closeOnClick: true });
+  const pw = new Zotero.ProgressWindow({ closeOnClick: true });
   pw.changeHeadline(headline);
   if (description) pw.addDescription(description);
   pw.show();
@@ -129,9 +129,9 @@ class GlossAddon implements GlossApi {
   panel: ChatPanel | null = null;
   gutter: OutlineGutter | null = null;
   card: QuickCard | null = null;
-  private win: any = null;
+  private win: ZoteroMainWindow | null = null;
   private menuItems: Element[] = [];
-  private injectTimer: any = null;
+  private injectTimer: ReturnType<typeof setTimeout> | undefined;
   private onKey = (e: KeyboardEvent) => {
     const accel = Zotero.isMac ? e.metaKey : e.ctrlKey;
     if (accel && e.shiftKey && (e.key === "k" || e.key === "K")) {
@@ -169,8 +169,11 @@ class GlossAddon implements GlossApi {
         if (ctx?.attachmentID) {
           // 初次选中标签时，阅读器实例可能仍在加载。
           const tabs = Zotero.getMainWindow()?.Zotero_Tabs;
+          const selectedID = tabs?.selectedID;
+          const rawTab = selectedID ? tabs._getTab?.(selectedID)?.["tab"] : undefined;
           const tab =
-            tabs?._getTab?.(tabs.selectedID)?.tab ?? Zotero.Reader.getByTabID(tabs?.selectedID);
+            (rawTab && typeof rawTab === "object" ? rawTab : undefined) ??
+            (selectedID ? Zotero.Reader.getByTabID(selectedID) : undefined);
           if (tab && !seenReaders.has(tab)) {
             seenReaders.add(tab);
             void this.runMiner(ctx.attachmentID, false);
@@ -194,7 +197,7 @@ class GlossAddon implements GlossApi {
     }
   }
 
-  onMainWindowLoad(win: any): void {
+  onMainWindowLoad(win: ZoteroMainWindow): void {
     if (this.win === win) return;
     if (this.win) this.onMainWindowUnload(this.win);
     this.win = win;
@@ -219,7 +222,7 @@ class GlossAddon implements GlossApi {
     win.addEventListener("keydown", this.onKey, true);
   }
 
-  onMainWindowUnload(win: any): void {
+  onMainWindowUnload(win: ZoteroMainWindow): void {
     if (this.win !== win) return;
     win.removeEventListener("keydown", this.onKey, true);
     cancelRegionSelect();
@@ -236,7 +239,7 @@ class GlossAddon implements GlossApi {
   }
 
   private async runMiner(id: number | undefined, manual: boolean): Promise<void> {
-    const att = id && Zotero.Items.get(id);
+    const att = id ? Zotero.Items.get(id) || null : null;
     if (!att?.isPDFAttachment?.()) {
       if (manual) showNotice("MinerU", "请先打开 PDF 阅读器");
       return;
@@ -259,26 +262,27 @@ class GlossAddon implements GlossApi {
     }
   }
 
-  private addMenu(win: any): void {
-    const popup = win.document.getElementById("menu_ToolsPopup");
+  private addMenu(win: ZoteroMainWindow): void {
+    const doc = win.document as Document & { createXULElement(tag: string): Element };
+    const popup = doc.getElementById("menu_ToolsPopup");
     if (!popup) return;
-    const sep = win.document.createXULElement("menuseparator");
-    const toggle = win.document.createXULElement("menuitem");
+    const sep = doc.createXULElement("menuseparator");
+    const toggle = doc.createXULElement("menuitem");
     toggle.setAttribute("label", `${BRAND} 聊天面板`);
     toggle.addEventListener("command", () => this.togglePanel());
-    const outline = win.document.createXULElement("menuitem");
+    const outline = doc.createXULElement("menuitem");
     outline.setAttribute("label", `${BRAND} 文章脉络`);
     outline.addEventListener("command", () => this.toggleOutline());
-    const settings = win.document.createXULElement("menuitem");
+    const settings = doc.createXULElement("menuitem");
     settings.setAttribute("label", `${BRAND} 设置…`);
     settings.addEventListener("command", () => this.openSettings());
-    const parse = win.document.createXULElement("menuitem");
+    const parse = doc.createXULElement("menuitem");
     parse.setAttribute("label", BRAND + " · MinerU 上传并解析 / 重新解析当前 PDF");
     parse.addEventListener("command", () => {
       this.context.refresh();
       void this.runMiner(this.context.get()?.attachmentID ?? undefined, true);
     });
-    const cancel = win.document.createXULElement("menuitem");
+    const cancel = doc.createXULElement("menuitem");
     cancel.setAttribute("label", BRAND + " · 取消全部 MinerU 解析");
     cancel.addEventListener("command", cancelMiner);
     this.menuItems = [sep, toggle, outline, parse, cancel, settings];
@@ -300,7 +304,8 @@ class GlossAddon implements GlossApi {
     await this.sessions.dispose();
     disposeCliProcesses();
     globalEvents.clear();
-    for (const w of Services.wm.getEnumerator("gloss:settings")) w.close();
+    const settingsWindows = Services.wm.getEnumerator("gloss:settings");
+    while (settingsWindows.hasMoreElements()) settingsWindows.getNext().close();
     if (__DEV__) unregisterDevEndpoint();
     unregisterMcpEndpoint();
     disposePolyfills();
@@ -387,7 +392,7 @@ class GlossAddon implements GlossApi {
       existing.focus();
       return;
     }
-    Zotero.getMainWindow()?.openDialog(
+    Zotero.getMainWindow()?.openDialog?.(
       "chrome://gloss/content/settings.html",
       "gloss-settings",
       "chrome,centerscreen,resizable,dialog=no,width=780,height=860",
@@ -412,34 +417,41 @@ class GlossAddon implements GlossApi {
 
   async openAnnotation(libraryID: number, key: string): Promise<void> {
     const ann = resolveAnnotation(key, libraryID);
-    if (!ann) return;
+    if (!ann?.parentID) return;
     await Zotero.Reader.open(ann.parentID, { annotationID: ann.key });
   }
 
-  private currentReader(): any {
+  private currentReader(): ZoteroReader | null {
     const ctx = this.context.get();
     return ctx?.attachmentID ? findReader(ctx.attachmentID) : null;
   }
 
-  async startRegionAsk(reader?: any): Promise<void> {
-    reader = reader || this.currentReader();
-    if (!reader || !this.win) return;
+  async startRegionAsk(reader?: ZoteroReader): Promise<void> {
+    const activeReader = reader || this.currentReader();
+    if (!activeReader || !this.win) return;
     this.card?.close();
     try {
-      const sel = await selectRegion(this.win, reader);
+      const sel = await selectRegion(this.win, activeReader);
       if (!sel) return;
-      await this.openRegion(reader, sel);
-    } catch (e: any) {
+      await this.openRegion(activeReader, sel);
+    } catch (e: unknown) {
       Zotero.logError(e);
       try {
-        showNotice(`框图提问 · ${BRAND_ZH}`, String(e?.message || e || "截图失败"), 3500);
+        const msg =
+          typeof e === "object" &&
+          e !== null &&
+          "message" in e &&
+          (e as { message?: unknown }).message
+            ? (e as { message: unknown }).message
+            : e || "截图失败";
+        showNotice(`框图提问 · ${BRAND_ZH}`, String(msg), 3500);
       } catch {
         // ignore notification errors
       }
     }
   }
 
-  private async openRegion(reader: any, sel: SelectedRegion): Promise<void> {
+  private async openRegion(reader: ZoteroReader, sel: SelectedRegion): Promise<void> {
     if (!this.win) return;
     const img = await renderRegion(reader, sel.pageIndex, sel.rect);
     this.card?.open(`框图提问 · ${BRAND_ZH}`, {
@@ -451,11 +463,17 @@ class GlossAddon implements GlossApi {
   }
 
   /** Context menu on an existing image annotation. */
-  async askImageAnnotation(reader: any, key: string): Promise<void> {
-    const ann = Zotero.Items.getByLibraryAndKey(Zotero.Items.get(reader.itemID).libraryID, key);
-    if (!ann) return;
+  async askImageAnnotation(reader: ZoteroReader, key: string): Promise<void> {
+    const item = Zotero.Items.get(reader.itemID);
+    if (!item) return;
+    const ann = Zotero.Items.getByLibraryAndKey(item.libraryID, key) || null;
+    if (!ann?.annotationPosition) return;
     try {
-      const pos = JSON.parse(ann.annotationPosition);
+      const pos = JSON.parse(ann.annotationPosition) as {
+        pageIndex?: number;
+        rects?: number[][];
+      };
+      if (typeof pos.pageIndex !== "number") throw new Error("图片批注缺少页码");
       const img = await renderRegion(reader, pos.pageIndex, pos.rects?.[0]);
       this.card?.open(`图片批注 · ${BRAND_ZH}`, null);
       this.quick.startImage(reader.itemID, img, key);
@@ -482,7 +500,7 @@ class GlossAddon implements GlossApi {
 
   /** Called from the reader selection popup. */
   runQuickAction(
-    reader: any,
+    reader: ZoteroReader,
     action: QuickAction | "ask" | "quote",
     sel: Selection,
     anchor: DOMRect | null,
