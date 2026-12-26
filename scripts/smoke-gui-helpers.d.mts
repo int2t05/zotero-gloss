@@ -1,5 +1,6 @@
 export interface SmokeOptions {
   zoteroBin: string;
+  benchmark?: boolean;
   keep: boolean;
   liveMode: "offline" | "auto" | "required";
   skipBuild: boolean;

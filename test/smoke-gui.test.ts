@@ -21,6 +21,9 @@ describe("smoke-gui helpers", () => {
     assert.equal(parseSmokeArgs(["--offline"]).liveMode, "offline");
     assert.equal(parseSmokeArgs(["--live-llm"]).liveMode, "required");
     assert.throws(() => parseSmokeArgs(["--offline", "--live-llm"]));
+    assert.equal(parseSmokeArgs(["--benchmark"], {}).liveMode, "required");
+    assert.throws(() => parseSmokeArgs(["--benchmark", "--offline"]));
+    assert.throws(() => parseSmokeArgs(["--keep", "--benchmark"]));
     assert.equal(defaults.skipBuild, false);
 
     const parsed = parseSmokeArgs(

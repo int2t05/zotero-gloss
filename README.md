@@ -89,6 +89,31 @@ Linux 上运行 `xvfb-run -a npm run smoke:gui` 时，若已配置 `~/.config/zo
 - `node scripts/smoke-trace.mjs` 查看本轮脱敏记录，可加 `--step N` 定位步骤，或用 `--file PATH` 指定文件。默认产物 `build/smoke/trace.jsonl` 不含隐式推理内容，下次冒烟会清空输出目录。Linux 另保留最近一次有记录的真实运行，通过 `node scripts/smoke-trace.mjs --file ~/.local/state/zotero-gloss/smoke/trace.jsonl --step 1` 读取。离线运行不覆盖归档。
 - 主 Agent 最多 8 次推理，仅开放论文概览、正文读取、检索和批注读取。脉络阶段最多 2 次推理，校验生成内容、页码和缓存回读。只对可信代码运行带密钥的测试。
 
+#### Linux 论文基准与提示词回归
+
+`xvfb-run -a npm run smoke:gui -- --benchmark` 在常规三轮问答（引用、上下文、检索）和脉络测试外追加六项真实任务。需要 Linux、curl 和上述私有配置，禁止 CI、`--offline` 和 `--keep`。每篇最多额外 8 + 2 次计费请求。模型会收到公开论文文本。首次从 PLOS 下载 CC BY 原文到 `~/.cache/zotero-gloss/papers/`，每次核验 SHA-256。版本变化时先人工核对原文和题目。
+
+| 论文 | 主 Agent 任务 | 另一任务 |
+| --- | --- | --- |
+| [Holt-Lunstad 等，2010](https://doi.org/10.1371/journal.pmed.1000316) | Meta 分析摘要的研究数与 OR | 生成社会关系与死亡风险脉络 |
+| [Piwowar 等，2007](https://doi.org/10.1371/journal.pone.0000308) | 表 1 的数据共享分组计数 | 生成数据共享与引用率脉络 |
+| [Bhasin 等，2008](https://doi.org/10.1371/journal.pone.0001435) | 定位基因表达实验的百分比与 LOD | 生成性别差异与 eQTL 脉络 |
+
+运行打印的目录保留在 `~/.local/state/zotero-gloss/bench/`，含模型、Git 提交、题集清单与每项脱敏轨迹，按需手动清理。用干净提交分别运行基线和候选提示词，保持模型相同，重复运行观察波动。将两次目录赋给 RUN 和 BASE 后离线复盘。
+
+```sh
+node scripts/bench-score.mjs "$RUN" "$BASE"
+node scripts/smoke-trace.mjs --file "$RUN/pone.0000308/agent/trace.jsonl" --step 3
+node scripts/smoke-trace.mjs --file "$RUN/pmed.1000316/outline/trace.jsonl"
+```
+
+省略 BASE 查看单次得分。六项等权，缺失计零。各项每条 20 分。
+
+- Agent 检查宿主验收、检索命中后读目标页、该页证据、答案顺序、物理页引用。
+- 脉络检查宿主验收（含缓存）、节点结构、页码范围、主题词组覆盖、引文和图表说明原页匹配（按命中比例计分，忽略大小写和空白）。失配按深度优先编号和页码列出。
+
+冒烟 PASS 代表流程执行成功，质量得分单独报告。回放失分步骤时对照请求、工具结果和最终输出，检查额外断言和论证关系。规则无法判断所有语义错误，也无法消除采样波动。
+
 ### 仓库结构
 
 ```text
