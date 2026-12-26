@@ -510,3 +510,23 @@ it("全量保存和重开不固化临时默认值，移除模型后旧会话失�
     fake.restore();
   }
 });
+
+it("同名模型切换网关后，旧流在注入密钥前终止", async () => {
+  const fake = withFakePrefs({
+    "extensions.gloss.baseUrl": "https://first.invalid/v1",
+    "extensions.gloss.extraModels": "A",
+  });
+  try {
+    const llm = await bundleConfigModule(
+      "src/core/runtime/llm.ts",
+      new Map([["./agents/runner", "export function cliComplete() {}"]]),
+    );
+    const stale = llm.getModel();
+    fake.store.set("extensions.gloss.baseUrl", "https://second.invalid/v1/");
+    assert.throws(() => llm.streamFn(stale, { messages: [] }), /API 地址已变更/);
+    assert.equal(llm.getModel().baseUrl, "https://second.invalid/v1");
+    await assert.rejects(llm.completeText({ messages: [] }, { model: "A" }), /尚未配置 API Key/);
+  } finally {
+    fake.restore();
+  }
+});

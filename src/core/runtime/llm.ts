@@ -190,9 +190,10 @@ export function clampThinking(model: Model<Api>, level: string): string {
   return nearestThinkingLevel(levels, level, false) ?? levels[levels.length - 1] ?? "off";
 }
 
-function requireSelectedModel(id: string): void {
+function requireSelectedModel(model: Model<Api>, id = model.id): void {
   if (!id || !listModels().some((m) => m.source === API_SOURCE && m.id === id))
     throw new Error("请先选择 API 模型");
+  if (model.baseUrl !== getModel(id).baseUrl) throw new Error("API 地址已变更，请重新发送");
 }
 
 function requireApiKey(): string {
@@ -226,7 +227,7 @@ function prepareCall(context: Context, opts: TextCallOpts) {
       },
     };
   }
-  requireSelectedModel(opts.model ?? model.id);
+  requireSelectedModel(model, opts.model);
   const apiReasoning = reasoning !== undefined ? toApiThinkingLevel(reasoning) : undefined;
   return {
     kind: "api" as const,
@@ -242,7 +243,7 @@ function prepareCall(context: Context, opts: TextCallOpts) {
 
 /** streamFn for pi Agent instances: injects the API key on every request. */
 export const streamFn: StreamFn = (model, context, options) => {
-  requireSelectedModel(model.id);
+  requireSelectedModel(model);
   return models.streamSimple(model, context, { ...options, apiKey: requireApiKey() });
 };
 
