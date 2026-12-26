@@ -32,7 +32,7 @@ interface VNodeLike {
   };
 }
 
-async function popup(actions?: unknown[]) {
+async function popup(actions?: unknown[], storedActions?: unknown[]) {
   const { registerReaderHooks } = await bundleAndImport("src/core/selection/reader-hooks.ts");
   const cfg = await bundleAndImport("src/core/platform/config.ts");
   const prefs = new Map<string, unknown>();
@@ -51,6 +51,7 @@ async function popup(actions?: unknown[]) {
       set: (k: string, v: unknown) => prefs.set(k, v),
     },
   });
+  if (storedActions) prefs.set("extensions.gloss.quickActions", JSON.stringify(storedActions));
   try {
     if (actions) cfg.saveSettings({ quickActions: actions });
     registerReaderHooks({
@@ -117,6 +118,20 @@ test("空配置回退默认翻译，过滤后无有效操作仍能使用固定�
   const empty = await popup([{ id: "a", mode: "agent", label: "缺少提示词", prompt: "" }]);
   assert.deepEqual(empty.bar.labels(), ["问 AI", "批注", "更多"]);
   assert.deepEqual(empty.more.labels(), ["引用", "返回"]);
+});
+
+test("随其他设置落盘的旧默认列表仍以「翻译」为首，用户主动排成同样顺序时照用", async () => {
+  const { DEFAULT_QUICK_ACTIONS } = await bundleAndImport("src/shared/selection-toolbar.ts");
+  const [translate, explain, summarize] = DEFAULT_QUICK_ACTIONS;
+  const explainFirst = [explain, translate, summarize];
+  const stale = await popup(undefined, explainFirst);
+  assert.deepEqual(stale.bar.labels(), ["翻译", "问 AI", "批注", "更多"]);
+  assert.deepEqual(stale.more.labels(), ["解释", "总结", "引用", "返回"]);
+
+  const chosen = await popup(explainFirst);
+  assert.deepEqual(chosen.bar.labels(), ["解释", "问 AI", "批注", "更多"]);
+  const customised = await popup(undefined, [{ ...explain, label: "讲解" }, translate, summarize]);
+  assert.deepEqual(customised.bar.labels(), ["讲解", "问 AI", "批注", "更多"]);
 });
 
 test("设置预览与保存重开后的划词浮条一致，过滤为空时只展示固定操作", async () => {

@@ -40,5 +40,6 @@ pref("extensions.gloss.localToolRoots", "");
 pref("extensions.gloss.localToolsEnabled", false);
 pref("extensions.gloss.cliWorkspaceRoot", "");
 pref("extensions.gloss.quickActions", "");
+pref("extensions.gloss.quickActionsEdited", false);
 pref("extensions.gloss.panelState", "");
 pref("extensions.gloss.cardSize", "");

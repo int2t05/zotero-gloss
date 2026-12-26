@@ -158,18 +158,26 @@ export function getSettings(mode: "draft" | "runtime" = "runtime"): Settings {
 function parseQuickActions(raw: unknown): QuickAction[] {
   if (typeof raw !== "string" || !raw) return DEFAULT_QUICK_ACTIONS;
   try {
-    const list = JSON.parse(raw);
-    return normalizeQuickActions(list);
+    const list = normalizeQuickActions(JSON.parse(raw));
+    return !getPref("quickActionsEdited") && isStaleDefault(list) ? DEFAULT_QUICK_ACTIONS : list;
   } catch {
     // fall through
   }
   return DEFAULT_QUICK_ACTIONS;
 }
 
+/** 存量配置可能留有随其他设置落盘的旧默认列表（「解释」在首位），内容与用户主动排序相同，须结合 quickActionsEdited 判断。 */
+function isStaleDefault(list: QuickAction[]): boolean {
+  const [translate, explain, summarize] = DEFAULT_QUICK_ACTIONS;
+  const stale = normalizeQuickActions([explain, translate, summarize]);
+  return JSON.stringify(list) === JSON.stringify(stale);
+}
+
 export function saveSettings(patch: Partial<Settings>): void {
   for (const [k, v] of Object.entries(patch)) {
     if (k === "quickActions") {
       setPref(k, JSON.stringify(v));
+      setPref("quickActionsEdited", true);
     } else if (k in DEFAULTS && isPrefValue(v)) {
       setPref(k, v);
     }

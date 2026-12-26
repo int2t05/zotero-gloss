@@ -36,18 +36,12 @@ export const DEFAULT_QUICK_ACTIONS: QuickAction[] = [
 
 export function normalizeQuickActions(list: unknown): QuickAction[] {
   if (Array.isArray(list) && list.length) {
-    return list
-      .filter(
-        (a) =>
-          String(a?.label || "").trim() &&
-          (a.mode === "translate" || String(a.prompt || "").trim()),
-      )
-      .map((a, i) => ({
-        id: String(a.id || `custom${i}`),
-        label: String(a.label),
-        prompt: String(a.prompt || ""),
-        mode: a.mode === "translate" ? "translate" : "agent",
-      }));
+    return list.map((a, i) => ({
+      id: String(a?.id || `custom${i}`),
+      label: String(a?.label || ""),
+      prompt: String(a?.prompt || ""),
+      mode: a?.mode === "translate" ? "translate" : "agent",
+    }));
   }
   return DEFAULT_QUICK_ACTIONS;
 }
@@ -58,15 +52,18 @@ type SelectionButton = {
   action: QuickAction | "ask" | "annotate" | "more" | "quote" | "back";
 };
 
+/** 名称为空或缺少对话提示词的操作仅保留在设置中供继续编辑，不生成按钮。 */
 export function selectionToolbar(actions: readonly QuickAction[]): {
   primary: SelectionButton[];
   more: SelectionButton[];
 } {
-  const buttons = actions.map((action) => ({
-    action,
-    label: action.label,
-    title: action.prompt.slice(0, 80) || "翻译选中文字",
-  }));
+  const buttons = actions
+    .filter((a) => a.label.trim() && (a.mode === "translate" || a.prompt.trim()))
+    .map((action) => ({
+      action,
+      label: action.label,
+      title: action.prompt.slice(0, 80) || "翻译选中文字",
+    }));
   return {
     primary: [
       ...buttons.slice(0, 1),

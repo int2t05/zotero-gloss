@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { describe, it, mock } from "node:test";
+import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { AI_ASSIST_TAG } from "../src/shared/reading-colors.ts";
+import { selectionToolbar } from "../src/shared/selection-toolbar.ts";
 import { bundleAndImport } from "./helpers/stub-bundle.ts";
 
 const bundleConfigModule = (entry: string, stubs: Map<string, string>) =>
@@ -75,7 +76,7 @@ describe("config.ts 默认值与无效值回退契约", () => {
       fake.store.set("extensions.gloss.maxReadChars", 999999);
       assert.equal(cfg.getSettings().maxReadChars, 50000);
 
-      // 空数组回退默认动作；非空数组但全部条目无效时当前实现过滤后返回 []
+      // 空数组回退默认动作；缺名称或提示词的条目原样保留，供设置页继续编辑
       fake.store.set("extensions.gloss.quickActions", JSON.stringify([]));
       assert.deepEqual(cfg.getSettings().quickActions, cfg.DEFAULT_QUICK_ACTIONS);
 
@@ -86,7 +87,10 @@ describe("config.ts 默认值与无效值回退契约", () => {
           { label: "缺少提示词", mode: "agent", prompt: "" },
         ]),
       );
-      assert.deepEqual(cfg.getSettings().quickActions, []);
+      assert.deepEqual(
+        cfg.getSettings().quickActions.map((a: { label: string }) => a.label),
+        ["", "缺少提示词"],
+      );
 
       // 合法条目被规范化，translate 模式允许空 prompt
       fake.store.set(
@@ -164,6 +168,7 @@ function createSettingsAppHarness(initial: Record<string, unknown>) {
   let effectCursor = 0;
   let rootComponent: ((props: Record<string, unknown>) => unknown) | null = null;
   let lastReadingProps: ReadingProps | null = null;
+  let elements: FakeVNode[] = [];
   let disposed = false;
 
   const depsEqual = (a?: unknown[], b?: unknown[]) =>
@@ -181,6 +186,7 @@ function createSettingsAppHarness(initial: Record<string, unknown>) {
       walkVNode(vnode.type(vnode.props ?? {}));
       return;
     }
+    elements.push(vnode);
     walkVNode(vnode.props?.["children"]);
   }
 
@@ -189,6 +195,7 @@ function createSettingsAppHarness(initial: Record<string, unknown>) {
     stateCursor = 0;
     refCursor = 0;
     effectCursor = 0;
+    elements = [];
     const vnode = rootComponent({});
     walkVNode(vnode);
     // 依次运行本轮待执行的 effect（简化同步调度）
@@ -204,6 +211,7 @@ function createSettingsAppHarness(initial: Record<string, unknown>) {
 
   const harness = {
     saved,
+    getElements: () => elements,
     getStatusUpdates: () => statusUpdates,
     getReadingProps: () => lastReadingProps,
     setReadingProps: (p: ReadingProps) => {
@@ -443,6 +451,136 @@ describe("Settings 自动保存契约", () => {
     }
   });
 });
+
+/** 以真实 config.ts 与划词操作区块打开设置页，驱动界面并读取预览与浮条顺序。 */
+async function openSelectionSettings() {
+  const cfg = await bundleConfigModule("src/core/platform/config.ts", new Map());
+  const ctx = createSettingsAppHarness({});
+  const { harness, stubs } = ctx;
+  Object.assign(harness.api, {
+    getSettings: cfg.getSettings,
+    saveSettings: cfg.saveSettings,
+    readingDefaults: cfg.readingDefaults,
+  });
+  stubs.delete("./settings/SelectionSection");
+  stubs.set("../ui", "export const Dropdown = () => null;");
+  await bundleConfigModule("src/web/settings.tsx", stubs);
+
+  const all = (type: string, key: string, value: unknown) =>
+    harness.getElements().filter((el) => el.type === type && el.props?.[key] === value);
+  const fire = (el: FakeVNode | undefined, handler: string, event?: unknown) => {
+    const fn = el?.props?.[handler];
+    assert.ok(typeof fn === "function", `未找到可触发 ${handler} 的控件`);
+    fn(event);
+  };
+  const withoutFixed = (labels: string[]) =>
+    labels.filter((label) => !["问 AI", "批注", "更多", "引用", "返回"].includes(label));
+  return {
+    cfg,
+    set: (key: string, value: unknown) => harness.getReadingProps()?.set(key, value),
+    click: (text: string, index = 0) => fire(all("button", "children", text)[index], "onClick"),
+    rename: (index: number, value: string) =>
+      fire(all("input", "class", "a-label")[index], "onInput", { target: { value } }),
+    editPrompt: (index: number, value: string) =>
+      fire(all("textarea", "rows", 2)[index], "onInput", { target: { value } }),
+    rows: () => all("input", "class", "a-label").map((el) => el.props?.["value"]),
+    preview: () =>
+      withoutFixed(
+        all("button", "disabled", true)
+          .filter((el) => !el.props?.["aria-label"])
+          .map((el) => String(el.props?.["children"])),
+      ),
+    popup: () => {
+      const { primary, more } = selectionToolbar(cfg.getSettings().quickActions);
+      return withoutFixed([...primary, ...more].map(({ label }) => label));
+    },
+    close: () => {
+      harness.unmount();
+      ctx.restore();
+    },
+  };
+}
+
+describe("设置页划词操作到阅读器浮条", () => {
+  let fake: ReturnType<typeof withFakePrefs>;
+  let page: Awaited<ReturnType<typeof openSelectionSettings>>;
+
+  beforeEach(async () => {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    fake = withFakePrefs();
+    page = await openSelectionSettings();
+  });
+  afterEach(() => {
+    page.close();
+    fake.restore();
+    mock.timers.reset();
+  });
+
+  it("保存无关设置不固化默认操作", () => {
+    page.set("outlineWidth", 320);
+    mock.timers.tick(300);
+    assert.equal(fake.store.get("extensions.gloss.outlineWidth"), 320);
+    assert.equal(fake.store.has("extensions.gloss.quickActions"), false);
+  });
+
+  it("保存无关设置不覆盖另一窗口刚保存的操作", () => {
+    page.cfg.saveSettings({
+      quickActions: [{ id: "a", label: "另一窗口", mode: "translate", prompt: "" }],
+    });
+    page.set("outlineWidth", 340);
+    mock.timers.tick(300);
+    assert.deepEqual(page.popup(), ["另一窗口"]);
+  });
+
+  it("增删改排与恢复默认在 300ms 内落盘，浮条、预览与重开后的列表一致", async () => {
+    const steps: Array<[string, () => void, string[]]> = [
+      ["改名", () => page.rename(1, "讲解"), ["翻译", "讲解", "总结"]],
+      ["下移", () => page.click("↓", 0), ["讲解", "翻译", "总结"]],
+      ["上移", () => page.click("↑", 2), ["讲解", "总结", "翻译"]],
+      ["添加", () => page.click("添加操作"), ["讲解", "总结", "翻译", "新操作"]],
+      ["删除", () => page.click("删除", 1), ["讲解", "翻译", "新操作"]],
+      ["恢复默认", () => page.click("恢复默认操作"), ["翻译", "解释", "总结"]],
+      // 仅调换默认操作的先后，也属于用户主动选择的顺序。
+      ["默认操作换序", () => page.click("↓", 0), ["解释", "翻译", "总结"]],
+      ["再次恢复默认", () => page.click("恢复默认操作"), ["翻译", "解释", "总结"]],
+    ];
+    for (const [name, step, expected] of steps) {
+      step();
+      mock.timers.tick(300);
+      assert.deepEqual(page.preview(), expected, `${name}后的预览`);
+      assert.deepEqual(page.popup(), expected, `${name}后的浮条`);
+      page.close();
+      page = await openSelectionSettings();
+      assert.deepEqual(page.rows(), expected, `${name}后重开设置页`);
+    }
+
+    page.editPrompt(1, "逐句讲解 {text}");
+    mock.timers.tick(300);
+    assert.equal(page.cfg.getSettings().quickActions[1].prompt, "逐句讲解 {text}");
+
+    page.click("删除", 2);
+    page.click("删除", 1);
+    page.click("恢复默认");
+    mock.timers.tick(300);
+    assert.deepEqual(page.popup(), ["翻译", "解释", "总结"]);
+  });
+
+  it("名称或提示词暂时清空的操作不进浮条，重开设置页仍可继续编辑", async () => {
+    page.editPrompt(1, "");
+    page.rename(2, "");
+    mock.timers.tick(300);
+    assert.deepEqual(page.preview(), ["翻译"]);
+    assert.deepEqual(page.popup(), ["翻译"]);
+
+    page.close();
+    page = await openSelectionSettings();
+    assert.deepEqual(page.rows(), ["翻译", "解释", ""]);
+    page.editPrompt(1, "讲讲 {text}");
+    mock.timers.tick(300);
+    assert.deepEqual(page.popup(), ["翻译", "解释"]);
+  });
+});
+
 it("自定义网关只显示所选模型，旧默认解析到首项且不改写偏好", async () => {
   const id = "volcengine/deepseek-v4.1-flash";
   const fake = withFakePrefs({

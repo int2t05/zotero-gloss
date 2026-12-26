@@ -135,7 +135,7 @@ function App() {
     }
   };
 
-  /** 立即持久化当前设置快照；无变更时跳过写入，失败时保留错误提示；silent 用于卸载路径避免触发状态更新与定时器。 */
+  /** 立即持久化上次保存后改动的设置项；无变更时跳过写入，失败时保留错误提示；silent 用于卸载路径避免触发状态更新与定时器。 */
   const persistNow = (next?: Settings, forceFeedback = false, silent = false): boolean => {
     if (saveTimerRef.current) {
       clearTimeout(saveTimerRef.current);
@@ -145,14 +145,12 @@ function App() {
     const serialized = JSON.stringify(target);
     if (!forceFeedback && serialized === lastSavedRef.current) return true;
     try {
-      const patch = clone(target);
-      // 过滤后为空代表仅显示固定按钮，写回原始 [] 会触发默认操作。
-      if (patch.quickActions.length === 0) {
-        const { quickActions: _omitted, ...rest } = patch;
-        api.saveSettings(rest);
-      } else {
-        api.saveSettings(patch);
-      }
+      // 首选项面板与独立窗口可同时打开，写回整份快照会覆盖别处的新值，也会固化未改动的默认操作。
+      const saved = JSON.parse(lastSavedRef.current) as Settings;
+      const changed = Object.entries(target).filter(
+        ([k, v]) => JSON.stringify(v) !== JSON.stringify(saved[k as keyof Settings]),
+      );
+      api.saveSettings(clone(Object.fromEntries(changed) as Partial<Settings>));
       lastSavedRef.current = serialized;
       if (!silent) showStatus({ ok: true, text: "已保存" }, 2500);
       return true;
