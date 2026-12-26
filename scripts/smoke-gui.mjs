@@ -2073,6 +2073,7 @@ async function main() {
           port,
           `
           const ann = new Zotero.Item("annotation");
+          ann.libraryID = ${JSON.stringify(createdItem.libraryID)};
           ann.parentID = ${JSON.stringify(createdItem.attachmentID)};
           ann.annotationType = "highlight";
           ann.annotationColor = "#ffd400";
