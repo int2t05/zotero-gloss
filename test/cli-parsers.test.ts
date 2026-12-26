@@ -8,7 +8,7 @@ import {
   LineSplitter,
   type CliEvent,
   type CliParser,
-} from "../src/core/agents/parsers.ts";
+} from "../src/core/runtime/agents/parsers.ts";
 
 function run(parser: CliParser, file: string): CliEvent[] {
   const text = readFileSync(new URL(`./fixtures/${file}`, import.meta.url), "utf8");

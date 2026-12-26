@@ -6,9 +6,9 @@ export type SourceId = "deepseek" | "claude-code" | "codex" | "agy";
 export interface SourceDef {
   id: SourceId;
   label: string;
-  enabledKey?: string;
-  pathKey?: string;
-  modelsKey?: string;
+  enabledKey?: "cliClaudeEnabled" | "cliCodexEnabled" | "cliAgyEnabled";
+  pathKey?: "cliClaudePath" | "cliCodexPath" | "cliAgyPath";
+  modelsKey?: "cliClaudeModels" | "cliCodexModels" | "cliAgyModels";
   bin?: string;
   modelsHint?: string;
 }

@@ -231,7 +231,8 @@ const STRIP_CMDS = new Set([
 ]);
 
 /** Read a {group} or a single token starting at i; returns [content, nextIndex]. */
-function readArg(s: string, i: number): [string, number] {
+function readArg(s: string, start: number): [string, number] {
+  let i = start;
   while (s[i] === " ") i++;
   if (s[i] === "{") {
     let depth = 0;

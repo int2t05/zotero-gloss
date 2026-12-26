@@ -1,13 +1,13 @@
 import { useEffect, useState } from "preact/hooks";
 import type { GlossApi } from "../../shared/protocol";
-import { Field, Toggle, fmtBytes } from "./controls";
+import { Field, Toggle, fmtBytes, type SetSetting, type SettingsGroup } from "./controls";
 
 interface Props {
   api: GlossApi;
-  group: string;
+  group: SettingsGroup;
   query: string;
   settings: ReturnType<GlossApi["getSettings"]>;
-  set: (key: string, value: boolean | string) => void;
+  set: SetSetting;
 }
 
 export function MinerSection({ api, group, query, settings: s, set }: Props) {
@@ -35,7 +35,7 @@ export function MinerSection({ api, group, query, settings: s, set }: Props) {
     }
   };
   return (
-    <section data-mineru="" hidden={!query && group !== "阅读"}>
+    <section data-mineru="" hidden={!query && group !== "external"}>
       <h2>MinerU · PDF 解析增强</h2>
       <div class="hint top">
         启用并触发解析时会上传完整 PDF 至所配置的服务，可能消耗额度。默认使用内置提取。打开 PDF

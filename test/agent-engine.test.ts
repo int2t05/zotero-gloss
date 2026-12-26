@@ -2,20 +2,32 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
 import * as esbuild from "esbuild";
-import { extractEngineSnapshot, filterVisibleMessages } from "../src/core/agents/engine-types.ts";
-import { CliEventTranslator } from "../src/core/agents/event-translator.ts";
-import { invalidateSearchPath, withProcessTimeout } from "../src/core/agents/proc.ts";
+import type { AgentEvent, AgentMessage } from "@earendil-works/pi-agent-core";
+import {
+  extractEngineSnapshot,
+  filterVisibleMessages,
+} from "../src/core/runtime/agents/engine-types.ts";
+import { CliEventTranslator } from "../src/core/runtime/agents/event-translator.ts";
+import { invalidateSearchPath, withProcessTimeout } from "../src/core/runtime/agents/proc.ts";
 
 const root = path.resolve(import.meta.dirname, "..");
 
+interface AgyLifecycleModule {
+  ensureAgyPluginReady: () => Promise<void>;
+  uninstallAgyPlugin: () => Promise<void>;
+  setCaptureHandler: (
+    fn: (cmd: string, args: string[]) => Promise<{ code: number; stdout: string; stderr: string }>,
+  ) => void;
+}
+
 /** 内存打包真实 runner.ts 与 agy.ts，仅 stub 宿主配置/桥接/子进程边界。 */
-async function loadAgyLifecycle() {
+async function loadAgyLifecycle(): Promise<AgyLifecycleModule> {
   const stubs = new Map<string, string>([
     [
-      "../config",
+      "../../platform/config",
       `export const getSettings = () => ({ cliClaudePath: "", cliCodexPath: "", cliAgyPath: "", cliAgyCatalog: "[]", cliAgyMode: "auto", cliIsolateConfig: false }); export const saveSettings = () => {};`,
     ],
-    ["../events", `export const globalEvents = { emit() {} };`],
+    ["../../platform/events", `export const globalEvents = { emit() {} };`],
     [
       "../mcp/bridge",
       `export const agyToken = () => "tok"; export const mcpUrl = (t) => "http://127.0.0.1/gloss/mcp/" + t; export const openRun = () => ({ url: "u", close() {} }); export const setAgyRun = () => {};`,
@@ -39,9 +51,9 @@ async function loadAgyLifecycle() {
   ]);
 
   const entry = `
-    export * from "./src/core/agents/runner.ts";
-    export { uninstallAgyPlugin, installAgyPlugin, agyPluginStatus } from "./src/core/agents/agy.ts";
-    export { calls, setCaptureHandler } from "./src/core/agents/proc.ts";
+    export * from "./src/core/runtime/agents/runner.ts";
+    export { uninstallAgyPlugin, installAgyPlugin, agyPluginStatus } from "./src/core/runtime/agents/agy.ts";
+    export { calls, setCaptureHandler } from "./src/core/runtime/agents/proc.ts";
   `;
 
   const res = await esbuild.build({
@@ -55,7 +67,7 @@ async function loadAgyLifecycle() {
         name: "stub-agy-deps",
         setup(build) {
           build.onResolve({ filter: /.*/ }, (args) => {
-            if (args.path === "./src/core/agents/proc.ts")
+            if (args.path === "./src/core/runtime/agents/proc.ts")
               return { path: "./proc", namespace: "stub" };
             if (stubs.has(args.path)) return { path: args.path, namespace: "stub" };
             return null;
@@ -127,8 +139,10 @@ describe("engine-types helpers", () => {
 });
 
 describe("CliEventTranslator", () => {
-  const collectCommitted = (events: any[]) =>
-    events.filter((e) => e.type === "message_end").map((e) => e.message);
+  const collectCommitted = (events: AgentEvent[]): AgentMessage[] =>
+    events
+      .filter((e): e is Extract<AgentEvent, { type: "message_end" }> => e.type === "message_end")
+      .map((e) => e.message);
 
   it("merges interleaved thinking/text and pairs tool calls with results", () => {
     const pending = new Set<string>();
@@ -138,8 +152,8 @@ describe("CliEventTranslator", () => {
       pendingToolCalls: pending,
       now: () => 100,
     });
-    const all: any[] = [];
-    const userMsg = { role: "user", content: "hi", timestamp: 1 };
+    const all: AgentEvent[] = [];
+    const userMsg = { role: "user" as const, content: "hi", timestamp: 1 };
 
     all.push(...tr.start(userMsg));
     all.push(...tr.handleCliEvent({ type: "thinking", delta: "let me " }));
@@ -165,20 +179,21 @@ describe("CliEventTranslator", () => {
 
     const msgs = collectCommitted(all);
     assert.equal(msgs.length, 4);
-    assert.equal(msgs[0].role, "user");
-    assert.equal(msgs[1].role, "assistant");
-    assert.equal(msgs[1].stopReason, "toolUse");
-    assert.deepEqual(msgs[1].content, [
+    const [m0, m1, m2, m3] = msgs;
+    assert.equal(m0?.role, "user");
+    if (m1?.role !== "assistant") assert.fail("expected assistant message at index 1");
+    assert.equal(m1.stopReason, "toolUse");
+    assert.deepEqual(m1.content, [
       { type: "thinking", thinking: "let me check" },
       { type: "text", text: "calling tool" },
       { type: "toolCall", id: "t1", name: "read", arguments: { p: 1 } },
     ]);
-    assert.equal(msgs[2].role, "toolResult");
-    assert.equal(msgs[2].toolCallId, "t1");
-    assert.equal(msgs[3].role, "assistant");
-    assert.equal(msgs[3].stopReason, "stop");
-    assert.deepEqual(msgs[3].content, [{ type: "text", text: "done" }]);
-    assert.equal(all[all.length - 1].type, "agent_end");
+    if (m2?.role !== "toolResult") assert.fail("expected toolResult message at index 2");
+    assert.equal(m2.toolCallId, "t1");
+    if (m3?.role !== "assistant") assert.fail("expected assistant message at index 3");
+    assert.equal(m3.stopReason, "stop");
+    assert.deepEqual(m3.content, [{ type: "text", text: "done" }]);
+    assert.equal(all[all.length - 1]?.type, "agent_end");
   });
 
   it("flushes only after all concurrent tool calls finish", () => {
@@ -189,7 +204,7 @@ describe("CliEventTranslator", () => {
       pendingToolCalls: pending,
       now: () => 200,
     });
-    const events: any[] = [];
+    const events: AgentEvent[] = [];
     events.push(...tr.start());
     events.push(...tr.toolStart({ id: "a", name: "t1", args: {} }));
     events.push(...tr.toolStart({ id: "b", name: "t2", args: {} }));
@@ -209,7 +224,7 @@ describe("CliEventTranslator", () => {
       ["assistant", "toolResult", "toolResult"],
     );
     assert.deepEqual(
-      msgs.slice(1).map((m) => m.toolCallId),
+      msgs.slice(1).map((m) => (m.role === "toolResult" ? m.toolCallId : undefined)),
       ["a", "b"],
     );
 
@@ -226,7 +241,7 @@ describe("CliEventTranslator", () => {
       pendingToolCalls: pending,
       now: () => 300,
     });
-    const events: any[] = [];
+    const events: AgentEvent[] = [];
     events.push(...tr.start());
     events.push(
       ...tr.handleCliEvent({ type: "tool_start", id: "n1", name: "Bash", args: { cmd: "ls" } }),
@@ -236,19 +251,22 @@ describe("CliEventTranslator", () => {
     const msgs = collectCommitted(events);
     assert.equal(pending.size, 0);
     assert.equal(msgs.length, 3);
-    assert.equal(msgs[0].role, "assistant");
-    assert.equal(msgs[0].stopReason, "toolUse");
-    assert.equal(msgs[1].role, "toolResult");
-    assert.equal(msgs[1].isError, true);
-    assert.equal(msgs[1].content[0].text, "aborted");
-    assert.equal(msgs[2].role, "assistant");
-    assert.equal(msgs[2].stopReason, "aborted");
-    assert.equal(msgs[2].errorMessage, "已停止");
+    const [m0, m1, m2] = msgs;
+    if (m0?.role !== "assistant") assert.fail("expected assistant message at index 0");
+    assert.equal(m0.stopReason, "toolUse");
+    if (m1?.role !== "toolResult") assert.fail("expected toolResult message at index 1");
+    assert.equal(m1.isError, true);
+    const firstBlock = m1.content[0];
+    if (firstBlock?.type !== "text") assert.fail("expected text block in toolResult");
+    assert.equal(firstBlock.text, "aborted");
+    if (m2?.role !== "assistant") assert.fail("expected assistant message at index 2");
+    assert.equal(m2.stopReason, "aborted");
+    assert.equal(m2.errorMessage, "已停止");
   });
 
   it("maps native tool_end empty output to placeholder with native details", () => {
     const tr = new CliEventTranslator({ provider: "codex", modelId: "codex:m", now: () => 400 });
-    const events: any[] = [];
+    const events: AgentEvent[] = [];
     events.push(...tr.start());
     events.push(...tr.handleCliEvent({ type: "tool_start", id: "n1", name: "Shell", args: {} }));
     events.push(
@@ -262,21 +280,26 @@ describe("CliEventTranslator", () => {
     );
 
     const msgs = collectCommitted(events);
-    assert.equal(msgs[1].content[0].text, "(no output)");
-    assert.deepEqual(msgs[1].details, { native: true });
+    const m1 = msgs[1];
+    if (m1?.role !== "toolResult") assert.fail("expected toolResult message at index 1");
+    const firstBlock = m1.content[0];
+    if (firstBlock?.type !== "text") assert.fail("expected text block in toolResult");
+    assert.equal(firstBlock.text, "(no output)");
+    assert.deepEqual(m1.details, { native: true });
   });
 
   it("surfaces CLI notice events as visible assistant text instead of dropping them", () => {
     const tr = new CliEventTranslator({ provider: "agy", modelId: "agy:default", now: () => 500 });
-    const events: any[] = [];
+    const events: AgentEvent[] = [];
     events.push(...tr.start());
     events.push(...tr.handleCliEvent({ type: "notice", message: "rate limit warning" }));
     events.push(...tr.finish());
 
     const msgs = collectCommitted(events);
     assert.equal(msgs.length, 1);
-    assert.equal(msgs[0].role, "assistant");
-    const text = msgs[0].content.map((b: any) => b.text).join("");
+    const m0 = msgs[0];
+    if (m0?.role !== "assistant") assert.fail("expected assistant message at index 0");
+    const text = m0.content.map((b) => (b.type === "text" ? b.text : "")).join("");
     assert.match(text, /rate limit warning/);
   });
 });

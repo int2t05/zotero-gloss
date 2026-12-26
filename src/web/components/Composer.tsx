@@ -101,7 +101,7 @@ export function Composer({
             size="lg"
             variant="secondary"
             onClick={onCapture}
-            title="框图：框选当前阅读画面作为图片附件（支持 PDF 与阅读模式，⌘/Ctrl+Shift+K 直接框图提问）"
+            title="框图：框选当前阅读画面作为图片附件（仅支持 PDF 原版视图，⌘/Ctrl+Shift+K 直接框图提问）"
             aria-label="框选截图"
           >
             <Icon name="capture" size={15} />
@@ -115,7 +115,7 @@ export function Composer({
           title="Enter 发送 · Shift+Enter 换行"
           onInput={(e) => setText((e.target as HTMLTextAreaElement).value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey && !(e as any).isComposing) {
+            if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
               e.preventDefault();
               send();
             }

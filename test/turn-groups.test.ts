@@ -6,8 +6,13 @@ import {
   shouldShowWaiting,
   splitAssistantTurn,
 } from "../src/web/turn-groups.ts";
-import { LEVEL_LABELS, LEVEL_ORDER } from "../src/web/thinking-levels.ts";
-import { computeResizeRect } from "../src/core/ui/pointer-drag.ts";
+import {
+  LEVEL_LABELS,
+  LEVEL_ORDER,
+  THINKING_MENU_LABELS,
+  THINKING_SHORT_LABELS,
+} from "../src/shared/thinking-levels.ts";
+import { computeResizeRect } from "../src/core/platform/ui/pointer-drag.ts";
 
 describe("turn-groups", () => {
   it("groups user and assistant messages and skips toolResult", () => {
@@ -119,11 +124,18 @@ describe("turn-groups", () => {
 });
 
 describe("thinking-levels & pointer-drag", () => {
-  it("exports unified LEVEL_LABELS covering every LEVEL_ORDER entry", () => {
+  it("exports unified thinking label maps covering every LEVEL_ORDER entry", () => {
     for (const lvl of LEVEL_ORDER) {
-      assert.ok(LEVEL_LABELS[lvl], `missing label for ${lvl}`);
+      assert.ok(LEVEL_LABELS[lvl], `missing LEVEL_LABELS entry for ${lvl}`);
+      assert.ok(THINKING_SHORT_LABELS[lvl], `missing THINKING_SHORT_LABELS entry for ${lvl}`);
+      assert.ok(THINKING_MENU_LABELS[lvl], `missing THINKING_MENU_LABELS entry for ${lvl}`);
     }
     assert.equal(LEVEL_LABELS["off"], "关闭思考");
+    assert.equal(THINKING_SHORT_LABELS["off"], "关闭");
+    assert.equal(THINKING_MENU_LABELS["off"], "关闭");
+    assert.equal(LEVEL_LABELS["medium"], "中");
+    assert.equal(THINKING_SHORT_LABELS["medium"], "中");
+    assert.equal(THINKING_MENU_LABELS["medium"], "中（默认）");
   });
 
   it("computes 8-way resize rect with minimum clamps", () => {

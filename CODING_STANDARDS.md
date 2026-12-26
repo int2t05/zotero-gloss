@@ -1,6 +1,6 @@
 # CODING_STANDARDS.md
 
-供 `code-review` 的 Standards 轴读取。机械规则（旧命名空间/品牌色与已退役标识禁词、`docs/` 过程性文档拦截、Markdown 相对死链校验、`src/` 显式 `any` 棘轮、`src/web/` 禁 `alert()` / `window.alert()` / `globalThis.alert()`、`chat.tsx`/`quick.tsx` 禁原生 `<select>`/`<details>`）已下沉至 [scripts/check-standards.mjs](./scripts/check-standards.mjs)（`npm run check`），代码格式与 LF 换行由 `.gitattributes` 与 Biome 强制基线校验（`npm run format:check`）。
+供 `code-review` 的 Standards 轴读取。机械规则（旧命名空间/品牌色与已退役标识禁词、`docs/` 过程性文档拦截、Markdown 相对死链校验、`src/` / `test/` / `typings/` 显式 `any` 零上限校验、`src/web/` 禁 `alert()` / `window.alert()` / `globalThis.alert()`、`chat.tsx`/`quick.tsx` 禁原生 `<select>`/`<details>`）已下沉至 [scripts/check-standards.mjs](./scripts/check-standards.mjs)（`npm run check`），代码格式与静态规则（含 `noExplicitAny: "error"` 与 LF 换行）由 `.gitattributes` 与 Biome 强制基线校验（`npm run lint` / `npm run format:check`）。
 
 ## 1. 架构与宿主约束
 
@@ -10,10 +10,10 @@
 - **宿主样式隔离**：注入 Zotero 主窗口的样式（如 `tokens.css`）必须限定在插件类作用域（如 `:root.gl-tokens`），不得污染裸 `:root`；`ui.css` 仅限 `chat.html` / `settings.html` 引入，避免与主窗口 `panel.css` 的 `.gl-btn` 等类名冲突。
 - **内部事件成对校验**：新增通知事件（如 `annotation-updated` / `annotation-deleted`）须确认存在真实消费者，避免发出无人监听的死事件。
 
-## 2. 类型棘轮（存量保留，仅禁新增）
+## 2. 类型约束
 
 - 全仓启用 TypeScript 全量最严格模式：`strict: true`（含 `noImplicitAny: true`）、`noImplicitReturns`、`noFallthroughCasesInSwitch`、`noUnusedLocals`、`noUnusedParameters`、`noImplicitOverride`、`allowUnreachableCode: false`、`allowUnusedLabels: false`、`noPropertyAccessFromIndexSignature`、`exactOptionalPropertyTypes` 与 `noUncheckedIndexedAccess`。公共契约和模块边界须显式标注类型，简单局部辅助函数可依赖 TypeScript 推断。
-- `npm run check` 用 TypeScript AST 逐文件统计 `src/` 下所有 `.ts` / `.tsx` 的显式 `any`，未列入基线的文件上限为 0，存量减少时同步下调上限。
+- `src/`、`test/` 与 `typings/` 保持 0 处显式 `any`：Biome 强制启用 `noExplicitAny: "error"`（`npm run lint`），[scripts/check-standards.mjs](./scripts/check-standards.mjs) 中 `ANY_RATCHET` 已清空，TypeScript AST 校验 `src/`、`test/` 与 `typings/` 下所有 `.ts` / `.tsx` 文件上限均为 0（`npm run check`）。
 
 ## 3. 注释与简洁性
 

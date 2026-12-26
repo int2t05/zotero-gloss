@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import type { QuickJob } from "../core/selection/quick";
+import type { ImageActionItem } from "../shared/protocol";
 import { colorRoles } from "../shared/reading-colors";
 import { clone, getApi, subscribe } from "./api";
 import { ActivityBar, AutoScroll, Composer, MessageList, Thumb, textOf } from "./components";
@@ -9,8 +11,8 @@ import { Button, Chip, Dropdown, Notice, Toast, useNotice } from "./ui";
 const api = getApi();
 
 export function QuickApp() {
-  const [job, setJob] = useState<any>(() => clone(api.quick.job));
-  useEffect(() => subscribe(api.quick.changes, (j: any) => setJob(clone(j))), []);
+  const [job, setJob] = useState<QuickJob | null>(() => clone(api.quick.job));
+  useEffect(() => subscribe(api.quick.changes, (j) => setJob(clone(j))), []);
   const { snap, runtime } = useSession(job?.sessionId || null);
   const jobRef = useRef(job);
   jobRef.current = job;
@@ -69,6 +71,7 @@ export function QuickApp() {
     }
   };
   const copyImage = async () => {
+    if (!job.image) return;
     try {
       const image = new Image();
       image.src = job.image.dataUrl;
@@ -87,12 +90,11 @@ export function QuickApp() {
     }
   };
   const resultText = job.kind === "translate" ? job.output : textOf(lastAssistant);
-  const imageActions: any[] = job.kind === "image" ? clone(api.imageActions()) : [];
+  const imageActions: ImageActionItem[] = job.kind === "image" ? clone(api.imageActions()) : [];
   const busy = job.kind === "translate" ? job.status === "running" : !!snap?.isStreaming;
   const canSaveImageAnn =
     job.kind !== "image" ||
     !!job.annotationKey ||
-    !!job.image?.selection ||
     (Array.isArray(job.image?.rect) &&
       job.image.rect.length === 4 &&
       Array.isArray(job.image?.pageView) &&
@@ -109,8 +111,10 @@ export function QuickApp() {
         labels,
       );
       if (jobRef.current?.id === job.id) setSaved(key);
-    } catch (e: any) {
-      notice.error(String(e?.message || e));
+    } catch (e: unknown) {
+      const msg =
+        e && typeof e === "object" && "message" in e && e.message ? String(e.message) : String(e);
+      notice.error(msg);
     } finally {
       if (jobRef.current?.id === job.id) setSaving(false);
     }
@@ -123,12 +127,7 @@ export function QuickApp() {
           <div class="image-src">
             <Thumb img={job.image} />
             <div class="muted small">
-              第 {job.image.pageLabel} 页
-              {job.annotationKey
-                ? " · 图片批注"
-                : job.image.isSdtCapture
-                  ? " · 阅读模式截图"
-                  : " · 框选区域"}
+              第 {job.image.pageLabel} 页{job.annotationKey ? " · 图片批注" : " · 框选区域"}
             </div>
           </div>
         ) : (
@@ -177,7 +176,7 @@ export function QuickApp() {
           <Notice tone="error">{job.error}</Notice>
         ) : snap ? (
           <MessageList
-            messages={slice.filter((m: any, i: number) => !(i === 0 && m.role === "user"))}
+            messages={slice.filter((m, i) => !(i === 0 && m.role === "user"))}
             streaming={snap.streaming}
             pendingTools={snap.pendingTools}
             activeTools={snap.activeTools}
@@ -202,17 +201,11 @@ export function QuickApp() {
           </Chip>
           {!resultText && !busy && !job.annotationKey && canSaveImageAnn && (
             <Chip onClick={save} disabled={saving || !!saved}>
-              {saved ? "已保存" : job.image.selection ? "高亮正文" : "保存图片批注"}
+              {saved ? "已保存" : "保存图片批注"}
             </Chip>
           )}
-          {job.image.selection && (
-            <span class="small muted">
-              将高亮「{job.image.selection.text.slice(0, 60)}
-              {job.image.selection.text.length > 60 ? "…" : ""}」
-            </span>
-          )}
           {!canSaveImageAnn && (
-            <span class="small muted">截图无法对应单个 PDF 区域，可在原 PDF 中框选批注。</span>
+            <span class="small muted">截图缺少有效 PDF 区域信息，无法保存为图片批注。</span>
           )}
         </div>
       )}
@@ -236,13 +229,11 @@ export function QuickApp() {
             <Chip onClick={save} disabled={saving || !!saved}>
               {saved
                 ? "已保存"
-                : job.image?.selection
-                  ? "高亮正文"
-                  : job.kind === "image"
-                    ? job.annotationKey
-                      ? "追加评论"
-                      : "保存图片批注"
-                    : "保存批注"}
+                : job.kind === "image"
+                  ? job.annotationKey
+                    ? "追加评论"
+                    : "保存图片批注"
+                  : "保存批注"}
             </Chip>
           )}
           {job.kind === "translate" && (

@@ -26,7 +26,9 @@ function fixture() {
 
 it("论文记忆按库和论文隔离，拒绝路径穿越，空文件不注入", async () => {
   const files = fixture();
-  const { readMemory, writeMemory, memoryPrompt } = await bundleAndImport("src/core/memory.ts");
+  const { readMemory, writeMemory, memoryPrompt } = await bundleAndImport(
+    "src/core/memory/memory.ts",
+  );
   for (const itemKey of ["../abcde", "abcDEF12", "AAAAAAA/", "12345678.md", ""])
     await assert.rejects(readMemory({ ...ref, itemKey }));
   assert.equal(memoryPrompt(await readMemory(ref)), "");
@@ -48,8 +50,8 @@ it("论文记忆按库和论文隔离，拒绝路径穿越，空文件不注入"
 it("仅当前轮明确要求时记录原话，不向临时共享暴露记忆", async () => {
   fixture();
   const { memoryTools } = await bundleAndImport(
-    "src/core/tools/memory-tools.ts",
-    new Map([["../paper", "export const getItem=()=>null,resolveItemKey=()=>null;"]]),
+    "src/core/memory/memory-tools.ts",
+    new Map([["../pdf/paper", "export const getItem=()=>null,resolveItemKey=()=>null;"]]),
   );
   let text = "不要记住这个结论";
   const ctx = { paper: ref, lastUserText: () => text };
@@ -68,8 +70,9 @@ it("仅当前轮明确要求时记录原话，不向临时共享暴露记忆", a
 it("两轮后防抖，仅发送增量；拒绝编造，冲突保留手动记录，取消后不再写入", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   fixture();
-  const { MemoryDistiller, readMemory, recordConclusion } =
-    await bundleAndImport("src/core/memory.ts");
+  const { MemoryDistiller, readMemory, appendMemoryEntry } = await bundleAndImport(
+    "src/core/memory/memory.ts",
+  );
   const sent: string[] = [];
   let response = '[{"section":0,"quote":"结论"}]';
   let beforeReturn = async () => {};
@@ -97,7 +100,7 @@ it("两轮后防抖，仅发送增量；拒绝编造，冲突保留手动记录�
   assert.ok(sent[1] && !sent[1].includes("第一问"));
   assert.equal(await readMemory(ref), md);
   response = '[{"section":1,"quote":"事实","replaces":"结论"}]';
-  beforeReturn = () => recordConclusion(ref, "并发写入");
+  beforeReturn = () => appendMemoryEntry(ref, "并发写入");
   job.flush();
   await tick();
   assert.match(await readMemory(ref), /并发写入/);
@@ -117,7 +120,7 @@ it("两轮后防抖，仅发送增量；拒绝编造，冲突保留手动记录�
 it("旧模型失败不阻塞后续模型，无法禁用原生工具时不发送沉淀请求", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   fixture();
-  const { MemoryDistiller, readMemory } = await bundleAndImport("src/core/memory.ts");
+  const { MemoryDistiller, readMemory } = await bundleAndImport("src/core/memory/memory.ts");
   const calls: string[] = [];
   const job = new MemoryDistiller(
     ref,
@@ -141,7 +144,7 @@ it("旧模型失败不阻塞后续模型，无法禁用原生工具时不发送�
 });
 
 it("沉淀菜单与后台统一识别无法关闭工具的 CLI", async () => {
-  const { canDistillMemory } = await bundleAndImport("src/core/memory.ts");
+  const { canDistillMemory } = await bundleAndImport("src/core/memory/memory.ts");
   for (const model of ["codex", "agy", "codex:model", "agy:model"])
     assert.equal(canDistillMemory(model), false);
   for (const model of ["claude-code", "deepseek-flash"])

@@ -32,7 +32,7 @@ const common = {
 
 await build({
   ...common,
-  entryPoints: [path.join(root, "src/core/index.ts")],
+  entryPoints: [path.join(root, "src/core/platform/index.ts")],
   outfile: path.join(content, "core.js"),
 });
 await build({

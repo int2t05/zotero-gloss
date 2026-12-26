@@ -9,7 +9,7 @@ Gloss（笺注）是一款独立演进的 Zotero 论文精读辅助插件，围�
 _Avoid_: CoRead AI, 伴读, Zotero Pi
 
 **Outline**:
-围绕论文结构与科研阅读方法论生成的注意力引导脉络，用于定位核心论点并跳转至对应页面；综述区分 5 分钟骨架与 `Survey Audit`（检索口径与偏倚核查）/ `Reading List`（必追原论文清单），研究论文附带 `Reading Check`（5C 与六问核查）。
+围绕论文结构生成的只读注意力引导脉络，固定嵌入 Zotero 原生左侧栏，用于定位核心论点、显示原文重点下划线并跳转至对应页面（含 Zotero 原生阅读模式）；只读展示，不写入 Zotero 批注。
 _Avoid_: 文章导航, 思维导图
 
 **Selection Query**:
@@ -21,7 +21,7 @@ _Avoid_: 伴读提问
 _Avoid_: 截图问答
 
 **Annotation**:
-由插件写回 Zotero 条目的结构化高亮或下划线，遵循锁死 5 色语义（黄结论、蓝定义/边界、紫机制/方法、绿证据/结果、红缺口/局限）与三轴 `Orthogonal Tags`，评语采用 `[前缀] 一句话` 短评。
+由插件写回 Zotero 条目的结构化高亮或下划线，遵循统一 5 色语义（黄结论、蓝定义/边界、紫机制/方法、绿证据/结果、红缺口/局限）与三轴 `Orthogonal Tags`，评语采用 `[前缀] 一句话` 短评。
 _Avoid_: AI 备注, 彩虹批注
 
 **Orthogonal Tags**:
@@ -33,7 +33,7 @@ _Avoid_: 脉络标签, 颜色同义标签
 _Avoid_: 复用原 ID
 
 **Memory**:
-按单篇论文严格隔离的极简持久化 Markdown 文件（`~/Zotero/gloss/memory/<itemKey>.md`，不写入 Zotero 数据库），由后台异步沉淀子代理增量合并维护，仅保留已确认结论、已核查事实/疑点与待跟进问题。
+按单篇论文严格隔离的极简持久化 Markdown 文件（Zotero 数据目录下的 `gloss/memory/<itemKey>.md`，群组库为 `gloss/memory/<libraryID>/<itemKey>.md`，不写入 Zotero 数据库），由后台异步沉淀子代理增量合并维护，仅保留已确认结论、已核查事实/疑点与待跟进问题。
 _Avoid_: 会话总结, 子笔记, 全局记忆
 
 **Toolsets**:

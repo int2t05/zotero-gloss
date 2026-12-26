@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { bundleAndImport } from "./helpers/stub-bundle.ts";
-import { createMinerParser, minerPages } from "../src/core/mineru-parser.ts";
+import { createMinerParser, minerPages } from "../src/core/pdf/mineru-parser.ts";
 
 const blocks = [
   { type: "text", text: "Method", text_level: 1, page_idx: 0 },
@@ -102,12 +102,12 @@ test("工具读正文不上载，重启命中缓存，文件变更、禁用或�
   );
   const stubs = new Map([
     [
-      "./store",
-      `export const kvGet=async k=>globalThis.cache.get(k);export const kvSet=async(k,v)=>globalThis.cache.set(k,v);`,
+      "../platform/db",
+      `export const kvGet=async k=>globalThis.cache.get(k);export const kvSet=async(k,v)=>globalThis.cache.set(k,v);export const kvPrefixBytes=async()=>0;export const kvDeletePrefix=async()=>{};`,
     ],
   ]);
-  const load = () => bundleAndImport("src/core/paper.ts", stubs, { fresh: true });
-  const miner = await bundleAndImport("src/core/mineru.ts", stubs);
+  const load = () => bundleAndImport("src/core/pdf/paper.ts", stubs, { fresh: true });
+  const miner = await bundleAndImport("src/core/pdf/mineru.ts", stubs);
   const paper = await load();
   assert.equal((await paper.getPaperText(att)).source, "pdf");
   await miner.parsePdf(att, false);
@@ -136,12 +136,27 @@ test("工具读正文不上载，重启命中缓存，文件变更、禁用或�
   assert.equal((await paper.getPaperText(att)).source, "pdf");
 });
 
-test("SQLite 重开后按 UTF-8 字节统计，清理保留其他业务数据", async (t) => {
+test("SQLite 重开后按 UTF-8 字节统计，精确匹配前缀且清理保留其他业务数据", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "gloss-test-"));
   const g = globalThis as Record<string, unknown>;
-  const store = await bundleAndImport("src/core/store.ts", new Map(), { fresh: true });
+  const db = await bundleAndImport("src/core/platform/db.ts", new Map(), { fresh: true });
+  g["__testDb"] = db;
+  const miner = await bundleAndImport(
+    "src/core/pdf/mineru.ts",
+    new Map([
+      [
+        "../platform/db",
+        `export const kvGet=(...a)=>globalThis.__testDb.kvGet(...a);
+         export const kvSet=(...a)=>globalThis.__testDb.kvSet(...a);
+         export const kvPrefixBytes=(...a)=>globalThis.__testDb.kvPrefixBytes(...a);
+         export const kvDeletePrefix=(...a)=>globalThis.__testDb.kvDeletePrefix(...a);`,
+      ],
+    ]),
+    { fresh: true },
+  );
   t.after(async () => {
-    await store.closeStore();
+    await db.closeDb();
+    delete g["__testDb"];
     delete g["Zotero"];
     rmSync(dir, { recursive: true, force: true });
   });
@@ -160,14 +175,84 @@ test("SQLite 重开后按 UTF-8 字节统计，清理保留其他业务数据", 
       }
     },
   };
-  await store.openStore();
-  await store.kvSet("mineru:1/ATT", "论文");
-  await store.kvSet("outline:1/ATT", "保留");
-  await store.closeStore();
-  await store.openStore();
-  assert.equal(await store.kvGet("mineru:1/ATT"), "论文");
-  assert.equal(await store.minerCacheBytes(), 6);
-  await store.clearMinerCache();
-  assert.equal(await store.minerCacheBytes(), 0);
-  assert.equal(await store.kvGet("outline:1/ATT"), "保留");
+  await db.openDb();
+  await db.kvSet("mineru:1/ATT", "论文");
+  await db.kvSet("outline:1/ATT", "保留");
+  await db.kvSet("wild*?[1]:a", "甲");
+  await db.kvSet("wildXYZ:b", "乙");
+  await db.closeDb();
+  await db.openDb();
+  assert.equal(await db.kvGet("mineru:1/ATT"), "论文");
+  assert.equal(await db.kvPrefixBytes("mineru:"), 6);
+  assert.equal(await miner.minerCacheBytes(), 6);
+  await assert.rejects(() => db.kvPrefixBytes(""), /prefix/i);
+  await assert.rejects(() => db.kvDeletePrefix(""), /prefix/i);
+  assert.equal(await db.kvGet("outline:1/ATT"), "保留");
+  assert.equal(await db.kvPrefixBytes("wild*?[1]:"), 3);
+  await db.kvDeletePrefix("wild*?[1]:");
+  assert.equal(await db.kvGet("wild*?[1]:a"), null);
+  assert.equal(await db.kvGet("wildXYZ:b"), "乙");
+  await db.kvDelete("wildXYZ:b");
+  assert.equal(await db.kvGet("wildXYZ:b"), null);
+  await miner.clearMinerCache();
+  assert.equal(await miner.minerCacheBytes(), 0);
+  assert.equal(await db.kvGet("outline:1/ATT"), "保留");
+});
+
+test("openDb 并发复用同一连接，建表失败清理临时连接且 closeDb 先摘除引用", async (t) => {
+  const g = globalThis as Record<string, unknown>;
+  const db = await bundleAndImport("src/core/platform/db.ts", new Map(), { fresh: true });
+  let opens = 0;
+  let closes = 0;
+  let failSchema = true;
+  let releaseSchema!: () => void;
+  let resolveClose!: () => void;
+  const schemaGate = new Promise<void>((resolve) => {
+    releaseSchema = resolve;
+  });
+  t.after(async () => {
+    await db.closeDb();
+    delete g["Zotero"];
+  });
+  g["Zotero"] = {
+    locked: false,
+    addShutdownListener: () => {},
+    logError: () => {},
+    DBConnection: class {
+      constructor() {
+        opens++;
+      }
+      async queryAsync() {
+        if (failSchema) throw new Error("schema failed");
+        await schemaGate;
+      }
+      async closeDatabase() {
+        closes++;
+        if (!failSchema) {
+          await new Promise<void>((resolve) => {
+            resolveClose = resolve;
+          });
+        }
+      }
+    },
+  };
+
+  await assert.rejects(() => db.openDb(), /schema failed/);
+  assert.equal(opens, 1);
+  assert.equal(closes, 1);
+  assert.throws(() => db.requireDb(), /not open/i);
+
+  failSchema = false;
+  const p1 = db.openDb();
+  const p2 = db.openDb();
+  releaseSchema();
+  await Promise.all([p1, p2]);
+  assert.equal(opens, 2);
+
+  const c1 = db.closeDb();
+  const c2 = db.closeDb();
+  assert.throws(() => db.requireDb(), /not open/i);
+  resolveClose();
+  await Promise.all([c1, c2]);
+  assert.equal(closes, 2);
 });

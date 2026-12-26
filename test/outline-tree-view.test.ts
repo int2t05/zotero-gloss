@@ -187,7 +187,7 @@ class FakeDocument {
 
 function loadOutlineModule(name: string, Zotero?: unknown) {
   const { outputFiles } = buildSync({
-    entryPoints: [`src/core/ui/outline/${name}.ts`],
+    entryPoints: [`src/core/outline/ui/${name}.ts`],
     bundle: true,
     format: "cjs",
     write: false,
@@ -267,7 +267,7 @@ test("点击索引和标题只标出实际跳转的锚点", () => {
   assert.equal(second.getAttribute("aria-current"), null);
 });
 
-test("OutlineTreeView 原地渲染 sectionRef、evidenceType、surveyAudit 与 readingList", () => {
+test("OutlineTreeView 原地渲染 sectionRef 与 evidenceType，忽略旧核查卡字段", () => {
   const { OutlineTreeView } = loadOutlineModule("tree-view");
   const doc = new FakeDocument();
   const view = new OutlineTreeView(doc as unknown as Document, makeCallbacks());
@@ -310,12 +310,11 @@ test("OutlineTreeView 原地渲染 sectionRef、evidenceType、surveyAudit 与 r
         reason: "奠基性架构",
         priority: "high",
       },
-      {
-        citation: "Smith et al., 2022",
-        reason: "补充基准对比",
-        priority: "medium",
-      },
     ],
+    readingCheck: {
+      fiveC: { category: "控制论文" },
+      sixQuestions: ["核心假设是否成立？"],
+    },
   };
 
   view.reconcile("pk-survey", outline, false);
@@ -344,73 +343,10 @@ test("OutlineTreeView 原地渲染 sectionRef、evidenceType、surveyAudit 与 r
   assert.ok(!taxRow.classList.contains("glo-flash"));
   assert.ok(scopeRow.classList.contains("glo-flash"));
 
-  const auditCard = body.querySelector(".glo-meta-audit");
-  assert.ok(auditCard);
-  assert.equal(auditCard.ownerDocument, doc);
-  assert.match(auditCard.textContent, /系统综述/);
-  assert.match(auditCard.textContent, /2018-2025 IEEE\/ACM/);
-  assert.match(auditCard.textContent, /少量自引需关注/);
-
-  // 默认折叠，点击头部按钮展开
-  assert.equal(auditCard.classList.contains("glo-meta-open"), false);
-  const auditToggle = auditCard.querySelector(".glo-meta-head");
-  assert.ok(auditToggle);
-  auditToggle.click();
-  assert.equal(auditCard.classList.contains("glo-meta-open"), true);
-
-  const listCard = body.querySelector(".glo-meta-reading");
-  assert.ok(listCard);
-  assert.match(listCard.textContent, /Vaswani et al\., 2017/);
-  assert.match(listCard.textContent, /奠基性架构/);
-  assert.match(listCard.textContent, /高/);
-  assert.match(listCard.textContent, /中/);
-});
-
-test("OutlineTreeView 原地渲染 research readingCheck（fiveC 与 sixQuestions）", () => {
-  const { OutlineTreeView } = loadOutlineModule("tree-view");
-  const doc = new FakeDocument();
-  const view = new OutlineTreeView(doc as unknown as Document, makeCallbacks());
-  const outline = {
-    version: 1,
-    kind: "research",
-    oneLine: "研究测试",
-    model: "test",
-    created: 0,
-    relations: [],
-    sections: [
-      {
-        id: "sec:method",
-        key: "method",
-        title: "本文方法",
-        summary: "核心算法",
-        sectionRef: "3.2",
-        evidenceType: "作者原文",
-        anchors: [],
-        children: [],
-      },
-    ],
-    readingCheck: {
-      fiveC: {
-        category: "控制论文",
-        contributions: "提出新框架",
-      },
-      sixQuestions: ["核心假设是否成立？", "消融是否充分？"],
-    },
-  };
-
-  view.reconcile("pk-research", outline, false);
-  const body = view.body as unknown as FakeElement;
-  const checkCard = body.querySelector(".glo-meta-check");
-  assert.ok(checkCard);
-  assert.equal(checkCard.ownerDocument, doc);
-  assert.match(checkCard.textContent, /分类/);
-  assert.match(checkCard.textContent, /贡献/);
-  assert.match(checkCard.textContent, /控制论文/);
-  assert.match(checkCard.textContent, /提出新框架/);
-  assert.match(checkCard.textContent, /核心假设是否成立/);
-  assert.match(checkCard.textContent, /消融是否充分/);
+  assert.equal(body.querySelector(".glo-meta-cards"), null);
   assert.equal(body.querySelector(".glo-meta-audit"), null);
   assert.equal(body.querySelector(".glo-meta-reading"), null);
+  assert.equal(body.querySelector(".glo-meta-check"), null);
 });
 
 function setupOverlay() {

@@ -14,7 +14,7 @@ import {
   searchPages,
   sliceWithHint,
   type PdfChar,
-} from "../src/core/text.ts";
+} from "../src/core/pdf/text.ts";
 
 /** Build fake PDF chars: one char per glyph, lines split by "\n", 6pt wide glyphs. */
 function makeChars(text: string): PdfChar[] {

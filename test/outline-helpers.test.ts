@@ -5,7 +5,7 @@ import {
   buildEvenOddHolePath,
   isInsideBox,
   rectSig,
-} from "../src/core/ui/outline/geometry-helpers.ts";
+} from "../src/core/outline/ui/geometry-helpers.ts";
 
 describe("outline geometry helpers", () => {
   it("formats rect signature by rounding coordinates", () => {

@@ -261,16 +261,6 @@ export function buildSampleOutline(now = Date.now()) {
         label: "验证实现",
       },
     ],
-    readingCheck: {
-      fiveC: {
-        category: "工具验证样例",
-        context: "用于 Zotero 隔离 Profile 的确定性 GUI 冒烟测试。",
-        correctness: "锚点文本与双页样例 PDF 严格对齐。",
-        contributions: "覆盖工具栏、脉络徽标、核查卡与阅读抽屉。",
-        clarity: "结构精简，零 LLM 调用。",
-      },
-      sixQuestions: ["所有核心 UI 表面在隔离 Profile 下是否正常渲染？"],
-    },
     model: "smoke-fixture",
     created: now,
   };

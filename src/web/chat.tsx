@@ -1,3 +1,7 @@
+import type { RenderedRegion } from "../core/pdf/vision";
+import type { PaperContext } from "../core/platform/context";
+import type { ModelInfo } from "../core/runtime/llm";
+import type { SessionMeta } from "../core/sessions/store";
 import { QuickApp } from "./quick";
 import {
   resolveAnnotationEvent,
@@ -13,7 +17,7 @@ import { render } from "preact";
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { clone, getApi, subscribe } from "./api";
 import { ActivityBar, AutoScroll, Composer, MessageList, textOf } from "./components";
-import { LEVEL_LABELS } from "./thinking-levels";
+import { LEVEL_LABELS } from "../shared/thinking-levels";
 import {
   Button,
   Chip,
@@ -25,11 +29,24 @@ import {
   Notice,
   Toast,
   useNotice,
+  type DropdownOption,
 } from "./ui";
 
 const api = getApi();
 const params = new URLSearchParams(location.search);
 const MODE = params.get("mode") === "quick" ? "quick" : "panel";
+
+interface ModelController {
+  setModel: (id: string) => unknown;
+  setThinking: (level: string) => unknown;
+}
+
+function errMessage(err: unknown): string {
+  if (err && typeof err === "object" && "message" in err && err.message) {
+    return String(err.message);
+  }
+  return String(err);
+}
 
 function fmtDate(t: number): string {
   const d = new Date(t);
@@ -45,13 +62,13 @@ function ModelPicker({
   onError,
 }: {
   snap: Pick<Snap, "modelId" | "thinkingLevel">;
-  runtime: any;
-  models: any[];
+  runtime: ModelController;
+  models: ModelInfo[];
   onError: (msg: string) => void;
 }) {
   const model = models.find((m) => m.id === snap.modelId);
   const thinkingLevels: string[] = model ? model.thinkingLevels : ["off", "high"];
-  const modelOptions = models.map((m) => ({
+  const modelOptions: DropdownOption[] = models.map((m) => ({
     value: m.id,
     label: m.name,
     group: m.group || "模型",
@@ -75,8 +92,8 @@ function ModelPicker({
         onChange={(v) => {
           try {
             runtime.setModel(v);
-          } catch (err: any) {
-            onError(String(err?.message || err));
+          } catch (err: unknown) {
+            onError(errMessage(err));
           }
         }}
       />
@@ -113,11 +130,11 @@ function PanelApp() {
 }
 
 function PanelAppInner() {
-  const [ctx, setCtx] = useState<any>(() => clone(api.context.get()));
-  const [sessions, setSessions] = useState<any[]>([]);
+  const [ctx, setCtx] = useState<PaperContext | null>(() => clone(api.context.get()));
+  const [sessions, setSessions] = useState<SessionMeta[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [quote, setQuote] = useState<{ text: string; pageLabel: string } | null>(null);
-  const [attachments, setAttachments] = useState<any[]>([]);
+  const [attachments, setAttachments] = useState<RenderedRegion[]>([]);
   const [renaming, setRenaming] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -133,9 +150,9 @@ function PanelAppInner() {
   ctxRef.current = ctx;
   useBindLinkHandler(appRef, () => ctxRef.current?.ref, ctx);
 
-  useEffect(() => subscribe(api.context.changes, (c: any) => setCtx(clone(c))), []);
+  useEffect(() => subscribe(api.context.changes, (c) => setCtx(clone(c))), []);
 
-  const loadSessions = useCallback(async (c: any, pickActive: boolean) => {
+  const loadSessions = useCallback(async (c: PaperContext | null, pickActive: boolean) => {
     const seq = ++request.current;
     if (!c) {
       setSessions([]);
@@ -176,11 +193,34 @@ function PanelAppInner() {
 
   useGlobalEvents((e) => {
     const c = ctxRef.current;
-    if (!c || e.libraryID !== c.ref.libraryID || e.itemKey !== c.ref.itemKey) return;
-    if (e.type === "insert-quote") setQuote({ text: e.text, pageLabel: e.pageLabel });
-    if (e.type === "open-session") setActiveId(e.sessionId);
+    const libraryID = e["libraryID"];
+    const itemKey = e["itemKey"];
+    if (
+      !c ||
+      typeof libraryID !== "number" ||
+      typeof itemKey !== "string" ||
+      libraryID !== c.ref.libraryID ||
+      itemKey !== c.ref.itemKey
+    )
+      return;
+    if (e.type === "insert-quote" && typeof e["text"] === "string")
+      setQuote({
+        text: e["text"],
+        pageLabel: typeof e["pageLabel"] === "string" ? e["pageLabel"] : "",
+      });
+    if (e.type === "open-session" && typeof e["sessionId"] === "string")
+      setActiveId(e["sessionId"]);
     if (e.type === "sessions-changed") void loadSessions(c, loading || !activeId);
-    const annFeedback = resolveAnnotationEvent(e, c.ref);
+    const annFeedback = resolveAnnotationEvent(
+      {
+        type: e.type,
+        libraryID,
+        itemKey,
+        ...(typeof e["key"] === "string" ? { key: e["key"] } : {}),
+        ...(typeof e["page"] === "string" ? { page: e["page"] } : {}),
+      },
+      c.ref,
+    );
     if (annFeedback) {
       setAnnotationsVersion((v) => v + 1);
       const { viewKey } = annFeedback;
@@ -188,14 +228,14 @@ function PanelAppInner() {
         annFeedback.toast,
         viewKey
           ? {
-              action: () => api.openAnnotation(e.libraryID, viewKey),
+              action: () => api.openAnnotation(libraryID, viewKey),
               actionLabel: "点击查看",
             }
           : undefined,
       );
     }
     if (e.type === "model-switched") {
-      toast.show(`当前模型不能看图，已切换到 ${e.model}`);
+      toast.show(`当前模型不能看图，已切换到 ${String(e["model"] ?? "")}`);
     }
     if (e.type === "note-created") {
       toast.success("已创建 Zotero 笔记");
@@ -229,13 +269,14 @@ function PanelAppInner() {
     try {
       const img = clone(await api.captureRegion());
       if (img && ctxRef.current === ctx) setAttachments((a) => [...a, img]);
-    } catch (e: any) {
-      toast.error(String(e?.message || e || "截图失败"));
+    } catch (e: unknown) {
+      toast.error(errMessage(e) || "截图失败");
     }
   };
   // 浏览文献只读历史，首次发送或主动选择模型时才建立会话。
   const ensureRuntime = async () => {
     if (runtime) return runtime;
+    if (!ctx) return null;
     const id = activeId || (await api.sessions.activeSessionId(ctx.ref));
     if (!id) return null;
     const rt = await api.sessions.open(id);
@@ -243,22 +284,26 @@ function PanelAppInner() {
     setActiveId(id);
     return rt;
   };
-  const draftModel = {
+  const draftModel: ModelController = {
     setModel: (id: string) =>
       ensureRuntime()
         .then((rt) => rt?.setModel(id))
-        .catch((e) => toast.error(String(e))),
+        .catch((e: unknown) => toast.error(String(e))),
     setThinking: (level: string) =>
       ensureRuntime()
         .then((rt) => rt?.setThinking(level))
-        .catch((e) => toast.error(String(e))),
+        .catch((e: unknown) => toast.error(String(e))),
   };
   const send = async (text: string) => {
     try {
       const rt = await ensureRuntime();
-      if (!rt || ctxRef.current !== ctx) return false;
+      if (!rt || !ctx || ctxRef.current !== ctx) return false;
       const content = composeQuestion(text, quote, attachments);
-      const images = attachments.map(({ data, mimeType }) => ({ type: "image", data, mimeType }));
+      const images = attachments.map(({ data, mimeType }) => ({
+        type: "image" as const,
+        data,
+        mimeType,
+      }));
       await rt.send(content, images, ctx.attachmentID);
       if (ctxRef.current === ctx) {
         setAttachments([]);
@@ -296,7 +341,6 @@ function PanelAppInner() {
     </div>
   );
   const active = sessions.find((s) => s.id === activeId) || snap?.meta;
-  const conclusion = snap?.meta?.conclusion || active?.conclusion || "";
 
   return (
     <div class="app" ref={appRef}>
@@ -383,12 +427,6 @@ function PanelAppInner() {
           libraryID={ctx.ref.libraryID}
           annotationsVersion={annotationsVersion}
           quote={(text, pageLabel) => setQuote({ text, pageLabel })}
-          conclusion={conclusion}
-          conclusionSource={snap?.conclusionSource ?? null}
-          onRegenerateConclusion={
-            runtime && !snap?.isStreaming ? () => runtime.regenerateConclusion() : undefined
-          }
-          onClearConclusion={runtime ? () => runtime.clearConclusion() : undefined}
           onClose={() => setReadingOpen(false)}
         />
       )}

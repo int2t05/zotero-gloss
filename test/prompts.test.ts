@@ -1,10 +1,53 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { assembleSystemPrompt, buildCliSystemPrompt } from "../src/core/prompts/sections.ts";
-import {
-  PAPER_OVERVIEW_DESCRIPTION,
-  webSearchDescription,
-} from "../src/core/tools/tool-descriptions.ts";
+import { bundleAndImport } from "./helpers/stub-bundle.ts";
+
+const typeStub = `export const Type = new Proxy({}, { get: () => () => ({}) });`;
+const { PAPER_OVERVIEW_DESCRIPTION }: typeof import("../src/core/pdf/paper-tools.ts") =
+  await bundleAndImport(
+    "src/core/pdf/paper-tools.ts",
+    new Map([
+      ["@earendil-works/pi-ai", typeStub],
+      ["../platform/config", `export const getSettings = () => ({ maxReadChars: 5000 });`],
+      [
+        "./paper",
+        `export const getMainAttachment = async () => null; export const getPaperText = async () => ({ source: "none", totalPages: 0, pages: [], headings: [] }); export const paperMetadata = () => ({});`,
+      ],
+      [
+        "../platform/reader-utils",
+        `export const findReader = () => null; export const getCurrentPageIndex = () => null;`,
+      ],
+      [
+        "../integrations/common",
+        `export const clip = (s) => s; export const itemKeyParam = undefined; export const ok = (t, d) => ({ content: [{ type: "text", text: t }], details: d }); export const parsePages = () => []; export const resolvePaperItem = () => null; export const tool = (t) => t;`,
+      ],
+    ]),
+  );
+const { webSearchDescription }: typeof import("../src/core/integrations/web/web-tools.ts") =
+  await bundleAndImport(
+    "src/core/integrations/web/web-tools.ts",
+    new Map([
+      ["@earendil-works/pi-ai", typeStub],
+      [
+        "./academic",
+        `export const arxivGet = async () => null; export const arxivSearch = async () => ({ entries: [], total: 0 }); export const arxivSections = async () => null; export const normalizeArxivId = (x) => x; export const scholarSearch = async () => ({ results: [], source: "" });`,
+      ],
+      [
+        "../../platform/config",
+        `export const getSettings = () => ({ searchEngine: "bing", maxReadChars: 5000 });`,
+      ],
+      ["./web-client", `export const tryWebMcp = async () => ({ fallback: "" });`],
+      [
+        "./web",
+        `export const fetchPage = async () => ({ title: "", text: "", url: "" }); export const webSearch = async () => ({ results: [], engine: "" });`,
+      ],
+      [
+        "../common",
+        `export const clip = (s) => s; export const ok = (t, d) => ({ content: [{ type: "text", text: t }], details: d }); export const tool = (t) => t;`,
+      ],
+    ]),
+  );
 
 describe("prompts layered assembly", () => {
   it("assembles sections in canonical order with annotation update/delete rules", () => {
@@ -69,6 +112,7 @@ describe("prompts layered assembly", () => {
     assert.match(prompt, /default ≤300 Chinese characters/);
     assert.match(prompt, /Never attribute independent inferences to the authors/);
     assert.doesNotMatch(prompt, /list_sessions|read_session|save_conclusion|create_zotero_note/);
+    assert.doesNotMatch(prompt, /viewed with annotation_key/);
 
     // 论文上下文与自定义指令
     assert.match(prompt, /Zotero item_key: ABCD1234/);
@@ -130,8 +174,12 @@ describe("tool descriptions", () => {
     }
   });
 
-  it("clarifies that paper_overview outline is AI-generated rather than PDF TOC", () => {
-    assert.match(PAPER_OVERVIEW_DESCRIPTION, /AI-generated reference summary/);
-    assert.match(PAPER_OVERVIEW_DESCRIPTION, /not the PDF's original table of contents/i);
+  it("describes paper_overview as pure raw PDF metadata without AI outline or counts", () => {
+    assert.match(PAPER_OVERVIEW_DESCRIPTION, /raw PDF metadata/);
+    assert.match(PAPER_OVERVIEW_DESCRIPTION, /text source/);
+    assert.match(PAPER_OVERVIEW_DESCRIPTION, /page count/);
+    assert.match(PAPER_OVERVIEW_DESCRIPTION, /total character count/);
+    assert.match(PAPER_OVERVIEW_DESCRIPTION, /detected section headings/);
+    assert.doesNotMatch(PAPER_OVERVIEW_DESCRIPTION, /outline|脉络|annotation|session/i);
   });
 });

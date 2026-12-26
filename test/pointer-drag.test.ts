@@ -5,11 +5,26 @@ import {
   bindPointerDrag,
   computeResizeRect,
   RESIZE_DIRS,
-} from "../src/core/ui/pointer-drag.ts";
+} from "../src/core/platform/ui/pointer-drag.ts";
+
+interface FakePointerEvent {
+  type?: string;
+  pointerId?: number;
+  clientX?: number;
+}
+
+type FakeEventListener = (ev: FakePointerEvent) => void;
+
+interface FakeHandleNode {
+  attrs: Record<string, string>;
+  setAttribute: (k: string, v: string) => void;
+  addEventListener: (t: string, fn: FakeEventListener) => void;
+  trigger: (t: string, e: FakePointerEvent) => void;
+}
 
 /** 构造可手动派发事件的最小 HTMLElement 替身。 */
 function createFakeTarget() {
-  const listeners = new Map<string, Set<(ev: any) => void>>();
+  const listeners = new Map<string, Set<FakeEventListener>>();
   const captured: number[] = [];
   const removed: string[] = [];
 
@@ -17,7 +32,7 @@ function createFakeTarget() {
     setPointerCapture(id: number) {
       captured.push(id);
     },
-    addEventListener(type: string, fn: (ev: any) => void) {
+    addEventListener(type: string, fn: FakeEventListener) {
       let set = listeners.get(type);
       if (!set) {
         set = new Set();
@@ -25,10 +40,10 @@ function createFakeTarget() {
       }
       set.add(fn);
     },
-    removeEventListener(type: string, fn: (ev: any) => void) {
+    removeEventListener(type: string, fn: FakeEventListener) {
       if (listeners.get(type)?.delete(fn)) removed.push(type);
     },
-    dispatch(type: string, ev: any = {}) {
+    dispatch(type: string, ev: FakePointerEvent = {}) {
       for (const fn of [...(listeners.get(type) ?? [])]) fn(ev);
     },
     listenerCount(type: string) {
@@ -44,8 +59,8 @@ describe("pointer-drag", () => {
   for (const endEvent of ["pointerup", "pointercancel", "lostpointercapture"] as const) {
     it(`在 ${endEvent} 触发时单次结束并清理全部监听`, () => {
       const target = createFakeTarget();
-      const moves: any[] = [];
-      const ends: any[] = [];
+      const moves: PointerEvent[] = [];
+      const ends: PointerEvent[] = [];
 
       bindPointerDrag(target as unknown as HTMLElement, { pointerId: 7 } as PointerEvent, {
         onMove: (ev) => moves.push(ev),
@@ -64,7 +79,7 @@ describe("pointer-drag", () => {
 
       assert.equal(moves.length, 1);
       assert.equal(ends.length, 1);
-      assert.equal(ends[0].type, endEvent);
+      assert.equal(ends[0]?.type, endEvent);
       for (const evName of ["pointermove", "pointerup", "pointercancel", "lostpointercapture"]) {
         assert.equal(target.listenerCount(evName), 0);
       }
@@ -95,23 +110,23 @@ describe("pointer-drag", () => {
   });
 
   it("attachResizeHandles 挂载 8 个方向手柄并转发 pointerdown", () => {
-    const nodes: any[] = [];
+    const nodes: FakeHandleNode[] = [];
     const fakeDoc = {
-      createElementNS: () => {
+      createElementNS: (): FakeHandleNode => {
         const attrs: Record<string, string> = {};
-        const handlers = new Map<string, (e: any) => void>();
+        const handlers = new Map<string, FakeEventListener>();
         return {
           attrs,
           setAttribute: (k: string, v: string) => {
             attrs[k] = v;
           },
-          addEventListener: (t: string, fn: (e: any) => void) => handlers.set(t, fn),
-          trigger: (t: string, e: any) => handlers.get(t)?.(e),
+          addEventListener: (t: string, fn: FakeEventListener) => handlers.set(t, fn),
+          trigger: (t: string, e: FakePointerEvent) => handlers.get(t)?.(e),
         };
       },
     };
     const container = {
-      append: (el: any) => nodes.push(el),
+      append: (el: FakeHandleNode) => nodes.push(el),
     };
     const started: Array<{ dir: string; pointerId: number }> = [];
     attachResizeHandles(
@@ -127,8 +142,9 @@ describe("pointer-drag", () => {
       nodes.map((n) => n.attrs["data-dir"]),
       [...RESIZE_DIRS],
     );
-    assert.ok(nodes.every((n) => n.attrs.class === "gl-rh"));
+    assert.ok(nodes.every((n) => n.attrs["class"] === "gl-rh"));
 
+    assert.ok(nodes[0]);
     nodes[0].trigger("pointerdown", { pointerId: 3 });
     assert.deepEqual(started, [{ dir: RESIZE_DIRS[0], pointerId: 3 }]);
   });

@@ -10,7 +10,14 @@ import {
   getNativeSidebarOpenState,
   isNativeSidebarSupported,
   setNativeSidebarOpen,
-} from "../src/core/ui/outline/native-sidebar.ts";
+} from "../src/core/outline/ui/native-sidebar.ts";
+import type { OutlineReader } from "../src/core/outline/ui/types.ts";
+
+interface FakeClickEvent {
+  target: FakeElement;
+  preventDefault(): void;
+  stopPropagation(): void;
+}
 
 // 轻量 DOM 桩，仅覆盖 native-sidebar.ts 使用的接口
 class FakeClassList {
@@ -45,7 +52,7 @@ class FakeElement {
   attrs = new Map<string, string>();
   children: FakeElement[] = [];
   parentElement: FakeElement | null = null;
-  listeners = new Map<string, { fn: (e: any) => void; capture: boolean }[]>();
+  listeners = new Map<string, { fn: (e: FakeClickEvent) => void; capture: boolean }[]>();
   clicked = 0;
 
   tagName: string;
@@ -103,12 +110,12 @@ class FakeElement {
     if (selector === "button" && this.tagName === "button") return this;
     return this.parentElement?.closest(selector) ?? null;
   }
-  addEventListener(type: string, fn: (e: any) => void, capture = false) {
+  addEventListener(type: string, fn: (e: FakeClickEvent) => void, capture = false) {
     const list = this.listeners.get(type) || [];
     list.push({ fn, capture: !!capture });
     this.listeners.set(type, list);
   }
-  removeEventListener(type: string, fn: (e: any) => void, capture = false) {
+  removeEventListener(type: string, fn: (e: FakeClickEvent) => void, capture = false) {
     const list = this.listeners.get(type) || [];
     this.listeners.set(
       type,
@@ -218,7 +225,8 @@ function createFakeReader(opts: { sidebarOpen?: boolean; withContainer?: boolean
     doc.getElementById("sidebarContainer")?.remove();
   };
   const initial = opts.withContainer === false ? null : mountSidebar();
-  const reader = {
+  const rawReader = {
+    itemID: 1,
     type: "pdf",
     _iframeWindow: { document: doc },
     _internalReader: {
@@ -230,25 +238,39 @@ function createFakeReader(opts: { sidebarOpen?: boolean; withContainer?: boolean
       },
     },
   };
-  return { reader, doc, state, initial, mountSidebar, unmountSidebar };
+  return {
+    reader: rawReader as unknown as OutlineReader,
+    toggleSidebar: (open?: boolean) => rawReader._internalReader.toggleSidebar(open),
+    doc,
+    state,
+    initial,
+    mountSidebar,
+    unmountSidebar,
+  };
 }
 
 describe("NativeSidebarHost", () => {
-  const origBuildId = (globalThis as any).__BUILD_ID__;
-  const origZotero = (globalThis as any).Zotero;
+  const hadBuildId = Object.hasOwn(globalThis, "__BUILD_ID__");
+  const origBuildId: unknown = Reflect.get(globalThis, "__BUILD_ID__");
+  const hadZotero = Object.hasOwn(globalThis, "Zotero");
+  const origZotero: unknown = Reflect.get(globalThis, "Zotero");
+  let fakeZotero: { Reader: { _readers: OutlineReader[] } };
 
   beforeEach(() => {
-    (globalThis as any).__BUILD_ID__ = "test";
-    (globalThis as any).Zotero = { Reader: { _readers: [] } };
+    fakeZotero = { Reader: { _readers: [] } };
+    Reflect.set(globalThis, "__BUILD_ID__", "test");
+    Reflect.set(globalThis, "Zotero", fakeZotero);
   });
 
   afterEach(() => {
-    (globalThis as any).__BUILD_ID__ = origBuildId;
-    (globalThis as any).Zotero = origZotero;
+    if (hadBuildId) Reflect.set(globalThis, "__BUILD_ID__", origBuildId);
+    else Reflect.deleteProperty(globalThis, "__BUILD_ID__");
+    if (hadZotero) Reflect.set(globalThis, "Zotero", origZotero);
+    else Reflect.deleteProperty(globalThis, "Zotero");
   });
 
   it("向原生左侧边栏注入标签按钮与面板并正确切换激活态", () => {
-    const events: Array<{ reader: any; active: boolean }> = [];
+    const events: Array<{ reader: OutlineReader; active: boolean }> = [];
     const host = new NativeSidebarHost({
       onActiveChange: (reader, active) => events.push({ reader, active }),
     });
@@ -330,7 +352,7 @@ describe("NativeSidebarHost", () => {
     const initialB = b.initial;
     assert.ok(initialA);
     assert.ok(initialB);
-    (globalThis as any).Zotero.Reader._readers = [a.reader, b.reader];
+    fakeZotero.Reader._readers = [a.reader, b.reader];
 
     host.syncAll();
     host.setActive(a.reader, true);
@@ -340,7 +362,7 @@ describe("NativeSidebarHost", () => {
     assert.equal(initialB.start.listenerCount("click"), 1);
 
     // 模拟关闭标签页 a：syncAll 应卸载其监听并裁剪文档引用
-    (globalThis as any).Zotero.Reader._readers = [b.reader];
+    fakeZotero.Reader._readers = [b.reader];
     host.syncAll();
     assert.equal(initialA.start.listenerCount("click"), 0);
     assert.equal(initialB.start.listenerCount("click"), 1);
@@ -361,10 +383,11 @@ describe("NativeSidebarHost", () => {
     const host = new NativeSidebarHost({ onActiveChange: () => {} });
     const doc = new FakeDocument();
     const legacyReader = {
+      itemID: 1,
       type: "pdf",
       _iframeWindow: { document: doc },
       _internalReader: {},
-    };
+    } as unknown as OutlineReader;
     assert.equal(getNativeSidebarOpenState(legacyReader), null);
     assert.equal(isNativeSidebarSupported(legacyReader), false);
     const res = host.sync(legacyReader);
@@ -374,7 +397,10 @@ describe("NativeSidebarHost", () => {
 
   it("首次折叠预选脉络，原生按钮同步开关，显式切换后保留原生标签", () => {
     const host = new NativeSidebarHost({ onActiveChange: () => {} });
-    const { reader, state, doc } = createFakeReader({ sidebarOpen: false, withContainer: false });
+    const { reader, toggleSidebar, state, doc } = createFakeReader({
+      sidebarOpen: false,
+      withContainer: false,
+    });
     const toggle = new FakeElement("button");
     toggle.id = "sidebarToggle";
     let clicks = 0;
@@ -382,7 +408,7 @@ describe("NativeSidebarHost", () => {
       "click",
       () => {
         clicks++;
-        reader._internalReader.toggleSidebar();
+        toggleSidebar();
       },
       true,
     );

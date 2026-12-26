@@ -1,11 +1,30 @@
 /**
  * 设置页基础控件与格式化/列表解析辅助函数。
  */
+import type { ComponentChildren } from "preact";
+import type { Settings } from "../../core/platform/config";
+import type { ModelInfo } from "../../core/runtime/llm";
 import type { DropdownOption } from "../ui";
 
+export type SettingsGroup = "models" | "chat" | "outline" | "annotation" | "external" | "local";
+export type SetSetting = <K extends keyof Settings>(key: K, value: Settings[K]) => void;
 export type Status = { ok: boolean; text: string } | null;
 
-export function Field({ label, hint, children }: { label: string; hint?: any; children: any }) {
+export function errText(e: unknown): string {
+  if (e instanceof Error) return e.message;
+  if (e && typeof e === "object" && "message" in e && e.message) return String(e.message);
+  return String(e);
+}
+
+export function Field({
+  label,
+  hint,
+  children,
+}: {
+  label: string;
+  hint?: ComponentChildren;
+  children: ComponentChildren;
+}) {
   return (
     <div class="field">
       <span class="label">{label}</span>
@@ -51,18 +70,20 @@ export function fmtTime(ms: number): string {
 }
 
 export function modelOptions(
-  models: any[],
+  models: ModelInfo[],
   extra: DropdownOption[] = [],
   current?: string,
 ): DropdownOption[] {
   const opts: DropdownOption[] = [
     ...extra,
-    ...models.map((m) => ({
-      value: m.id,
-      label: m.name,
-      note: m.id === m.name ? undefined : m.id,
-      group: m.group,
-    })),
+    ...models.map(
+      (m): DropdownOption => ({
+        value: m.id,
+        label: m.name,
+        ...(m.id === m.name ? {} : { note: m.id }),
+        group: m.group,
+      }),
+    ),
   ];
   if (current && !opts.some((o) => o.value === current)) {
     opts.push({ value: current, label: current, note: "未启用的来源", group: "其他" });
@@ -70,11 +91,11 @@ export function modelOptions(
   return opts;
 }
 
-export function parseJsonList<T = any>(raw: string | undefined): T[] {
+export function parseJsonList<T = unknown>(raw: string | undefined): T[] {
   if (!raw) return [];
   try {
-    const v = JSON.parse(raw);
-    return Array.isArray(v) ? v : [];
+    const v: unknown = JSON.parse(raw);
+    return Array.isArray(v) ? (v as T[]) : [];
   } catch {
     return [];
   }

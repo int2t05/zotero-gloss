@@ -1,13 +1,16 @@
 /** 从 chrome:// 页面访问核心插件对象（经由 GlossApi 契约约束类型）。 */
 import type { GlossApi, Subscribable } from "../shared/protocol";
 
-declare const ChromeUtils: any;
+type ZoteroWindow = Window & { Zotero?: ZoteroGlobal };
 
-export function getZotero(): any {
+export function getZotero(): ZoteroGlobal | undefined {
   try {
     return ChromeUtils.importESModule("chrome://zotero/content/zotero.mjs").Zotero;
   } catch {
-    return (window.parent as any)?.Zotero || (window.opener as any)?.Zotero;
+    return (
+      (window.parent as ZoteroWindow | null)?.Zotero ||
+      (window.opener as ZoteroWindow | null)?.Zotero
+    );
   }
 }
 

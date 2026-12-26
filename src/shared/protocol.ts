@@ -2,42 +2,22 @@
  * Core ↔ Web 共享协议契约。
  * 仅存放类型定义与无运行时依赖的展示元数据，供 `src/core/` 与 `src/web/` 共同复用。
  */
-import type { PaperContext } from "../core/context";
-import type { QuickAction, Settings, WebMcpConfig } from "../core/config";
-import type { GlobalEvent } from "../core/events";
-import type { ModelInfo } from "../core/llm";
-import type { AnnotationInfo, PaperRef } from "../core/paper";
-import type { QuickJob, Selection } from "../core/quick";
-import type { SessionRuntime } from "../core/sessions";
-import type { SessionMeta } from "../core/store";
-import type { RenderedRegion } from "../core/vision";
-import type { AgyPluginStatus } from "../core/agents/agy";
-import type { CliProviderId, DiscoveredCliModel } from "../core/agents/providers";
-import type { CliStatus } from "../core/agents/runner";
-import type { WorkspaceInfo } from "../core/agents/workspace";
+import type { PaperContext } from "../core/platform/context";
+import type { QuickAction, Settings, WebMcpConfig } from "../core/platform/config";
+import type { GlobalEvent } from "../core/platform/events";
+import type { ModelInfo } from "../core/runtime/llm";
+import type { AnnotationInfo } from "../core/annotation/annotate";
+import type { PaperRef } from "../core/pdf/paper";
+import type { QuickJob, Selection } from "../core/selection/quick";
+import type { SessionRuntime } from "../core/sessions/sessions";
+import type { SessionMeta } from "../core/sessions/store";
+import type { RenderedRegion } from "../core/pdf/vision";
+import type { AgyPluginStatus } from "../core/runtime/agents/agy";
+import type { CliProviderId, DiscoveredCliModel } from "../core/runtime/agents/providers";
+import type { CliStatus } from "../core/runtime/agents/runner";
+import type { WorkspaceInfo } from "../core/runtime/agents/workspace";
 
 export type { AnnotationInfo };
-
-/** 结论来源标识（auto = 后台自动摘要，agent = 工具/Agent 显式记录）。 */
-export type ConclusionSource = "auto" | "agent";
-
-export const CONCLUSION_SOURCE_META: Record<
-  ConclusionSource | "legacy",
-  { label: string; title: string }
-> = {
-  auto: {
-    label: "自动摘要",
-    title: "由后台模型自动总结；新一轮对话后可能更新，点击「重新生成」可立即刷新",
-  },
-  agent: {
-    label: "已记录",
-    title: "由工具 / Agent 显式记录，后台自动摘要不会静默覆盖；点击「重新生成」可手动刷新",
-  },
-  legacy: {
-    label: "会话结论",
-    title: "历史版本保存的会话结论，未记录来源",
-  },
-};
 
 /** 最小可订阅事件源契约，与 `Emitter<T>` 结构兼容。 */
 export interface Subscribable<T = unknown> {
@@ -130,14 +110,7 @@ export interface GlossApi {
   readonly cli: CliApi;
 
   readingDefaults(): {
-    layout: Pick<
-      Settings,
-      "readingStyle" | "readingSize" | "readingLeading" | "readingSpacing" | "readingWidth"
-    >;
-    outline: Pick<
-      Settings,
-      "outlineSide" | "outlineX" | "outlineY" | "outlineWidth" | "outlineVisible"
-    >;
+    outline: Pick<Settings, "outlineWidth" | "outlineVisible">;
     annotations: Pick<Settings, "annotationTag" | "annotationColor" | "readingColors">;
     actions: { quickActions: QuickAction[] };
   };
@@ -161,7 +134,7 @@ export interface GlossApi {
   openAnnotation(libraryID: number, key: string): Promise<void>;
   captureRegion(): Promise<RenderedRegion | null>;
   runQuickAction(
-    reader: any,
+    reader: ZoteroReader,
     action: QuickAction | "ask" | "quote",
     sel: Selection,
     anchor: DOMRect | null,

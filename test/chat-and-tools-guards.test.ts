@@ -2,18 +2,36 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { bundleAndImport } from "./helpers/stub-bundle.ts";
 
+interface FakeVNode {
+  type: ((props: Record<string, unknown>) => FakeVNode) | string;
+  props?: Record<string, unknown>;
+}
+
+interface FakeTool {
+  name: string;
+  execute: (callId: string, args: Record<string, unknown>) => Promise<unknown>;
+}
+
+function setTempGlobal(key: string, value: unknown): () => void {
+  const hadOwn = Object.hasOwn(globalThis, key);
+  const prev: unknown = Reflect.get(globalThis, key);
+  Reflect.set(globalThis, key, value);
+  return () => {
+    if (hadOwn) Reflect.set(globalThis, key, prev);
+    else Reflect.deleteProperty(globalThis, key);
+  };
+}
+
 describe("Ticket #119 空保护与已删除批注过滤", () => {
   it("PanelApp 在 api 缺失时直接渲染空态提示而不触发 hooks 错误", async () => {
-    let rendered: any = null;
-    const prevLocation = (globalThis as any).location;
-    const prevDocument = (globalThis as any).document;
-    (globalThis as any).location = { search: "" };
-    (globalThis as any).document = { getElementById: () => ({ id: "app" }) };
-    (globalThis as any).__glossChatGuard = {
-      setRendered: (v: any) => {
-        rendered = v;
+    const state: { rendered: FakeVNode | null } = { rendered: null };
+    const restoreLocation = setTempGlobal("location", { search: "" });
+    const restoreDocument = setTempGlobal("document", { getElementById: () => ({ id: "app" }) });
+    const restoreGuard = setTempGlobal("__glossChatGuard", {
+      setRendered: (v: FakeVNode | null) => {
+        state.rendered = v;
       },
-    };
+    });
     const stubs = new Map<string, string>([
       [
         "preact",
@@ -60,52 +78,51 @@ describe("Ticket #119 空保护与已删除批注过滤", () => {
     ]);
     try {
       await bundleAndImport("src/web/chat.tsx", stubs, { jsx: true, fresh: true });
+      const rendered = state.rendered;
       assert.ok(rendered && typeof rendered.type === "function");
       const out = rendered.type(rendered.props ?? {});
       assert.equal(out.type, "div");
-      assert.equal(out.props.class, "empty");
-      assert.equal(out.props.children, "插件核心未加载");
+      assert.equal(out.props?.["class"], "empty");
+      assert.equal(out.props?.["children"], "插件核心未加载");
     } finally {
-      delete (globalThis as any).__glossChatGuard;
-      (globalThis as any).location = prevLocation;
-      (globalThis as any).document = prevDocument;
+      restoreGuard();
+      restoreLocation();
+      restoreDocument();
     }
   });
 
   it("search_annotations SQL 排除 deletedItems 中的已删除批注、父附件及顶层父论文", async () => {
-    const queries: Array<{ sql: string; params: any[] }> = [];
-    const prevZotero = (globalThis as any).Zotero;
-    (globalThis as any).Zotero = {
+    const queries: Array<{ sql: string; params: unknown[] }> = [];
+    const restoreZotero = setTempGlobal("Zotero", {
       DB: {
-        columnQueryAsync: async (sql: string, params: any[]) => {
+        columnQueryAsync: async (sql: string, params: unknown[]) => {
           queries.push({ sql, params });
           return [];
         },
       },
       Items: { getAsync: async () => [] },
-    };
+    });
     const stubs = new Map<string, string>([
       [
-        "../paper",
-        `export const creatorsString = () => ""; export const getItem = () => null; export const paperTitle = () => ""; export const topLevelItem = (x) => x;`,
+        "./annotate",
+        `export const createHighlight = async () => ({}); export const deleteAnnotation = async () => ({}); export const getAnnotations = async () => []; export const updateAnnotationComment = async () => {};`,
       ],
+      ["../pdf/paper", `export const paperTitle = () => ""; export const topLevelItem = (x) => x;`],
       [
-        "../store",
-        `export const countSessionsForPapers = async () => new Map(); export const getSession = async () => null; export const listSessionsForPaper = async () => []; export const loadMessages = async () => []; export const saveSessionConclusion = async () => {}; export const searchSessions = async () => [];`,
-      ],
-      [
-        "./common",
+        "../integrations/common",
         `export const clip = (s) => s; export const itemKeyParam = undefined; export const ok = (t, d) => ({ content: [{ type: "text", text: t }], details: d }); export const resolvePaperItem = () => null; export const tool = (t) => t;`,
       ],
     ]);
     try {
-      const mod = await bundleAndImport("src/core/tools/library-tools.ts", stubs, { fresh: true });
-      const tools = mod.libraryTools({
+      const mod = await bundleAndImport("src/core/annotation/annotation-tools.ts", stubs, {
+        fresh: true,
+      });
+      const tools: FakeTool[] = mod.annotationTools({
         paper: { libraryID: 1, itemKey: "P1" },
         sessionId: "s1",
         notify() {},
       });
-      const searchAnn = tools.find((t: any) => t.name === "search_annotations");
+      const searchAnn = tools.find((t) => t.name === "search_annotations");
       assert.ok(searchAnn);
       await searchAnn.execute("tc1", { query: "attention", limit: 10 });
       assert.equal(queries.length, 1);
@@ -128,7 +145,7 @@ describe("Ticket #119 空保护与已删除批注过滤", () => {
         /ATT\.parentItemID\s+IS\s+NULL\s+OR\s+ATT\.parentItemID\s+NOT\s+IN\s*\(\s*SELECT\s+itemID\s+FROM\s+deletedItems\s*\)/i,
       );
     } finally {
-      (globalThis as any).Zotero = prevZotero;
+      restoreZotero();
     }
   });
 });

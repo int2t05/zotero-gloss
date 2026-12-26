@@ -9,13 +9,13 @@ import {
   mapEffort,
   parseAgyModelsOutput,
   parseCliModelId,
-} from "../src/core/agents/providers.ts";
+} from "../src/core/runtime/agents/providers.ts";
 import {
   parseNpmrcPrefix,
   winExecExtensions,
   winExtraDirs,
   winSearchCandidates,
-} from "../src/core/agents/proc.ts";
+} from "../src/core/runtime/agents/proc.ts";
 
 test("model ids", () => {
   assert.deepEqual(parseCliModelId("claude-code"), { provider: "claude-code", model: "" });

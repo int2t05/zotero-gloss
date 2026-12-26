@@ -7,18 +7,33 @@
  * The library (~2.7 MB) is loaded lazily on first use.
  */
 
-let loader: Promise<any> | null = null;
+interface MermaidGlobal {
+  initialize(config: Record<string, unknown>): void;
+  render(id: string, code: string): Promise<{ svg: string }>;
+}
+
+interface DialogWindow {
+  openDialog?: (
+    url: string,
+    name: string,
+    features: string,
+    args?: { src: string; code: string },
+  ) => unknown;
+  top?: DialogWindow | null;
+}
+
+let loader: Promise<MermaidGlobal> | null = null;
 let queue: Promise<unknown> = Promise.resolve();
 let seq = 0;
 const cache = new Map<string, { svg?: string; error?: string }>();
 
-function loadMermaid(): Promise<any> {
+function loadMermaid(): Promise<MermaidGlobal> {
   if (!loader) {
     loader = new Promise((resolve, reject) => {
       const s = document.createElement("script");
       s.src = "vendor/mermaid.min.js";
       s.onload = () => {
-        const m = (window as any).mermaid;
+        const m = (window as Window & { mermaid?: MermaidGlobal }).mermaid;
         if (!m) return reject(new Error("mermaid failed to load"));
         m.initialize({
           startOnLoad: false,
@@ -74,12 +89,11 @@ export function renderMermaid(code: string): Promise<{ svg?: string; error?: str
       const m = await loadMermaid();
       const { svg } = await m.render(`gl-mmd-${++seq}`, code);
       result = { svg: sizeSvg(svg) };
-    } catch (e: any) {
+    } catch (e: unknown) {
+      const msg =
+        e && typeof e === "object" && "message" in e && e.message ? String(e.message) : String(e);
       result = {
-        error: String(e?.message || e)
-          .split("\n")
-          .slice(0, 4)
-          .join("\n"),
+        error: msg.split("\n").slice(0, 4).join("\n"),
       };
       // mermaid may leave its temporary render node behind on errors
       document.getElementById(`dgl-mmd-${seq}`)?.remove();
@@ -174,7 +188,7 @@ export function hydrateMermaid(root: HTMLElement, live: boolean): void {
 
 /** Open the diagram in a separate resizable window with zoom / pan. */
 function openViewer(src: string, code: string): void {
-  const w: any = window;
+  const w = window as unknown as DialogWindow;
   const opener = typeof w.openDialog === "function" ? w : w.top;
   if (typeof opener?.openDialog !== "function") return;
   opener.openDialog(

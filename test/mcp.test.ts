@@ -3,10 +3,44 @@ import assert from "node:assert/strict";
 import {
   handleMcpPost,
   normalizeInputSchema,
+  type JsonRpcErrorResponse,
+  type JsonRpcResponse,
+  type McpCallMeta,
+  type McpHttpResponse,
   type McpServerImpl,
-} from "../src/core/mcp/protocol.ts";
+} from "../src/core/runtime/mcp/protocol.ts";
 
-function server(calls: any[] = []): McpServerImpl {
+interface RecordedCall {
+  name: string;
+  args: Record<string, unknown>;
+}
+
+function asSingleResponse(res: McpHttpResponse): JsonRpcResponse {
+  assert.ok(res.body !== null && !Array.isArray(res.body), "expected single JSON-RPC response");
+  return res.body;
+}
+
+function expectResult(res: McpHttpResponse): Record<string, unknown> {
+  const body = asSingleResponse(res);
+  if (!("result" in body)) {
+    assert.fail(`expected JSON-RPC result, got error: ${JSON.stringify(body.error)}`);
+  }
+  assert.ok(
+    typeof body.result === "object" && body.result !== null && !Array.isArray(body.result),
+    "expected object result",
+  );
+  return body.result as Record<string, unknown>;
+}
+
+function expectError(res: McpHttpResponse): JsonRpcErrorResponse["error"] {
+  const body = asSingleResponse(res);
+  if (!("error" in body)) {
+    assert.fail(`expected JSON-RPC error, got result: ${JSON.stringify(body.result)}`);
+  }
+  return body.error;
+}
+
+function server(calls: RecordedCall[] = []): McpServerImpl {
   return {
     name: "zotero",
     version: "test",
@@ -31,14 +65,19 @@ test("initialize echoes a supported protocol version and falls back to the lates
     server(),
   );
   assert.equal(a.status, 200);
-  assert.equal(a.body.result.protocolVersion, "2025-03-26");
-  assert.deepEqual(a.body.result.serverInfo, { name: "zotero", version: "test" });
-  assert.ok(a.body.result.capabilities.tools);
+  const aResult = expectResult(a);
+  assert.equal(aResult["protocolVersion"], "2025-03-26");
+  assert.deepEqual(aResult["serverInfo"], { name: "zotero", version: "test" });
+  assert.ok(
+    typeof aResult["capabilities"] === "object" &&
+      aResult["capabilities"] !== null &&
+      "tools" in aResult["capabilities"],
+  );
   const b = await handleMcpPost(
     { jsonrpc: "2.0", id: 2, method: "initialize", params: { protocolVersion: "1999-01-01" } },
     server(),
   );
-  assert.equal(b.body.result.protocolVersion, "2025-11-25");
+  assert.equal(expectResult(b)["protocolVersion"], "2025-11-25");
 });
 
 test("notifications get 202 with no body", async () => {
@@ -47,9 +86,11 @@ test("notifications get 202 with no body", async () => {
 });
 
 test("tools/list and tools/call", async () => {
-  const calls: any[] = [];
+  const calls: RecordedCall[] = [];
   const list = await handleMcpPost({ jsonrpc: "2.0", id: 3, method: "tools/list" }, server(calls));
-  assert.equal(list.body.result.tools[0].name, "paper_read");
+  const listTools = expectResult(list)["tools"];
+  assert.ok(Array.isArray(listTools));
+  assert.equal((listTools[0] as { name?: unknown } | undefined)?.name, "paper_read");
   const call = await handleMcpPost(
     JSON.stringify({
       jsonrpc: "2.0",
@@ -59,7 +100,7 @@ test("tools/list and tools/call", async () => {
     }),
     server(calls),
   );
-  assert.deepEqual(call.body.result, { content: [{ type: "text", text: "read 3-4" }] });
+  assert.deepEqual(expectResult(call), { content: [{ type: "text", text: "read 3-4" }] });
   assert.deepEqual(calls, [{ name: "paper_read", args: { pages: "3-4" } }]);
 });
 
@@ -73,18 +114,21 @@ test("tool failures become isError results, unknown tools are protocol errors", 
     },
     server(),
   );
-  assert.equal(fail.body.result.isError, true);
-  assert.match(fail.body.result.content[0].text, /boom/);
+  const failResult = expectResult(fail);
+  assert.equal(failResult["isError"], true);
+  const failContent = failResult["content"];
+  assert.ok(Array.isArray(failContent));
+  assert.match(String((failContent[0] as { text?: unknown } | undefined)?.text), /boom/);
   const unknown = await handleMcpPost(
     { jsonrpc: "2.0", id: 6, method: "tools/call", params: { name: "nope" } },
     server(),
   );
-  assert.equal(unknown.body.error.code, -32602);
+  assert.equal(expectError(unknown).code, -32602);
 });
 
 test("unknown methods, bad JSON and batches", async () => {
   const m = await handleMcpPost({ jsonrpc: "2.0", id: 7, method: "server/discover" }, server());
-  assert.equal(m.body.error.code, -32601);
+  assert.equal(expectError(m).code, -32601);
   const bad = await handleMcpPost("{not json", server());
   assert.equal(bad.status, 400);
   const batch = await handleMcpPost(
@@ -99,7 +143,11 @@ test("unknown methods, bad JSON and batches", async () => {
 
 test("normalizeInputSchema strips non-JSON keys and forces an object root", () => {
   const sym = Symbol("kind");
-  const schema: any = { type: "object", properties: { a: { type: "string" } }, [sym]: "Object" };
+  const schema: Record<PropertyKey, unknown> = {
+    type: "object",
+    properties: { a: { type: "string" } },
+    [sym]: "Object",
+  };
   assert.deepEqual(normalizeInputSchema(schema), {
     type: "object",
     properties: { a: { type: "string" } },
@@ -110,7 +158,7 @@ test("normalizeInputSchema strips non-JSON keys and forces an object root", () =
 
 test("tools/call uses hasTool fast path and forwards _meta without provider-specific keys", async () => {
   let listCount = 0;
-  let capturedMeta: any = null;
+  let capturedMeta: McpCallMeta | null = null;
   const impl: McpServerImpl = {
     name: "zotero",
     version: "test",
@@ -166,6 +214,6 @@ test("tools/call uses hasTool fast path and forwards _meta without provider-spec
     { jsonrpc: "2.0", id: 10, method: "tools/call", params: { name: "missing_tool" } },
     impl,
   );
-  assert.equal(missRes.body.error.code, -32602);
+  assert.equal(expectError(missRes).code, -32602);
   assert.equal(listCount, 0);
 });

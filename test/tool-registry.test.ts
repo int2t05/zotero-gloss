@@ -1,16 +1,20 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { Tool, ToolContext } from "../src/core/tools/common.ts";
+import type { Tool, ToolContext } from "../src/core/integrations/common.ts";
 import { bundleAndImport } from "./helpers/stub-bundle.ts";
 
-const { buildTools }: typeof import("../src/core/tools/index.ts") = await bundleAndImport(
-  "src/core/tools/index.ts",
+const { buildTools }: typeof import("../src/core/integrations/index.ts") = await bundleAndImport(
+  "src/core/integrations/index.ts",
   new Map([
     [
-      "../config",
+      "../platform/config",
       "export const getWebMcpConfig=()=>({}); export const getSettings = () => ({ searchEngine: 'bing' });",
     ],
-    ["./llm", "module.exports = {};"],
+    [
+      "../../platform/config",
+      "export const getWebMcpConfig=()=>({}); export const getSettings = () => ({ searchEngine: 'bing' });",
+    ],
+    ["../runtime/llm", "module.exports = {};"],
     ["@earendil-works/pi-ai", "export const Type = new Proxy({}, { get: () => () => ({}) });"],
   ]),
 );
@@ -19,14 +23,14 @@ const defaults = [
   "paper_overview",
   "paper_search",
   "paper_read",
-  "get_annotations",
   "view_page_image",
+  "get_annotations",
+  "search_annotations",
   "create_highlight",
   "update_annotation_comment",
   "delete_annotation",
   "go_to_page",
   "library_search",
-  "search_annotations",
   "memory_read",
   "memory_write",
   "web_search",

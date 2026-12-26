@@ -32,13 +32,41 @@
     "rules": {
       "preset": "recommended",
       "suspicious": {
-        "noExplicitAny": "off"
+        "noExplicitAny": "error",
+        "noImplicitAnyLet": "error",
+        "noEvolvingTypes": "error",
+        "noConfusingVoidType": "error",
+        "noEmptyInterface": "error",
+        "noUnsafeDeclarationMerging": "error",
+        "noDoubleEquals": "error",
+        "noCatchAssign": "error",
+        "noShadowRestrictedNames": "error",
+        "noConstantBinaryExpressions": "error",
+        "noVar": "error"
+      },
+      "security": {
+        "noGlobalEval": "error",
+        "noBlankTarget": "error",
+        "noScriptUrl": "error"
+      },
+      "correctness": {
+        "noInvalidUseBeforeDeclaration": "error",
+        "noUnusedVariables": "error",
+        "noUnusedImports": "error",
+        "noUnusedFunctionParameters": "error",
+        "noSwitchDeclarations": "error",
+        "useParseIntRadix": "error",
+        "noConstantCondition": "error"
       },
       "complexity": {
-        "useLiteralKeys": "off"
+        "useLiteralKeys": "off",
+        "noUselessCatch": "error",
+        "noUselessTypeConstraint": "error"
       },
       "style": {
         "noNonNullAssertion": "error",
+        "useImportType": "error",
+        "noParameterAssign": "error",
         "useTemplate": "off"
       },
       "a11y": {
@@ -60,6 +88,9 @@
           "correctness": {
             "noUnusedVariables": "off",
             "noUnusedFunctionParameters": "off"
+          },
+          "suspicious": {
+            "noVar": "off"
           }
         }
       }

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { quotePrompt, translationPrompt } from "../src/core/selection-prompt.ts";
+import { quotePrompt, translationPrompt } from "../src/core/selection/selection-prompt.ts";
 
 test("划词保留公式、引用和分行，优先用 PDF 页序", () => {
   const selection = {
