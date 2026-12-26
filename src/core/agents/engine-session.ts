@@ -17,7 +17,7 @@ interface EngineContext {
   sessionId: string;
   paper: PaperRef;
   systemPrompt: string | (() => string);
-  tools: Tool[];
+  tools: Record<"pi" | "cli", () => Tool[]>;
   onEvent: (event: AgentEvent) => void;
 }
 
@@ -57,6 +57,23 @@ export class EngineSession {
     }
     state.model = model;
     state.thinkingLevel = level;
+    this.refreshTools();
+  }
+
+  refreshTools(): void {
+    const state = this.engine.state;
+    if (isCliModel(state.model.id)) return;
+    const next = this.context.tools.pi();
+    const retained = (tool: { name: string; description: string }) =>
+      next.some((t) => t.name === tool.name && t.description === tool.description);
+    const revoked = state.tools.some((t) => !retained(t));
+    state.tools = next;
+    if (!revoked) return;
+    // pi 会复制每次执行的工具快照，并把声明（含路径）写入系统消息。
+    if (state.isStreaming) this.engine.abort();
+    state.messages = state.messages.map((m) =>
+      m.role === "system" && m.toolsAdded ? { ...m, toolsAdded: m.toolsAdded.filter(retained) } : m,
+    );
   }
 
   refreshPrompt(): void {
@@ -75,21 +92,24 @@ export class EngineSession {
 
   private create(model: Model<Api>, level: string, messages: AgentMessage[]): AgentEngine {
     const { sessionId, paper, systemPrompt, tools } = this.context;
+    const cli = isCliModel(model.id);
     const initialState = {
       systemPrompt: typeof systemPrompt === "function" ? systemPrompt() : systemPrompt,
       model,
       thinkingLevel: level as ThinkingLevel,
-      tools,
+      tools: cli ? tools.cli() : tools.pi(),
       messages,
     };
-    if (isCliModel(model.id)) return new CliAgentEngine(sessionId, paper, initialState);
+    if (cli) return new CliAgentEngine(sessionId, paper, initialState);
     return new Agent({
       initialState,
       sessionId,
       toolExecution: "parallel",
       // 只修改本次请求的副本，避免追问、重试和切换引擎时重复注入。
       streamFn: async (target, context, options) => {
+        if (options?.signal?.aborted) throw new Error("请求已取消");
         const memory = await readPromptMemory(paper);
+        if (options?.signal?.aborted) throw new Error("请求已取消");
         const [base, ...rest] = context.messages;
         if (!memory || base?.role !== "system") return streamFn(target, context, options);
         const system = { ...base, sections: { ...base.sections, glossMemory: memory } };

@@ -59,6 +59,8 @@ flowchart LR
 ## 3. 阅读模式与文章脉络
 
 - **无 AI 原生增强**：`sdt-nav-patch.ts`、`sdt-reading.ts`、`sdt-formulas.ts` 与 `reading-role.ts` 仅依赖本地 DOM 与 Zotero 结构数据，未生成 AI 脉络也能工作。
+- **PDF 正文**。论文工具与文章脉络共用 `paper.ts#getPaperText`，读取本身不会上传。开启 MinerU 时先查 `gloss.sqlite` 的 `kv`，以 `mineru:<libraryID>/<attachmentKey>` 定位分页 Markdown，以文件修改时间和大小校验。缺失、失效或读取失败时使用内置提取。章节与搜索按物理页索引，缺页保留空位。清理只删除该前缀下的正文缓存，容量统计按记录值字节数计算。
+- **解析与上传**。默认关闭。用户在工具菜单手动上传当前 PDF，或另行开启首次选中阅读器时的无缓存自动上传。`mineru-parser.ts` 使用 [官方 v4 批量接口](https://mineru.net/doc/docs/index_en.html) 的签名上传与 ZIP 分页 JSON，密钥仅用于任务接口。自部署服务使用 `POST /file_parse` 和 `results.paper.content_list`，仅支持 HTTPS 或本机回环 HTTP。取消与超时中止本地请求，不能撤回已发送的数据。
 - **AI 文章脉络**：`outline.ts` 按附件维度缓存到 `kv`，流式解析 `outline-schema.ts`；侧栏位于 `src/core/ui/outline/`（`index.ts` 薄协调器、`reader-view.ts` 视图适配、`overlay.ts` SVG 叠加层、`tree-view.ts` 按文档生命周期创建的树视图、`native-sidebar.ts`、`menus.ts`、`types.ts`、`geometry-helpers.ts`、`dom-helpers.ts`）；纯几何/挖洞路径函数由 `test/outline-helpers.test.ts` 覆盖。
 - **统一语义色**：`src/shared/reading-colors.ts` 定义锁定的 5 种标准色（黄 核心结论 / 蓝 背景与定义 / 紫 方法与机制 / 绿 证据与结果 / 红 缺口与局限）与三轴正交标签（章节 / 证据来源 / 可选动作，含单一来源 `AI_ASSIST_TAG`），贯穿脉络、划词、手动批注与 AI 批注。
 

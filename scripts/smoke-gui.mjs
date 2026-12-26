@@ -1029,6 +1029,74 @@ async function main() {
     });
 
     // 6. 打开独立设置窗口
+    await runScenario("06-local-tools", "本机工具默认关闭", async () => {
+      await zoteroEval(port, "addon.openSettings();");
+      try {
+        await waitFor(
+          () =>
+            zoteroEval(
+              port,
+              `
+          const doc=Services.wm.getMostRecentWindow("gloss:settings")?.document;
+          const tab=Array.from(doc?.querySelectorAll("nav button")||[]).find(el=>el.textContent==="高级");
+          if (!tab) return false;
+          if(tab.getAttribute("aria-pressed")!=="true"){tab.click();return false}
+          const box=doc.querySelector("#local-tools");
+          if(!box?.getBoundingClientRect().width)return false;
+          box.scrollIntoView({block:"center",behavior:"instant"});
+          return box.querySelector("input").checked===false && box.querySelector("textarea").value==="" && box.textContent.includes("发送给模型");
+        `,
+            ),
+          { timeoutMs: 15000, intervalMs: 300, label: "高级设置本机工具默认关闭及授权提示" },
+        );
+        await sleep(250);
+        const file = "06-local-tools.png";
+        const stats = captureWindow({
+          captureScript,
+          display: xvfb?.display,
+          pid: child.pid,
+          outPath: path.join(outDir, file),
+          titleContains: "Gloss 设置",
+        });
+        return { detail: "未启用，授权目录为空", screenshot: file, imageStats: stats };
+      } finally {
+        await zoteroEval(port, 'Services.wm.getMostRecentWindow("gloss:settings")?.close();');
+      }
+    });
+
+    if (process.platform === "linux") {
+      await runScenario("06-local-read", "pi 本机读取与撤权", async () => {
+        const root = await mkdtemp(path.join(tmpRoot, "local-"));
+        const file = path.join(root, "sample.txt");
+        await writeFile(file, "只读样本", "utf8");
+        const ok = await zoteroEval(
+          port,
+          `
+          const ref = {libraryID: ${JSON.stringify(createdItem.libraryID)},itemKey: ${JSON.stringify(createdItem.itemKey)}};
+          const rt=await addon.sessions.open(await addon.sessions.activeSessionId(ref,true));
+          const find=()=>rt.agent.state.tools.find(t=>t.name==="read");
+          if(find())throw new Error("默认暴露了本机工具");
+          const params={path:${JSON.stringify(file)}};
+          let read;
+          try {
+            addon.saveSettings({localToolRoots:${JSON.stringify(root)},localToolsEnabled:true});
+            read=find();
+            if(!read)throw new Error("授权后没有注册 read");
+            const result=await read.execute("smoke",params);
+            if(result.content[0]?.text!=="只读样本")throw new Error("未读到授权样本");
+          }finally{
+            addon.saveSettings({localToolsEnabled:false,localToolRoots:""});
+          }
+          if(find())throw new Error("撤权后仍暴露 read");
+          try{await read.execute("revoked",params)}catch{return true}
+          return false;
+        `,
+        );
+        if (!ok) throw new Error("撤权后仍可调用旧工具");
+        return { detail: "授权读取临时文件成功，撤权后旧工具不可用" };
+      });
+    }
+
     await runScenario("06-settings-window", "独立设置窗口", async () => {
       await zoteroEval(port, "addon.openSettings();");
       try {
@@ -1086,6 +1154,49 @@ async function main() {
           screenshot: file,
           imageStats: stats,
         };
+      } finally {
+        await zoteroEval(port, `Services.wm.getMostRecentWindow("gloss:settings")?.close();`);
+      }
+    });
+
+    await runScenario("06-mineru", "MinerU 隐私提示与默认关闭", async () => {
+      await zoteroEval(port, "addon.openSettings();");
+      try {
+        await waitFor(
+          () =>
+            zoteroEval(
+              port,
+              `
+            const w = Services.wm.getMostRecentWindow("gloss:settings");
+            const section = w?.document.querySelector("[data-mineru]");
+            if (!section) return false;
+            if (!section.getBoundingClientRect().width) {
+              Array.from(w.document.querySelectorAll("nav button")).find(el => el.textContent === "阅读")?.click();
+              return false;
+            }
+            const checks = section.querySelectorAll('input[type="checkbox"]');
+            if (checks.length !== 2 || Array.from(checks).some(el => el.checked)
+              || !section.querySelector('input[type="password"]')
+              || !section.textContent.includes("上传完整 PDF")
+              || !section.textContent.includes("清理解析缓存"))
+              throw new Error("MinerU 隐私或默认配置异常");
+            if (section.querySelector("[aria-live]")?.textContent !== "0 B") return false;
+            section.scrollIntoView({block: "center", behavior: "instant"});
+            return true;
+          `,
+            ),
+          { timeoutMs: 15000, intervalMs: 300, label: "MinerU 配置与缓存统计" },
+        );
+        await sleep(250);
+        const file = "06-mineru.png";
+        const stats = captureWindow({
+          captureScript,
+          display: xvfb?.display,
+          pid: child.pid,
+          outPath: path.join(outDir, file),
+          titleContains: "Gloss 设置",
+        });
+        return { detail: "默认关闭，无上传，缓存为空", screenshot: file, imageStats: stats };
       } finally {
         await zoteroEval(port, `Services.wm.getMostRecentWindow("gloss:settings")?.close();`);
       }
@@ -1352,6 +1463,59 @@ async function main() {
         screenshot: file,
         imageStats: stats,
       };
+    });
+
+    await runScenario("08b-memory-cli", "不支持自动沉淀的 CLI 显示限制", async () => {
+      if (!createdItem) throw new Error("前置样例 PDF 未创建");
+      const session = `
+        const ref={libraryID:${JSON.stringify(createdItem.libraryID)},itemKey:${JSON.stringify(createdItem.itemKey)}};
+        const rt=await addon.sessions.open(await addon.sessions.activeSessionId(ref,false));
+        const doc=Zotero.getMainWindow().document.querySelector("#gloss-root iframe.gl-frame")?.contentDocument;
+        const button=doc?.querySelector('button[aria-label="会话操作"]');
+      `;
+      const original = await zoteroEval(port, session + "return rt.snapshot().modelId;");
+      try {
+        for (const model of ["codex", "agy"]) {
+          await zoteroEval(port, session + `rt.setModel(${JSON.stringify(model)});return true;`);
+          await waitFor(
+            () =>
+              zoteroEval(
+                port,
+                session +
+                  `
+            if(rt.snapshot().modelId!==${JSON.stringify(model)})return false;
+            if(button?.getAttribute("aria-expanded")!=="true"){button?.click();return false;}
+            const entry=[...doc.querySelectorAll('[role="menuitem"]')].find(el=>el.textContent.trim()==="仅支持手动读写记忆无法自动注入或沉淀");
+            return !!entry?.disabled && entry.getBoundingClientRect().width>0 && entry.scrollWidth<=entry.clientWidth;
+          `,
+              ),
+            { timeoutMs: 10000, intervalMs: 250, label: model + " memory menu" },
+          );
+        }
+        const file = "08b-memory-cli.png";
+        const stats = captureWindow({
+          captureScript,
+          display: xvfb?.display,
+          pid: child.pid,
+          outPath: path.join(outDir, file),
+          titleContains: "Zotero",
+        });
+        return {
+          detail: "Codex 和 Antigravity 均禁用沉淀并提示仅支持手动读写",
+          screenshot: file,
+          imageStats: stats,
+        };
+      } finally {
+        await zoteroEval(
+          port,
+          session +
+            `
+          if(button?.getAttribute("aria-expanded")==="true")button.click();
+          rt.setModel(${JSON.stringify(original)});
+          return true;
+        `,
+        );
+      }
     });
 
     // 9. 暗色主题切换（系统 prefers-color-scheme + data-dark）并验收阅读器、脉络面板与聊天侧栏

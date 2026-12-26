@@ -141,6 +141,8 @@ export interface GlossApi {
     annotations: Pick<Settings, "annotationTag" | "annotationColor" | "readingColors">;
     actions: { quickActions: QuickAction[] };
   };
+  minerCacheBytes(): Promise<number>;
+  clearParsedPdfs(): Promise<void>;
   getSettings(): Settings;
   saveSettings(patch: Partial<Settings>): void;
   listModels(override?: Partial<Settings>): ModelInfo[];

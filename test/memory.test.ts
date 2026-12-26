@@ -139,3 +139,11 @@ it("旧模型失败不阻塞后续模型，无法禁用原生工具时不发送�
   assert.deepEqual(calls, ["broken", "deepseek-flash"]);
   assert.equal(await readMemory(ref), md);
 });
+
+it("沉淀菜单与后台统一识别无法关闭工具的 CLI", async () => {
+  const { canDistillMemory } = await bundleAndImport("src/core/memory.ts");
+  for (const model of ["codex", "agy", "codex:model", "agy:model"])
+    assert.equal(canDistillMemory(model), false);
+  for (const model of ["claude-code", "deepseek-flash"])
+    assert.equal(canDistillMemory(model), true);
+});

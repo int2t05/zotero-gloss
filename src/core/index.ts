@@ -24,7 +24,9 @@ import { getItem, getMainAttachment, resolveAnnotation, type PaperRef } from "./
 import { IMAGE_ACTIONS, QuickService, type Selection } from "./quick";
 import { ensureReader, findReader, navigateToPage, selectReaderTab } from "./reader-utils";
 import { SessionManager } from "./sessions";
-import { closeStore, openStore } from "./store";
+import { cancelMiner, parsePdf } from "./mineru";
+import { ParseError } from "./mineru-parser";
+import { closeStore, openStore, minerCacheBytes, clearMinerCache } from "./store";
 import { ChatPanel } from "./ui/panel";
 import { OutlineService } from "./outline";
 import { OutlineGutter } from "./ui/outline/index";
@@ -94,10 +96,20 @@ class GlossAddon implements GlossApi {
     } catch (e) {
       Zotero.logError(e);
     }
-    this.context.start();
+    const seenReaders = new WeakSet<object>();
     this.unsubs.push(
       this.context.changes.on((ctx) => {
         this.sessions.paperChanged(ctx?.ref ?? null);
+        if (ctx?.attachmentID) {
+          // 初次选中标签时，阅读器实例可能仍在加载。
+          const tabs = Zotero.getMainWindow()?.Zotero_Tabs;
+          const tab =
+            tabs?._getTab?.(tabs.selectedID)?.tab ?? Zotero.Reader.getByTabID(tabs?.selectedID);
+          if (tab && !seenReaders.has(tab)) {
+            seenReaders.add(tab);
+            void this.runMiner(ctx.attachmentID, false);
+          }
+        }
         cancelRegionSelect();
         this.quick.cancel();
         this.panel?.setTitle(ctx ? ctx.title : BRAND);
@@ -106,6 +118,7 @@ class GlossAddon implements GlossApi {
         if (!job) this.card?.close();
       }),
     );
+    this.context.start();
     const win = Zotero.getMainWindow();
     if (win?.document?.readyState === "complete") this.onMainWindowLoad(win);
     // Warm up Antigravity's model catalog automatically if agy is enabled
@@ -156,6 +169,30 @@ class GlossAddon implements GlossApi {
     this.win = null;
   }
 
+  private async runMiner(id: number | undefined, manual: boolean): Promise<void> {
+    const att = id && Zotero.Items.get(id);
+    if (!att?.isPDFAttachment?.()) {
+      if (manual) showNotice("MinerU", "请先打开 PDF 阅读器");
+      return;
+    }
+    if (manual && !getSettings().minerEnabled) {
+      this.openSettings();
+      return;
+    }
+    try {
+      if (manual) showNotice("MinerU", "正在解析当前 PDF，可在工具菜单取消");
+      const saved = await parsePdf(att, manual);
+      if (saved) showNotice("MinerU", "解析完成，重新读取正文即可使用");
+      else if (manual) showNotice("MinerU", "此 PDF 正在解析");
+    } catch (error) {
+      showNotice(
+        "MinerU",
+        (error instanceof ParseError ? error.message : "解析失败") + "。无缓存时继续使用内置提取。",
+        4500,
+      );
+    }
+  }
+
   private addMenu(win: any): void {
     const popup = win.document.getElementById("menu_ToolsPopup");
     if (!popup) return;
@@ -169,11 +206,21 @@ class GlossAddon implements GlossApi {
     const settings = win.document.createXULElement("menuitem");
     settings.setAttribute("label", `${BRAND} 设置…`);
     settings.addEventListener("command", () => this.openSettings());
-    popup.append(sep, toggle, outline, settings);
-    this.menuItems = [sep, toggle, outline, settings];
+    const parse = win.document.createXULElement("menuitem");
+    parse.setAttribute("label", BRAND + " · MinerU 上传并解析 / 重新解析当前 PDF");
+    parse.addEventListener("command", () => {
+      this.context.refresh();
+      void this.runMiner(this.context.get()?.attachmentID ?? undefined, true);
+    });
+    const cancel = win.document.createXULElement("menuitem");
+    cancel.setAttribute("label", BRAND + " · 取消全部 MinerU 解析");
+    cancel.addEventListener("command", cancelMiner);
+    this.menuItems = [sep, toggle, outline, parse, cancel, settings];
+    popup.append(...this.menuItems);
   }
 
   async shutdown(): Promise<void> {
+    cancelMiner();
     for (const u of this.unsubs) u();
     clearTimeout(this.injectTimer);
     try {
@@ -196,6 +243,11 @@ class GlossAddon implements GlossApi {
 
   // ------------------------------------------------------------------ API used by the web UI
 
+  readonly minerCacheBytes = minerCacheBytes;
+  async clearParsedPdfs(): Promise<void> {
+    cancelMiner();
+    await clearMinerCache();
+  }
   readonly readingDefaults = readingDefaults;
 
   getSettings(): Settings {
@@ -203,6 +255,13 @@ class GlossAddon implements GlossApi {
   }
 
   saveSettings(patch: Partial<Settings>): void {
+    const previous = getSettings();
+    if (
+      (["minerEnabled", "minerAuto", "minerKey", "minerBaseUrl"] as const).some(
+        (k) => patch[k] !== undefined && patch[k] !== previous[k],
+      )
+    )
+      cancelMiner();
     saveSettings(JSON.parse(JSON.stringify(patch)));
     this.sessions.refreshAll();
     globalEvents.emit({ type: "settings-changed" });

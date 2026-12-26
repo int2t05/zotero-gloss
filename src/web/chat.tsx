@@ -341,8 +341,19 @@ function PanelAppInner() {
         </IconButton>
         <Menu ariaLabel="会话操作" title="会话操作" trigger={<Icon name="more" size={15} />}>
           {active && <MenuItem onClick={() => setRenaming(true)}>重命名会话</MenuItem>}
-          <MenuItem disabled={!runtime} onClick={() => runtime?.distillMemory()}>
-            沉淀记忆
+          <MenuItem
+            disabled={!runtime || !snap?.canDistillMemory}
+            onClick={() => runtime?.distillMemory()}
+          >
+            {snap?.canDistillMemory === false ? (
+              <span>
+                仅支持手动读写记忆
+                <br />
+                无法自动注入或沉淀
+              </span>
+            ) : (
+              "沉淀记忆"
+            )}
           </MenuItem>
           <MenuItem onClick={() => setReadingOpen((v) => !v)}>
             {readingOpen ? "收起正文与批注" : "正文与批注"}

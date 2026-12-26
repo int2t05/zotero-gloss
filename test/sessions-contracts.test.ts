@@ -77,6 +77,7 @@ function createSessionHarness() {
       export class Agent {
         constructor(opts) {
           this.state = {
+            tools: opts.initialState.tools,
             model: opts.initialState.model,
             thinkingLevel: opts.initialState.thinkingLevel,
             messages: opts.initialState.messages || [],
@@ -137,7 +138,7 @@ function createSessionHarness() {
       `,
     ],
     ["./prompts", `export const buildSystemPrompt = () => "";`],
-    ["./tools", `export const buildTools = () => [];`],
+    ["./tools", `export const buildTools = () => []; export const localTools = () => [];`],
     ["./vision", `export const visionModelId = () => "v";`],
     ["../vision", `export const modelSupportsImages = () => true;`],
     [

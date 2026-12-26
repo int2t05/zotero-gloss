@@ -20,10 +20,10 @@ import { getSettings } from "./config";
 import { Emitter, globalEvents } from "./events";
 import { clampThinking, completeText, getModel } from "./llm";
 import { getItem, paperKey, paperTitle, type PaperRef } from "./paper";
-import { MemoryDistiller } from "./memory";
+import { canDistillMemory, MemoryDistiller } from "./memory";
 import { buildSystemPrompt } from "./prompts";
 import * as store from "./store";
-import { buildTools } from "./tools";
+import { buildTools, localTools, type ToolContext } from "./tools";
 import { visionModelId } from "./vision";
 import type { ImageContent } from "@earendil-works/pi-ai";
 
@@ -43,6 +43,7 @@ export interface SessionSnapshot {
   /** Number of streamed deltas received in the current run (diagnostics). */
   streamDeltas: number;
   modelId: string;
+  canDistillMemory: boolean;
   thinkingLevel: string;
   version: number;
 }
@@ -112,7 +113,7 @@ export class SessionRuntime {
     const settings = getSettings();
     const model = getModel(meta.model || settings.model);
     this.lastUser = userText([...messages].reverse().find((m) => m.role === "user"));
-    const tools = buildTools({
+    const toolContext: ToolContext = {
       paper: ref,
       currentAttachment: () => this.attachment(this.attachmentID),
       sessionId: meta.id,
@@ -127,14 +128,17 @@ export class SessionRuntime {
         });
         if (ev.type === "session-updated") void this.reloadMeta();
       },
-    });
+    };
     this.engineSession = new EngineSession({
       sessionId: meta.id,
       paper: ref,
       systemPrompt: () => buildSystemPrompt(ref),
       model,
       thinkingLevel: settings.thinkingLevel,
-      tools,
+      tools: {
+        pi: () => buildTools(toolContext, [localTools]),
+        cli: () => buildTools(toolContext),
+      },
       messages,
       onEvent: (event) => this.onEvent(event),
     });
@@ -247,6 +251,7 @@ export class SessionRuntime {
       runToolCount: this.runToolCount,
       streamDeltas: this.streamDeltas,
       modelId: snap.modelId,
+      canDistillMemory: canDistillMemory(snap.modelId),
       thinkingLevel: snap.thinkingLevel,
       version: this.version,
     };
@@ -265,6 +270,7 @@ export class SessionRuntime {
     this.memory.cancel();
     this.turnQuestion = "";
     this.flushOnEnd = false;
+    this.engineSession.refreshTools();
     this.promptChanged = true;
     if (!getSettings().autoConclusion) {
       clearTimeout(this.conclusionTimer);
@@ -386,6 +392,7 @@ export class SessionRuntime {
     }
     this.commit();
     this.scheduleEmit();
+    this.engineSession.refreshTools();
     await this.agent.continue().catch((err) => Zotero.logError(err));
   }
 

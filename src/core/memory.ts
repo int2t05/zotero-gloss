@@ -4,6 +4,11 @@ import type { PaperRef } from "./paper";
 const headings = ["## 研究结论与理解", "## 已核查的事实与疑点", "## 待跟进问题"] as const;
 const limit = 1500;
 
+export function canDistillMemory(model: string): boolean {
+  const cli = parseCliModelId(model);
+  return !cli || CLI_PROVIDERS[cli.provider].hasNativeNoToolsFlag;
+}
+
 function location(ref: PaperRef) {
   const { itemKey, libraryID } = ref;
   if (
@@ -138,8 +143,7 @@ export class MemoryDistiller {
 
   add(model: string, question: string, answer: string): void {
     if (!question.trim() || !answer.trim()) return;
-    const cli = parseCliModelId(model);
-    if (cli && !CLI_PROVIDERS[cli.provider].hasNativeNoToolsFlag) {
+    if (!canDistillMemory(model)) {
       Zotero.debug("[Gloss] 当前 CLI 不支持关闭工具，跳过记忆沉淀");
       return;
     }
