@@ -198,6 +198,7 @@ export async function withLiveRelay({ config, outDir }, stage, fn) {
   });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
+  let code = null;
   try {
     const result = await fn({
       baseUrl: "http://127.0.0.1:" + server.address().port + "/v1",
@@ -207,22 +208,22 @@ export async function withLiveRelay({ config, outDir }, stage, fn) {
     await Promise.all(active);
     if (failed) throw failed;
     if (!completed || completed !== count) throw failure("LIVE_INCOMPLETE");
-    record({ type: "acceptance", ok: true, requests: completed, elapsedMs: Date.now() - started });
+
     return result;
   } catch (error) {
-    const code = failed?.code ?? (/^LIVE_[A-Z_]+$/.test(error?.code) ? error.code : "LIVE_FAILED");
-    record({
-      type: "acceptance",
-      ok: false,
-      code,
-      requests: completed,
-      elapsedMs: Date.now() - started,
-    });
+    code = failed?.code ?? (/^LIVE_[A-Z_]+$/.test(error?.code) ? error.code : "LIVE_FAILED");
     throw failure(code);
   } finally {
     controller.abort();
     server.close();
     server.closeAllConnections();
     await Promise.all(active);
+    record({
+      type: "acceptance",
+      ok: code === null,
+      code,
+      requests: completed,
+      elapsedMs: Date.now() - started,
+    });
   }
 }

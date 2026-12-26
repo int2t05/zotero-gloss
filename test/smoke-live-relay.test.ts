@@ -110,3 +110,43 @@ test("转发未完成时验收必须失败且不能留下成功记录", async (t
   assert.equal(last.ok, false);
   assert.equal(last.code, "LIVE_INCOMPLETE");
 });
+
+test("宿主超时会先终止未完成的转发，最后一条是失败验收", async (t) => {
+  const outDir = mkdtempSync(join(tmpdir(), "relay-"));
+  t.after(() => rmSync(outDir, { recursive: true, force: true }));
+  const send = globalThis.fetch;
+  let notify!: () => void;
+  const ready = new Promise<void>((resolve) => {
+    notify = resolve;
+  });
+  t.mock.method(
+    globalThis,
+    "fetch",
+    (_: string, options: RequestInit) =>
+      new Promise((_, reject) => {
+        options.signal?.addEventListener("abort", () => reject(Error("stopped")), { once: true });
+        notify();
+      }),
+  );
+  await assert.rejects(
+    withLiveRelay({ config, outDir }, "agent", async ({ apiKey, baseUrl }) => {
+      void send(baseUrl + "/chat/completions", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + apiKey },
+        body: JSON.stringify({
+          model: "sample",
+          stream: true,
+          messages: [{ role: "user", content: "sample" }],
+        }),
+      }).catch(() => {});
+      await ready;
+      throw Object.assign(Error("timeout"), { code: "LIVE_HOST" });
+    }),
+    /LIVE_HOST/,
+  );
+  const last = JSON.parse(
+    readFileSync(join(outDir, "trace.jsonl"), "utf8").trim().split("\n").at(-1) ?? "{}",
+  );
+  assert.equal(last.type, "acceptance");
+  assert.equal(last.code, "LIVE_HOST");
+});
