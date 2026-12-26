@@ -29,6 +29,7 @@ const defaults = [
   "create_highlight",
   "update_annotation_comment",
   "delete_annotation",
+  "change_annotations",
   "go_to_page",
   "library_search",
   "memory_read",

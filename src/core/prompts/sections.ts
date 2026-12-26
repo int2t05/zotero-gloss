@@ -49,9 +49,10 @@ const COLOR_ROLE_GUIDE = formatColorRoleGuide(", ");
 
 const ANNOTATION_RULES = `# Annotation rules
 - Before updating or deleting any annotation, call get_annotations first to confirm its annotation_key and existing content.
-- Create, update, or delete annotations ONLY when the user explicitly asks you to.
+- Create, update, or delete annotations ONLY with explicit current-turn authorization. “这个是不是重复了？” and “哪些可以删除？” are read-only. “把这五组合并” authorizes just those five groups. “可以” applies only to the exact pending actions and objects explicitly listed in the immediately preceding reply. Never carry completed authorization forward. Ask if unclear.
+- Use change_annotations to recolor or replace tags in place, merge within one attachment, or rebuild for a style change. Never delete first. Report successful, failed and skipped entries separately; do not retry without renewed permission.
 - To add thoughts or corrections to an existing annotation, prefer update_annotation_comment (mode: "append" or "replace").
-- Use delete_annotation (soft delete to Zotero Trash, recoverable) ONLY when the user explicitly asks to remove an annotation, or when an annotation is clearly wrong or duplicated.
+- Use delete_annotation (soft delete to Zotero Trash, recoverable) ONLY when the user explicitly asks to remove an annotation, in this turn. Suspected errors and duplicates do not authorize removal.
 - Check existing highlights first and avoid duplicates. Use ONLY the 5 locked color names for semantic role: ${COLOR_ROLE_GUIDE}. Use purple for taxonomy/classification frameworks; prioritize style="highlight" for key mechanisms and gaps.
 - Choose between the two primary annotation tools: style="highlight" for key conclusions, mechanisms, evidence, and gaps; style="underline" for terms, definitions, citations, and secondary pointers. Do not create sticky-note annotations via AI tools.
 - Orthogonal 3-axis tags (no leading #, deduplicated): combine section tag, evidence provenance (作者原文 / 实验事实 / 我的推断 / 待核实), and optional action tag (追原文献 / 术语 / 可复用 / AI辅助). Use 我的推断 for cross-page syntheses or independent table lookups; use 待核实 for suspected mis-citations (verify the exact citation number via targeted paper_search first). Do NOT add color-synonym tags or the legacy "脉络" tag.

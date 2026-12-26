@@ -13,11 +13,11 @@
 
 ## 暴露工具集
 
-工具由 `src/core/integrations/index.ts#buildTools` 统一注册并校验重名，默认内置 18 个工具，按需启用 3 个本机工具，共 21 个：
+工具由 `src/core/integrations/index.ts#buildTools` 统一注册并校验重名，默认内置 19 个工具，按需启用 3 个本机工具，共 22 个：
 
 - **`paper`（3）**：`paper_overview`、`paper_read`、`paper_search`
 - **`vision`（1）**：`view_page_image`
-- **`annotation`（5）**：`get_annotations`、`search_annotations`、`create_highlight`、`update_annotation_comment`、`delete_annotation`
+- **`annotation`（6）**：`get_annotations`、`search_annotations`、`create_highlight`、`update_annotation_comment`、`delete_annotation`、`change_annotations`
 - **`navigation`（1）**：`go_to_page`
 - **`library`（1）**：`library_search`
 - **`memory`（2）**：`memory_read`、`memory_write`

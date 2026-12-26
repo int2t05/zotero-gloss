@@ -84,6 +84,9 @@ describe("prompts layered assembly", () => {
 
     // 批注补评 vs 软删除关键规则 + 5 色锁死 / 三轴正交标签 / 密度红线
     assert.match(prompt, /call get_annotations first/);
+    assert.match(prompt, /这个是不是重复了/);
+    assert.match(prompt, /change_annotations/);
+    assert.doesNotMatch(prompt, /or when an annotation is clearly wrong/);
     assert.match(prompt, /prefer update_annotation_comment/);
     assert.match(prompt, /delete_annotation \(soft delete to Zotero Trash, recoverable\)/);
     assert.match(prompt, /≤ 80 characters/);

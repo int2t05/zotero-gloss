@@ -402,13 +402,12 @@ export async function saveImageAnnotation(
 }
 
 export async function updateAnnotationComment(
-  libraryID: number,
+  target: ZoteroItem,
   key: string,
   comment: string,
   mode: "replace" | "append",
 ): Promise<void> {
-  const ann = resolveAnnotation(key, libraryID);
-  if (!ann) throw new Error(`找不到批注 ${key}`);
+  const ann = editable(target, key);
   const formatted = markdownToComment(comment);
   const next =
     mode === "append" && ann.annotationComment
@@ -423,25 +422,22 @@ export async function updateAnnotationComment(
       `Combined comment would exceed ${COMMENT_LIMIT} characters (${visibleLen}). Use mode="replace" with a concise merged comment.`,
     );
   }
-  ann.annotationComment = next;
-  await ann.saveTx();
+  await saveChanges(ann, { comment: next });
 }
 
 /** 软删除批注（移入 Zotero 回收站，可恢复），并返回已删除批注摘要及同页剩余重叠批注。 */
 export async function deleteAnnotation(
-  libraryID: number,
+  target: ZoteroItem,
   key: string,
 ): Promise<DeletedAnnotationSummary> {
-  const ann = resolveAnnotation(key, libraryID);
-  if (!ann) throw new Error(`找不到批注 ${key}`);
+  const ann = editable(target, key);
   const pos = parsePositionRects(ann.annotationPosition);
   const pageLabel = ann.annotationPageLabel || (pos ? String(pos.pageIndex + 1) : "");
   const text = summarizeText(ann.annotationText);
   const overlaps = pos
     ? findOverlappingAnnotations(pos, ann.parentItem?.getAnnotations?.() || [], key)
     : [];
-  ann.deleted = true;
-  await ann.saveTx();
+  await softDelete(ann);
   return { key, pageLabel, text, overlaps };
 }
 
@@ -573,4 +569,172 @@ export async function softDeletePaperAnnotations(
     );
   }
   return { cancelled: false, deleted, failed };
+}
+
+function editable(target: ZoteroItem, key: string): ZoteroItem {
+  const ann = Zotero.Items.getByLibraryAndKey(target.libraryID, key);
+  if (
+    !ann ||
+    ann.key !== key ||
+    target.deleted ||
+    ann.libraryID !== target.libraryID ||
+    !ann.parentItem ||
+    ann.parentItem.deleted ||
+    ann.parentItem.parentItem?.deleted
+  )
+    throw Error("批注已变化，请刷新");
+  assertEditablePaperAnnotation(ann, target, "修改");
+  return ann;
+}
+
+export type AnnotationChange =
+  | { action: "update"; key: string; color?: string; tags?: string[] }
+  | { action: "merge"; key: string; into: string }
+  | { action: "rebuild"; key: string; style: "highlight" | "underline" };
+
+async function saveChanges(
+  ann: ZoteroItem,
+  patch: { color?: string; tags?: ZoteroTag[]; comment?: string },
+): Promise<void> {
+  const color = ann.annotationColor || "",
+    comment = ann.annotationComment || "",
+    tags = ann.getTags();
+  try {
+    if (patch.color !== undefined) ann.annotationColor = patch.color;
+    if (patch.comment !== undefined) ann.annotationComment = patch.comment;
+    if (patch.tags) ann.setTags(patch.tags);
+    if ((await ann.saveTx()) === false) throw Error("未保存批注");
+  } catch (error) {
+    if (patch.color !== undefined) ann.annotationColor = color;
+    if (patch.comment !== undefined) ann.annotationComment = comment;
+    if (patch.tags) ann.setTags(tags);
+    throw error;
+  }
+}
+
+export async function changeAnnotation(
+  target: ZoteroItem,
+  change: AnnotationChange,
+): Promise<string> {
+  const source = editable(target, change.key);
+  if (change.action === "update") {
+    const { color, tags } = change;
+    if (!color && !tags) throw Error("缺少颜色或标签");
+    if (
+      color &&
+      !/^#[a-f0-9]{6}$/i.test(color) &&
+      !Object.hasOwn(readingColors(getSettings().readingColors), color)
+    )
+      throw Error("无效颜色");
+    await saveChanges(source, {
+      ...(color ? { color: resolveColor(color) } : {}),
+      ...(tags
+        ? { tags: [...new Set(tags.map(normalizeTag).filter(Boolean))].map((tag) => ({ tag })) }
+        : {}),
+    });
+    return source.key;
+  }
+  if (source.annotationType !== "highlight" && source.annotationType !== "underline")
+    throw Error("仅支持合并或重建文字标记");
+  const parent = source.parentItem;
+  if (!parent?.isPDFAttachment() || !source.annotationText) throw Error("缺少 PDF 原文");
+  const before = snapshot(source);
+  const tags = source.getTags();
+  const attribution = [source.key, source.annotationPageLabel, source.annotationAuthorName]
+    .filter(Boolean)
+    .join(" · ");
+  let destination: string;
+  if (change.action === "merge") {
+    const into = editable(target, change.into);
+    if (into.key === source.key || into.parentID !== source.parentID)
+      throw Error("须选择同一附件内的另一条批注");
+    const existing = into.annotationComment || "";
+    const parts = [attribution, source.annotationText, source.annotationComment].filter(
+      (part): part is string =>
+        !!part &&
+        part !== into.annotationText &&
+        !`\n\n${existing}\n\n`.includes(`\n\n${part}\n\n`),
+    );
+    const comment = [existing, ...parts].filter(Boolean).join("\n\n");
+    const current = into.getTags();
+    const missing = tags.filter((t) => !current.some((x) => x.tag === t.tag));
+    if (comment !== existing || missing.length) {
+      if (comment.length > COMMENT_LIMIT) throw Error("合并后评论过长，保留来源，请人工整理");
+      await saveChanges(into, { comment, tags: [...current, ...missing] });
+    }
+    const saved = editable(target, into.key);
+    if (
+      saved.parentID !== source.parentID ||
+      (saved.annotationComment || "") !== comment ||
+      [...current, ...missing].some((t) => !saved.getTags().some((x) => x.tag === t.tag))
+    )
+      throw Error(`目标 ${into.key} 校验失败，保留来源`);
+    destination = into.key;
+  } else if (change.action === "rebuild") {
+    if (
+      change.style === source.annotationType ||
+      !source.annotationPosition ||
+      !source.annotationSortIndex
+    )
+      throw Error("无需重建或缺少定位");
+    const key = Zotero.DataObjectUtilities.generateKey();
+    if (Zotero.Items.getByLibraryAndKey(source.libraryID, key)) throw Error("新 key 冲突");
+    const comment = [source.annotationComment, attribution].filter(Boolean).join("\n\n");
+    await Zotero.Annotations.saveFromJSON(parent, {
+      key,
+      type: change.style,
+      text: source.annotationText,
+      comment,
+      color: resolveColor(source.annotationColor),
+      pageLabel: source.annotationPageLabel || "",
+      sortIndex: source.annotationSortIndex,
+      position: JSON.parse(source.annotationPosition),
+      tags: tags.map(({ tag }) => ({ name: tag })),
+    });
+    const created = editable(target, key);
+    if (
+      created.parentID !== source.parentID ||
+      created.annotationType !== change.style ||
+      created.annotationSortIndex !== source.annotationSortIndex ||
+      !created.annotationPosition ||
+      JSON.stringify(JSON.parse(created.annotationPosition)) !==
+        JSON.stringify(JSON.parse(source.annotationPosition)) ||
+      created.annotationText !== source.annotationText ||
+      created.annotationComment !== comment ||
+      tags.some((t) => !created.getTags().some((x) => x.tag === t.tag))
+    )
+      throw Error(`新批注 ${key} 校验失败，保留来源`);
+    destination = key;
+  } else throw Error("不支持的操作");
+  try {
+    const latest = editable(target, source.key);
+    if (snapshot(latest) !== before) throw Error("来源已变化");
+    await softDelete(latest);
+  } catch (error) {
+    throw Error(`目标 ${destination} 已保存，来源未能移入回收站：${error}`);
+  }
+  return destination;
+}
+
+function snapshot(ann: ZoteroItem): string {
+  return JSON.stringify([
+    ann.parentID,
+    ann.annotationAuthorName,
+    ann.annotationType,
+    ann.annotationText,
+    ann.annotationComment,
+    ann.annotationPosition,
+    ann.annotationColor,
+    ann.getTags(),
+  ]);
+}
+
+async function softDelete(ann: ZoteroItem): Promise<void> {
+  ann.deleted = true;
+  try {
+    if ((await ann.saveTx()) === false) throw Error("未保存删除状态");
+  } catch (error) {
+    ann.deleted = false;
+    throw error;
+  }
 }

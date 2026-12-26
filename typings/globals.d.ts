@@ -60,6 +60,7 @@ interface ZoteroItem {
   getFilePathAsync(): Promise<string | false | null>;
   getNote?(): string;
   getTags(): ZoteroTag[];
+  setTags(tags: ZoteroTag[]): void;
   saveTx(): Promise<unknown>;
 }
 
