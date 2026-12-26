@@ -12,6 +12,7 @@ import {
   type Status,
 } from "./settings/controls";
 import { LEVEL_LABELS, LEVEL_ORDER } from "./thinking-levels";
+import { MinerSection } from "./settings/MinerSection";
 import { ReadingSection, type ReadingSectionProps } from "./settings/ReadingSection";
 import { SOURCES, sourceOf, type SourceDef, type SourceId } from "./settings/sources";
 import { WorkspaceSection } from "./settings/WorkspaceSection";
@@ -873,6 +874,7 @@ function App() {
         </button>
       </section>
 
+      <MinerSection api={api} query={query} group={group} settings={s} set={set} />
       <ReadingSection
         query={query}
         group={group}

@@ -24,6 +24,11 @@ export function detectHeadings(pages: string[]): Heading[] {
       const line = raw.trim();
       const start = offset + raw.indexOf(line);
       offset += raw.length + 1;
+      const markdown = /^#{1,6}\s+(.{1,160})$/.exec(line);
+      if (markdown?.[1]) {
+        out.push({ title: markdown[1], page, offset: start });
+        continue;
+      }
       if (line.length < 3 || line.length > 100) continue;
       if (/[.:;,]$/.test(line) && !/^\d/.test(line)) continue;
       const words = line.split(/\s+/).length;

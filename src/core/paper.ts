@@ -2,6 +2,7 @@
  * Access to papers in the Zotero library: identity, metadata, page-aware full
  * text (cached), and annotations.
  */
+import { cachedPdf } from "./mineru";
 import { detectHeadings, type Heading } from "./text";
 
 export interface PaperRef {
@@ -14,7 +15,7 @@ export interface PaperText {
   pages: string[];
   headings: Heading[];
   totalPages: number;
-  source: "pdf" | "fulltext" | "none";
+  source: "mineru" | "pdf" | "fulltext" | "none";
 }
 
 export function paperKey(ref: PaperRef): string {
@@ -132,6 +133,11 @@ const CACHE_MAX = 12;
 export async function getPaperText(item: any): Promise<PaperText> {
   const att = await getMainAttachment(item);
   if (!att) return { pages: [], headings: [], totalPages: 0, source: "none" };
+  if (att.isPDFAttachment?.()) {
+    const pages = await cachedPdf(att);
+    if (pages)
+      return { pages, totalPages: pages.length, source: "mineru", headings: detectHeadings(pages) };
+  }
   const cached = textCache.get(att.id);
   if (cached) {
     cached.at = Date.now();

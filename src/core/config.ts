@@ -9,6 +9,10 @@ import { AI_ASSIST_TAG } from "../shared/reading-colors";
 const PREFIX = "extensions.gloss.";
 
 export interface Settings {
+  minerEnabled: boolean;
+  minerAuto: boolean;
+  minerBaseUrl: string;
+  minerKey: string;
   apiKey: string;
   baseUrl: string;
   model: string;
@@ -64,11 +68,17 @@ export interface Settings {
   cliIsolateConfig: boolean;
   /** Antigravity execution mode ("auto" lets it call tools without prompts; "" = CLI default). */
   cliAgyMode: string;
+  localToolRoots: string;
+  localToolsEnabled: boolean;
   /** Workspace root for CLI agents ("" = <Zotero data dir>/gloss). */
   cliWorkspaceRoot: string;
 }
 
 const DEFAULTS: Omit<Settings, "quickActions"> = {
+  minerEnabled: false,
+  minerAuto: false,
+  minerBaseUrl: "",
+  minerKey: "",
   apiKey: "",
   baseUrl: "https://api.deepseek.com",
   model: "deepseek-flash",
@@ -113,6 +123,8 @@ const DEFAULTS: Omit<Settings, "quickActions"> = {
   cliAgyCatalog: "",
   cliIsolateConfig: true,
   cliAgyMode: "auto",
+  localToolRoots: "",
+  localToolsEnabled: false,
   cliWorkspaceRoot: "",
 };
 

@@ -143,6 +143,8 @@ export interface GlossApi {
   };
   getWebMcpDraft(): WebMcpConfig;
   applyWebMcpDraft(draft: WebMcpConfig): void;
+  minerCacheBytes(): Promise<number>;
+  clearParsedPdfs(): Promise<void>;
   getSettings(): Settings;
   saveSettings(patch: Partial<Settings>): void;
   listModels(override?: Partial<Settings>): ModelInfo[];

@@ -284,6 +284,18 @@ export async function kvSet(key: string, value: string): Promise<void> {
   ]);
 }
 
+export async function minerCacheBytes(): Promise<number> {
+  return Number(
+    await requireDb().valueQueryAsync(
+      "SELECT COALESCE(SUM(length(CAST(value AS BLOB))),0) FROM kv WHERE key GLOB 'mineru:*'",
+    ),
+  );
+}
+
+export async function clearMinerCache(): Promise<void> {
+  await requireDb().queryAsync("DELETE FROM kv WHERE key GLOB 'mineru:*'");
+}
+
 export async function kvDelete(key: string): Promise<void> {
   await requireDb().queryAsync(`DELETE FROM kv WHERE key = ?`, [key]);
 }
