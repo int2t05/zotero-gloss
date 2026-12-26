@@ -2,6 +2,8 @@
 
 Gloss replaces its legacy 8-color annotation palette, redundant color-synonym tags, and `脉络` tag with a locked 5-color semantic palette (`yellow` key takeaway, `blue` background/definition/boundary, `purple` mechanism/method/trunk, `green` evidence/result/data, `red` gap/limitation/critique) and three-axis **Orthogonal Tags** (section, evidence provenance, optional action). AI and Outline annotation writes are narrowed to **Highlight** and **Underline** (sharing 2D `rects` coordinates), and **Outline** stays on `version: 1` as an in-place clean refactor grounded in structured reading methodology (5C, Fernandez, Pautasso, 6-question critique, `sectionRef`, `surveyAudit`/`readingList`, `readingCheck`, and 6-type relations replacing `contrasts`).
 
+> Superseded in part by [ADR-0012](./0012-module-boundaries-and-read-only-outline.md): `surveyAudit`/`readingList`/`readingCheck` cards and Outline-to-annotation import are retired so Outline remains read-only. The 5-color palette, Orthogonal Tags, Highlight/Underline boundary, and 6-type relations remain in force.
+
 ## Considered Options
 
 - **Keep 8-color compatibility and dual `v1`/`v2` Outline parsing**: rejected because agile clean refactoring removes dead mappings and dual-version drift; existing user highlights remain untouched in Zotero's database, and `yellow`/`green` semantic roles are explicitly swapped to match the locked methodology without silent batch rewriting.

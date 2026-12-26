@@ -9,7 +9,7 @@ Gloss（笺注）是一款独立演进的 Zotero 论文精读辅助插件，围�
 _Avoid_: CoRead AI, 伴读, Zotero Pi
 
 **Outline**:
-围绕论文结构与科研阅读方法论生成的注意力引导脉络，用于定位核心论点并跳转至对应页面；综述区分 5 分钟骨架与 `Survey Audit`（检索口径与偏倚核查）/ `Reading List`（必追原论文清单），研究论文附带 `Reading Check`（5C 与六问核查）。
+围绕论文结构生成的只读注意力引导脉络，固定嵌入 Zotero 原生左侧栏，用于定位核心论点、显示原文重点下划线并跳转至对应页面（含 Zotero 原生阅读模式）；不写入 Zotero 批注，不包含核查卡。
 _Avoid_: 文章导航, 思维导图
 
 **Selection Query**:

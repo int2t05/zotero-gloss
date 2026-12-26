@@ -89,3 +89,5 @@ npm run build:public # 公开分发包（不包含 .env API Key）
 - [0008 — Isolated Profile + Linux `Xvfb` GUI smoke testing](./adr/0008-isolated-xvfb-gui-smoke-testing.md)
 - [0009 — Pluggable enhancements and scoped fs](./adr/0009-pluggable-enhancements-and-scoped-fs.md)
 - [0010 — Five-color orthogonal tags and methodology-driven Outline](./adr/0010-five-color-orthogonal-tags-and-methodology-outline.md)
+- [0011 — Per-paper Markdown Memory and Toolsets](./adr/0011-per-paper-md-memory-and-toolsets.md)
+- [0012 — Module boundaries, read-only Outline, and retired layers](./adr/0012-module-boundaries-and-read-only-outline.md)（目标分层与重构基准；上方第 1–3 节仍描述当前代码布局，随重构 PR 迁移后同步更新）
