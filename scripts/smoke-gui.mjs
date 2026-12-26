@@ -1091,6 +1091,49 @@ async function main() {
       }
     });
 
+    await runScenario("06-mineru", "MinerU 隐私提示与默认关闭", async () => {
+      await zoteroEval(port, "addon.openSettings();");
+      try {
+        await waitFor(
+          () =>
+            zoteroEval(
+              port,
+              `
+            const w = Services.wm.getMostRecentWindow("gloss:settings");
+            const section = w?.document.querySelector("[data-mineru]");
+            if (!section) return false;
+            if (!section.getBoundingClientRect().width) {
+              Array.from(w.document.querySelectorAll("nav button")).find(el => el.textContent === "阅读")?.click();
+              return false;
+            }
+            const checks = section.querySelectorAll('input[type="checkbox"]');
+            if (checks.length !== 2 || Array.from(checks).some(el => el.checked)
+              || !section.querySelector('input[type="password"]')
+              || !section.textContent.includes("上传完整 PDF")
+              || !section.textContent.includes("清理解析缓存"))
+              throw new Error("MinerU 隐私或默认配置异常");
+            if (section.querySelector("[aria-live]")?.textContent !== "0 B") return false;
+            section.scrollIntoView({block: "center", behavior: "instant"});
+            return true;
+          `,
+            ),
+          { timeoutMs: 15000, intervalMs: 300, label: "MinerU 配置与缓存统计" },
+        );
+        await sleep(250);
+        const file = "06-mineru.png";
+        const stats = captureWindow({
+          captureScript,
+          display: xvfb?.display,
+          pid: child.pid,
+          outPath: path.join(outDir, file),
+          titleContains: "Gloss 设置",
+        });
+        return { detail: "默认关闭，无上传，缓存为空", screenshot: file, imageStats: stats };
+      } finally {
+        await zoteroEval(port, `Services.wm.getMostRecentWindow("gloss:settings")?.close();`);
+      }
+    });
+
     // 7. 聊天面板「结论」抽屉长文本独立滚动与展开/还原
     await runScenario("07-reading-conclusion", "结论抽屉滚动与展开/还原", async () => {
       if (!createdItem) throw new Error("前置样例 PDF 未创建");

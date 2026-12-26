@@ -38,6 +38,8 @@ describe("config.ts 默认值与无效值回退契约", () => {
     try {
       const cfg = await bundleConfigModule("src/core/config.ts", new Map());
       let s = cfg.getSettings();
+      assert.equal(s.minerEnabled, false);
+      assert.equal(s.minerAuto, false);
       assert.equal(s.apiKey, "");
       assert.equal(s.baseUrl, "https://api.deepseek.com");
       assert.equal(s.maxReadChars, 8000);
@@ -315,6 +317,7 @@ function createSettingsAppHarness(initial: Record<string, any>) {
       "./settings/ReadingSection",
       `export const ReadingSection = (props) => { globalThis.__glossSettingsHarness.setReadingProps(props); return null; };`,
     ],
+    ["./settings/MinerSection", "export const MinerSection = () => null;"],
     ["./settings/WorkspaceSection", `export const WorkspaceSection = () => null;`],
   ]);
 
