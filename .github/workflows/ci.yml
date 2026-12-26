@@ -38,5 +38,8 @@ jobs:
       - name: Unit tests
         run: npm run test:coverage
 
+      - name: Linux sandbox tests
+        run: npm run test:linux
+
       - name: Build XPI
         run: npm run build

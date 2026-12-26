@@ -1,6 +1,6 @@
 # CODING_STANDARDS.md
 
-供 `code-review` 的 Standards 轴读取。机械规则（旧命名空间/品牌色与已退役标识禁词、`docs/` 过程性文档拦截、Markdown 相对死链校验、ADR-0012 AST 架构边界与文件级零环校验、ADR-0005 `.saveTx(` / `.erase(` 单点写口校验（仅限 `src/core/annotation/annotate.ts`）、`src/` / `test/` / `typings/` 显式 `any` 零上限 AST 校验、`src/web/` + `src/core/outline/` + `src/core/selection/` 禁 `alert()`、`chat.tsx`/`quick.tsx` 禁原生 `<select>`/`<details>`）由 [scripts/check-standards.mjs](./scripts/check-standards.mjs)（`npm run check`，`SCAN_DIRS` 含 `typings/`）强制校验；代码格式与静态规则（含 `noExplicitAny: "error"`、LF 换行并纳入 `typings/`）由 `.gitattributes` 与 Biome 基线校验（`npm run lint` / `npm run format:check`）。
+供 `code-review` 的 Standards 轴读取。机械规则（旧命名空间/品牌色与已退役标识禁词、`docs/` 过程性文档拦截、Markdown 相对死链校验、ADR-0012 AST 架构边界与文件级零环校验、ADR-0005 `.saveTx(` / `.erase(` 单点写口校验（仅限 `src/core/annotation/annotate.ts`）、`test/` 禁 `skip` / `todo`（平台专属测试移至 `test/linux/` 并由 `npm run test:linux` 运行）、`src/` / `test/` / `typings/` 显式 `any` 零上限 AST 校验、`src/web/` + `src/core/outline/` + `src/core/selection/` 禁 `alert()`、`chat.tsx`/`quick.tsx` 禁原生 `<select>`/`<details>`）由 [scripts/check-standards.mjs](./scripts/check-standards.mjs)（`npm run check`，`SCAN_DIRS` 含 `typings/`）强制校验；代码格式与静态规则（含 `noExplicitAny: "error"`、LF 换行并纳入 `typings/`）由 `.gitattributes` 与 Biome 基线校验（`npm run lint` / `npm run format:check`）。
 
 ## 1. 架构与宿主约束
 

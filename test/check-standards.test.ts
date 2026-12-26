@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import {
   checkAnnotationMutations,
   checkBoundaries,
+  checkNoTestSkips,
   checkUiPrimitives,
 } from "../scripts/check-standards.mjs";
 
@@ -211,5 +212,57 @@ describe("checkBoundaries (AST)", () => {
     assert.equal(errors.length, 1);
     assert.match(errors[0] ?? "", /\[cycle\]/);
     assert.match(errors[0] ?? "", /src\/core\/a\.ts -> src\/core\/b\.ts -> src\/core\/c\.ts/);
+  });
+});
+
+describe("checkNoTestSkips (AST)", () => {
+  it("allows normal tests, CLI flags, and non-test skip properties", () => {
+    const code = [
+      'it("runs", () => {',
+      '  assert.ok(args.includes("--dangerously-skip-permissions"));',
+      "  const defaults = { skipBuild: false };",
+      "  assert.equal(defaults.skipBuild, false);",
+      "});",
+      'test("obj", { timeout: 1000 }, () => {});',
+    ].join("\n");
+    assert.deepEqual(checkNoTestSkips("test/sample.test.ts", code), []);
+  });
+
+  it("rejects .skip/.todo calls, chain wrappers, and skip/todo options including computed keys", () => {
+    const code = [
+      'it.skip("a", () => {});',
+      'test["todo"]("b", () => {});',
+      'describe?.skip("c", () => {});',
+      't.skip("d");',
+      'it("e", { skip: true }, () => {});',
+      'test.only("f", { todo: "later" }, () => {});',
+      "const skip = true;",
+      'test("g", { skip }, () => {});',
+      'it.only("h", { ["skip"]: true }, () => {});',
+      'test("i", { [`todo`]: true }, () => {});',
+      'test.skip.call(null, "j", () => {});',
+      'it.skip.apply(null, ["k", () => {}]);',
+      'it.skip.bind(null, "l")();',
+      'describe.skip.only("m", () => {});',
+      'test("n", ({ skip: true }), () => {});',
+      'test("o", { skip: true } as const, () => {});',
+    ].join("\n");
+    const errors = checkNoTestSkips("test/sample.test.ts", code);
+    assert.equal(errors.length, 15);
+    assert.match(errors[0] ?? "", /:1 /);
+    assert.match(errors[1] ?? "", /:2 /);
+    assert.match(errors[2] ?? "", /:3 /);
+    assert.match(errors[3] ?? "", /:4 /);
+    assert.match(errors[4] ?? "", /:5 /);
+    assert.match(errors[5] ?? "", /:6 /);
+    assert.match(errors[6] ?? "", /:8 /);
+    assert.match(errors[7] ?? "", /:9 /);
+    assert.match(errors[8] ?? "", /:10 /);
+    assert.match(errors[9] ?? "", /:11 /);
+    assert.match(errors[10] ?? "", /:12 /);
+    assert.match(errors[11] ?? "", /:13 /);
+    assert.match(errors[12] ?? "", /:14 /);
+    assert.match(errors[13] ?? "", /:15 /);
+    assert.match(errors[14] ?? "", /:16 /);
   });
 });
