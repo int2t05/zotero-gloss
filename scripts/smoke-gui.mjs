@@ -1483,7 +1483,9 @@ async function main() {
                 port,
                 session +
                   `
-            if(rt.snapshot().modelId!==${JSON.stringify(model)})return false;
+            const target = ${JSON.stringify(model)};
+            const selected = doc?.querySelector('[aria-label="选择模型"] .dd-value')?.textContent.trim();
+            if (rt.snapshot().modelId !== target || selected !== target) return false;
             if(button?.getAttribute("aria-expanded")!=="true"){button?.click();return false;}
             const entry=[...doc.querySelectorAll('[role="menuitem"]')].find(el=>el.textContent.trim()==="仅支持手动读写记忆无法自动注入或沉淀");
             return !!entry?.disabled && entry.getBoundingClientRect().width>0 && entry.scrollWidth<=entry.clientWidth;
