@@ -3,16 +3,18 @@ import { describe, it } from "node:test";
 import type { Tool, ToolContext } from "../src/core/integrations/common.ts";
 import { bundleAndImport } from "./helpers/stub-bundle.ts";
 
+const access = { writeTools: "", turbo: false };
+Object.assign(globalThis, { access });
 const { buildTools }: typeof import("../src/core/integrations/index.ts") = await bundleAndImport(
   "src/core/integrations/index.ts",
   new Map([
     [
       "../platform/config",
-      "export const getWebMcpConfig=()=>({}); export const getSettings = () => ({ searchEngine: 'bing' });",
+      "export const getWebMcpConfig=()=>({}); export const getSettings = () => ({ searchEngine: 'bing', ...globalThis.access });",
     ],
     [
       "../../platform/config",
-      "export const getWebMcpConfig=()=>({}); export const getSettings = () => ({ searchEngine: 'bing' });",
+      "export const getWebMcpConfig=()=>({}); export const getSettings = () => ({ searchEngine: 'bing', ...globalThis.access });",
     ],
     ["../runtime/llm", "module.exports = {};"],
     ["@earendil-works/pi-ai", "export const Type = new Proxy({}, { get: () => () => ({}) });"],
@@ -74,7 +76,7 @@ describe("buildTools", () => {
     );
   });
 
-  it("按注册顺序追加可执行的增强工具", async () => {
+  it("按注册顺序追加增强工具，未知工具禁止执行", async () => {
     const tools = buildTools(context("A"), [sessionToolset("first"), sessionToolset("second")]);
     assert.deepEqual(
       tools.map((tool) => tool.name),
@@ -82,13 +84,51 @@ describe("buildTools", () => {
     );
     const second = tools.find((tool) => tool.name === "second");
     assert.ok(second);
-    assert.deepEqual((await second.execute("call", {})).content, [{ type: "text", text: "A" }]);
+    await assert.rejects(second.execute("call", {}), /未授权/);
+  });
+
+  it("已有工具每次执行检查写权限，Turbo 不覆盖未知工具，关闭后恢复勾选", async () => {
+    const tools = buildTools(context("A"), ["read", "edit", "bash", "unknown"].map(sessionToolset));
+    const run = (name: string) => {
+      const tool = tools.find((t) => t.name === name);
+      assert.ok(tool);
+      return tool.execute("id", {});
+    };
+    const allowed = async (name: string) =>
+      assert.deepEqual((await run(name)).content, [{ type: "text", text: "A" }]);
+    try {
+      await allowed("read");
+      for (const name of [
+        "edit",
+        "bash",
+        "memory_write",
+        "create_highlight",
+        "delete_annotation",
+        "update_annotation_comment",
+      ])
+        await assert.rejects(run(name), /未授权/);
+      access.writeTools = "edit,unknown";
+      await allowed("edit");
+      await assert.rejects(run("bash"), /未授权/);
+      access.turbo = true;
+      await allowed("bash");
+      await assert.rejects(run("unknown"), /未授权/);
+      await assert.rejects(run("memory_write"), /需用户明确/);
+      access.turbo = false;
+      await allowed("edit");
+      await assert.rejects(run("bash"), /未授权/);
+      access.writeTools = "";
+      await assert.rejects(run("edit"), /未授权/);
+    } finally {
+      access.turbo = false;
+      access.writeTools = "";
+    }
   });
 
   it("同一工厂绑定各自会话，未注册的会话不继承增强工具", async () => {
-    const extra = sessionToolset("session_id");
-    const a = buildTools(context("A"), [extra]).find((tool) => tool.name === "session_id");
-    const b = buildTools(context("B"), [extra]).find((tool) => tool.name === "session_id");
+    const extra = sessionToolset("read");
+    const a = buildTools(context("A"), [extra]).find((tool) => tool.name === "read");
+    const b = buildTools(context("B"), [extra]).find((tool) => tool.name === "read");
     const plain = buildTools(context("C"));
     assert.ok(a && b);
     assert.deepEqual((await b.execute("b", {})).content, [{ type: "text", text: "B" }]);
