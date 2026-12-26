@@ -29,6 +29,7 @@ export interface ReviewEnvConfig {
   model: string;
   maxDiffChars: number;
   timeoutMs: number;
+  reasoningEffort: string | undefined;
 }
 
 export function redactSecrets(text: unknown, apiKey: string | undefined): string;
@@ -52,6 +53,7 @@ export function callLlmReview(opts: {
   messages: ReviewMessage[];
   timeoutMs?: number | undefined;
   maxTokens?: number | undefined;
+  reasoningEffort?: string | undefined;
   fetchImpl?: typeof fetch | undefined;
 }): Promise<ReviewResult>;
 export function formatReviewComment(opts: { result: ReviewResult; headSha: string }): string;

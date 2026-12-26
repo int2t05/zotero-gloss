@@ -330,7 +330,7 @@ describe("formatReviewComment", () => {
 });
 
 describe("callLlmReview", () => {
-  it("sends chat/completions request with max_tokens 8192 and returns parsed pass result", async () => {
+  it("sends chat/completions request with max_tokens 32768 and reasoningEffort and returns parsed pass result", async () => {
     let capturedUrl = "";
     let capturedInit: RequestInit | undefined;
 
@@ -354,6 +354,7 @@ describe("callLlmReview", () => {
       baseUrl: `${FAKE_ENV.LLM_REVIEW_BASE_URL}/`,
       model: FAKE_ENV.LLM_REVIEW_MODEL,
       messages: [{ role: "user", content: "review" }],
+      reasoningEffort: "low",
       fetchImpl: mockFetch,
     });
 
@@ -362,7 +363,8 @@ describe("callLlmReview", () => {
     assert.equal(capturedInit?.redirect, "error");
     const body = JSON.parse(String(capturedInit?.body)) as Record<string, unknown>;
     assert.equal(body["max_tokens"], DEFAULT_MAX_TOKENS);
-    assert.equal(body["max_tokens"], 8192);
+    assert.equal(body["max_tokens"], 32768);
+    assert.equal(body["reasoning_effort"], "low");
     assert.equal(body["temperature"], 0);
     assert.equal(body["model"], FAKE_ENV.LLM_REVIEW_MODEL);
     assert.equal("response_format" in body, false);

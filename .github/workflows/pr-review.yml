@@ -36,6 +36,7 @@ jobs:
           LLM_REVIEW_API_KEY: ${{ secrets.LLM_REVIEW_API_KEY }}
           LLM_REVIEW_BASE_URL: ${{ secrets.LLM_REVIEW_BASE_URL }}
           LLM_REVIEW_MODEL: ${{ secrets.LLM_REVIEW_MODEL }}
+          LLM_REVIEW_REASONING_EFFORT: low
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
