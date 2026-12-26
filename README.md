@@ -93,3 +93,5 @@ test/                  node --test 单元测试
 ## 开源与致谢
 
 本项目遵循 MIT 许可证；[LICENSE](./LICENSE) 声明版权（`int2t05`）。
+
+[![OctoCounts](https://api.octocounts.com/badge/int2t05/zotero-gloss/branch/main)](https://octocounts.com/github/int2t05/zotero-gloss/tree/main)
