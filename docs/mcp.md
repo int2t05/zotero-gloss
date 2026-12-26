@@ -10,5 +10,5 @@
 ## 安全与设计边界
 
 - 对话栏不暴露手动「复制只读 MCP / 断开 MCP」按钮或地址文案，保持界面简洁。
-- `src/core/mcp/bridge.ts` 对 `agyBridgeToken` 做非空校验，避免空 token 误判。
+- `src/core/runtime/mcp/bridge.ts` 对 `agyBridgeToken` 做非空校验，避免空 token 误判。
 - 服务仅监听 `127.0.0.1`，不对外网暴露。

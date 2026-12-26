@@ -68,7 +68,7 @@ export interface NativeSidebarCallbacks {
 }
 
 export interface NativeSidebarSyncResult {
-  /** 宿主是否支持原生左侧边栏扩展（false 时调用方回退到旧悬浮/停靠模式）。 */
+  /** 宿主是否支持原生左侧边栏扩展（false 时调用方回退到左侧停靠模式）。 */
   supported: boolean;
   /** 当前阅读器的原生左侧边栏是否处于展开状态。 */
   open: boolean;

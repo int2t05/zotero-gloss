@@ -7,65 +7,93 @@
 ```mermaid
 flowchart LR
   subgraph Web["src/web (Preact UI)"]
-    chat["chat.tsx / reading.tsx"]
-    quick["quick.tsx"]
-    components["components.tsx + components/*"]
-    settings["settings.tsx + settings/*"]
+    chat["chat.tsx / reading.tsx / quick.tsx"]
+    components["components.tsx + components/* + ui/*"]
+    settings["settings.tsx + settings/* (6 组 10 Section)"]
   end
   subgraph Shared["src/shared (纯函数 / 协议)"]
     protocol["protocol.ts (GlossApi)"]
-    colors["reading-colors.ts"]
-    question["question.ts"]
-    md["markdown.ts / note-format.ts"]
+    sharedCore["reading-colors / note-format / question / markdown / selection-toolbar / local-commands / thinking-levels"]
   end
   subgraph Core["src/core (Zotero 沙箱)"]
-    index["index.ts (GlossAddon)"]
-    config["config.ts (Settings)"]
-    sessions["sessions.ts + store.ts"]
-    prompts["prompts/* (分层系统提示词)"]
-    llm["llm.ts (pi-ai / CLI)"]
-    agents["agents/* + mcp/*"]
-    tools["tools/* (paper / vision / annotation / library / web)"]
-    reader["outline*.ts + ui/outline/*"]
+    platform["platform/* (index / config / context / events / db / json / reader-utils / navigation-tools / dev / polyfill* / ui/*)"]
+    runtime["runtime/* (llm.ts / agents/* / mcp/{bridge,protocol}.ts)"]
+    pdf["pdf/* (paper / paper-tools / text / mineru* / vision*)"]
+    outline["outline/* (outline* / sdt-jump / ui/*)"]
+    annotation["annotation/* (annotate / annotation-guard / annotation-tools)"]
+    selection["selection/* (quick / quickcard / reader-hooks / region-select / selection-prompt)"]
+    sessions["sessions/* (sessions.ts / store.ts)"]
+    memory["memory/* (memory.ts / memory-tools.ts)"]
+    integrations["integrations/* (index / common / library / web / local)"]
+    prompts["prompts/* (index.ts / sections.ts)"]
   end
-  Web -->|"GlossApi (Zotero.Gloss)"| Core
+  Web -->|"GlossApi (Zotero.Gloss)"| platform
+  platform --> runtime
+  platform --> sessions
+  sessions --> runtime
+  sessions --> memory
+  sessions --> integrations
+  sessions --> prompts
+  selection --> annotation
+  selection --> sessions
+  selection --> pdf
+  selection --> runtime
+  outline --> pdf
+  integrations --> pdf
+  integrations --> annotation
+  integrations --> memory
+  integrations --> platform
   Core --> Shared
   Web --> Shared
 ```
 
-- **`src/core/`**：运行在 Zotero 插件沙箱（esbuild IIFE 打包为 `addon/content/core.js`），负责访问 Zotero DB、PDFWorker、本地 HTTP Server、子进程 CLI 与 DOM 增强。
-  - `src/core/index.ts` 中的 `GlossAddon` 实现 `src/shared/protocol.ts` 定义的 `GlossApi` 契约。
-  - `src/core/config.ts` 保持平铺 `extensions.gloss.*` 配置键不变。
-- **`src/web/`**：运行在独立 iframe/dialog 中的 Preact 界面（`chat.js`、`settings.js`），经由强类型 `getApi(): GlossApi` 与核心通信。
-  - `src/web/components/`：按域拆分为 `tool-meta.ts`、`Composer.tsx` 等子模块，`src/web/components.tsx` 保持统一重导出。
-  - `src/web/settings/`：按 6 个分组拆分为独立 Section 组件（`ModelsSection.tsx`、`ChatSection.tsx`、`OutlineSection.tsx`、`AnnotationSection.tsx`、`SelectionSection.tsx`、`MinerSection.tsx`、`WebMcpSection.tsx`、`WebSearchSection.tsx`、`LocalToolsSection.tsx`、`WorkspaceSection.tsx`）以及共享辅助 `controls.tsx`、`sources.ts`。
-- **`src/shared/`**：无 Zotero 运行时依赖的纯逻辑与共享契约（`protocol.ts`、`reading-colors.ts`、`question.ts`、`markdown.ts`、`note-format.ts`）。其中 `protocol.ts` 仅含类型定义（`import type` 指向核心类型，构建时完全擦除）。
+- **构建入口**（`scripts/build.mjs`）：`src/core/platform/index.ts` → `addon/content/core.js`，`src/web/chat.tsx` → `addon/content/chat.js`，`src/web/settings.tsx` → `addon/content/settings.js`。
+- **底座层**：
+  - `src/core/platform/`：插件生命周期入口 `index.ts`（`GlossAddon` 实现 `GlossApi`）、平铺配置 `config.ts`（`extensions.gloss.*`）、论文上下文 `context.ts`、事件总线 `events.ts`、SQLite 连接与共享 `kv` 表 `db.ts`、JSON 提取 `json.ts`、阅读器查找/翻页 `reader-utils.ts` 与 `navigation-tools.ts`（`go_to_page`）、开发端点 `dev.ts`、运行时垫片 `polyfill.ts` / `polyfill-install.ts`，以及宿主 UI 壳 `ui/`（`dom.ts`、`icons.ts`、`mark.ts`、`panel.ts`、`pointer-drag.ts`、`save-file.ts`）。
+  - `src/shared/`：无 Zotero 运行时依赖的纯逻辑与共享契约（`protocol.ts`、`reading-colors.ts`、`note-format.ts`、`question.ts`、`markdown.ts`、`selection-toolbar.ts`、`local-commands.ts`、`thinking-levels.ts`）。其中 `protocol.ts` 仅含类型定义（构建时完全擦除）。
+  - `src/core/runtime/`：模型目录与调用 `llm.ts`、统一会话包装与本地 CLI 适配器 `agents/`（`engine-session.ts`、`engine-types.ts`、`engine.ts`、`event-translator.ts`、`parsers.ts`、`proc.ts`、`providers.ts`、`runner.ts`、`agy.ts`、`workspace.ts`），以及仅向外部 CLI 暴露的入站本地 MCP 桥 `mcp/`（`bridge.ts`、`protocol.ts`）。
+- **业务模块**：
+  - `src/core/pdf/`：原始 PDF 正文与图像渲染唯一通道（`paper.ts`、`paper-tools.ts`、`text.ts`、`mineru.ts`、`mineru-parser.ts`、`vision.ts`、`vision-tools.ts`），不包含批注、脉络与会话聚合。
+  - `src/core/outline/`：只读 AI 文章脉络（`outline.ts`、`outline-schema.ts`、`outline-prompt.ts`、`outline-anchor.ts`、`outline-geometry.ts`、原生阅读模式跳转反查 `sdt-jump.ts`）及侧栏视图 `ui/`（10 个文件）。
+  - `src/core/annotation/`：Zotero 批注读写与软删除收口入口（`annotate.ts`、`annotation-guard.ts`、`annotation-tools.ts`）；当前存在一处预存例外：`src/core/selection/quick.ts` 图片批注追加评语直写 `ann.saveTx()`（待 `#135` 收口）。
+  - `src/core/selection/`：阅读器侧交互编排（`quick.ts`、`quickcard.ts`、`reader-hooks.ts`、`region-select.ts`、`selection-prompt.ts`），仅支持 PDF 区域框选。
+  - `src/core/sessions/`：聊天会话持久化 `store.ts`（`gloss.sqlite` 的 `sessions` / `messages` 表，并提供跨论文计数与检索 `countSessionsForPapers` / `searchSessions`）与流式运行时编排 `sessions.ts`（单空会话复用、自动生成标题；Markdown 导出位于脉络模块 `src/core/outline/`）。
+  - `src/core/memory/`：按论文隔离的 Markdown 记忆读写与后台沉淀（`memory.ts`、`memory-tools.ts`）。
+  - `src/core/integrations/`：薄工具注册表 `index.ts`（`buildTools()` 校验重名）与共享类型 `common.ts`，下辖 `library/`（`library-tools.ts`）、`web/`（`web.ts`、`academic.ts`、出站 HTTP/SSE MCP 客户端 `web-client.ts`、`web-tools.ts`）与 `local/`（`local-tools.ts`、`local-process.ts`）。
+  - `src/core/prompts/`：分层系统提示词装配（`index.ts`、`sections.ts`）。
+- **Web UI（`src/web/`）**：运行在独立 iframe/dialog 中的 Preact 界面，经强类型 `getApi(): GlossApi` 与核心通信。
+  - 主界面与共享逻辑：`api.ts`、`chat.tsx`、`reading.tsx`（`正文` 只读 / `批注` 检索、编辑与软删除标签页）、`quick.tsx`、`markdown.tsx`、`mermaid.ts`、`session-hooks.ts`、`turn-groups.ts`。
+  - 组件库：`ui/`（`Button`、`Chip`、`Collapsible`、`Dropdown`、`Icon`、`Menu`、`Notice`、`index.ts`）、`components/`（`Composer.tsx`、`tool-meta.ts`）与重导出入口 `components.tsx`。
+  - 设置页：`settings.tsx` 薄外壳将 `settings/` 下的 10 个独立 Section 组件组织为 6 个分组（模型与引擎：`ModelsSection`；对话与记忆：`ChatSection`；文章脉络：`OutlineSection`；划词与批注：`AnnotationSection`、`SelectionSection`；外部增强：`MinerSection`、`WebMcpSection`、`WebSearchSection`；本机工具与工作区：`LocalToolsSection`、`WorkspaceSection`），共享辅助为 `controls.tsx` 与 `sources.ts`。
+- **单向依赖与工具集**：`src/core` 不依赖 `src/web`，`selection` 不依赖 `outline`，`pdf` 不依赖 `annotation`/`outline`/`sessions`/`memory`，`memory` 不依赖 `sessions`/`store`/`ui`，`outline` 零批注写入，全仓无文件级循环依赖（注：上方 Mermaid 图仅示主业务调用方向；工具契约 `integrations/common.ts` 及部分复用存在目录级互引，`selection` → `sessions` 为纯类型依赖）。`buildTools()` 默认注册 18 个内置工具（`paper` 3、`vision` 1、`annotation` 5、`navigation` 1、`library` 1、`memory` 2、`web` 5），按需挂载 `local` 工具集 3 个工具（`read`、`edit`、`bash`），共 21 个。
 
 ## 2. 双引擎会话模型
 
-`SessionRuntime`（`src/core/sessions.ts`）通过统一 `AgentEngine` 接口（`src/core/agents/engine-types.ts`）解耦具体后端实现：
+`SessionRuntime`（`src/core/sessions/sessions.ts`）通过 `EngineSession`（`src/core/runtime/agents/engine-session.ts`）与统一 `AgentEngine` 接口（`src/core/runtime/agents/engine-types.ts`）解耦具体后端实现：
 
 - **API 引擎（pi Agent）**：通过 `@earendil-works/pi-agent-core` 与 `@earendil-works/pi-ai` 调用 DeepSeek API，工具直接进程内执行。
-- **CLI 引擎（Claude Code / Codex / Antigravity）**：`CliAgentEngine`（`src/core/agents/engine.ts`）实现 `AgentEngine` 接口，拉起本机 CLI 子进程并经 `src/core/mcp/bridge.ts`（`127.0.0.1:23119/gloss/mcp/<token>`）暴露工具集。
-- **状态与快照**：`extractEngineSnapshot()` 与 `filterVisibleMessages()` 为纯函数，已由 `test/agent-engine.test.ts` 覆盖。
-- **中途切换 / 延迟建会话 / 附件锁定**：支持运行中切换引擎、仅在首条请求时创建会话，并将每轮工具调用锁定在当前附件。
+- **CLI 引擎（Claude Code / Codex / Antigravity）**：`CliAgentEngine`（`src/core/runtime/agents/engine.ts`）实现 `AgentEngine` 接口，拉起本机 CLI 子进程并经 `src/core/runtime/mcp/bridge.ts`（`127.0.0.1:23119/gloss/mcp/<token>`）暴露工具集。
+- **状态与快照**：`extractEngineSnapshot()` 与 `filterVisibleMessages()` 为纯函数，由 `test/agent-engine.test.ts` 覆盖。
+- **中途切换 / 延迟建会话 / 附件锁定**：支持运行中切换引擎、仅在首条请求时创建会话，并将每轮工具调用锁定在当前附件；会话级自动能力仅保留自动生成标题，长期精读结论统一沉淀至论文记忆。
 
 ### 论文记忆
 
-`MemoryDistiller`（`src/core/memory.ts`）按会话暂存新增文本问答，每轮最多保留问题前 4000 个字符、回答前 8000 个字符（按 UTF-16 代码单元计）。队列最多保留 16 轮，超出时移除最早一轮。个人库使用 Zotero 数据目录下的 `gloss/memory/<itemKey>.md`，群组库使用 `gloss/memory/<libraryID>/<itemKey>.md`，避免同名条目串读。记忆不写入 Zotero 数据库。API 和 Claude Code 在每次请求时把非空记忆加入系统提示。Codex 和 Antigravity 缺少可安全追加系统指令且保留原生续聊的已验证途径，仅提供显式记忆工具，不把记忆写入 CLI 工作区或拼接进用户消息。临时只读共享不提供记忆工具。
+`MemoryDistiller`（`src/core/memory/memory.ts`）按会话暂存新增文本问答，每轮最多保留问题前 4000 个字符、回答前 8000 个字符（按 UTF-16 代码单元计）。队列最多保留 16 轮，超出时移除最早一轮。个人库使用 Zotero 数据目录下的 `gloss/memory/<itemKey>.md`，群组库使用 `gloss/memory/<libraryID>/<itemKey>.md`，避免同名条目串读。记忆不写入 Zotero 数据库。API 和 Claude Code 在每次请求时把非空记忆加入系统提示。Codex 和 Antigravity 缺少可安全追加系统指令且保留原生续聊的已验证途径，仅提供显式记忆工具，不把记忆写入 CLI 工作区或拼接进用户消息。临时只读共享不提供记忆工具。
 
 当新增两轮问答、切换论文、新建前台会话或点击「沉淀记忆」时，后台防抖后用原轮次模型额外发起无工具的文本请求，可能产生费用。仅 API 和支持原生禁用工具的 Claude Code 可自动沉淀。Codex 和 Antigravity 跳过沉淀，不改用其他模型。请求只包含整理指令、当前记忆与同一模型的新增问答文本（含用户引用），不附图片、思考过程、工具结果或历史会话。配置变更或会话销毁时取消待处理任务。后台仅接受能在新增问答中逐字找到的摘录，写入前复查文件内容，避免覆盖并发记录。手动记录可发送「请记住：具体结论」。
 
-## 3. 阅读模式与文章脉络
+## 3. PDF 正文、文章脉络与批注
 
-- **PDF 正文**。论文工具与文章脉络共用 `paper.ts#getPaperText`，读取本身不会上传。开启 MinerU 时先查 `gloss.sqlite` 的 `kv`，以 `mineru:<libraryID>/<attachmentKey>` 定位分页 Markdown，以文件修改时间和大小校验。缺失、失效或读取失败时使用内置提取。章节与搜索按物理页索引，缺页保留空位。清理只删除该前缀下的正文缓存，容量统计按记录值字节数计算。
-- **解析与上传**。默认关闭。用户在工具菜单手动上传当前 PDF，或另行开启首次选中阅读器时的无缓存自动上传。`mineru-parser.ts` 使用 [官方 v4 批量接口](https://mineru.net/doc/docs/index_en.html) 的签名上传与 ZIP 分页 JSON，密钥仅用于任务接口。自部署服务使用 `POST /file_parse` 和 `results.paper.content_list`，仅支持 HTTPS 或本机回环 HTTP。取消与超时中止本地请求，不能撤回已发送的数据。
-- **AI 文章脉络**：`outline.ts` 按附件维度缓存到 `kv`，流式解析 `outline-schema.ts`；侧栏位于 `src/core/ui/outline/`（`index.ts` 薄协调器、`reader-view.ts` 视图适配、`overlay.ts` SVG 叠加层、`tree-view.ts` 按文档生命周期创建的树视图、`native-sidebar.ts`、`menus.ts`、`types.ts`、`geometry-helpers.ts`、`dom-helpers.ts`）；纯几何/挖洞路径函数由 `test/outline-helpers.test.ts` 覆盖。
+- **PDF 正文**：论文工具与文章脉络共用 `src/core/pdf/paper.ts#getPaperText`，读取本身不会上传。开启 MinerU 时先查 `gloss.sqlite` 的 `kv`（`src/core/platform/db.ts`），以 `mineru:<libraryID>/<attachmentKey>` 定位分页 Markdown，以文件修改时间和大小校验。缺失、失效或读取失败时使用内置提取。章节与搜索按物理页索引，缺页保留空位。清理只删除该前缀下的正文缓存，容量统计按记录值字节数计算。
+- **解析与上传**：默认关闭。用户在工具菜单手动上传当前 PDF，或另行开启首次选中阅读器时的无缓存自动上传。`src/core/pdf/mineru-parser.ts` 使用 [官方 v4 批量接口](https://mineru.net/doc/docs/index_en.html) 的签名上传与 ZIP 分页 JSON，密钥仅用于任务接口。自部署服务使用 `POST /file_parse` 和 `results.paper.content_list`，仅支持 HTTPS 或本机回环 HTTP。取消与超时中止本地请求，不能撤回已发送的数据。
+- **只读文章脉络**：`src/core/outline/outline.ts` 按附件维度缓存到 `kv`，流式解析 `outline-schema.ts`；侧栏固定在 Zotero 原生左侧栏（不支持原生侧栏时回退左侧停靠），仅通过 `sdt-jump.ts` 保留跳转 Zotero 原生阅读模式所需的最小结构树反查，不写入 Zotero 批注。侧栏实现位于 `src/core/outline/ui/`（`index.ts` 薄协调器、`reader-view.ts` 视图适配、`overlay.ts` SVG 叠加层、`outline-svg.ts` 曲线与路径生成、`tree-view.ts` 按文档生命周期创建的树视图、`native-sidebar.ts`、`menus.ts`、`types.ts`、`geometry-helpers.ts`、`dom-helpers.ts`）；纯几何/挖洞路径函数由 `test/outline-helpers.test.ts` 覆盖。
+- **批注与划词边界**：除 `src/core/selection/quick.ts` 图片批注追加评语的预存 `ann.saveTx()` 例外（待 `#135` 收口）外，批注读写、归属校验与软删除均经 `src/core/annotation/` 完成（`annotation-guard.ts` 校验当前论文归属与可编辑性，`annotate.ts` 执行写入与软删除）。阅读器侧划词工具栏、就地卡片与 PDF 区域框选由 `src/core/selection/` 编排，单向依赖 `annotation`、`sessions`（type-only）、`pdf` 与 `runtime`。
 - **统一语义色**：`src/shared/reading-colors.ts` 定义锁定的 5 种标准色（黄 核心结论 / 蓝 背景与定义 / 紫 方法与机制 / 绿 证据与结果 / 红 缺口与局限）与三轴正交标签（章节 / 证据来源 / 可选动作，含单一来源 `AI_ASSIST_TAG`），贯穿脉络、划词、手动批注与 AI 批注。
 
 ## 4. 构建与测试
 
 ```bash
+npm run verify       # check + lint + format:check + typecheck + typecheck:test + test + build
 npm run typecheck    # TypeScript 严格检查
 npm test             # 纯逻辑单元测试（node --test）
 npm run build        # 构建正式包
@@ -89,4 +117,6 @@ npm run build:public # 公开分发包（不包含 .env API Key）
 - [0009 — Pluggable enhancements and scoped fs](./adr/0009-pluggable-enhancements-and-scoped-fs.md)
 - [0010 — Five-color orthogonal tags and methodology-driven Outline](./adr/0010-five-color-orthogonal-tags-and-methodology-outline.md)
 - [0011 — Per-paper Markdown Memory and Toolsets](./adr/0011-per-paper-md-memory-and-toolsets.md)
-- [0012 — Module boundaries, read-only Outline, and retired layers](./adr/0012-module-boundaries-and-read-only-outline.md)（目标分层与重构基准；上方第 1–3 节仍描述当前代码布局，随重构 PR 迁移后同步更新）
+- [0012 — Module boundaries, read-only Outline, and retired layers](./adr/0012-module-boundaries-and-read-only-outline.md)（当前模块边界、只读脉络与退役项基准）
+
+> 历史 ADR（`0002`、`0003`、`0005`）保留决策当时的文件路径，现对应目录为：`src/core/agents/*` → `src/core/runtime/agents/*`，`src/core/mcp/bridge.ts` → `src/core/runtime/mcp/bridge.ts`，`src/core/ui/outline/` → `src/core/outline/ui/`，`src/core/tools/annotation-guard.ts` 与 `src/core/annotate.ts` → `src/core/annotation/`，`src/core/store.ts` → `src/core/sessions/store.ts`（共享 `kv` 位于 `src/core/platform/db.ts`）。

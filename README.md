@@ -28,9 +28,9 @@
 
 Gloss（笺注）围绕论文结构引导注意力，在 PDF 阅读器中支持上下文追问与结构化批注，并自动跟随 Zotero 7+ 原生亮/暗主题。
 
-- **Outline（文章脉络）**：按逻辑角色拆解论文结构并锚定到原文段落与页码，点击即定位跳转，支持重点句下划线与批注导入。
+- **Outline（文章脉络）**：按逻辑角色拆解论文结构并锚定到原文段落与页码，点击即定位跳转（含 Zotero 原生阅读模式），支持重点句下划线；只读展示，不写入 Zotero 批注。
 - **Selection Query / Region Query（划词与框图提问）**：选中文字或框选图表/公式发起上下文提问，支持翻译、解释、总结与追问。
-- **Annotation（结构化批注）**：将理解沉淀为 Zotero 条目的高亮、便签与子笔记，统一标签与配色。
+- **Annotation（结构化批注）**：将理解沉淀为 Zotero 条目的高亮、下划线与区域截图批注，统一 5 色语义与三轴正交标签。
 - **Standalone Identity（独立标识）**：使用独立插件 ID（`gloss@gloss.local`）、配置前缀（`extensions.gloss.*`）与样式命名空间（`.gl-*` / `.glo-*`），可与上游插件在同一 Zotero 实例中共存且互不覆盖配置。
 
 ## 快速开始
@@ -66,6 +66,7 @@ Gloss（笺注）围绕论文结构引导注意力，在 PDF 阅读器中支持�
 
 ```bash
 npm ci              # 安装依赖
+npm run verify      # check + lint + format:check + typecheck + typecheck:test + test + build
 npm run typecheck   # TypeScript 检查（tsc --noEmit）
 npm test            # node --test test/*.test.ts 单元测试
 npm run build       # 构建正式包 build/zotero-gloss-<version>.xpi
@@ -83,9 +84,9 @@ addon/                 插件清单（manifest.json）、bootstrap.js、prefs.js
 assets/logo.svg        Gloss（笺注）几何品牌图标
 docs/                  长期架构文档与 docs/adr/ 架构决策记录
 scripts/build.mjs      esbuild 打包脚本（产出 XPI）
-src/core/              运行在插件沙箱中的核心逻辑（agents / mcp / tools / ui）
-src/web/               聊天、设置、阅读面板等 Preact 界面
-src/shared/            核心与界面共享的类型、公式与配色规范
+src/core/              运行在插件沙箱中的核心逻辑（platform / runtime / pdf / outline / annotation / selection / sessions / memory / integrations / prompts）
+src/web/               聊天、阅读详情、设置、划词等 Preact 界面（含 ui / components / settings 分模块组件）
+src/shared/            核心与界面共享的契约、纯函数、配色与思考等级定义
 test/                  node --test 单元测试
 ```
 
