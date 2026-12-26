@@ -16,7 +16,7 @@ import {
   tool,
   type Tool,
   type ToolContext,
-} from "../tools/common";
+} from "../integrations/common";
 
 export function visionTools(ctx: ToolContext): Tool[] {
   const view = tool({

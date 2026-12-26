@@ -4,7 +4,7 @@
  * 输入抽页与 Prompt 构建见 ./outline-prompt.ts；锚点校验见 ./outline-anchor.ts。
  */
 // .ts extension: this module is also loaded directly by node --test
-import { EVIDENCE_TAGS } from "../shared/reading-colors.ts";
+import { EVIDENCE_TAGS } from "../../shared/reading-colors.ts";
 
 export type PaperKind = "research" | "survey";
 export type EvidenceTag = (typeof EVIDENCE_TAGS)[number];
@@ -166,22 +166,6 @@ const SECTION_REF_MAX = 24;
 
 function isEvidenceTag(value: unknown): value is EvidenceTag {
   return typeof value === "string" && (EVIDENCE_TAGS as readonly string[]).includes(value);
-}
-
-export function extractJson(text: string): any {
-  let s = String(text || "").trim();
-  const fence = s.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  if (fence?.[1]) s = fence[1].trim();
-  const start = s.indexOf("{");
-  const end = s.lastIndexOf("}");
-  if (start === -1 || end <= start) throw new Error("模型没有返回 JSON");
-  const body = s.slice(start, end + 1);
-  try {
-    return JSON.parse(body);
-  } catch {
-    // Common slip: trailing commas
-    return JSON.parse(body.replace(/,\s*([}\]])/g, "$1"));
-  }
 }
 
 /** Scan JSON text: whether it ends inside a string and the stack of open containers. */

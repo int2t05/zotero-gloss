@@ -3,7 +3,7 @@
  * 纯函数模块，无 Zotero 运行时依赖，供单测直接以 .ts 扩展名加载。
  */
 // .ts extension: this module is also loaded directly by node --test
-import { findQuoteSpan, normalizeForMatch, normalizeQuoteQuery, pageOrder } from "./pdf/text.ts";
+import { findQuoteSpan, normalizeForMatch, normalizeQuoteQuery, pageOrder } from "../pdf/text.ts";
 import type { OutlineAnchor, OutlineNode, PaperOutline } from "./outline-schema.ts";
 
 /** Normalized page text plus a map back to raw offsets, built lazily. */

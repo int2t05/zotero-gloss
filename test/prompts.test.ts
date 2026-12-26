@@ -19,34 +19,31 @@ const { PAPER_OVERVIEW_DESCRIPTION }: typeof import("../src/core/pdf/paper-tools
         `export const findReader = () => null; export const getCurrentPageIndex = () => null;`,
       ],
       [
-        "../tools/common",
+        "../integrations/common",
         `export const clip = (s) => s; export const itemKeyParam = undefined; export const ok = (t, d) => ({ content: [{ type: "text", text: t }], details: d }); export const parsePages = () => []; export const resolvePaperItem = () => null; export const tool = (t) => t;`,
       ],
     ]),
   );
-const { webSearchDescription }: typeof import("../src/core/tools/web-tools.ts") =
+const { webSearchDescription }: typeof import("../src/core/integrations/web/web-tools.ts") =
   await bundleAndImport(
-    "src/core/tools/web-tools.ts",
+    "src/core/integrations/web/web-tools.ts",
     new Map([
       ["@earendil-works/pi-ai", typeStub],
       [
-        "../academic",
+        "./academic",
         `export const arxivGet = async () => null; export const arxivSearch = async () => ({ entries: [], total: 0 }); export const arxivSections = async () => null; export const normalizeArxivId = (x) => x; export const scholarSearch = async () => ({ results: [], source: "" });`,
       ],
       [
-        "../platform/config",
+        "../../platform/config",
         `export const getSettings = () => ({ searchEngine: "bing", maxReadChars: 5000 });`,
       ],
+      ["./web-client", `export const tryWebMcp = async () => ({ fallback: "" });`],
       [
-        "../integrations/web/web-client",
-        `export const tryWebMcp = async () => ({ fallback: "" });`,
-      ],
-      [
-        "../web",
+        "./web",
         `export const fetchPage = async () => ({ title: "", text: "", url: "" }); export const webSearch = async () => ({ results: [], engine: "" });`,
       ],
       [
-        "./common",
+        "../common",
         `export const clip = (s) => s; export const ok = (t, d) => ({ content: [{ type: "text", text: t }], details: d }); export const tool = (t) => t;`,
       ],
     ]),

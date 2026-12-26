@@ -1,10 +1,10 @@
 import { Type } from "@earendil-works/pi-ai";
-import { arxivGet, arxivSearch, arxivSections, normalizeArxivId, scholarSearch } from "../academic";
-import { getSettings } from "../platform/config";
-import { tryWebMcp } from "../integrations/web/web-client";
-import { sliceWithHint } from "../pdf/text";
-import { fetchPage, webSearch } from "../web";
-import { clip, ok, tool, type Tool, type ToolContext } from "./common";
+import { arxivGet, arxivSearch, arxivSections, normalizeArxivId, scholarSearch } from "./academic";
+import { getSettings } from "../../platform/config";
+import { tryWebMcp } from "./web-client";
+import { sliceWithHint } from "../../pdf/text";
+import { fetchPage, webSearch } from "./web";
+import { clip, ok, tool, type Tool, type ToolContext } from "../common";
 
 /** 按当前配置的搜索引擎生成准确的 web_search 描述，避免非 DeepSeek 引擎下误导操作符用法。 */
 export function webSearchDescription(searchEngine?: string): string {

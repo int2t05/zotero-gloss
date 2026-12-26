@@ -1,7 +1,7 @@
-import { resolveAnchor, type AnchorRegion } from "../../outline";
-import { flattenOutline, type PaperOutline } from "../../outline-schema";
+import { resolveAnchor, type AnchorRegion } from "../outline";
+import { flattenOutline, type PaperOutline } from "../outline-schema";
 import { getSdtView } from "../../platform/reader-utils";
-import { makeSvgEl } from "../outline-svg";
+import { makeSvgEl } from "./outline-svg";
 import { cutHoles } from "./dom-helpers";
 import { rectSig } from "./geometry-helpers";
 import type { ReaderViewAdapter } from "./reader-view";

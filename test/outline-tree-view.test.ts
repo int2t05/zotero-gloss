@@ -187,7 +187,7 @@ class FakeDocument {
 
 function loadOutlineModule(name: string, Zotero?: unknown) {
   const { outputFiles } = buildSync({
-    entryPoints: [`src/core/ui/outline/${name}.ts`],
+    entryPoints: [`src/core/outline/ui/${name}.ts`],
     bundle: true,
     format: "cjs",
     write: false,

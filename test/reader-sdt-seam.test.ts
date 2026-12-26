@@ -125,7 +125,7 @@ describe("paper.getPaperText inflight deduplication", () => {
 
 describe("region-select PDF-only guard", () => {
   it("rejects region selection when reader is in Zotero reading mode", async () => {
-    const mod = await loadBundledModule("src/core/ui/region-select.ts", {
+    const mod = await loadBundledModule("src/core/selection/region-select.ts", {
       "../platform/reader-utils": `
         export const getSdtView = () => ({});
         export const getPdfApp = async () => { throw new Error("should not call getPdfApp"); };

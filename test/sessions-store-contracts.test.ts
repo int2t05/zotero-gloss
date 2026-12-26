@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { bundleAndImport } from "./helpers/stub-bundle.ts";
 
 test("store 显式校验 db 已打开，且原子事务更新自动/手动标题并清理旧表引用", async () => {
-  const store = await bundleAndImport("src/core/store.ts", new Map());
+  const store = await bundleAndImport("src/core/sessions/store.ts", new Map());
   await assert.rejects(() => store.getSession("s1"), /not open/i);
   await assert.rejects(() => store.getActiveSessionId("1:P1"), /not open/i);
   await assert.rejects(() => store.applyAutoTitle("s1", "标题"), /not open/i);
@@ -173,15 +173,15 @@ test("SessionRuntime.send 使用注入的 getContext 而非直接依赖全局 Zo
       `export class CliAgentEngine { constructor() { this.state = { model: { id: "m" }, thinkingLevel: "low", messages: [], isStreaming: false }; } subscribe() { return () => {}; } abort() {} async prompt() {} followUp() {} }`,
     ],
     [
-      "./runtime/agents/engine-types",
+      "../runtime/agents/engine-types",
       `export const extractEngineSnapshot = () => ({ modelId: "m", thinkingLevel: "low", isStreaming: false, hasStreamingMessage: false, pendingTools: [] }); export const filterVisibleMessages = (m) => m;`,
     ],
     [
-      "./platform/config",
+      "../platform/config",
       `export const getSettings = () => ({ model: "m", thinkingLevel: "low" });`,
     ],
     [
-      "./runtime/llm",
+      "../runtime/llm",
       `export const clampThinking = (_, l) => l; export const completeText = async () => "{}"; export const getModel = (id) => ({ id });`,
     ],
     [
@@ -189,12 +189,12 @@ test("SessionRuntime.send 使用注入的 getContext 而非直接依赖全局 Zo
       `export const clampThinking = (_, l) => l; export const isCliModel = () => false; export const streamFn = async () => {};`,
     ],
     [
-      "./pdf/paper",
+      "../pdf/paper",
       `export const getItem = () => ({ key: "P1" }); export const paperKey = (r) => r.libraryID + ":" + r.itemKey; export const paperTitle = () => "Paper 1";`,
     ],
-    ["./prompts", `export const buildSystemPrompt = () => "";`],
-    ["./tools", `export const buildTools = () => []; export const localTools = () => [];`],
-    ["./pdf/vision", `export const visionModelId = () => "v";`],
+    ["../prompts", `export const buildSystemPrompt = () => "";`],
+    ["../integrations", `export const buildTools = () => []; export const localTools = () => [];`],
+    ["../pdf/vision", `export const visionModelId = () => "v";`],
     ["../../pdf/vision", `export const modelSupportsImages = () => true;`],
     [
       "./store",
@@ -208,7 +208,7 @@ test("SessionRuntime.send 使用注入的 getContext 而非直接依赖全局 Zo
     ],
   ]);
 
-  const { SessionRuntime } = await bundleAndImport("src/core/sessions.ts", stubs);
+  const { SessionRuntime } = await bundleAndImport("src/core/sessions/sessions.ts", stubs);
   const lookedUpIds: number[] = [];
   const prevZotero = (globalThis as any).Zotero;
   (globalThis as any).Zotero = {
@@ -247,10 +247,10 @@ test("SessionRuntime.send 使用注入的 getContext 而非直接依赖全局 Zo
 
 test("libraryTools 仅暴露 library_search（search_annotations 已迁入 annotation 模块）", async () => {
   const { libraryTools } = await bundleAndImport(
-    "src/core/tools/library-tools.ts",
+    "src/core/integrations/library/library-tools.ts",
     new Map([
       [
-        "../pdf/paper",
+        "../../pdf/paper",
         `
         export const creatorsString = () => "";
         export const getItem = () => null;
@@ -259,7 +259,7 @@ test("libraryTools 仅暴露 library_search（search_annotations 已迁入 annot
         `,
       ],
       [
-        "./common",
+        "../common",
         `
         export const ok = (text, details = {}) => ({ content: [{ type: "text", text }], details });
         export const clip = (s, n) => String(s ?? "").slice(0, n);

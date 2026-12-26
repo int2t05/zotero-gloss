@@ -1,6 +1,6 @@
 import { Type } from "@earendil-works/pi-ai";
 import { appendMemoryEntry, readMemory } from "./memory";
-import { ok, tool, type Tool, type ToolContext } from "../tools/common";
+import { ok, tool, type Tool, type ToolContext } from "../integrations/common";
 
 export function memoryTools(ctx: ToolContext): Tool[] {
   if (ctx.sharedAttachmentID !== undefined) return [];

@@ -2,8 +2,8 @@
  * Library-wide tools: search papers across the library.
  */
 import { Type } from "@earendil-works/pi-ai";
-import { creatorsString, paperTitle, topLevelItem } from "../pdf/paper";
-import { clip, ok, tool, type Tool, type ToolContext } from "./common";
+import { creatorsString, paperTitle, topLevelItem } from "../../pdf/paper";
+import { clip, ok, tool, type Tool, type ToolContext } from "../common";
 
 export function libraryTools(ctx: ToolContext): Tool[] {
   const librarySearch = tool({

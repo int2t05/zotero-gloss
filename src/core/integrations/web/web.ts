@@ -1,5 +1,5 @@
 /** 默认免费搜索与本地抓取，允许用户单独配置联网供应商。 */
-import { getSettings } from "./platform/config";
+import { getSettings } from "../../platform/config";
 
 export interface SearchResult {
   title: string;

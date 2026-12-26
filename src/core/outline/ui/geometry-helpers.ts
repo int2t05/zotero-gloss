@@ -2,7 +2,7 @@
  * 文章脉络侧栏的纯几何与标签辅助函数。
  * 零 DOM/Zotero 运行时依赖，供 `node --test` 直接单测。
  */
-import type { OutlineAnchor } from "../../outline-schema.ts";
+import type { OutlineAnchor } from "../outline-schema.ts";
 import type { Box } from "./types.ts";
 
 /** 生成 DOMRect 的取整签名字符串，用于廉价比较位置变化。 */

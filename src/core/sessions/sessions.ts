@@ -3,22 +3,22 @@
  * transcript to SQLite and exposes snapshots to the UI.
  */
 import type { AgentEvent } from "@earendil-works/pi-agent-core";
-import { EngineSession } from "./runtime/agents/engine-session";
+import { EngineSession } from "../runtime/agents/engine-session";
 import {
   extractEngineSnapshot,
   filterVisibleMessages,
   type AgentEngine,
-} from "./runtime/agents/engine-types";
-import { getSettings } from "./platform/config";
-import { Emitter, globalEvents } from "./platform/events";
-import { clampThinking, completeText, getModel } from "./runtime/llm";
-import { extractJson } from "./outline-schema";
-import { getItem, paperKey, paperTitle, type PaperRef } from "./pdf/paper";
-import { canDistillMemory, MemoryDistiller } from "./memory/memory";
-import { buildSystemPrompt } from "./prompts";
+} from "../runtime/agents/engine-types";
+import { getSettings } from "../platform/config";
+import { Emitter, globalEvents } from "../platform/events";
+import { extractJson } from "../platform/json";
+import { clampThinking, completeText, getModel } from "../runtime/llm";
+import { getItem, paperKey, paperTitle, type PaperRef } from "../pdf/paper";
+import { canDistillMemory, MemoryDistiller } from "../memory/memory";
+import { buildSystemPrompt } from "../prompts";
 import * as store from "./store";
-import { buildTools, localTools, type ToolContext } from "./tools";
-import { visionModelId } from "./pdf/vision";
+import { buildTools, localTools, type ToolContext } from "../integrations";
+import { visionModelId } from "../pdf/vision";
 import type { ImageContent } from "@earendil-works/pi-ai";
 
 export interface SessionSnapshot {
@@ -78,7 +78,8 @@ function buildTitleSystemPrompt(replyLanguage?: string): string {
 function parseTitleResponse(raw: string): string | null {
   try {
     const json = extractJson(raw);
-    if (!json || typeof json !== "object" || typeof json.title !== "string") return null;
+    if (!json || typeof json !== "object" || !("title" in json) || typeof json.title !== "string")
+      return null;
     const title = json.title.trim();
     return title ? title.slice(0, 40) : null;
   } catch {

@@ -3,8 +3,8 @@
  * 纯函数模块，无 Zotero 运行时依赖，供单测直接以 .ts 扩展名加载。
  */
 // .ts extension: this module is also loaded directly by node --test
-import type { Heading } from "./pdf/text.ts";
-import { EVIDENCE_TAGS } from "../shared/reading-colors.ts";
+import type { Heading } from "../pdf/text.ts";
+import { EVIDENCE_TAGS } from "../../shared/reading-colors.ts";
 import { RESEARCH_SECTIONS, SURVEY_SECTIONS, type SectionDef } from "./outline-schema.ts";
 
 // 保守默认 70_000 字符，为提示词、摘要、思考链与输出预留上下文余量；作为脉络输入预算的单一来源。

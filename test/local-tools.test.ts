@@ -81,10 +81,10 @@ Object.assign(globalThis, {
   },
 });
 const { localTools } = await bundleAndImport(
-  "src/core/tools/local-tools.ts",
+  "src/core/integrations/local/local-tools.ts",
   new Map([
-    ["../platform/config", "export const getSettings=()=>globalThis.settings"],
-    ["./common", "export const tool=d=>d; export const ok=text=>({content:[{text}]})"],
+    ["../../platform/config", "export const getSettings=()=>globalThis.settings"],
+    ["../common", "export const tool=d=>d; export const ok=text=>({content:[{text}]})"],
     ["@earendil-works/pi-ai", "export const Type={Object:()=>({}),String:()=>({})}"],
   ]),
 );

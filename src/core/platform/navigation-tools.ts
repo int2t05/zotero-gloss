@@ -1,6 +1,6 @@
 import { Type } from "@earendil-works/pi-ai";
 import { getMainAttachment } from "../pdf/paper";
-import { ok, resolvePaperItem, tool, type Tool, type ToolContext } from "../tools/common";
+import { ok, resolvePaperItem, tool, type Tool, type ToolContext } from "../integrations/common";
 import { ensureReader, navigateToPage, selectReaderTab } from "./reader-utils";
 
 /** 暴露阅读器页码跳转工具。 */

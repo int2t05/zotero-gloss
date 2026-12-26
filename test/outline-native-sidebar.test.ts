@@ -10,7 +10,7 @@ import {
   getNativeSidebarOpenState,
   isNativeSidebarSupported,
   setNativeSidebarOpen,
-} from "../src/core/ui/outline/native-sidebar.ts";
+} from "../src/core/outline/ui/native-sidebar.ts";
 
 // 轻量 DOM 桩，仅覆盖 native-sidebar.ts 使用的接口
 class FakeClassList {

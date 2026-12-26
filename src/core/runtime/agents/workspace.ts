@@ -16,7 +16,7 @@
 import { getSettings } from "../../platform/config";
 import { MCP_SERVER_NAME } from "../mcp/protocol";
 import { getItem, paperMetadata, paperTitle, type PaperRef } from "../../pdf/paper";
-import * as store from "../../store";
+import * as store from "../../sessions/store";
 
 export interface WorkspaceInfo {
   dir: string;

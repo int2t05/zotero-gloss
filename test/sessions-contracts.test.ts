@@ -88,7 +88,7 @@ function createSessionHarness() {
       `export class CliAgentEngine { constructor() { this.state = { model: { id: "m" }, thinkingLevel: "low", messages: [], isStreaming: false }; } subscribe() { return () => {}; } abort() {} async prompt() {} followUp() {} async continue() {} }`,
     ],
     [
-      "./runtime/agents/engine-types",
+      "../runtime/agents/engine-types",
       `
       export const extractEngineSnapshot = (st) => ({
         modelId: st.model?.id || "m",
@@ -101,11 +101,11 @@ function createSessionHarness() {
       `,
     ],
     [
-      "./platform/config",
+      "../platform/config",
       `export const getSettings = () => globalThis.__glossSessionHarness.getSettings();`,
     ],
     [
-      "./runtime/llm",
+      "../runtime/llm",
       `
       export const clampThinking = (_, l) => l;
       export const completeText = (input, opts) => globalThis.__glossSessionHarness.runCompleteText(input, opts);
@@ -121,16 +121,16 @@ function createSessionHarness() {
       `,
     ],
     [
-      "./pdf/paper",
+      "../pdf/paper",
       `
       export const getItem = (r) => ({ key: r.itemKey, libraryID: r.libraryID });
       export const paperKey = (r) => r.libraryID + ":" + r.itemKey;
       export const paperTitle = (it) => "Paper " + it.key;
       `,
     ],
-    ["./prompts", `export const buildSystemPrompt = () => "";`],
-    ["./tools", `export const buildTools = () => []; export const localTools = () => [];`],
-    ["./pdf/vision", `export const visionModelId = () => "v";`],
+    ["../prompts", `export const buildSystemPrompt = () => "";`],
+    ["../integrations", `export const buildTools = () => []; export const localTools = () => [];`],
+    ["../pdf/vision", `export const visionModelId = () => "v";`],
     ["../../pdf/vision", `export const modelSupportsImages = () => true;`],
     [
       "./store",
@@ -216,7 +216,7 @@ describe("SessionManager / SessionRuntime 外部契约", () => {
   it("多会话切换保持活跃指针、列表与跨论文隔离一致", async () => {
     const h = createSessionHarness();
     try {
-      const { SessionManager } = await bundleAndImport("src/core/sessions.ts", h.stubs);
+      const { SessionManager } = await bundleAndImport("src/core/sessions/sessions.ts", h.stubs);
       const mgr = new SessionManager(() => null);
       const p1 = { libraryID: 1, itemKey: "PAPER1" };
       const p2 = { libraryID: 1, itemKey: "PAPER2" };
@@ -264,7 +264,7 @@ describe("SessionManager / SessionRuntime 外部契约", () => {
 
     mock.timers.enable({ apis: ["setTimeout"] });
     try {
-      const { SessionManager } = await bundleAndImport("src/core/sessions.ts", h.stubs);
+      const { SessionManager } = await bundleAndImport("src/core/sessions/sessions.ts", h.stubs);
       const mgr = new SessionManager(() => null);
       const p = { libraryID: 1, itemKey: "TITLE1" };
       const meta = await mgr.create(p);
@@ -311,7 +311,7 @@ describe("SessionManager / SessionRuntime 外部契约", () => {
 
     mock.timers.enable({ apis: ["setTimeout"] });
     try {
-      const { SessionManager } = await bundleAndImport("src/core/sessions.ts", h.stubs);
+      const { SessionManager } = await bundleAndImport("src/core/sessions/sessions.ts", h.stubs);
       const mgr = new SessionManager(() => null);
       const p = { libraryID: 1, itemKey: "RACE1" };
       const meta = await mgr.create(p);
@@ -354,7 +354,7 @@ describe("SessionManager / SessionRuntime 外部契约", () => {
 
     mock.timers.enable({ apis: ["setTimeout"] });
     try {
-      const { SessionManager } = await bundleAndImport("src/core/sessions.ts", h.stubs);
+      const { SessionManager } = await bundleAndImport("src/core/sessions/sessions.ts", h.stubs);
       const mgr = new SessionManager(() => null);
       const p = { libraryID: 1, itemKey: "SHORT1" };
       const meta = await mgr.create(p);
@@ -389,7 +389,7 @@ describe("SessionManager / SessionRuntime 外部契约", () => {
 
     mock.timers.enable({ apis: ["setTimeout"] });
     try {
-      const { SessionManager } = await bundleAndImport("src/core/sessions.ts", h.stubs);
+      const { SessionManager } = await bundleAndImport("src/core/sessions/sessions.ts", h.stubs);
       const mgr = new SessionManager(() => null);
       const p = { libraryID: 1, itemKey: "DISP1" };
       const meta = await mgr.create(p);
@@ -431,7 +431,7 @@ it("新建会话仅用当前记忆和新增的完整文本轮次沉淀", async (
       PathUtils: { join: (...parts: string[]) => parts.join("/") },
       IOUtils: { exists: async () => true, readUTF8: async () => "已有记忆" },
     });
-    const { SessionManager } = await bundleAndImport("src/core/sessions.ts", h.stubs);
+    const { SessionManager } = await bundleAndImport("src/core/sessions/sessions.ts", h.stubs);
     const manager = new SessionManager(() => null);
     const ref = { libraryID: 1, itemKey: "ABCDEFGH" };
     const { id } = await manager.create(ref);

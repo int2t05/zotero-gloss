@@ -4,7 +4,7 @@
  */
 import type { AgentEvent } from "@earendil-works/pi-agent-core";
 import type { Api, ImageContent, Model } from "@earendil-works/pi-ai";
-import type { Tool } from "../../tools/common";
+import type { Tool } from "../../integrations/common";
 
 export interface AgentEngineState {
   systemPrompt: string;

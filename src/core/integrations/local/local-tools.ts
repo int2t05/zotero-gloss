@@ -1,8 +1,8 @@
 import { localScript, readBytes, truncation } from "./local-process";
-import { localCommands } from "../../shared/local-commands";
+import { localCommands } from "../../../shared/local-commands";
 import { Type } from "@earendil-works/pi-ai";
-import { getSettings } from "../platform/config";
-import { ok, tool, type Tool } from "./common";
+import { getSettings } from "../../platform/config";
+import { ok, tool, type Tool } from "../common";
 
 const editChars = 65536;
 const python = "/usr/bin/python3";

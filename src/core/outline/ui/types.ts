@@ -1,7 +1,7 @@
 /**
  * 文章脉络侧栏内部共享常量与类型定义。
  */
-import type { AnchorRegion } from "../../outline";
+import type { AnchorRegion } from "../outline";
 
 /** 导航栏宽度上下限（px）。 */
 export const MIN_W = 200;

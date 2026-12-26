@@ -74,7 +74,7 @@ async function loadPaperTools(paperPages: string[]) {
       "../platform/reader-utils",
       `export const findReader = () => null; export const getCurrentPageIndex = () => null;`,
     ],
-    ["../tools/common", commonStub],
+    ["../integrations/common", commonStub],
   ]);
 
   const g = globalThis as Record<string, unknown>;
@@ -101,7 +101,7 @@ async function loadAnnotationTools(annotations: any[]) {
       `,
     ],
     ["../pdf/paper", `export const paperTitle = () => ""; export const topLevelItem = (x) => x;`],
-    ["../tools/common", commonStub],
+    ["../integrations/common", commonStub],
   ]);
   const g = globalThis as Record<string, unknown>;
   g["__paperAnns"] = annotations;
@@ -226,7 +226,7 @@ describe("get_annotations deterministic summary header", () => {
         export const toImageContent = () => ({ type: "image", data: "", mimeType: "image/png" });
         `,
       ],
-      ["../tools/common", commonStub],
+      ["../integrations/common", commonStub],
     ]);
     const mod = (await bundleTools("src/core/pdf/vision-tools.ts", stubs)) as {
       visionTools: (ctx: any) => any[];

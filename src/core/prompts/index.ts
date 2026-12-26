@@ -3,7 +3,7 @@
  */
 import { getSettings } from "../platform/config";
 import { getItem, paperMetadata, type PaperRef } from "../pdf/paper";
-import { clip } from "../tools/common";
+import { clip } from "../integrations/common";
 import { assembleSystemPrompt } from "./sections";
 
 export {

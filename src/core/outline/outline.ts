@@ -3,11 +3,11 @@
  * time, in the background), caches it in the plugin database, and resolves
  * outline anchors to regions on PDF pages.
  */
-import { getSettings } from "./platform/config";
-import { Emitter } from "./platform/events";
-import { getModel, pickThinking, streamText } from "./runtime/llm";
+import { getSettings } from "../platform/config";
+import { Emitter } from "../platform/events";
+import { extractJson } from "../platform/json";
+import { getModel, pickThinking, streamText } from "../runtime/llm";
 import {
-  extractJson,
   normalizeOutline,
   parsePartialJson,
   type OutlineAnchor,
@@ -25,17 +25,17 @@ import {
   refFromItem,
   topLevelItem,
   type PaperRef,
-} from "./pdf/paper";
-import { getPageData } from "./platform/reader-utils";
-import { charsText } from "./annotation/annotate";
-import { kvDelete, kvGet, kvSet } from "./platform/db";
+} from "../pdf/paper";
+import { getPageData } from "../platform/reader-utils";
+import { charsText } from "../annotation/annotate";
+import { kvDelete, kvGet, kvSet } from "../platform/db";
 import {
   buildCharIndex,
   findQuote,
   getRangeRects,
   hasMultipleMatches,
   normalizeForMatch,
-} from "./pdf/text";
+} from "../pdf/text";
 
 export type OutlineState =
   | { status: "idle" }

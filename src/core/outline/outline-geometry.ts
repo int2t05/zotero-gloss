@@ -1,10 +1,10 @@
 /**
  * 文章脉络锚点在 PDF 页面与视口上的基础几何与引文定位函数（PDF 用户空间左下角为原点）。
  * 纯函数模块，无 Zotero 运行时依赖，供单测直接以 .ts 扩展名加载。
- * SDT 结构树最小反查与页范围解析见 ./outline-sdt-geometry.ts。
+ * SDT 结构树最小反查与页范围解析见 ./sdt-jump.ts。
  */
 // .ts extension: this module is also loaded directly by node --test
-import { buildTextIndex, findQuoteSpan, type PdfChar } from "./pdf/text.ts";
+import { buildTextIndex, findQuoteSpan, type PdfChar } from "../pdf/text.ts";
 
 export type Rect = [number, number, number, number];
 

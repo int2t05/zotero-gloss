@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { localScript } from "../src/core/tools/local-process.ts";
+import { localScript } from "../src/core/integrations/local/local-process.ts";
 
 // 通过文件系统审计事件在打开父目录后、访问末级文件前替换目录。
 it("真实目录句柄阻挡链接替换，读写和命令均留在已打开的目录", {

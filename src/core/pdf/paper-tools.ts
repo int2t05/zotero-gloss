@@ -16,7 +16,7 @@ import {
   tool,
   type Tool,
   type ToolContext,
-} from "../tools/common";
+} from "../integrations/common";
 
 /** paper_overview 工具描述（纯原始 PDF 信息，不含 AI 脉络、批注数或会话数）。 */
 export const PAPER_OVERVIEW_DESCRIPTION =

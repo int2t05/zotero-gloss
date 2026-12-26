@@ -8,7 +8,7 @@ import { saveSelectionAsHighlight } from "../annotation/annotate";
  */
 import { getSettings, type QuickAction } from "../platform/config";
 import { getCurrentPageIndex, waive } from "../platform/reader-utils";
-import type { Selection } from "../quick";
+import type { Selection } from "./quick";
 import { BRAND, BRAND_ZH, logoMark } from "../platform/ui/mark";
 
 const SEL_POPUP_STYLE_ID = "gloss-selpopup-css";

@@ -9,27 +9,27 @@ const root = path.resolve(import.meta.dirname, "..");
 async function loadQuickService() {
   const stubs = new Map<string, string>([
     [
-      "./platform/config",
+      "../platform/config",
       `export const getSettings = () => ({ targetLanguage: "简体中文", quickModel: "m", annotationTag: "AI" });`,
     ],
-    ["./platform/ui/save-file", `export const saveReadingFile = async () => {};`],
-    ["./runtime/llm", `export const streamText = async () => "translated";`],
+    ["../platform/ui/save-file", `export const saveReadingFile = async () => {};`],
+    ["../runtime/llm", `export const streamText = async () => "translated";`],
     [
-      "./pdf/paper",
+      "../pdf/paper",
       `export const refFromItem = (att) => att ? { libraryID: att.libraryID, itemKey: att.parentKey } : null;`,
     ],
     [
-      "./annotation/annotate",
+      "../annotation/annotate",
       `export const saveImageAnnotation = async () => "IMG1"; export const saveSelectionAsHighlight = async () => "HL1";`,
     ],
     [
-      "./pdf/vision",
+      "../pdf/vision",
       `export const toImageContent = (img) => ({ type: "image", data: img.data, mimeType: img.mimeType });`,
     ],
   ]);
 
   const res = await esbuild.build({
-    entryPoints: [path.join(root, "src/core/quick.ts")],
+    entryPoints: [path.join(root, "src/core/selection/quick.ts")],
     bundle: true,
     format: "esm",
     platform: "node",
@@ -38,7 +38,7 @@ async function loadQuickService() {
       {
         name: "stub-quick-deps",
         setup(build) {
-          build.onResolve({ filter: /^\.\// }, (args) => {
+          build.onResolve({ filter: /^\.\.\// }, (args) => {
             if (stubs.has(args.path)) return { path: args.path, namespace: "stub" };
             return null;
           });
@@ -69,15 +69,15 @@ async function loadSessionManager() {
       `export class CliAgentEngine { constructor() { this.state = { messages: [], isStreaming: false }; } subscribe() { return () => {}; } abort() {} }`,
     ],
     [
-      "./runtime/agents/engine-types",
+      "../runtime/agents/engine-types",
       `export const extractEngineSnapshot = () => ({}); export const filterVisibleMessages = (m) => m;`,
     ],
     [
-      "./platform/config",
+      "../platform/config",
       `export const getSettings = () => ({ model: "test-model", thinkingLevel: "low" });`,
     ],
     [
-      "./runtime/llm",
+      "../runtime/llm",
       `export const clampThinking = (_, l) => l; export const completeText = async () => "{}"; export const getModel = (id) => ({ id });`,
     ],
     [
@@ -85,12 +85,12 @@ async function loadSessionManager() {
       `export const clampThinking = (_, l) => l; export const isCliModel = () => false; export const streamFn = async () => {};`,
     ],
     [
-      "./pdf/paper",
+      "../pdf/paper",
       `export const getItem = () => ({ key: "P1" }); export const paperKey = (r) => r.libraryID + ":" + r.itemKey; export const paperTitle = () => "Paper 1";`,
     ],
-    ["./prompts", `export const buildSystemPrompt = () => "";`],
-    ["./tools", `export const buildTools = () => []; export const localTools = () => [];`],
-    ["./pdf/vision", `export const visionModelId = () => "v";`],
+    ["../prompts", `export const buildSystemPrompt = () => "";`],
+    ["../integrations", `export const buildTools = () => []; export const localTools = () => [];`],
+    ["../pdf/vision", `export const visionModelId = () => "v";`],
     ["../../pdf/vision", `export const modelSupportsImages = () => true;`],
     [
       "./store",
@@ -120,7 +120,7 @@ async function loadSessionManager() {
   ]);
 
   const res = await esbuild.build({
-    entryPoints: [path.join(root, "src/core/sessions.ts")],
+    entryPoints: [path.join(root, "src/core/sessions/sessions.ts")],
     bundle: true,
     format: "esm",
     platform: "node",

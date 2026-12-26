@@ -3,18 +3,18 @@
  * stream) or agent actions (explain / summarize / ask) that run in an isolated
  * background session so they do not pollute the chat panel's active session.
  */
-import { buildOrthogonalTags, colorRoles } from "../shared/reading-colors";
+import { buildOrthogonalTags, colorRoles } from "../../shared/reading-colors";
 import { quotePrompt, translationPrompt } from "./selection-prompt";
-import { getSettings, type QuickAction } from "./platform/config";
-import { saveReadingFile } from "./platform/ui/save-file";
-import { Emitter } from "./platform/events";
-import { streamText } from "./runtime/llm";
-import { refFromItem, type PaperRef } from "./pdf/paper";
-import type { SessionManager } from "./sessions";
-import { saveImageAnnotation, saveSelectionAsHighlight } from "./annotation/annotate";
-import { markdownToComment } from "../shared/note-format";
-import type { RenderedRegion } from "./pdf/vision";
-import { toImageContent } from "./pdf/vision";
+import { getSettings, type QuickAction } from "../platform/config";
+import { saveReadingFile } from "../platform/ui/save-file";
+import { Emitter } from "../platform/events";
+import { streamText } from "../runtime/llm";
+import { refFromItem, type PaperRef } from "../pdf/paper";
+import type { SessionManager } from "../sessions/sessions";
+import { saveImageAnnotation, saveSelectionAsHighlight } from "../annotation/annotate";
+import { markdownToComment } from "../../shared/note-format";
+import type { RenderedRegion } from "../pdf/vision";
+import { toImageContent } from "../pdf/vision";
 
 export const IMAGE_ACTIONS = [
   {

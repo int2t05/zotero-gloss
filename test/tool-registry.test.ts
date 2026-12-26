@@ -1,13 +1,17 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { Tool, ToolContext } from "../src/core/tools/common.ts";
+import type { Tool, ToolContext } from "../src/core/integrations/common.ts";
 import { bundleAndImport } from "./helpers/stub-bundle.ts";
 
-const { buildTools }: typeof import("../src/core/tools/index.ts") = await bundleAndImport(
-  "src/core/tools/index.ts",
+const { buildTools }: typeof import("../src/core/integrations/index.ts") = await bundleAndImport(
+  "src/core/integrations/index.ts",
   new Map([
     [
       "../platform/config",
+      "export const getWebMcpConfig=()=>({}); export const getSettings = () => ({ searchEngine: 'bing' });",
+    ],
+    [
+      "../../platform/config",
       "export const getWebMcpConfig=()=>({}); export const getSettings = () => ({ searchEngine: 'bing' });",
     ],
     ["../runtime/llm", "module.exports = {};"],

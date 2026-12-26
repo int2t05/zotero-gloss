@@ -17,7 +17,7 @@ import type { BridgeRun } from "../mcp/bridge";
 import { readPromptMemory } from "../../memory/memory";
 import type { PaperRef } from "../../pdf/paper";
 import { buildCliSystemPrompt } from "../../prompts";
-import type { Tool } from "../../tools/common";
+import type { Tool } from "../../integrations/common";
 import { CliEventTranslator } from "./event-translator";
 import {
   CLI_PROVIDERS,

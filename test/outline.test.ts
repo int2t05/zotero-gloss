@@ -1,20 +1,21 @@
 import { readingColors } from "../src/shared/reading-colors.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { extractJson, normalizeOutline, outlineToMarkdown } from "../src/core/outline-schema.ts";
+import { extractJson } from "../src/core/platform/json.ts";
+import { normalizeOutline, outlineToMarkdown } from "../src/core/outline/outline-schema.ts";
 import {
   buildOutlineInput,
   buildOutlinePrompt,
   MIN_PAGE_CHARS,
   OUTLINE_INPUT_BUDGET,
-} from "../src/core/outline-prompt.ts";
+} from "../src/core/outline/outline-prompt.ts";
 import {
   findCaptionPage,
   findQuotePage,
   PageIndex,
   parseFigureLabel,
   validateAnchors,
-} from "../src/core/outline-anchor.ts";
+} from "../src/core/outline/outline-anchor.ts";
 import {
   figureRegion,
   findNormalizedQuoteRange,
@@ -22,8 +23,8 @@ import {
   mergeClientRects,
   paragraphRange,
   splitLines,
-} from "../src/core/outline-geometry.ts";
-import { findSdtBlockForRect, readingPageSpan } from "../src/core/outline-sdt-geometry.ts";
+} from "../src/core/outline/outline-geometry.ts";
+import { findSdtBlockForRect, readingPageSpan } from "../src/core/outline/sdt-jump.ts";
 import type { PdfChar } from "../src/core/pdf/text.ts";
 
 const pages = [
@@ -313,7 +314,7 @@ test("abstract breakdown is the first section for both kinds", () => {
 });
 
 test("parsePartialJson parses streamed prefixes", async () => {
-  const { parsePartialJson } = await import("../src/core/outline-schema.ts");
+  const { parsePartialJson } = await import("../src/core/outline/outline-schema.ts");
   const full = JSON.stringify({
     kind: "research",
     one_line: "x",
@@ -360,7 +361,7 @@ test("parsePartialJson parses streamed prefixes", async () => {
 });
 
 test("parsePartialJson can hide unfinished strings", async () => {
-  const { parsePartialJson } = await import("../src/core/outline-schema.ts");
+  const { parsePartialJson } = await import("../src/core/outline/outline-schema.ts");
   assert.deepEqual(
     parsePartialJson('{"a": "done", "b": "half wri', { completeStringsOnly: true }),
     { a: "done" },

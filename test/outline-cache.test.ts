@@ -16,7 +16,7 @@ function makeOutline(label: string) {
 
 async function loadOutlineModule(Zotero: any, store: Map<string, string>) {
   const { outputFiles } = await build({
-    entryPoints: ["src/core/outline.ts"],
+    entryPoints: ["src/core/outline/outline.ts"],
     bundle: true,
     format: "cjs",
     write: false,
@@ -24,7 +24,7 @@ async function loadOutlineModule(Zotero: any, store: Map<string, string>) {
       {
         name: "mock-db-and-llm",
         setup(b) {
-          b.onResolve({ filter: /^\.\/platform\/db$/ }, (args) =>
+          b.onResolve({ filter: /^\.\.\/platform\/db$/ }, (args) =>
             args.importer.endsWith("outline.ts") ? { path: "mock-db", namespace: "mock" } : null,
           );
           b.onLoad({ filter: /^mock-db$/, namespace: "mock" }, () => ({
@@ -35,7 +35,7 @@ async function loadOutlineModule(Zotero: any, store: Map<string, string>) {
             `,
             loader: "js",
           }));
-          b.onResolve({ filter: /^\.\/runtime\/llm$/ }, () => ({
+          b.onResolve({ filter: /^\.\.\/runtime\/llm$/ }, () => ({
             path: "mock-llm",
             namespace: "mock",
           }));

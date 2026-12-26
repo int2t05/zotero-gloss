@@ -1,4 +1,4 @@
-import { formatBlockquote } from "../shared/question.ts";
+import { formatBlockquote } from "../../shared/question.ts";
 
 /** 指令与 PDF 引文分开。用回调替换占位符，避免公式中的 $& 等被当成替换指令。 */
 export function quotePrompt(

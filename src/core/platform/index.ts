@@ -36,24 +36,24 @@ import {
   type ContextAttachmentLike,
   type PaperRef,
 } from "../pdf/paper";
-import { IMAGE_ACTIONS, QuickService, type Selection } from "../quick";
+import { IMAGE_ACTIONS, QuickService, type Selection } from "../selection/quick";
 import { ensureReader, findReader, navigateToPage, selectReaderTab } from "./reader-utils";
-import { SessionManager } from "../sessions";
+import { SessionManager } from "../sessions/sessions";
 import { cancelMiner, clearMinerCache, minerCacheBytes, parsePdf } from "../pdf/mineru";
 import { ParseError } from "../pdf/mineru-parser";
-import { closeStore, openStore } from "../store";
+import { closeStore, openStore } from "../sessions/store";
 import { ChatPanel } from "./ui/panel";
-import { OutlineService } from "../outline";
-import { OutlineGutter } from "../ui/outline/index";
-import { QuickCard } from "../ui/quickcard";
+import { OutlineService } from "../outline/outline";
+import { OutlineGutter } from "../outline/ui/index";
+import { QuickCard } from "../selection/quickcard";
 import {
   injectToolbarIntoOpenReaders,
   registerReaderHooks,
   removeToolbarFromReaders,
-} from "../ui/reader-hooks";
+} from "../selection/reader-hooks";
 import { registerDevEndpoint, unregisterDevEndpoint } from "./dev";
 import { registerMcpEndpoint, unregisterMcpEndpoint } from "../runtime/mcp/bridge";
-import { cancelRegionSelect, selectRegion, type SelectedRegion } from "../ui/region-select";
+import { cancelRegionSelect, selectRegion, type SelectedRegion } from "../selection/region-select";
 import { BRAND, BRAND_ZH } from "./ui/mark";
 import { renderRegion, type RenderedRegion } from "../pdf/vision";
 import type { GlossApi, ReadingApi } from "../../shared/protocol";

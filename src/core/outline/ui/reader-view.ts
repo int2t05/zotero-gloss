@@ -3,9 +3,9 @@
  * 统一封装 PDF 与 Zotero 阅读模式（SDTView）的模式探测、几何换算、目标解析、
  * 留白缩放、视口保持、页码读取、滚轮透传与跳转定位。
  */
-import type { AnchorRegion } from "../../outline";
-import { findNormalizedQuoteRange, mergeClientRects } from "../../outline-geometry";
-import { findSdtBlockForRect } from "../../outline-sdt-geometry";
+import type { AnchorRegion } from "../outline";
+import { findNormalizedQuoteRange, mergeClientRects } from "../outline-geometry";
+import { findSdtBlockForRect } from "../sdt-jump";
 import { getSdtView, isReadingModeEnabled, waive } from "../../platform/reader-utils";
 import { findDomRangeInElement, getPageCandidateBlocks, viewerBackground } from "./dom-helpers";
 import type { Box, Geometry, SdtTarget, ViewMode } from "./types";
