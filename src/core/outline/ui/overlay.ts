@@ -27,6 +27,8 @@ interface MarksLayer {
   key: string;
   summary: MarksSummary;
   items: MarkItem[];
+  /** 节点 ID → 各锚点（按序）的定位状态。 */
+  statuses: Map<string, string[]>;
   svg: SVGSVGElement;
   raf: number;
   sig: string;
@@ -72,6 +74,10 @@ export class OutlineOverlay {
 
   get marksSummary(): MarksSummary | null {
     return this.marks?.summary ?? null;
+  }
+
+  get marksStatuses(): ReadonlyMap<string, readonly string[]> {
+    return this.marks?.statuses ?? new Map();
   }
 
   get marksItems(): MarkItem[] {
@@ -144,13 +150,12 @@ export class OutlineOverlay {
 
   /**
    * 立即建立重点图层并逐条定位，定位到一条即绘制一条（跳过重复绘制，但保留每个锚点的反查关联）。
-   * 每条锚点处理完都会回调 `onProgress`，进度见 `marksSummary`。
+   * 每条锚点处理完都会回调 `onProgress`，进度见 `marksSummary` 与 `marksStatuses`。
    */
   async buildMarks(
     key: string,
     reader: OutlineReader,
     o: PaperOutline,
-    getChipEls: (nodeId: string) => NodeListOf<Element> | undefined,
     onProgress: () => void,
   ): Promise<void> {
     const doc = this.doc;
@@ -162,7 +167,8 @@ export class OutlineOverlay {
 
     // 插入在 guideSvg 下方，确保新触发的跳转引导始终置顶。
     this.root.insertBefore(svg, this.guideSvg);
-    const marksLayer: MarksLayer = { key, summary, items: [], svg, raf: 0, sig: "" };
+    const statuses = new Map<string, string[]>();
+    const marksLayer: MarksLayer = { key, summary, items: [], statuses, svg, raf: 0, sig: "" };
     this.marks = marksLayer;
 
     const frame = () => {
@@ -188,15 +194,14 @@ export class OutlineOverlay {
     marksLayer.raf = this.win.requestAnimationFrame(frame);
 
     for (const node of nodes) {
+      const nodeStatuses: string[] = [];
+      statuses.set(node.id, nodeStatuses);
       for (const [index, a] of node.anchors.entries()) {
         let region: AnchorRegion | null = null;
         try {
-          region = await this.locateMark(marksLayer, reader, a, (status) =>
-            getChipEls(node.id)?.[index]?.setAttribute(
-              "title",
-              [status, a.quote || a.caption, `第 ${a.page} 页`].filter(Boolean).join(" · "),
-            ),
-          );
+          region = await this.locateMark(marksLayer, reader, a, (status) => {
+            nodeStatuses[index] = status;
+          });
         } catch (e) {
           Zotero.debug(`[Gloss] outline mark: ${e}`);
         }
@@ -210,7 +215,12 @@ export class OutlineOverlay {
           summary.found++;
         }
         summary.pending--;
-        onProgress();
+        try {
+          onProgress();
+        } catch (e) {
+          // 侧栏文档可能已销毁，重建后由调用方按图层补回
+          Zotero.debug(`[Gloss] outline marks progress: ${e}`);
+        }
       }
     }
   }

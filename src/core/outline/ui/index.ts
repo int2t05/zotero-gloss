@@ -350,7 +350,9 @@ export class OutlineGutter {
     if (!sameKey) {
       this.closeMenu();
       this.overlay.cancelGuide();
-      this.overlay.removeMarks();
+      // 侧栏内的脉络树会随阅读器整体重建，且旧文档可能已销毁，不回写索引提示
+      if (this.sidebarMounted) this.overlay.removeMarks();
+      else this.clearMarks();
       this.shell.renderedKey = "";
       this.lastPage = -1;
     }
@@ -599,7 +601,7 @@ export class OutlineGutter {
     if (this.marksOn()) {
       option("重新定位重点", () => {
         this.view.clearTargetCache();
-        this.overlay.removeMarks();
+        this.clearMarks();
         this.syncMarks();
       });
     }
@@ -857,21 +859,22 @@ export class OutlineGutter {
     const key = `${paperKey(ctx.ref)}|${o.created}|${this.view.viewMode}`;
     if (this.overlay.marksKey !== key) {
       this.clearMarks();
-      void this.overlay.buildMarks(
-        key,
-        this.reader,
-        o,
-        (id) => this.shell.treeView.getChipElements(id),
-        () => this.updateMarksToggle(),
-      );
+      void this.overlay.buildMarks(key, this.reader, o, () => this.paintMarksState());
     }
-    // 图层未变时顶栏也可能刚重建，需补回计数
-    this.updateMarksToggle();
+    // 图层未变时侧栏也可能刚重建，需补回计数与索引状态
+    this.paintMarksState();
   }
 
   private clearMarks(): void {
+    const statuses = this.overlay.marksStatuses;
     this.overlay.removeMarks();
-    this.shell.treeView.resetChipTitles();
+    for (const id of statuses.keys()) this.shell.treeView.setChipStatuses(id, []);
+  }
+
+  private paintMarksState(): void {
+    for (const [id, statuses] of this.overlay.marksStatuses)
+      this.shell.treeView.setChipStatuses(id, statuses);
+    this.updateMarksToggle();
   }
 
   /** 图层在即为开启，按钮状态、计数与提示都取自图层。 */
@@ -895,7 +898,7 @@ export class OutlineGutter {
     toggle.setAttribute(
       "title",
       `隐藏文中重点句下划线 · 已定位 ${summary.exact} · 近似 ${summary.found - summary.exact} · 未定位 ${unlocated}` +
-        (reasons.length ? `（${reasons.join("，")}）` : "（缺少坐标或未匹配原文）") +
+        (unlocated ? `（${reasons.join("，") || "缺少坐标或未匹配原文"}）` : "") +
         (summary.pending ? ` · 待定位 ${summary.pending}` : ""),
     );
   }

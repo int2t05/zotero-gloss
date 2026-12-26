@@ -866,10 +866,7 @@ async function main() {
         if (toggle.dataset.on !== "true") toggle.click();
       `);
       await untilReader('return visibleLine(".glo-mark-line");', "首页重点句下划线");
-      await untilReader(
-        'return /^重点 [1-9]\\/4$/.test(toggle.textContent) && !toggle.title.includes("待定位");',
-        "重点计数完成",
-      );
+      await untilReader('return toggle.textContent === "重点 4/4";', "重点计数完成");
       await inReader(`
         if (win.document.querySelector(".glo-marks g :is(rect, circle, path)"))
           throw new Error("常驻重点包含色块、圆点或曲线");
