@@ -27,6 +27,10 @@ export interface TreeViewCallbacks {
   cancelFrame(id: number): void;
 }
 
+function chipTitle(a: OutlineAnchor): string {
+  return a.quote ? `“${a.quote}”` : a.caption || `第 ${a.page} 页`;
+}
+
 export class OutlineTreeView {
   readonly doc: Document;
   private callbacks: TreeViewCallbacks;
@@ -59,6 +63,16 @@ export class OutlineTreeView {
 
   getChipElements(nodeId: string): NodeListOf<Element> | undefined {
     return this.rows.get(nodeId)?.firstElementChild?.querySelectorAll(".glo-chip");
+  }
+
+  /** 将页码索引的提示恢复为原文，清除重点定位状态。 */
+  resetChipTitles(): void {
+    for (const [id, node] of this.nodeData) {
+      const chips = this.getChipElements(id);
+      node.anchors.forEach((a, i) => {
+        chips?.[i]?.setAttribute("title", chipTitle(a));
+      });
+    }
   }
 
   /** 增量同步脉络树 DOM（流式追加新节点时触发增长动画）。 */
@@ -393,7 +407,7 @@ export class OutlineTreeView {
       const chip = h(doc, "span", {
         class: "glo-chip",
         text: anchorLabel(a),
-        title: a.quote ? `“${a.quote}”` : a.caption || `第 ${a.page} 页`,
+        title: chipTitle(a),
       });
       chip.addEventListener("click", (e) => {
         e.stopPropagation();
