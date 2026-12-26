@@ -1290,36 +1290,17 @@ async function main() {
       }
     });
 
-    // 7. 聊天面板「结论」抽屉长文本独立滚动与展开/还原
-    await runScenario("07-reading-conclusion", "结论抽屉滚动与展开/还原", async () => {
+    // 7. 聊天面板「正文 / 批注」双 tab 切换、不存在「结论」tab 及展开/还原
+    await runScenario("07-reading-tabs", "正文/批注双 tab 切换与展开/还原", async () => {
       if (!createdItem) throw new Error("前置样例 PDF 未创建");
-      const longLines = Array.from(
-        { length: 14 },
-        (_, i) =>
-          `- 要点 ${i + 1}：通过长文本冒烟样例验证阅读抽屉工具栏固定、独立滚动区域与展开/还原切换（p. ${(i % 2) + 1}）。`,
-      ).join("\n");
-      const prep = await zoteroEval(
-        port,
-        `
-        const ref = { libraryID: ${JSON.stringify(createdItem.libraryID)}, itemKey: ${JSON.stringify(createdItem.itemKey)} };
-        const sessionId = await addon.sessions.activeSessionId(ref, true);
-        const rt = await addon.sessions.open(sessionId);
-        await rt.setConclusion(${JSON.stringify(longLines)}, "auto");
-        addon.panel?.show();
-        return { sessionId, hasConclusion: Boolean(rt.meta?.conclusion) };
-      `,
-      );
-      if (!prep?.sessionId || !prep?.hasConclusion) {
-        throw new Error(`未找到可注入结论的会话：${JSON.stringify(prep)}`);
-      }
-      const uiInfo = await waitFor(
+      await zoteroEval(port, `addon.panel?.show();`);
+      const opened = await waitFor(
         () =>
           zoteroEval(
             port,
             `
             const win = Zotero.getMainWindow();
-            const frame = win.document.querySelector("#gloss-root iframe.gl-frame");
-            const doc = frame?.contentDocument;
+            const doc = win.document.querySelector("#gloss-root iframe.gl-frame")?.contentDocument;
             if (!doc) return null;
             const byText = (sel, txt) => [...doc.querySelectorAll(sel)].find((el) => (el.textContent || "").trim() === txt);
             // 抽屉默认折叠：先打开顶部菜单并点击「正文与批注」
@@ -1336,44 +1317,107 @@ async function main() {
               }
               return null;
             }
-            const tabBtn = byText("button", "结论");
-            if (!tabBtn) return null;
-            if (tabBtn.getAttribute("aria-selected") !== "true") {
-              tabBtn.click();
-              return null;
-            }
-            const wrap = doc.querySelector(".reading-wrap");
-            const scroll = doc.querySelector(".reading-scroll");
-            const bar = doc.querySelector(".reading-conclusion-bar");
-            if (!wrap || !scroll || !bar) return null;
-            if (!wrap.classList.contains("is-expanded")) {
-              const expandBtn = byText("button", "展开");
-              if (!expandBtn) return null;
-              expandBtn.click();
-              return null;
-            }
-            const collapseBtn = byText("button", "还原");
-            const scrollOverflow = scroll.scrollHeight > scroll.clientHeight;
-            const barHeight = Math.round(bar.getBoundingClientRect().height);
-            const scrollHeight = Math.round(scroll.clientHeight);
-            return { expanded: true, hasCollapse: Boolean(collapseBtn), scrollOverflow, barHeight, scrollHeight };
+            const textEl = doc.querySelector(".reading-text");
+            const toolbar = doc.querySelector(".reading-toolbar");
+            if (!textEl || !toolbar) return null;
+            const tabs = [...doc.querySelectorAll('[role="tab"]')].map((el) => (el.textContent || "").trim());
+            const hasLegacyConclusionUi = Boolean(
+              doc.querySelector(".reading-conclusion-bar, .reading-summary"),
+            );
+            return { tabs, hasLegacyConclusionUi, textLen: (textEl.textContent || "").length };
           `,
           ),
-        { timeoutMs: 15_000, intervalMs: 300, label: "reading conclusion drawer expanded" },
+        { timeoutMs: 15_000, intervalMs: 300, label: "reading drawer text tab loaded" },
       );
+      if (
+        opened.tabs.length !== 2 ||
+        opened.tabs[0] !== "正文" ||
+        opened.tabs[1] !== "批注" ||
+        opened.hasLegacyConclusionUi
+      ) {
+        throw new Error(`阅读抽屉 tab 结构异常（应仅含正文/批注）：${JSON.stringify(opened)}`);
+      }
+
+      const file = "07-reading-tabs.png";
       let stats;
-      const file = "07-reading-conclusion.png";
       try {
-        if (!uiInfo.expanded || !uiInfo.hasCollapse) {
-          throw new Error(`结论抽屉展开状态异常：${JSON.stringify(uiInfo)}`);
+        // 切到「批注」tab 并等待加载完成
+        const annInfo = await waitFor(
+          () =>
+            zoteroEval(
+              port,
+              `
+              const doc = Zotero.getMainWindow().document.querySelector("#gloss-root iframe.gl-frame")?.contentDocument;
+              if (!doc) return null;
+              const annTab = [...doc.querySelectorAll('[role="tab"]')].find((el) => (el.textContent || "").trim() === "批注");
+              if (!annTab) return null;
+              if (annTab.getAttribute("aria-selected") !== "true") {
+                annTab.click();
+                return null;
+              }
+              const search = doc.querySelector("input.reading-search");
+              const info = doc.querySelector(".reading-info");
+              const infoText = (info?.textContent || "").trim();
+              const cards = doc.querySelectorAll(".reading-card").length;
+              if (!search || infoText === "正在读取…") return null;
+              if (infoText && infoText !== "当前附件暂无批注") {
+                throw new Error("批注 tab 加载出错：" + infoText);
+              }
+              if (!infoText && cards === 0) return null;
+              return { selected: true, info: infoText, cards };
+            `,
+            ),
+          { timeoutMs: 12_000, intervalMs: 250, label: "reading annotations tab loaded" },
+        );
+        if (!annInfo?.selected) {
+          throw new Error(`批注 tab 切换异常：${JSON.stringify(annInfo)}`);
         }
-        if (uiInfo.scrollOverflow !== true) {
-          throw new Error(`结论抽屉长文本未触发滚动溢出：${JSON.stringify(uiInfo)}`);
+
+        // 切回「正文」并展开，校验展开布局与截图
+        const expanded = await waitFor(
+          () =>
+            zoteroEval(
+              port,
+              `
+              const doc = Zotero.getMainWindow().document.querySelector("#gloss-root iframe.gl-frame")?.contentDocument;
+              if (!doc) return null;
+              const byText = (sel, txt) => [...doc.querySelectorAll(sel)].find((el) => (el.textContent || "").trim() === txt);
+              const textTab = byText('[role="tab"]', "正文");
+              if (!textTab) return null;
+              if (textTab.getAttribute("aria-selected") !== "true") {
+                textTab.click();
+                return null;
+              }
+              const wrap = doc.querySelector(".reading-wrap");
+              const toolbar = doc.querySelector(".reading-toolbar");
+              const scroll = doc.querySelector(".reading-scroll");
+              const textEl = doc.querySelector(".reading-text");
+              if (!wrap || !toolbar || !scroll || !textEl) return null;
+              if (!wrap.classList.contains("is-expanded")) {
+                const expandBtn = byText("button", "展开");
+                if (!expandBtn) return null;
+                expandBtn.click();
+                return null;
+              }
+              return {
+                expanded: true,
+                hasCollapse: Boolean(byText("button", "还原")),
+                toolbarHeight: Math.round(toolbar.getBoundingClientRect().height),
+                scrollHeight: Math.round(scroll.clientHeight),
+              };
+            `,
+            ),
+          { timeoutMs: 12_000, intervalMs: 250, label: "reading drawer expanded" },
+        );
+        if (
+          !expanded.expanded ||
+          !expanded.hasCollapse ||
+          expanded.toolbarHeight < 20 ||
+          expanded.scrollHeight < 80
+        ) {
+          throw new Error(`阅读抽屉展开状态异常：${JSON.stringify(expanded)}`);
         }
-        if (uiInfo.barHeight < 20 || uiInfo.scrollHeight < 80) {
-          throw new Error(`结论抽屉布局尺寸异常：${JSON.stringify(uiInfo)}`);
-        }
-        await sleep(500);
+        await sleep(400);
         stats = captureWindow({
           captureScript,
           display: xvfb?.display,
@@ -1381,22 +1425,48 @@ async function main() {
           outPath: path.join(outDir, file),
           titleContains: "Zotero",
         });
+
+        // 还原高度并验证状态恢复
+        const restored = await waitFor(
+          () =>
+            zoteroEval(
+              port,
+              `
+              const doc = Zotero.getMainWindow().document.querySelector("#gloss-root iframe.gl-frame")?.contentDocument;
+              if (!doc) return null;
+              const wrap = doc.querySelector(".reading-wrap");
+              if (!wrap) return null;
+              const collapseBtn = [...doc.querySelectorAll("button")].find((b) => (b.textContent || "").trim() === "还原");
+              if (wrap.classList.contains("is-expanded")) {
+                collapseBtn?.click();
+                return null;
+              }
+              const expandBtn = [...doc.querySelectorAll("button")].find((b) => (b.textContent || "").trim() === "展开");
+              return { restored: Boolean(expandBtn) };
+            `,
+            ),
+          { timeoutMs: 8_000, intervalMs: 250, label: "reading drawer restored" },
+        );
+        if (!restored?.restored) {
+          throw new Error(`阅读抽屉还原失败：${JSON.stringify(restored)}`);
+        }
+
+        return {
+          detail: `tabs=${opened.tabs.join("/")} · text=${opened.textLen}chars · toolbar=${expanded.toolbarHeight}px · scroll=${expanded.scrollHeight}px · restored=true`,
+          screenshot: file,
+          imageStats: stats,
+        };
       } finally {
         await zoteroEval(
           port,
           `
-          const win = Zotero.getMainWindow();
-          const doc = win.document.querySelector("#gloss-root iframe.gl-frame")?.contentDocument;
+          const doc = Zotero.getMainWindow().document.querySelector("#gloss-root iframe.gl-frame")?.contentDocument;
           const collapseBtn = doc ? [...doc.querySelectorAll("button")].find((b) => (b.textContent || "").trim() === "还原") : null;
           collapseBtn?.click();
+          doc?.querySelector("button.reading-close")?.click();
         `,
         ).catch(() => {});
       }
-      return {
-        detail: `expanded=${uiInfo.expanded} · bar=${uiInfo.barHeight}px · scroll=${uiInfo.scrollHeight}px · overflow=${uiInfo.scrollOverflow}`,
-        screenshot: file,
-        imageStats: stats,
-      };
     });
 
     // 8. 划词/后台新建独立会话不覆盖当前活跃会话指针，并可在会话列表中看到

@@ -30,7 +30,6 @@ export interface Settings {
   searxngUrl: string;
   annotationColor: string;
   annotationTag: string;
-  autoConclusion: boolean;
   /** Model for outline analysis ("" = quick model). */
   outlineModel: string;
   /** Thinking level for outline analysis (falls back to the next lower level the model supports). */
@@ -88,7 +87,6 @@ const DEFAULTS: Omit<Settings, "quickActions"> = {
   searxngUrl: "",
   annotationColor: "#a28ae5",
   annotationTag: AI_ASSIST_TAG,
-  autoConclusion: true,
   outlineModel: "",
   outlineThinking: "medium",
   outlineVisible: true,

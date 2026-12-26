@@ -9,16 +9,10 @@ import {
   filterVisibleMessages,
   type AgentEngine,
 } from "./agents/engine-types";
-import {
-  buildConclusionSystemPrompt,
-  normalizeConclusionSource,
-  parseConclusionResponse,
-  shouldSkipAutoConclusion,
-  type ConclusionSource,
-} from "./conclusion";
 import { getSettings } from "./config";
 import { Emitter, globalEvents } from "./events";
 import { clampThinking, completeText, getModel } from "./llm";
+import { extractJson } from "./outline-schema";
 import { getItem, paperKey, paperTitle, type PaperRef } from "./paper";
 import { canDistillMemory, MemoryDistiller } from "./memory";
 import { buildSystemPrompt } from "./prompts";
@@ -29,7 +23,6 @@ import type { ImageContent } from "@earendil-works/pi-ai";
 
 export interface SessionSnapshot {
   meta: store.SessionMeta;
-  conclusionSource: ConclusionSource | null;
   messages: any[];
   streaming: any | null;
   isStreaming: boolean;
@@ -70,6 +63,29 @@ function userText(m: any): string {
     .join("\n");
 }
 
+function buildTitleSystemPrompt(replyLanguage?: string): string {
+  const lang = (replyLanguage || "").trim();
+  const langRule = lang
+    ? `Use the conversation's language (default to ${lang} if mixed or unclear).`
+    : `Use the conversation's language.`;
+  return [
+    "You write a concise title for a conversation between a user and an AI reading assistant about an academic paper.",
+    'Return ONLY a JSON object (no prose outside JSON): {"title": "<short session title, ≤ 20 chars>"}.',
+    `- Language: ${langRule}`,
+  ].join("\n");
+}
+
+function parseTitleResponse(raw: string): string | null {
+  try {
+    const json = extractJson(raw);
+    if (!json || typeof json !== "object" || typeof json.title !== "string") return null;
+    const title = json.title.trim();
+    return title ? title.slice(0, 40) : null;
+  } catch {
+    return null;
+  }
+}
+
 export type SessionContextGetter = () => { ref: PaperRef; attachmentID: number | null } | null;
 
 export class SessionRuntime {
@@ -77,13 +93,12 @@ export class SessionRuntime {
   private readonly engineSession: EngineSession;
   private readonly ref: PaperRef;
   meta: store.SessionMeta;
-  private conclusionSource: ConclusionSource | null = null;
   private persisted: number;
   private committed: any[] = [];
   private version = 0;
   private emitTimer: any = null;
   private persistChain: Promise<void> = Promise.resolve();
-  private conclusionTimer: any = null;
+  private titleTimer: any = null;
   private readonly memory: MemoryDistiller;
   private turnModel = "";
   private turnQuestion = "";
@@ -91,7 +106,7 @@ export class SessionRuntime {
   private lastUser = "";
   private attachmentID: number | null = null;
   private disposed = false;
-  private summary?: AbortController;
+  private titleAbort?: AbortController;
   private promptChanged = false;
   private activeTools = new Map<string, ActiveTool>();
   private runStartedAt: number | null = null;
@@ -101,11 +116,9 @@ export class SessionRuntime {
   constructor(
     meta: store.SessionMeta,
     messages: any[],
-    conclusionSource: ConclusionSource | null = null,
     private readonly getContext: SessionContextGetter = () => Zotero.Gloss?.context.get() ?? null,
   ) {
     this.meta = meta;
-    this.conclusionSource = conclusionSource;
     this.persisted = messages.length;
     const ref: PaperRef = { libraryID: meta.libraryID, itemKey: meta.itemKey };
     this.ref = ref;
@@ -203,7 +216,7 @@ export class SessionRuntime {
       case "agent_end":
         this.commit();
         this.persist();
-        if (e.type === "agent_end") this.scheduleConclusion();
+        if (e.type === "agent_end") this.scheduleTitle();
         break;
     }
     this.scheduleEmit();
@@ -241,7 +254,6 @@ export class SessionRuntime {
     const snap = extractEngineSnapshot(st);
     return {
       meta: { ...this.meta },
-      conclusionSource: this.conclusionSource,
       messages: this.committed,
       streaming: snap.hasStreamingMessage ? clone(st.streamingMessage) : null,
       isStreaming: snap.isStreaming,
@@ -272,10 +284,6 @@ export class SessionRuntime {
     this.flushOnEnd = false;
     this.engineSession.refreshTools();
     this.promptChanged = true;
-    if (!getSettings().autoConclusion) {
-      clearTimeout(this.conclusionTimer);
-      this.summary?.abort();
-    }
   }
 
   private attachment(id: number | null) {
@@ -317,8 +325,8 @@ export class SessionRuntime {
       this.engineSession.refreshPrompt();
       this.promptChanged = false;
     }
-    clearTimeout(this.conclusionTimer);
-    this.summary?.abort();
+    clearTimeout(this.titleTimer);
+    this.titleAbort?.abort();
     if (images.length && !this.engineSession.supportsImages) {
       // e.g. DeepSeek V4 Pro is text-only: switch this session to a vision model.
       const vision = visionModelId(getSettings().quickModel);
@@ -377,6 +385,8 @@ export class SessionRuntime {
   /** Retry after an error / abort: drop the failed assistant message and continue. */
   async retry(): Promise<void> {
     if (this.disposed || this.isStreaming) return;
+    clearTimeout(this.titleTimer);
+    this.titleAbort?.abort();
     const msgs = this.agent.state.messages;
     this.turnModel = this.agent.state.model.id;
     this.turnQuestion = this.lastUser = userText(
@@ -409,125 +419,73 @@ export class SessionRuntime {
   }
 
   async reloadMeta(): Promise<void> {
-    const [m, src] = await Promise.all([
-      store.getSession(this.meta.id),
-      store.getConclusionSource(this.meta.id),
-    ]);
+    const m = await store.getSession(this.meta.id);
     if (m) this.meta = m;
-    this.conclusionSource = normalizeConclusionSource(src);
     this.scheduleEmit();
   }
 
-  /** 手动重新生成会话结论（允许覆盖 agent 记录的结论）。 */
-  async regenerateConclusion(): Promise<void> {
-    clearTimeout(this.conclusionTimer);
-    this.summary?.abort();
-    await this.generateConclusion(true);
+  private scheduleTitle(): void {
+    if (this.disposed) return;
+    clearTimeout(this.titleTimer);
+    this.titleTimer = setTimeout(() => void this.generateTitle(), 2500);
   }
 
-  /** 更新会话结论正文及来源标记，持久化并通知界面刷新。 */
-  async setConclusion(conclusion: string, source: ConclusionSource | null = null): Promise<void> {
-    const text = conclusion.trim();
-    const nextSource = text ? normalizeConclusionSource(source) : null;
-    clearTimeout(this.conclusionTimer);
-    this.summary?.abort();
-    await store.saveSessionConclusion(this.meta.id, text, nextSource);
-    this.meta.conclusion = text;
-    this.conclusionSource = nextSource;
-    this.scheduleEmit();
-    globalEvents.emit({
-      type: "sessions-changed",
-      libraryID: this.meta.libraryID,
-      itemKey: this.meta.itemKey,
-    });
-  }
-
-  /** 清空会话结论并移除来源标记。 */
-  async clearConclusion(): Promise<void> {
-    await this.setConclusion("", null);
-  }
-
-  private scheduleConclusion(): void {
-    if (!getSettings().autoConclusion) return;
-    clearTimeout(this.conclusionTimer);
-    this.conclusionTimer = setTimeout(() => void this.generateConclusion(), 2500);
-  }
-
-  private async generateConclusion(force = false): Promise<void> {
+  /** 仅在标题未锁定时异步生成一次会话标题，写入后锁定以免重复请求。 */
+  private async generateTitle(): Promise<void> {
     if (this.disposed || this.isStreaming) return;
-    const settings = getSettings();
-    if (!force && !settings.autoConclusion) return;
-    const existingSource = normalizeConclusionSource(await store.getConclusionSource(this.meta.id));
-    this.conclusionSource = existingSource;
-    if (shouldSkipAutoConclusion(existingSource, !!this.meta.conclusion?.trim(), force)) return;
-    const msgs = this.visibleMessages().filter(
-      (m: any) => m.role === "user" || m.role === "assistant",
-    );
-    const transcript = msgs
-      .map((m: any) => `${m.role === "user" ? "User" : "Assistant"}: ${userText(m)}`)
-      .filter((s) => s.length > 12)
-      .join("\n\n");
-    if (transcript.length < 40) return;
+    this.titleAbort?.abort();
     const ctrl = new AbortController();
-    this.summary = ctrl;
+    this.titleAbort = ctrl;
     try {
+      if (await store.isTitleLocked(this.meta.id)) return;
+      if (ctrl.signal.aborted || this.disposed || this.isStreaming) return;
+      const msgs = this.visibleMessages().filter(
+        (m: any) => m.role === "user" || m.role === "assistant",
+      );
+      const transcript = msgs
+        .map((m: any) => `${m.role === "user" ? "User" : "Assistant"}: ${userText(m)}`)
+        .filter((s) => s.length > 12)
+        .join("\n\n");
+      if (transcript.length < 40) return;
       const out = await completeText(
         {
-          systemPrompt: buildConclusionSystemPrompt(settings.replyLanguage),
+          systemPrompt: buildTitleSystemPrompt(getSettings().replyLanguage),
           messages: [
             {
               role: "user",
-              content: `Paper: ${this.meta.paperTitle}\nExisting conclusion: ${this.meta.conclusion || "(none)"}\n\nConversation:\n${transcript.slice(-14000)}`,
+              content: `Paper: ${this.meta.paperTitle}\n\nConversation:\n${transcript.slice(-6000)}`,
               timestamp: Date.now(),
             },
           ],
         },
         { signal: ctrl.signal },
       );
-      if (ctrl.signal.aborted) return;
-      const parsed = parseConclusionResponse(out);
-      const patch: Partial<Pick<store.SessionMeta, "title" | "conclusion">> = {};
-      // 防止异步生成期间并发写入新结论，复核持久化后的来源与结论正文
-      const [rawLatestSource, latestMeta] = await Promise.all([
-        store.getConclusionSource(this.meta.id),
-        store.getSession(this.meta.id),
-      ]);
-      const latestSource = normalizeConclusionSource(rawLatestSource);
-      const hasLatestConclusion = !!(
-        latestMeta ? latestMeta.conclusion : this.meta.conclusion
-      )?.trim();
-      const skipConclusion = shouldSkipAutoConclusion(latestSource, hasLatestConclusion, force);
-      if (ctrl.signal.aborted) return;
-      if (!skipConclusion && parsed.conclusion) patch.conclusion = parsed.conclusion;
-      const locked = await store.isTitleLocked(this.meta.id);
-      if (ctrl.signal.aborted) return;
-      if (!locked && parsed.title) patch.title = parsed.title;
-      if (Object.keys(patch).length) {
-        await store.applyAutoConclusion(this.meta.id, patch);
-        if (patch.conclusion) this.conclusionSource = "auto";
-        Object.assign(this.meta, patch);
-        this.scheduleEmit();
-        globalEvents.emit({
-          type: "sessions-changed",
-          libraryID: this.meta.libraryID,
-          itemKey: this.meta.itemKey,
-        });
-      } else if (skipConclusion) {
-        this.conclusionSource = latestSource;
-      }
+      if (ctrl.signal.aborted || this.disposed) return;
+      const title = parseTitleResponse(out);
+      if (!title) return;
+      // 复核锁定状态，避免覆盖生成期间发生的手动重命名
+      if (await store.isTitleLocked(this.meta.id)) return;
+      if (ctrl.signal.aborted || this.disposed || this.isStreaming) return;
+      await store.applyAutoTitle(this.meta.id, title);
+      this.meta.title = title;
+      this.scheduleEmit();
+      globalEvents.emit({
+        type: "sessions-changed",
+        libraryID: this.meta.libraryID,
+        itemKey: this.meta.itemKey,
+      });
     } catch (e) {
-      Zotero.debug(`[Gloss] conclusion generation failed: ${e}`);
-      if (force) throw e;
+      Zotero.debug(`[Gloss] title generation failed: ${e}`);
     } finally {
-      if (this.summary === ctrl) delete this.summary;
+      if (this.titleAbort === ctrl) delete this.titleAbort;
     }
   }
 
   dispose(): Promise<void> {
     this.memory.cancel();
     this.disposed = true;
-    this.summary?.abort();
-    clearTimeout(this.conclusionTimer);
+    this.titleAbort?.abort();
+    clearTimeout(this.titleTimer);
     clearTimeout(this.emitTimer);
     this.engineSession.dispose();
     this.changes.clear();
@@ -570,7 +528,6 @@ export class SessionManager {
       itemKey: ref.itemKey,
       paperTitle: item ? paperTitle(item) : "",
       title: DEFAULT_TITLE,
-      conclusion: "",
       model: getSettings().model,
     });
     if (opts?.activate !== false) await this.setActive(ref, meta.id);
@@ -610,13 +567,10 @@ export class SessionManager {
     if (rt) return rt;
     const meta = await store.getSession(id);
     if (!meta) throw new Error(`Session ${id} not found`);
-    const [messages, rawSource] = await Promise.all([
-      store.loadMessages(id),
-      store.getConclusionSource(id),
-    ]);
+    const messages = await store.loadMessages(id);
     rt = this.runtimes.get(id); // re-check after awaits
     if (rt) return rt;
-    rt = new SessionRuntime(meta, messages, normalizeConclusionSource(rawSource), this.getContext);
+    rt = new SessionRuntime(meta, messages, this.getContext);
     this.runtimes.set(id, rt);
     return rt;
   }

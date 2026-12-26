@@ -18,27 +18,6 @@ import type { WorkspaceInfo } from "../core/agents/workspace";
 
 export type { AnnotationInfo };
 
-/** 结论来源标识（auto = 后台自动摘要，agent = 工具/Agent 显式记录）。 */
-export type ConclusionSource = "auto" | "agent";
-
-export const CONCLUSION_SOURCE_META: Record<
-  ConclusionSource | "legacy",
-  { label: string; title: string }
-> = {
-  auto: {
-    label: "自动摘要",
-    title: "由后台模型自动总结；新一轮对话后可能更新，点击「重新生成」可立即刷新",
-  },
-  agent: {
-    label: "已记录",
-    title: "由工具 / Agent 显式记录，后台自动摘要不会静默覆盖；点击「重新生成」可手动刷新",
-  },
-  legacy: {
-    label: "会话结论",
-    title: "历史版本保存的会话结论，未记录来源",
-  },
-};
-
 /** 最小可订阅事件源契约，与 `Emitter<T>` 结构兼容。 */
 export interface Subscribable<T = unknown> {
   on(fn: (data: T) => void): () => void;

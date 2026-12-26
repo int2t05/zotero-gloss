@@ -296,7 +296,7 @@ function App() {
     setS((prev: any) => ({ ...prev, ...patch, model: list[0].id, quickModel: quick.id }));
     say(src.id, {
       ok: true,
-      text: `已设为默认：对话用「${list[0].name}」，翻译 / 结论用「${quick.name}」（自动保存）`,
+      text: `已设为默认：对话用「${list[0].name}」，翻译 / 标题用「${quick.name}」（自动保存）`,
     });
   };
 
@@ -749,8 +749,8 @@ function App() {
           )}
         </Field>
         <Field
-          label="翻译 / 结论模型"
-          hint="划词翻译、自动生成会话结论与图片描述（速度优先，DeepSeek 不开启思考）"
+          label="翻译 / 标题模型"
+          hint="划词翻译、自动生成会话标题与图片描述（速度优先，DeepSeek 不开启思考）"
         >
           <Dropdown
             value={s.quickModel}
@@ -760,14 +760,14 @@ function App() {
         </Field>
         <Field
           label="脉络分析模型"
-          hint="默认使用「翻译 / 结论模型」；也可以直接在 PDF 左侧「文章脉络」栏随时切换模型"
+          hint="默认使用「翻译 / 标题模型」；也可以直接在 PDF 左侧「文章脉络」栏随时切换模型"
         >
           <Dropdown
             value={s.outlineModel}
             onChange={(v) => set("outlineModel", v)}
             options={modelOptions(
               models,
-              [{ value: "", label: "与翻译 / 结论模型相同" }],
+              [{ value: "", label: "与翻译 / 标题模型相同" }],
               s.outlineModel || undefined,
             )}
           />

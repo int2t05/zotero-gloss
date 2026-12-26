@@ -3,10 +3,6 @@
  * Sessions belong to a paper (libraryID + item key of the parent item).
  */
 
-import { conclusionSourceKey } from "./conclusion";
-
-export type ConclusionSourceKind = "auto" | "agent";
-
 const activeSessionKey = (paperKey: string) => `active:${paperKey}`;
 const titleLockedKey = (sessionId: string) => `titleLocked:${sessionId}`;
 const cliStateKey = (sessionId: string) => `cli:${sessionId}`;
@@ -17,7 +13,6 @@ export interface SessionMeta {
   itemKey: string;
   paperTitle: string;
   title: string;
-  conclusion: string;
   model: string;
   created: number;
   updated: number;
@@ -101,7 +96,6 @@ function rowToMeta(r: any): SessionMeta {
     itemKey: r.itemKey,
     paperTitle: r.paperTitle,
     title: r.title,
-    conclusion: r.conclusion,
     model: r.model,
     created: r.created,
     updated: r.updated,
@@ -110,7 +104,7 @@ function rowToMeta(r: any): SessionMeta {
 }
 
 const META_COLS =
-  "id, libraryID, itemKey, paperTitle, title, conclusion, model, created, updated, messageCount";
+  "id, libraryID, itemKey, paperTitle, title, model, created, updated, messageCount";
 
 export function newSessionID(): string {
   return `s_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
@@ -122,19 +116,9 @@ export async function createSession(
   const conn = requireDb();
   const now = Date.now();
   await conn.queryAsync(
-    `INSERT INTO sessions (id, libraryID, itemKey, paperTitle, title, conclusion, model, created, updated, messageCount)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
-    [
-      meta.id,
-      meta.libraryID,
-      meta.itemKey,
-      meta.paperTitle,
-      meta.title,
-      meta.conclusion,
-      meta.model,
-      now,
-      now,
-    ],
+    `INSERT INTO sessions (id, libraryID, itemKey, paperTitle, title, model, created, updated, messageCount)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+    [meta.id, meta.libraryID, meta.itemKey, meta.paperTitle, meta.title, meta.model, now, now],
   );
   return { ...meta, created: now, updated: now, messageCount: 0 };
 }
@@ -187,9 +171,9 @@ export async function searchSessions(opts: {
   if (opts.query) {
     const like = `%${opts.query.replace(/[%_]/g, "")}%`;
     where.push(
-      `(title LIKE ? OR conclusion LIKE ? OR paperTitle LIKE ? OR id IN (SELECT sessionID FROM messages WHERE data LIKE ? AND role IN ('user','assistant')))`,
+      `(title LIKE ? OR paperTitle LIKE ? OR id IN (SELECT sessionID FROM messages WHERE data LIKE ? AND role IN ('user','assistant')))`,
     );
-    params.push(like, like, like, like);
+    params.push(like, like, like);
   }
   params.push(opts.limit || 20);
   const rows = await requireDb().queryAsync(
@@ -201,7 +185,7 @@ export async function searchSessions(opts: {
 
 export async function updateSession(
   id: string,
-  patch: Partial<Pick<SessionMeta, "title" | "conclusion" | "model" | "paperTitle">>,
+  patch: Partial<Pick<SessionMeta, "title" | "model" | "paperTitle">>,
 ): Promise<void> {
   const keys = Object.keys(patch);
   if (!keys.length) return;
@@ -220,10 +204,9 @@ export async function deleteSession(id: string, paperKey: string): Promise<void>
       id,
     ]);
     await conn.queryAsync(`DELETE FROM sessions WHERE id = ?`, [id]);
-    await conn.queryAsync(`DELETE FROM kv WHERE key IN (?, ?, ?)`, [
+    await conn.queryAsync(`DELETE FROM kv WHERE key IN (?, ?)`, [
       titleLockedKey(id),
       cliStateKey(id),
-      conclusionSourceKey(id),
     ]);
   });
 }
@@ -308,10 +291,6 @@ export async function setActiveSessionId(paperKey: string, sessionId: string): P
   await kvSet(activeSessionKey(paperKey), sessionId);
 }
 
-export async function getConclusionSource(sessionId: string): Promise<string | null> {
-  return kvGet(conclusionSourceKey(sessionId));
-}
-
 export async function isTitleLocked(sessionId: string): Promise<boolean> {
   return (await kvGet(titleLockedKey(sessionId))) !== null;
 }
@@ -332,55 +311,19 @@ export async function renameSession(sessionId: string, title: string): Promise<v
   });
 }
 
-/** 原子更新会话结论正文及其来源标记（source 为 null 时移除来源）。 */
-export async function saveSessionConclusion(
-  sessionId: string,
-  conclusion: string,
-  source: ConclusionSourceKind | null,
-): Promise<void> {
+/** 原子写入自动生成的会话标题并标记锁定，避免后续重复起标题。 */
+export async function applyAutoTitle(sessionId: string, title: string): Promise<void> {
   const conn = requireDb();
   await conn.executeTransaction(async () => {
-    await conn.queryAsync(`UPDATE sessions SET conclusion = ?, updated = ? WHERE id = ?`, [
-      conclusion,
+    await conn.queryAsync(`UPDATE sessions SET title = ?, updated = ? WHERE id = ?`, [
+      title,
       Date.now(),
       sessionId,
     ]);
-    if (source) {
-      await conn.queryAsync(`INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)`, [
-        conclusionSourceKey(sessionId),
-        source,
-      ]);
-    } else {
-      await conn.queryAsync(`DELETE FROM kv WHERE key = ?`, [conclusionSourceKey(sessionId)]);
-    }
-  });
-}
-
-/** 原子写入自动总结生成的标题/结论及对应的 auto 来源与锁定标记。 */
-export async function applyAutoConclusion(
-  sessionId: string,
-  patch: { title?: string; conclusion?: string },
-): Promise<void> {
-  const keys = Object.keys(patch) as Array<"title" | "conclusion">;
-  if (!keys.length) return;
-  const conn = requireDb();
-  await conn.executeTransaction(async () => {
-    await conn.queryAsync(
-      `UPDATE sessions SET ${keys.map((k) => `${k} = ?`).join(", ")}, updated = ? WHERE id = ?`,
-      [...keys.map((k) => patch[k]), Date.now(), sessionId],
-    );
-    if (patch.title) {
-      await conn.queryAsync(`INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)`, [
-        titleLockedKey(sessionId),
-        "auto",
-      ]);
-    }
-    if (patch.conclusion) {
-      await conn.queryAsync(`INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)`, [
-        conclusionSourceKey(sessionId),
-        "auto",
-      ]);
-    }
+    await conn.queryAsync(`INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)`, [
+      titleLockedKey(sessionId),
+      "auto",
+    ]);
   });
 }
 

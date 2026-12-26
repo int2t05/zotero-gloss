@@ -91,7 +91,7 @@ describe("Ticket #119 空保护与已删除批注过滤", () => {
       ],
       [
         "../store",
-        `export const countSessionsForPapers = async () => new Map(); export const getSession = async () => null; export const listSessionsForPaper = async () => []; export const loadMessages = async () => []; export const saveSessionConclusion = async () => {}; export const searchSessions = async () => [];`,
+        `export const countSessionsForPapers = async () => new Map(); export const getSession = async () => null; export const listSessionsForPaper = async () => []; export const loadMessages = async () => []; export const searchSessions = async () => [];`,
       ],
       [
         "./common",

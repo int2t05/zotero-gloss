@@ -145,7 +145,7 @@ export function populateModelMenu(
     menu.append(btn);
   };
 
-  addOpt("", "跟随翻译 / 结论模型", !s.outlineModel, quick ? quick.name : s.quickModel);
+  addOpt("", "跟随翻译 / 标题模型", !s.outlineModel, quick ? quick.name : s.quickModel);
 
   const groups = new Map<string, ModelInfo[]>();
   for (const m of models) {

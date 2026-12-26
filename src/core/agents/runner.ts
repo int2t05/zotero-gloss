@@ -1,7 +1,7 @@
 /**
  * Run one CLI agent turn: resolve the executable, spawn it with the command line
  * from providers.ts, parse its JSONL stream and report normalized events.
- * Also provides one-shot text completion (translation, conclusions, outline,
+ * Also provides one-shot text completion (translation, session titles, outline,
  * image description) through a CLI.
  */
 import { getSettings } from "../config";

@@ -74,7 +74,7 @@ async function loadSessionManager() {
     ],
     [
       "./config",
-      `export const getSettings = () => ({ model: "test-model", thinkingLevel: "low", autoConclusion: false });`,
+      `export const getSettings = () => ({ model: "test-model", thinkingLevel: "low" });`,
     ],
     [
       "./llm",
@@ -109,14 +109,9 @@ async function loadSessionManager() {
       export const kvDelete = async (k) => { kv.delete(k); };
       export const getActiveSessionId = async (pk) => kv.get("active:" + pk) ?? null;
       export const setActiveSessionId = async (pk, id) => { kv.set("active:" + pk, id); };
-      export const getConclusionSource = async (id) => kv.get("conclusionSource:" + id) ?? null;
       export const isTitleLocked = async (id) => kv.has("titleLocked:" + id);
       export const renameSession = async (id, title) => { kv.set("titleLocked:" + id, "1"); };
-      export const saveSessionConclusion = async (id, c, src) => { if (src) kv.set("conclusionSource:" + id, src); else kv.delete("conclusionSource:" + id); };
-      export const applyAutoConclusion = async (id, patch) => {
-        if (patch.title) kv.set("titleLocked:" + id, "auto");
-        if (patch.conclusion) kv.set("conclusionSource:" + id, "auto");
-      };
+      export const applyAutoTitle = async (id, title) => { kv.set("titleLocked:" + id, "auto"); };
       export const getSession = async (id) => sessions.find((s) => s.id === id) ?? { id, libraryID: 1, itemKey: "PAPER1" };
       export const listSessionsForPaper = async (lib, key) => sessions.filter((s) => s.libraryID === lib && s.itemKey === key);
       export const loadMessages = async () => [];

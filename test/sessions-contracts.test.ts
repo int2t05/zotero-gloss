@@ -8,7 +8,6 @@ interface FakeSessionMeta {
   itemKey: string;
   paperTitle: string;
   title: string;
-  conclusion: string;
   model: string;
   created: number;
   updated: number;
@@ -19,14 +18,9 @@ interface FakeSessionMeta {
 function createSessionHarness() {
   const sessions = new Map<string, FakeSessionMeta>();
   const activeByPaper = new Map<string, string>();
-  const conclusionSources = new Map<string, string>();
   const titleLocks = new Set<string>();
   const messagesBySession = new Map<string, any[]>();
-  const savedConclusions: Array<{ id: string; text: string; source: string | null }> = [];
-  const appliedAuto: Array<{
-    id: string;
-    patch: Partial<Pick<FakeSessionMeta, "title" | "conclusion">>;
-  }> = [];
+  const appliedTitles: Array<{ id: string; title: string }> = [];
   const agentListeners = new Set<(e: any) => void>();
   let seq = 0;
 
@@ -34,20 +28,17 @@ function createSessionHarness() {
     model: "m",
     quickModel: "m",
     thinkingLevel: "low",
-    autoConclusion: true,
     replyLanguage: "简体中文",
   };
   let completeTextImpl: (input: any, opts?: { signal?: AbortSignal }) => Promise<string> =
-    async () => JSON.stringify({ title: "自动标题", conclusion: "自动结论" });
+    async () => JSON.stringify({ title: "自动标题" });
 
   const state = {
     sessions,
     activeByPaper,
-    conclusionSources,
     titleLocks,
     messagesBySession,
-    savedConclusions,
-    appliedAuto,
+    appliedTitles,
     getSettings: () => settings,
     setSettings: (next: Partial<typeof settings>) => {
       settings = { ...settings, ...next };
@@ -180,24 +171,14 @@ function createSessionHarness() {
       export const deleteSession = async (id, pKey) => {
         h().sessions.delete(id);
         h().messagesBySession.delete(id);
-        h().conclusionSources.delete(id);
         if (h().activeByPaper.get(pKey) === id) h().activeByPaper.delete(pKey);
       };
-      export const getConclusionSource = async (id) => h().conclusionSources.get(id) ?? null;
       export const isTitleLocked = async (id) => h().titleLocks.has(id);
-      export const saveSessionConclusion = async (id, text, source) => {
-        h().savedConclusions.push({ id, text, source });
+      export const applyAutoTitle = async (id, title) => {
+        h().appliedTitles.push({ id, title });
         const m = h().sessions.get(id);
-        if (m) m.conclusion = text;
-        if (source) h().conclusionSources.set(id, source);
-        else h().conclusionSources.delete(id);
-      };
-      export const applyAutoConclusion = async (id, patch) => {
-        h().appliedAuto.push({ id, patch });
-        const m = h().sessions.get(id);
-        if (m) Object.assign(m, patch);
-        if (patch.title) h().titleLocks.add(id);
-        if (patch.conclusion) h().conclusionSources.set(id, "auto");
+        if (m) m.title = title;
+        h().titleLocks.add(id);
       };
       `,
     ],
@@ -273,7 +254,50 @@ describe("SessionManager / SessionRuntime 外部契约", () => {
     }
   });
 
-  it("自动结论异步竞态：旧请求晚返回不得覆盖新写入的 agent 结论", async () => {
+  it("自动标题：未锁定会话在 agent_end 后生成一次并锁定，已锁定会话跳过", async () => {
+    const h = createSessionHarness();
+    let calls = 0;
+    h.state.setCompleteText(async () => {
+      calls++;
+      return '```json\n{"title": "结构化脉络锚定研究"}\n```';
+    });
+
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      const { SessionManager } = await bundleAndImport("src/core/sessions.ts", h.stubs);
+      const mgr = new SessionManager(() => null);
+      const p = { libraryID: 1, itemKey: "TITLE1" };
+      const meta = await mgr.create(p);
+      h.state.messagesBySession.set(meta.id, makeTranscript());
+
+      const rt = await mgr.open(meta.id);
+      h.state.emitAgentEvent({ type: "agent_end" });
+      mock.timers.tick(2600);
+      for (let i = 0; i < 10 && h.state.appliedTitles.length === 0; i++) {
+        await new Promise((r) => setImmediate(r));
+      }
+
+      assert.equal(calls, 1);
+      assert.equal(rt.snapshot().meta.title, "结构化脉络锚定研究");
+      assert.equal(h.state.titleLocks.has(meta.id), true);
+      assert.deepEqual(h.state.appliedTitles, [{ id: meta.id, title: "结构化脉络锚定研究" }]);
+
+      // 再次触发 agent_end 时标题已锁定，不应再调用模型
+      h.state.emitAgentEvent({ type: "agent_end" });
+      mock.timers.tick(2600);
+      for (let i = 0; i < 10; i++) {
+        await new Promise((r) => setImmediate(r));
+      }
+      assert.equal(calls, 1);
+
+      await mgr.dispose();
+    } finally {
+      mock.timers.reset();
+      h.cleanup();
+    }
+  });
+
+  it("自动标题异步竞态：生成期间手动重命名锁定后，晚返回结果被丢弃", async () => {
     const h = createSessionHarness();
     let resolveStale!: (v: string) => void;
     let calls = 0;
@@ -294,35 +318,24 @@ describe("SessionManager / SessionRuntime 外部契约", () => {
       h.state.messagesBySession.set(meta.id, makeTranscript());
 
       await mgr.open(meta.id);
-      // 通过真实自动触发路径（agent_end -> 2500ms 防抖）启动 force=false 的自动结论生成
       h.state.emitAgentEvent({ type: "agent_end" });
       mock.timers.tick(2600);
 
-      // 等待异步 store 读取完成并发起 completeText
       for (let i = 0; i < 10 && calls === 0; i++) {
         await new Promise((r) => setImmediate(r));
       }
       assert.equal(calls, 1);
 
-      // 在旧请求返回前，外部并发写入新结论与来源标记
-      const stored = h.state.sessions.get(meta.id);
-      assert.ok(stored);
-      stored.conclusion = "Agent 最新结论";
-      h.state.conclusionSources.set(meta.id, "agent");
+      // 在旧请求返回前，外部手动重命名并锁定标题
+      await mgr.rename(meta.id, "手动重命名");
 
-      // 旧请求此时才返回
-      resolveStale(JSON.stringify({ title: "旧自动标题", conclusion: "旧自动结论" }));
+      resolveStale(JSON.stringify({ title: "过期自动标题" }));
       for (let i = 0; i < 10; i++) {
         await new Promise((r) => setImmediate(r));
       }
 
-      // 结论仍保持 agent 写入的内容，来源标记未被改写为 auto（仅允许更新尚未锁定的标题）
-      assert.equal(h.state.sessions.get(meta.id)?.conclusion, "Agent 最新结论");
-      assert.equal(h.state.conclusionSources.get(meta.id), "agent");
-      assert.equal(
-        h.state.appliedAuto.every((entry) => !("conclusion" in entry.patch)),
-        true,
-      );
+      assert.equal(h.state.sessions.get(meta.id)?.title, "手动重命名");
+      assert.equal(h.state.appliedTitles.length, 0);
 
       await mgr.dispose();
     } finally {
@@ -331,46 +344,47 @@ describe("SessionManager / SessionRuntime 外部契约", () => {
     }
   });
 
-  it("清空结论会重置来源标记、中止在途请求并允许重新自动生成", async () => {
+  it("自动标题：对话文本过短时不发起模型请求", async () => {
     const h = createSessionHarness();
+    let calls = 0;
+    h.state.setCompleteText(async () => {
+      calls++;
+      return JSON.stringify({ title: "不应生成" });
+    });
+
+    mock.timers.enable({ apis: ["setTimeout"] });
     try {
       const { SessionManager } = await bundleAndImport("src/core/sessions.ts", h.stubs);
       const mgr = new SessionManager(() => null);
-      const p = { libraryID: 1, itemKey: "CLR1" };
+      const p = { libraryID: 1, itemKey: "SHORT1" };
       const meta = await mgr.create(p);
-      const stored = h.state.sessions.get(meta.id);
-      assert.ok(stored);
-      stored.conclusion = "已有结论";
-      h.state.conclusionSources.set(meta.id, "agent");
-      h.state.messagesBySession.set(meta.id, makeTranscript());
+      h.state.messagesBySession.set(meta.id, [
+        { role: "user", content: "hi" },
+        { role: "assistant", content: "hello" },
+      ]);
 
-      const rt = await mgr.open(meta.id);
-      assert.equal(rt.snapshot().conclusionSource, "agent");
-
-      await rt.clearConclusion();
-      assert.equal(rt.snapshot().meta.conclusion, "");
-      assert.equal(rt.snapshot().conclusionSource, null);
-      assert.equal(h.state.conclusionSources.has(meta.id), false);
-      assert.deepEqual(h.state.savedConclusions.at(-1), { id: meta.id, text: "", source: null });
-
-      // 清空后再次执行 regenerateConclusion 可以写入新结论并标记来源为 auto
-      h.state.setCompleteText(async () => JSON.stringify({ conclusion: "重新生成的结论" }));
-      await rt.regenerateConclusion();
-      assert.equal(rt.snapshot().meta.conclusion, "重新生成的结论");
-      assert.equal(rt.snapshot().conclusionSource, "auto");
+      await mgr.open(meta.id);
+      h.state.emitAgentEvent({ type: "agent_end" });
+      mock.timers.tick(2600);
+      for (let i = 0; i < 10; i++) {
+        await new Promise((r) => setImmediate(r));
+      }
+      assert.equal(calls, 0);
+      assert.equal(h.state.appliedTitles.length, 0);
 
       await mgr.dispose();
     } finally {
+      mock.timers.reset();
       h.cleanup();
     }
   });
 
-  it("dispose 清理待触发的 emit/结论定时器、中止在途请求并拒绝后续 send", async () => {
+  it("dispose 清理待触发的 emit/标题定时器、中止在途请求并拒绝后续 send", async () => {
     const h = createSessionHarness();
     let completeCalls = 0;
     h.state.setCompleteText(async () => {
       completeCalls++;
-      return JSON.stringify({ conclusion: "不应生成" });
+      return JSON.stringify({ title: "不应生成" });
     });
 
     mock.timers.enable({ apis: ["setTimeout"] });
@@ -387,7 +401,7 @@ describe("SessionManager / SessionRuntime 外部契约", () => {
         emitted++;
       });
 
-      // 触发 agent_end：会调度 40ms emit 定时器与 2500ms 结论定时器
+      // 触发 agent_end：会调度 40ms emit 定时器与 2500ms 标题定时器
       h.state.emitAgentEvent({ type: "agent_end" });
       await rt.dispose();
 
@@ -423,7 +437,8 @@ it("新建会话仅用当前记忆和新增的完整文本轮次沉淀", async (
     const { id } = await manager.create(ref);
     h.state.messagesBySession.set(id, makeTranscript());
     const runtime = await manager.open(id);
-    h.state.setSettings({ autoConclusion: false });
+    // 锁定标题以隔离记忆沉淀与自动起标题逻辑
+    h.state.titleLocks.add(id);
     const sent: string[] = [];
     h.state.setCompleteText(async (input) => {
       sent.push(input.messages[0].content);

@@ -16,7 +16,6 @@ pref("extensions.gloss.searxngUrl", "");
 pref("extensions.gloss.webMcp", "");
 pref("extensions.gloss.annotationColor", "#a28ae5");
 pref("extensions.gloss.annotationTag", "AI辅助");
-pref("extensions.gloss.autoConclusion", true);
 pref("extensions.gloss.outlineModel", "");
 pref("extensions.gloss.outlineThinking", "medium");
 pref("extensions.gloss.outlineVisible", true);

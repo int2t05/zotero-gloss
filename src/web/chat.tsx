@@ -296,7 +296,6 @@ function PanelAppInner() {
     </div>
   );
   const active = sessions.find((s) => s.id === activeId) || snap?.meta;
-  const conclusion = snap?.meta?.conclusion || active?.conclusion || "";
 
   return (
     <div class="app" ref={appRef}>
@@ -383,12 +382,6 @@ function PanelAppInner() {
           libraryID={ctx.ref.libraryID}
           annotationsVersion={annotationsVersion}
           quote={(text, pageLabel) => setQuote({ text, pageLabel })}
-          conclusion={conclusion}
-          conclusionSource={snap?.conclusionSource ?? null}
-          onRegenerateConclusion={
-            runtime && !snap?.isStreaming ? () => runtime.regenerateConclusion() : undefined
-          }
-          onClearConclusion={runtime ? () => runtime.clearConclusion() : undefined}
           onClose={() => setReadingOpen(false)}
         />
       )}

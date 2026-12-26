@@ -3,7 +3,7 @@
  * Antigravity) behind the same surface SessionRuntime uses on pi's Agent —
  * `state`, `subscribe()` with pi-style events, `prompt()`, `followUp()`,
  * `continue()`, `abort()` — and produces pi-format messages, so the chat UI,
- * persistence and conclusions work unchanged.
+ * persistence and session titling work unchanged.
  *
  * Tool calls are reported by the MCP bridge (which executes them), so the
  * transcript shows the same tool cards whichever CLI is used. The CLI keeps

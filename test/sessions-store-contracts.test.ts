@@ -2,16 +2,16 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { bundleAndImport } from "./helpers/stub-bundle.ts";
 
-test("store 显式校验 db 已打开，且原子事务更新结论与标题锁定状态", async () => {
+test("store 显式校验 db 已打开，且原子事务更新自动/手动标题并清理旧表引用", async () => {
   const store = await bundleAndImport("src/core/store.ts", new Map());
   await assert.rejects(() => store.getSession("s1"), /not open/i);
   await assert.rejects(() => store.getActiveSessionId("1:P1"), /not open/i);
-  await assert.rejects(() => store.saveSessionConclusion("s1", "c", "agent"), /not open/i);
+  await assert.rejects(() => store.applyAutoTitle("s1", "标题"), /not open/i);
 
   const ops: string[] = [];
   const kv = new Map<string, string>();
-  const sessions = new Map<string, { title: string; conclusion: string; updated: number }>();
-  sessions.set("s1", { title: "旧标题", conclusion: "", updated: 0 });
+  const sessions = new Map<string, { title: string; updated: number }>();
+  sessions.set("s1", { title: "旧标题", updated: 0 });
   let txDepth = 0;
 
   const prevZotero = (globalThis as any).Zotero;
@@ -26,19 +26,6 @@ test("store 显式校验 db 已打开，且原子事务更新结论与标题锁�
           kv.set(params[0], params[1]);
         } else if (sql.startsWith("DELETE FROM kv WHERE key = ?")) {
           kv.delete(params[0]);
-        } else if (sql.startsWith("UPDATE sessions SET conclusion = ?")) {
-          const row = sessions.get(params[2]);
-          if (row) {
-            row.conclusion = params[0];
-            row.updated = params[1];
-          }
-        } else if (sql.startsWith("UPDATE sessions SET title = ?, conclusion = ?")) {
-          const row = sessions.get(params[3]);
-          if (row) {
-            row.title = params[0];
-            row.conclusion = params[1];
-            row.updated = params[2];
-          }
         } else if (sql.startsWith("UPDATE sessions SET title = ?, updated = ?")) {
           const row = sessions.get(params[2]);
           if (row) {
@@ -70,30 +57,50 @@ test("store 显式校验 db 已打开，且原子事务更新结论与标题锁�
     await store.setActiveSessionId("1:P1", "s1");
     assert.equal(await store.getActiveSessionId("1:P1"), "s1");
 
-    await store.saveSessionConclusion("s1", "Agent 结论", "agent");
-    assert.equal(sessions.get("s1")?.conclusion, "Agent 结论");
-    assert.equal(await store.getConclusionSource("s1"), "agent");
-    assert.ok(ops.some((o) => o.startsWith("tx=1:UPDATE sessions SET conclusion = ?")));
-    assert.ok(ops.some((o) => o.startsWith("tx=1:INSERT OR REPLACE INTO kv")));
+    await store.createSession({
+      id: "s2",
+      libraryID: 1,
+      itemKey: "P1",
+      paperTitle: "Paper 1",
+      title: "新会话",
+      model: "m",
+    });
+    assert.ok(
+      ops.some((o) => o.includes("INSERT INTO sessions") && !o.includes("conclusion")),
+      "createSession 不应再写入 conclusion 列",
+    );
 
-    await store.saveSessionConclusion("s1", "", null);
-    assert.equal(sessions.get("s1")?.conclusion, "");
-    assert.equal(await store.getConclusionSource("s1"), null);
+    await store.searchSessions({ query: "注意力" });
+    assert.ok(
+      ops.every((o) => !o.includes("conclusion LIKE")),
+      "searchSessions 不应再查询 conclusion 列",
+    );
 
-    await store.applyAutoConclusion("s1", { title: "自动标题", conclusion: "自动结论" });
+    await store.applyAutoTitle("s1", "自动标题");
     assert.equal(sessions.get("s1")?.title, "自动标题");
-    assert.equal(sessions.get("s1")?.conclusion, "自动结论");
     assert.equal(await store.isTitleLocked("s1"), true);
-    assert.equal(await store.getConclusionSource("s1"), "auto");
+    assert.equal(kv.get("titleLocked:s1"), "auto");
+    assert.ok(ops.some((o) => o.startsWith("tx=1:UPDATE sessions SET title = ?, updated = ?")));
+    assert.ok(ops.some((o) => o.startsWith("tx=1:INSERT OR REPLACE INTO kv")));
 
     await store.renameSession("s1", "手动标题");
     assert.equal(sessions.get("s1")?.title, "手动标题");
     assert.equal(await store.isTitleLocked("s1"), true);
+    assert.equal(kv.get("titleLocked:s1"), "1");
 
     await store.setCliState("s1", '{"pid":1}');
     assert.equal(await store.getCliState("s1"), '{"pid":1}');
     await store.setCliState("s1", null);
     assert.equal(await store.getCliState("s1"), null);
+
+    // 建表语句仍保留旧 conclusion 列，兼容既有 SQLite 文件
+    assert.ok(
+      ops.some(
+        (o) =>
+          o.includes("CREATE TABLE IF NOT EXISTS sessions") &&
+          o.includes("conclusion TEXT NOT NULL DEFAULT ''"),
+      ),
+    );
   } finally {
     await store.closeStore();
     (globalThis as any).Zotero = prevZotero;
@@ -169,10 +176,7 @@ test("SessionRuntime.send 使用注入的 getContext 而非直接依赖全局 Zo
       "./agents/engine-types",
       `export const extractEngineSnapshot = () => ({ modelId: "m", thinkingLevel: "low", isStreaming: false, hasStreamingMessage: false, pendingTools: [] }); export const filterVisibleMessages = (m) => m;`,
     ],
-    [
-      "./config",
-      `export const getSettings = () => ({ model: "m", thinkingLevel: "low", autoConclusion: false });`,
-    ],
+    ["./config", `export const getSettings = () => ({ model: "m", thinkingLevel: "low" });`],
     [
       "./llm",
       `export const clampThinking = (_, l) => l; export const completeText = async () => "{}"; export const getModel = (id) => ({ id });`,
@@ -195,10 +199,8 @@ test("SessionRuntime.send 使用注入的 getContext 而非直接依赖全局 Zo
       export const updateSession = async () => {};
       export const saveMessages = async () => {};
       export const getSession = async () => null;
-      export const getConclusionSource = async () => null;
       export const isTitleLocked = async () => false;
-      export const saveSessionConclusion = async () => {};
-      export const applyAutoConclusion = async () => {};
+      export const applyAutoTitle = async () => {};
       `,
     ],
   ]);
@@ -224,14 +226,12 @@ test("SessionRuntime.send 使用注入的 getContext 而非直接依赖全局 Zo
         itemKey: "P1",
         paperTitle: "Paper 1",
         title: "新会话",
-        conclusion: "",
         model: "m",
         created: 1,
         updated: 1,
         messageCount: 0,
       },
       [],
-      null,
       () => ({ ref: { libraryID: 1, itemKey: "P1" }, attachmentID: 42 }),
     );
     const idx = await rt.send("hello");
