@@ -121,8 +121,21 @@ test("空配置回退默认翻译，过滤后无有效操作仍能使用固定�
 });
 
 test("随其他设置落盘的旧默认列表仍以「翻译」为首，用户主动排成同样顺序时照用", async () => {
-  const { DEFAULT_QUICK_ACTIONS } = await bundleAndImport("src/shared/selection-toolbar.ts");
-  const [translate, explain, summarize] = DEFAULT_QUICK_ACTIONS;
+  // v0.5.0 落盘的默认列表原文。
+  const explain = {
+    id: "explain",
+    label: "解释",
+    mode: "agent",
+    prompt:
+      "请结合论文上下文解释下面这段内容（必要时查阅论文其他部分），说明其含义、作用以及涉及的关键概念：\n\n{text}",
+  };
+  const translate = { id: "translate", label: "翻译", mode: "translate", prompt: "" };
+  const summarize = {
+    id: "summarize",
+    label: "总结",
+    mode: "agent",
+    prompt: "请用简洁的要点总结下面这段内容的核心意思：\n\n{text}",
+  };
   const explainFirst = [explain, translate, summarize];
   const stale = await popup(undefined, explainFirst);
   assert.deepEqual(stale.bar.labels(), ["翻译", "问 AI", "批注", "更多"]);

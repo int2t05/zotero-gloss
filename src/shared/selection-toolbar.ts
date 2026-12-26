@@ -36,12 +36,14 @@ export const DEFAULT_QUICK_ACTIONS: QuickAction[] = [
 
 export function normalizeQuickActions(list: unknown): QuickAction[] {
   if (Array.isArray(list) && list.length) {
-    return list.map((a, i) => ({
-      id: String(a?.id || `custom${i}`),
-      label: String(a?.label || ""),
-      prompt: String(a?.prompt || ""),
-      mode: a?.mode === "translate" ? "translate" : "agent",
-    }));
+    return list
+      .filter((a) => a && typeof a === "object")
+      .map((a, i) => ({
+        id: String(a.id || `custom${i}`),
+        label: String(a.label || ""),
+        prompt: String(a.prompt || ""),
+        mode: a.mode === "translate" ? "translate" : "agent",
+      }));
   }
   return DEFAULT_QUICK_ACTIONS;
 }

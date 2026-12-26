@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
+import { Emitter, type GlobalEvent } from "../src/core/platform/events.ts";
 import { AI_ASSIST_TAG } from "../src/shared/reading-colors.ts";
 import { selectionToolbar } from "../src/shared/selection-toolbar.ts";
 import { bundleAndImport } from "./helpers/stub-bundle.ts";
@@ -15,6 +16,7 @@ interface FakeVNode {
 }
 
 interface ReadingProps {
+  settings: Record<string, unknown>;
   set: (key: string, value: unknown) => void;
 }
 
@@ -92,6 +94,15 @@ describe("config.ts 默认值与无效值回退契约", () => {
         ["", "缺少提示词"],
       );
 
+      fake.store.set(
+        "extensions.gloss.quickActions",
+        JSON.stringify([null, "x", 1, { label: "快译", mode: "translate" }]),
+      );
+      assert.deepEqual(
+        cfg.getSettings().quickActions.map((a: { label: string }) => a.label),
+        ["快译"],
+      );
+
       // 合法条目被规范化，translate 模式允许空 prompt
       fake.store.set(
         "extensions.gloss.quickActions",
@@ -150,8 +161,11 @@ describe("config.ts 默认值与无效值回退契约", () => {
   });
 });
 
-/** 构造用于驱动 Settings 组件自动保存契约的最小 Preact + DOM/window 替身。 */
+let harnessSeq = 0;
+
+/** 构造用于驱动 Settings 组件自动保存契约的最小 Preact + DOM/window 替身，可同时挂载多个页面。 */
 function createSettingsAppHarness(initial: Record<string, unknown>) {
+  const harnessKey = `__glossSettingsHarness${++harnessSeq}`;
   const saved: Array<Record<string, unknown>> = [];
   const windowListeners = new Map<string, Set<(...args: unknown[]) => void>>();
   let statusUpdates = 0;
@@ -261,6 +275,7 @@ function createSettingsAppHarness(initial: Record<string, unknown>) {
       }
     },
     api: {
+      events: new Emitter<GlobalEvent>(),
       getSettings: () => initial,
       getWebMcpDraft: () => ({ enabled: false, url: "", headerName: "", headerValue: "" }),
       saveSettings: (next: Record<string, unknown>) => {
@@ -284,7 +299,7 @@ function createSettingsAppHarness(initial: Record<string, unknown>) {
     },
   };
 
-  const restoreHarness = setTempGlobal("__glossSettingsHarness", harness);
+  const restoreHarness = setTempGlobal(harnessKey, harness);
   const restoreWindow = setTempGlobal("window", {
     matchMedia: () => ({
       matches: false,
@@ -314,7 +329,7 @@ function createSettingsAppHarness(initial: Record<string, unknown>) {
   const stubs = new Map<string, string>([
     [
       "preact",
-      `export const render = (v) => globalThis.__glossSettingsHarness.render(v); export const h = (type, props, ...children) => ({ type, props: { ...props, children } });`,
+      `export const render = (v) => globalThis.${harnessKey}.render(v); export const h = (type, props, ...children) => ({ type, props: { ...props, children } });`,
     ],
     [
       "preact/jsx-runtime",
@@ -323,7 +338,7 @@ function createSettingsAppHarness(initial: Record<string, unknown>) {
     [
       "preact/hooks",
       `
-      const h = () => globalThis.__glossSettingsHarness;
+      const h = () => globalThis.${harnessKey};
       export const useState = (i) => h().useState(i);
       export const useRef = (i) => h().useRef(i);
       export const useMemo = (f, d) => h().useMemo(f, d);
@@ -332,13 +347,13 @@ function createSettingsAppHarness(initial: Record<string, unknown>) {
     ],
     [
       "./api",
-      `export const clone = (x) => JSON.parse(JSON.stringify(x)); export const getApi = () => globalThis.__glossSettingsHarness.api;`,
+      `export const clone = (x) => JSON.parse(JSON.stringify(x)); export const getApi = () => globalThis.${harnessKey}.api; export const subscribe = (emitter, fn) => emitter.on(fn);`,
     ],
     ["./ui", `export const Dropdown = () => null; export const Collapsible = () => null;`],
     [
       "./settings/controls",
       `
-      export const Field = () => null;
+      export const Field = (props) => props.children;
       export const Toggle = () => null;
       export const errText = (e) => String(e);
       export const modelOptions = () => [];
@@ -349,7 +364,7 @@ function createSettingsAppHarness(initial: Record<string, unknown>) {
     ["./settings/ModelsSection", "export const ModelsSection = () => null;"],
     [
       "./settings/ChatSection",
-      `export const ChatSection = (props) => { globalThis.__glossSettingsHarness.setReadingProps(props); return null; };`,
+      `export const ChatSection = (props) => { globalThis.${harnessKey}.setReadingProps(props); return null; };`,
     ],
     ["./settings/OutlineSection", "export const OutlineSection = () => null;"],
     ["./settings/AnnotationSection", "export const AnnotationSection = () => null;"],
@@ -377,7 +392,7 @@ describe("Settings 自动保存契约", () => {
       model: "deepseek-flash",
       outlineWidth: 300,
       readingColors: "",
-      quickActions: [],
+      quickActions: [{ id: "a", label: "快译", mode: "translate", prompt: "" }],
       apiKey: "",
     });
     try {
@@ -400,7 +415,7 @@ describe("Settings 自动保存契约", () => {
       assert.equal(ctx.harness.saved[0]?.["outlineWidth"], 360);
       assert.ok(
         ctx.harness.saved[0] !== undefined && !("quickActions" in ctx.harness.saved[0]),
-        "无关设置不能把过滤后的空列表写回为默认操作",
+        "保存无关设置不应写回未改动的划词操作",
       );
     } finally {
       ctx.harness.unmount();
@@ -415,7 +430,7 @@ describe("Settings 自动保存契约", () => {
       model: "deepseek-flash",
       outlineWidth: 300,
       readingColors: "",
-      quickActions: [],
+      quickActions: [{ id: "a", label: "快译", mode: "translate", prompt: "" }],
       apiKey: "",
     });
     try {
@@ -452,14 +467,18 @@ describe("Settings 自动保存契约", () => {
   });
 });
 
-/** 以真实 config.ts 与划词操作区块打开设置页，驱动界面并读取预览与浮条顺序。 */
-async function openSelectionSettings() {
+/** 以真实 config.ts 与划词操作区块打开设置页，驱动界面并读取预览与浮条顺序；共用 events 的页面互为另一窗口。 */
+async function openSelectionSettings(events = new Emitter<GlobalEvent>()) {
   const cfg = await bundleConfigModule("src/core/platform/config.ts", new Map());
   const ctx = createSettingsAppHarness({});
   const { harness, stubs } = ctx;
   Object.assign(harness.api, {
+    events,
     getSettings: cfg.getSettings,
-    saveSettings: cfg.saveSettings,
+    saveSettings: (patch: Record<string, unknown>) => {
+      cfg.saveSettings(patch);
+      events.emit({ type: "settings-changed" });
+    },
     readingDefaults: cfg.readingDefaults,
   });
   stubs.delete("./settings/SelectionSection");
@@ -477,6 +496,12 @@ async function openSelectionSettings() {
     labels.filter((label) => !["问 AI", "批注", "更多", "引用", "返回"].includes(label));
   return {
     cfg,
+    api: harness.api,
+    get: (key: string) => harness.getReadingProps()?.settings[key],
+    focus: () => harness.triggerWindowEvent("focus"),
+    toggleTurbo: (checked: boolean) =>
+      fire(all("input", "type", "checkbox")[0], "onChange", { currentTarget: { checked } }),
+    turbo: () => all("input", "type", "checkbox")[0]?.props?.["checked"],
     set: (key: string, value: unknown) => harness.getReadingProps()?.set(key, value),
     click: (text: string, index = 0) => fire(all("button", "children", text)[index], "onClick"),
     rename: (index: number, value: string) =>
@@ -578,6 +603,94 @@ describe("设置页划词操作到阅读器浮条", () => {
     page.editPrompt(1, "讲讲 {text}");
     mock.timers.tick(300);
     assert.deepEqual(page.popup(), ["翻译", "解释"]);
+  });
+});
+
+describe("首选项面板与独立设置窗口同时打开", () => {
+  let fake: ReturnType<typeof withFakePrefs>;
+  let events: Emitter<GlobalEvent>;
+  let a: Awaited<ReturnType<typeof openSelectionSettings>>;
+  let b: Awaited<ReturnType<typeof openSelectionSettings>>;
+
+  beforeEach(async () => {
+    mock.timers.enable({ apis: ["setTimeout"] });
+    fake = withFakePrefs();
+    events = new Emitter<GlobalEvent>();
+    a = await openSelectionSettings(events);
+    b = await openSelectionSettings(events);
+  });
+  afterEach(() => {
+    b.close();
+    a.close();
+    fake.restore();
+    mock.timers.reset();
+    assert.equal(events.size, 0, "关闭页面后应取消订阅");
+  });
+
+  it("另一窗口保存自定义操作后，本页恢复默认并保存能生效", () => {
+    a.rename(0, "直译");
+    mock.timers.tick(300);
+    b.click("恢复默认操作");
+    b.click("保存");
+    assert.deepEqual(b.popup(), ["翻译", "解释", "总结"]);
+  });
+
+  it("另一窗口保存后本页列表与预览随之刷新，再编辑不丢失其改动", () => {
+    a.rename(0, "直译");
+    mock.timers.tick(300);
+    assert.deepEqual(b.preview(), ["直译", "解释", "总结"]);
+    b.rename(1, "讲解");
+    mock.timers.tick(300);
+    assert.deepEqual(b.popup(), ["直译", "讲解", "总结"]);
+    assert.deepEqual(a.preview(), ["直译", "讲解", "总结"]);
+  });
+
+  it("写入后抛错的权限变更不留存：界面仍为关闭，下次保存写回关闭", () => {
+    const save = a.api.saveSettings;
+    a.api.saveSettings = (patch) => {
+      a.cfg.saveSettings(patch);
+      throw new Error("刷新会话失败");
+    };
+    a.toggleTurbo(true);
+    a.api.saveSettings = save;
+    assert.equal(a.turbo(), false);
+    assert.equal(fake.store.get("extensions.gloss.turbo"), true);
+    a.click("保存");
+    assert.equal(fake.store.get("extensions.gloss.turbo"), false);
+    assert.equal(b.turbo(), false);
+  });
+
+  it("同步时保留本页未落盘的编辑，两页不互相触发保存", () => {
+    let saves = 0;
+    const off = events.on(() => saves++);
+    b.set("outlineWidth", 420);
+    a.rename(0, "直译");
+    a.click("保存");
+    assert.equal(b.get("outlineWidth"), 420);
+    mock.timers.tick(300);
+    assert.equal(fake.store.get("extensions.gloss.outlineWidth"), 420);
+    assert.equal(a.get("outlineWidth"), 420);
+    mock.timers.tick(3000);
+    off();
+    assert.equal(saves, 2);
+  });
+
+  it("本页保存不把规范化后的值写回输入框", () => {
+    a.set("maxReadChars", 50);
+    mock.timers.tick(300);
+    assert.equal(a.get("maxReadChars"), 50);
+    a.rename(0, "直译");
+    mock.timers.tick(300);
+    assert.equal(a.get("maxReadChars"), 50);
+  });
+
+  it("阅读器内改动脉络宽度后，窗口重新聚焦即刷新，恢复默认能生效", () => {
+    a.cfg.saveSettings({ outlineWidth: 480 });
+    a.focus();
+    assert.equal(a.get("outlineWidth"), 480);
+    a.set("outlineWidth", 300);
+    mock.timers.tick(300);
+    assert.equal(fake.store.get("extensions.gloss.outlineWidth"), 300);
   });
 });
 

@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { QuickAction, Settings, WebMcpConfig } from "../core/platform/config";
 import type { ModelInfo } from "../core/runtime/llm";
 import { readingColors } from "../shared/reading-colors";
-import { clone, getApi } from "./api";
+import { clone, getApi, subscribe } from "./api";
 import { AnnotationSection } from "./settings/AnnotationSection";
 import { ChatSection } from "./settings/ChatSection";
 import { errText, type SetSetting, type SettingsGroup, type Status } from "./settings/controls";
@@ -30,6 +30,16 @@ const SETTINGS_GROUPS: readonly { id: SettingsGroup; label: string }[] = [
   { id: "external", label: "外部增强" },
   { id: "local", label: "工具权限与工作区" },
 ];
+
+/** next 中与基线不同的设置项；基线缺失的项视为已改动。 */
+function changedSettings(baseline: string, next: Settings): Partial<Settings> {
+  const saved = JSON.parse(baseline) as Partial<Settings>;
+  return Object.fromEntries(
+    Object.entries(next).filter(
+      ([k, v]) => JSON.stringify(v) !== JSON.stringify(saved[k as keyof Settings]),
+    ),
+  );
+}
 
 function App() {
   const [s, setS] = useState<Settings>(() => clone(api.getSettings("draft")));
@@ -118,6 +128,7 @@ function App() {
   const latestRef = useRef<Settings>(s);
   latestRef.current = s;
   const lastSavedRef = useRef<string>(JSON.stringify(s));
+  const savingRef = useRef(false);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const clearStatusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -144,19 +155,22 @@ function App() {
     const target = next ?? latestRef.current;
     const serialized = JSON.stringify(target);
     if (!forceFeedback && serialized === lastSavedRef.current) return true;
+    // 写回整份快照会覆盖别处的新值，也会固化未改动的默认操作。
+    const patch = clone(changedSettings(lastSavedRef.current, target));
+    savingRef.current = true;
     try {
-      // 首选项面板与独立窗口可同时打开，写回整份快照会覆盖别处的新值，也会固化未改动的默认操作。
-      const saved = JSON.parse(lastSavedRef.current) as Settings;
-      const changed = Object.entries(target).filter(
-        ([k, v]) => JSON.stringify(v) !== JSON.stringify(saved[k as keyof Settings]),
-      );
-      api.saveSettings(clone(Object.fromEntries(changed) as Partial<Settings>));
+      api.saveSettings(patch);
       lastSavedRef.current = serialized;
       if (!silent) showStatus({ ok: true, text: "已保存" }, 2500);
       return true;
     } catch (e: unknown) {
+      // 抛错前可能已写入部分设置，从基线移除这些项，使下次保存必定重写。
+      const saved = Object.entries(JSON.parse(lastSavedRef.current)).filter(([k]) => !(k in patch));
+      lastSavedRef.current = JSON.stringify(Object.fromEntries(saved));
       if (!silent) showStatus({ ok: false, text: `保存失败：${errText(e)}` });
       return false;
+    } finally {
+      savingRef.current = false;
     }
   };
 
@@ -182,6 +196,26 @@ function App() {
       }
     };
   }, [s]);
+
+  // 首选项面板与独立窗口可同时打开，阅读器也会改写设置：别处变更后刷新本页，保留尚未落盘的编辑。
+  useEffect(() => {
+    const sync = () => {
+      // 忽略本页保存触发的事件，避免规范化后的值覆盖正在输入的内容。
+      if (savingRef.current) return;
+      const baseline = lastSavedRef.current;
+      const fresh = clone(api.getSettings("draft"));
+      lastSavedRef.current = JSON.stringify(fresh);
+      setS((prev) => ({ ...fresh, ...changedSettings(baseline, prev) }));
+    };
+    const off = subscribe(api.events, (e) => {
+      if (e.type === "settings-changed") sync();
+    });
+    window.addEventListener("focus", sync);
+    return () => {
+      off();
+      window.removeEventListener("focus", sync);
+    };
+  }, []);
 
   // 页面关闭/切换时立即冲刷未落盘变更，避免刚切换开关就关窗口导致丢失
   useEffect(() => {
@@ -317,8 +351,7 @@ function App() {
         settings={s}
         set={(key, value) => {
           // 权限变更立即生效，保存失败时不更新勾选状态。
-          const next = { ...s, [key]: value };
-          if (persistNow(next)) setS(next);
+          if (persistNow({ ...s, [key]: value })) set(key, value);
         }}
       />
       <LocalToolsSection query={query} group={group} settings={s} set={set} />
