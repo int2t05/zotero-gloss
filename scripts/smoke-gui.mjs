@@ -1064,6 +1064,39 @@ async function main() {
       }
     });
 
+    if (process.platform === "linux") {
+      await runScenario("06-local-read", "pi 本机读取与撤权", async () => {
+        const root = await mkdtemp(path.join(tmpRoot, "local-"));
+        const file = path.join(root, "sample.txt");
+        await writeFile(file, "只读样本", "utf8");
+        const ok = await zoteroEval(
+          port,
+          `
+          const ref = {libraryID: ${JSON.stringify(createdItem.libraryID)},itemKey: ${JSON.stringify(createdItem.itemKey)}};
+          const rt=await addon.sessions.open(await addon.sessions.activeSessionId(ref,true));
+          const find=()=>rt.agent.state.tools.find(t=>t.name==="read");
+          if(find())throw new Error("默认暴露了本机工具");
+          const params={path:${JSON.stringify(file)}};
+          let read;
+          try {
+            addon.saveSettings({localToolRoots:${JSON.stringify(root)},localToolsEnabled:true});
+            read=find();
+            if(!read)throw new Error("授权后没有注册 read");
+            const result=await read.execute("smoke",params);
+            if(result.content[0]?.text!=="只读样本")throw new Error("未读到授权样本");
+          }finally{
+            addon.saveSettings({localToolsEnabled:false,localToolRoots:""});
+          }
+          if(find())throw new Error("撤权后仍暴露 read");
+          try{await read.execute("revoked",params)}catch{return true}
+          return false;
+        `,
+        );
+        if (!ok) throw new Error("撤权后仍可调用旧工具");
+        return { detail: "授权读取临时文件成功，撤权后旧工具不可用" };
+      });
+    }
+
     await runScenario("06-settings-window", "独立设置窗口", async () => {
       await zoteroEval(port, "addon.openSettings();");
       try {

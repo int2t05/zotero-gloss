@@ -77,6 +77,7 @@ function createSessionHarness() {
       export class Agent {
         constructor(opts) {
           this.state = {
+            tools: opts.initialState.tools,
             model: opts.initialState.model,
             thinkingLevel: opts.initialState.thinkingLevel,
             messages: opts.initialState.messages || [],

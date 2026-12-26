@@ -45,7 +45,11 @@ sys.addaudithook(hook)
     assert run("read")=="覆盖"
     assert run("directory",race=True,args=["pwd"]).strip()==str(old)
     (safe / "a").unlink()
+    run("edit",exists=False,content=chr(0xd800),denied=True)
+    assert not list(safe.iterdir()), "新建失败后不应保留目标或临时文件"
     run("edit",exists=False,content="新建")
+    run("edit",exists=False,content="冲突",denied=True)
+    assert list(safe.iterdir())==[safe / "a"]
     assert run("read")=="新建"
     (safe / "a").unlink()
     os.link(other / "a",safe / "a")

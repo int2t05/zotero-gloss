@@ -1,9 +1,10 @@
-import { localScript } from "./local-process";
+import { localScript, readBytes, truncation } from "./local-process";
 import { localCommands } from "../../shared/local-commands";
 import { Type } from "@earendil-works/pi-ai";
 import { getSettings } from "../config";
 import { ok, tool, type Tool } from "./common";
 
+const editChars = 65536;
 const python = "/usr/bin/python3";
 
 function absolute(path: string): string {
@@ -110,7 +111,7 @@ async function runLocal(
   recheck: () => void,
   signal?: AbortSignal,
 ): Promise<string> {
-  const limit = request.kind === "read" ? 65550 : 16384;
+  const limit = request.kind === "read" ? readBytes + truncation.length : 16384;
   const { Subprocess } = ChromeUtils.importESModule("resource://gre/modules/Subprocess.sys.mjs");
   let child: Process | undefined;
   let stopped = false;
@@ -146,7 +147,7 @@ async function runLocal(
     }
     const { exitCode } = await proc.wait();
     if (exitCode !== 0) throw new Error("本机操作失败，路径或文件可能已变化");
-    return output.length > limit ? output.slice(0, limit) + "\n[已截断]" : output;
+    return output.length > limit ? output.slice(0, limit) + truncation : output;
   };
   try {
     return await Promise.race([run(), interrupted]);
@@ -180,7 +181,7 @@ export function localTools(): Tool[] {
     tool({
       name: "read",
       label: "读取本机文本",
-      description: "Read up to 64 KiB of a UTF-8 text file." + scope,
+      description: "Read up to " + readBytes / 1024 + " KiB of a UTF-8 text file." + scope,
       parameters: Type.Object({ path: Type.String() }),
       async execute(_, params, signal) {
         const { path } = check(params.path, "read", signal);
@@ -198,10 +199,10 @@ export function localTools(): Tool[] {
       async execute(_, params, signal) {
         const { path, exists } = check(params.path, "edit", signal);
         const content = params.content;
-        if (typeof content !== "string" || content.length > 65536)
-          throw new Error("文本限 65536 字符");
+        if (typeof content !== "string" || content.length > editChars)
+          throw new Error("文本限 " + editChars + " 字符");
         confirmOnce(
-          (exists ? "覆盖整个文件" : "新建文件") +
+          (exists ? "覆盖整个文件（原权限将重置为仅本人读写）" : "新建文件（仅本人读写）") +
             "\n" +
             path +
             "\n\n" +

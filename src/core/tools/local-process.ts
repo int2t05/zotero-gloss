@@ -1,5 +1,7 @@
 // 只给固定的隔离脚本传 JSON。逐段打开并持有父目录，后续操作不再按绝对路径解析。
-export const localScript = String.raw`
+export const readBytes = 64 * 1024;
+export const truncation = "\n[已截断]";
+export const localScript = `
 import json, os, stat, sys
 
 req = json.load(sys.stdin)
@@ -28,10 +30,11 @@ if kind == "read":
     if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
         sys.exit(1)
     with os.fdopen(fd, "rb") as file:
-        data = file.read(65537)
-    if len(data) > 65536:
+        limit = ${readBytes}
+        data = file.read(limit+1)
+    if len(data) > limit:
         import codecs
-        text = codecs.getincrementaldecoder("utf-8")().decode(data[:65536]) + "\n[已截断]"
+        text = codecs.getincrementaldecoder("utf-8")().decode(data[:limit]) + ${JSON.stringify(truncation)}
     else:
         text = data.decode("utf-8")
     sys.stdout.buffer.write(text.encode("utf-8"))
@@ -41,17 +44,21 @@ elif kind == "edit":
         info = os.stat(name, dir_fd=parent, follow_symlinks=False)
         if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
             sys.exit(1)
-    temp = ".gloss-" + os.urandom(16).hex() if replace else name
+    temp = ".gloss-" + os.urandom(16).hex()
     fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=parent)
     try:
         with os.fdopen(fd, "wb") as file:
             file.write(req["content"].encode("utf-8"))
+            file.flush()
+            os.fsync(fd)
         if replace:
             os.replace(temp, name, src_dir_fd=parent, dst_dir_fd=parent)
-    except OSError:
-        if replace:
+            temp = None
+        else:
+            os.link(temp, name, src_dir_fd=parent, dst_dir_fd=parent, follow_symlinks=False)
+    finally:
+        if temp:
             os.unlink(temp, dir_fd=parent)
-        raise
 else:
     sys.exit(1)
 `;
