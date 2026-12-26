@@ -113,3 +113,29 @@ it("两轮后防抖，仅发送增量；拒绝编造，冲突保留手动记录�
   await tick();
   assert.equal(sent.length, 4);
 });
+
+it("旧模型失败不阻塞后续模型，无法禁用原生工具时不发送沉淀请求", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  fixture();
+  const { MemoryDistiller, readMemory } = await bundleAndImport("src/core/memory.ts");
+  const calls: string[] = [];
+  const job = new MemoryDistiller(
+    ref,
+    async (input: { messages: Array<{ content: string }> }, opts: { model: string }) => {
+      calls.push(opts.model);
+      if (opts.model === "broken") throw new Error("不可用");
+      assert.doesNotMatch(JSON.stringify(input), /旧问题|不外发/);
+      return '[{"section":0,"quote":"结论"}]';
+    },
+  );
+  job.add("broken", "旧问题", "模型回答");
+  job.add("deepseek-flash", "新问题", "结论");
+  job.add("agy:model", "不外发", "回答");
+  job.add("codex:model", "不外发", "回答");
+  for (let i = 0; i < 5; i++) {
+    t.mock.timers.tick(3000);
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  assert.deepEqual(calls, ["broken", "deepseek-flash"]);
+  assert.equal(await readMemory(ref), md);
+});

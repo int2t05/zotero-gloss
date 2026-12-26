@@ -1,3 +1,4 @@
+import { CLI_PROVIDERS, parseCliModelId } from "./agents/providers";
 import type { PaperRef } from "./paper";
 
 const headings = ["## 研究结论与理解", "## 已核查的事实与疑点", "## 待跟进问题"] as const;
@@ -128,7 +129,7 @@ export class MemoryDistiller {
   private pending: Turn[] = [];
   private timer?: ReturnType<typeof setTimeout>;
   private active: AbortController | null = null;
-  private requested = false;
+  private retry: Turn[] = [];
 
   constructor(
     private readonly ref: PaperRef,
@@ -137,12 +138,19 @@ export class MemoryDistiller {
 
   add(model: string, question: string, answer: string): void {
     if (!question.trim() || !answer.trim()) return;
+    const cli = parseCliModelId(model);
+    if (cli && !CLI_PROVIDERS[cli.provider].hasNativeNoToolsFlag) {
+      Zotero.debug("[Gloss] 当前 CLI 不支持关闭工具，跳过记忆沉淀");
+      return;
+    }
+    this.retry = [];
+    if (this.pending.length >= 16) this.pending.shift();
     this.pending.push({ model, question: question.slice(0, 4000), answer: answer.slice(0, 8000) });
     if (this.pending.length >= 2) this.flush();
   }
 
   flush(): void {
-    if (!this.pending.length) return;
+    if (!this.pending.length && !this.retry.length) return;
     clearTimeout(this.timer);
     this.timer = setTimeout(() => void this.run(), 1200);
   }
@@ -151,14 +159,13 @@ export class MemoryDistiller {
     clearTimeout(this.timer);
     this.active?.abort();
     this.pending = [];
-    this.requested = false;
+    this.retry = [];
   }
 
   private async run(): Promise<void> {
-    if (this.active) {
-      this.requested = true;
-      return;
-    }
+    if (this.active) return;
+    if (!this.pending.length) this.pending = this.retry;
+    this.retry = [];
     const model = this.pending[0]?.model;
     if (!model) return;
     const turns: Turn[] = [];
@@ -166,6 +173,7 @@ export class MemoryDistiller {
       if (turn.model !== model || turns.length === 4) break;
       turns.push(turn);
     }
+    this.pending.splice(0, turns.length);
     const ctrl = new AbortController();
     this.active = ctrl;
     try {
@@ -188,18 +196,15 @@ export class MemoryDistiller {
         if (ctrl.signal.aborted || current !== latest) throw new Error("论文记忆已变化");
         return next;
       });
-      if (!ctrl.signal.aborted) {
-        this.pending.splice(0, turns.length);
-        if (this.pending.length) this.flush();
-      }
     } catch {
-      if (!ctrl.signal.aborted) Zotero.debug("[Gloss] 论文记忆沉淀失败");
+      if (!ctrl.signal.aborted) {
+        // 仅在没有后续轮次时允许再次触发重试，避免旧模型占据队首。
+        if (!this.pending.length) this.retry = turns;
+        Zotero.debug("[Gloss] 论文记忆沉淀失败");
+      }
     } finally {
       this.active = null;
-      if (this.requested) {
-        this.requested = false;
-        this.flush();
-      }
+      if (this.pending.length) this.flush();
     }
   }
 }

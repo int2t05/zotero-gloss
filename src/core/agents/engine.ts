@@ -215,14 +215,12 @@ export class CliAgentEngine implements AgentEngine {
         parseAgyCatalogJson(settings.cliAgyCatalog),
       );
       const def = CLI_PROVIDERS[provider];
-      // 工作区可由用户重定向，动态记忆仅随本次请求传递。续聊时部分 CLI 忽略系统提示。
-      const memory = await readPromptMemory(this.paper);
-      const inlineMemory = def.instructionsInWorkspace || (provider === "agy" && !!resume);
-      if (inlineMemory && memory) prompt = memory.trim() + "\n\n" + prompt;
+      // 仅使用原生追加系统指令的途径，避免覆盖已有指令、污染用户消息或写入工作区。
+      const memory = provider === "claude-code" ? await readPromptMemory(this.paper) : "";
       const newSessionId = def.supportsNewSessionId && !resume ? crypto.randomUUID() : undefined;
       const spec: CliTurnSpec = {
         prompt,
-        systemPrompt: inlineMemory ? cliSystemPrompt : cliSystemPrompt + memory,
+        systemPrompt: cliSystemPrompt + memory,
         instructionsInWorkspace: def.instructionsInWorkspace,
         model,
         ...(effort !== undefined ? { effort } : {}),

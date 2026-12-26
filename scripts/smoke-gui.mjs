@@ -1303,7 +1303,7 @@ async function main() {
       }
     });
 
-    await runScenario("08a-memory", "会话菜单可沉淀空记忆", async () => {
+    await runScenario("08a-memory", "会话菜单触发当前会话的记忆沉淀", async () => {
       if (!createdItem) throw new Error("前置样例 PDF 未创建");
       const menu = `
         const doc = Zotero.getMainWindow().document.querySelector("#gloss-root iframe.gl-frame")?.contentDocument;
@@ -1334,16 +1334,24 @@ async function main() {
         port,
         menu +
           `
-        entry.click();
         const ref={libraryID:${JSON.stringify(createdItem.libraryID)},itemKey:${JSON.stringify(createdItem.itemKey)}};
         const rt=await addon.sessions.open(await addon.sessions.activeSessionId(ref,false));
+        const original=rt.distillMemory;
+        let calls=0;
+        rt.distillMemory=function(){calls++;return original.call(this);};
+        try { entry.click(); } finally { delete rt.distillMemory; }
+        if(calls!==1)throw new Error("沉淀记忆未触发当前会话或重复调用");
         const read=rt.agent.state.tools.find(t=>t.name==="memory_read");
         const result=await read.execute("smoke",{});
         if(result.content[0].text!=="")throw new Error("样例论文记忆应为空");
         return true;
       `,
       );
-      return { detail: "菜单入口可用，样例论文记忆为空", screenshot: file, imageStats: stats };
+      return {
+        detail: "当前会话触发一次沉淀，样例论文记忆为空",
+        screenshot: file,
+        imageStats: stats,
+      };
     });
 
     // 9. 暗色主题切换（系统 prefers-color-scheme + data-dark）并验收阅读器、脉络面板与聊天侧栏
