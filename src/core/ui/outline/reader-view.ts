@@ -6,7 +6,7 @@
 import type { AnchorRegion } from "../../outline";
 import { findNormalizedQuoteRange, mergeClientRects } from "../../outline-geometry";
 import { findSdtBlockForRect } from "../../outline-sdt-geometry";
-import { getSdtView, isReadingModeEnabled, waive } from "../../reader-utils";
+import { getSdtView, isReadingModeEnabled, waive } from "../../platform/reader-utils";
 import { findDomRangeInElement, getPageCandidateBlocks, viewerBackground } from "./dom-helpers";
 import type { Box, Geometry, SdtTarget, ViewMode } from "./types";
 

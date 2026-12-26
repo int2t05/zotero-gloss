@@ -3,9 +3,9 @@
  * time, in the background), caches it in the plugin database, and resolves
  * outline anchors to regions on PDF pages.
  */
-import { getSettings } from "./config";
-import { Emitter } from "./events";
-import { getModel, pickThinking, streamText } from "./llm";
+import { getSettings } from "./platform/config";
+import { Emitter } from "./platform/events";
+import { getModel, pickThinking, streamText } from "./runtime/llm";
 import {
   extractJson,
   normalizeOutline,
@@ -26,9 +26,9 @@ import {
   topLevelItem,
   type PaperRef,
 } from "./paper";
-import { getPageData } from "./reader-utils";
+import { getPageData } from "./platform/reader-utils";
 import { charsText } from "./annotate";
-import { kvDelete, kvGet, kvSet } from "./db";
+import { kvDelete, kvGet, kvSet } from "./platform/db";
 import {
   buildCharIndex,
   findQuote,

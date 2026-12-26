@@ -2,7 +2,7 @@ import { buildOrthogonalTags, normalizeTag, readingColors } from "../shared/read
 /**
  * Create / update Zotero annotations from agent tool calls or the selection popup.
  */
-import { getSettings } from "./config";
+import { getSettings } from "./platform/config";
 import { getMainAttachment, resolveAnnotation } from "./paper";
 import {
   ensureReader,
@@ -10,7 +10,7 @@ import {
   getPageData,
   getPageLabel,
   getCurrentPageIndex,
-} from "./reader-utils";
+} from "./platform/reader-utils";
 import {
   assertEditablePaperAnnotation,
   findOverlappingAnnotations,

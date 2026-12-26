@@ -18,7 +18,7 @@ import {
   COMMENT_TARGET_LENGTH,
 } from "../../shared/note-format.ts";
 import { formatColorRoleGuide } from "../../shared/reading-colors.ts";
-import { MCP_SERVER_NAME } from "../mcp/protocol.ts";
+import { MCP_SERVER_NAME } from "../runtime/mcp/protocol.ts";
 
 export interface PaperPromptContext {
   itemKey: string;

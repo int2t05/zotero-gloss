@@ -36,7 +36,7 @@ describe("config.ts 默认值与无效值回退契约", () => {
       "extensions.gloss.quickActions": "{bad json",
     });
     try {
-      const cfg = await bundleConfigModule("src/core/config.ts", new Map());
+      const cfg = await bundleConfigModule("src/core/platform/config.ts", new Map());
       let s = cfg.getSettings();
       assert.equal(s.minerEnabled, false);
       assert.equal(s.minerAuto, false);
@@ -85,7 +85,7 @@ describe("config.ts 默认值与无效值回退契约", () => {
   it("saveSettings 忽略未知键并序列化 quickActions；readingDefaults 不含凭证与模型分配", async () => {
     const fake = withFakePrefs();
     try {
-      const cfg = await bundleConfigModule("src/core/config.ts", new Map());
+      const cfg = await bundleConfigModule("src/core/platform/config.ts", new Map());
       cfg.saveSettings({
         outlineWidth: 360,
         quickActions: [{ id: "q1", label: "总结", mode: "agent", prompt: "{text}" }],

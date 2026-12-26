@@ -1,4 +1,4 @@
-import { getWebMcpConfig, type WebMcpConfig } from "../config";
+import { getWebMcpConfig, type WebMcpConfig } from "../../platform/config";
 
 type WebCall =
   | { name: "web_search"; arguments: { query: string; max_results: number } }

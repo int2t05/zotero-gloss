@@ -4,8 +4,8 @@
  * points at the bridge's stable agy endpoint. Installing it changes the user's
  * agy setup, so it only happens from the settings page on request.
  */
-import { saveSettings } from "../config";
-import { globalEvents } from "../events";
+import { saveSettings } from "../../platform/config";
+import { globalEvents } from "../../platform/events";
 import { agyToken, mcpUrl } from "../mcp/bridge";
 import { parseAgyModelsOutput, type DiscoveredCliModel } from "./providers";
 import { runCapture } from "./proc";

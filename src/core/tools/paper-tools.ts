@@ -3,9 +3,9 @@
  * overview → search → read pages/sections.
  */
 import { Type } from "@earendil-works/pi-ai";
-import { getSettings } from "../config";
+import { getSettings } from "../platform/config";
 import { getAnnotations, getMainAttachment, getPaperText, paperMetadata } from "../paper";
-import { findReader, getCurrentPageIndex } from "../reader-utils";
+import { findReader, getCurrentPageIndex } from "../platform/reader-utils";
 import { listSessionsForPaper } from "../store";
 import { loadCachedOutline } from "../outline";
 import { outlineToMarkdown } from "../outline-schema";

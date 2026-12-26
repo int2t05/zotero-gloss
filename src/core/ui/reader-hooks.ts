@@ -1,15 +1,15 @@
 import { selectionToolbar, TOOLBAR_STYLE } from "../../shared/selection-toolbar";
-import { SIDEBAR_ICON_SVG } from "./icons";
+import { SIDEBAR_ICON_SVG } from "../platform/ui/icons";
 import { buildOrthogonalTags, readingColors, colorRoles } from "../../shared/reading-colors";
 import { saveSelectionAsHighlight } from "../annotate";
 /**
  * Reader integration: AI action row inside the text-selection popup, and a
  * toolbar button that toggles the chat panel.
  */
-import { getSettings, type QuickAction } from "../config";
-import { getCurrentPageIndex, waive } from "../reader-utils";
+import { getSettings, type QuickAction } from "../platform/config";
+import { getCurrentPageIndex, waive } from "../platform/reader-utils";
 import type { Selection } from "../quick";
-import { BRAND, BRAND_ZH, logoMark } from "./mark";
+import { BRAND, BRAND_ZH, logoMark } from "../platform/ui/mark";
 
 const SEL_POPUP_STYLE_ID = "gloss-selpopup-css";
 

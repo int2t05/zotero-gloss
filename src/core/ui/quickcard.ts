@@ -2,10 +2,14 @@
  * Floating result card for selection quick actions, positioned near the
  * reader's selection popup. Content is chat.html?mode=quick.
  */
-import { getPref, setPref } from "../config";
-import { clamp, ensureStylesheet, h } from "./dom";
-import { BRAND, logoMark } from "./mark";
-import { attachResizeHandles, bindPointerDrag, computeResizeRect } from "./pointer-drag";
+import { getPref, setPref } from "../platform/config";
+import { clamp, ensureStylesheet, h } from "../platform/ui/dom";
+import { BRAND, logoMark } from "../platform/ui/mark";
+import {
+  attachResizeHandles,
+  bindPointerDrag,
+  computeResizeRect,
+} from "../platform/ui/pointer-drag";
 
 const MIN_W = 300;
 const MIN_H = 180;

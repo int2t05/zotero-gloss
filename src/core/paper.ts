@@ -3,7 +3,7 @@
  * text (cached), and annotations.
  */
 import { cachedPdf } from "./mineru";
-import { findReader, getCurrentPageIndex } from "./reader-utils";
+import { findReader, getCurrentPageIndex } from "./platform/reader-utils";
 import { detectHeadings, type Heading } from "./text";
 
 export interface PaperRef {

@@ -7,7 +7,7 @@ const root = path.resolve(import.meta.dirname, "..");
 
 async function loadPaperTools(paperPages: string[], annotations: any[]) {
   const stubs = new Map<string, string>([
-    ["../config", `export const getSettings = () => ({ maxReadChars: 5000 });`],
+    ["../platform/config", `export const getSettings = () => ({ maxReadChars: 5000 });`],
     [
       "../paper",
       `
@@ -23,7 +23,7 @@ async function loadPaperTools(paperPages: string[], annotations: any[]) {
       `,
     ],
     [
-      "../reader-utils",
+      "../platform/reader-utils",
       `export const findReader = () => null; export const getCurrentPageIndex = () => null;`,
     ],
     ["../store", `export const listSessionsForPaper = async () => [];`],

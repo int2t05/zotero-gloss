@@ -123,7 +123,7 @@ test("annotate.saveSelectionAsHighlight 与 saveImageAnnotation 内置 markdownT
       "src/core/annotate.ts",
       new Map([
         [
-          "./config",
+          "./platform/config",
           `export const getSettings = () => ({ annotationColor: "#a28ae5", annotationTag: "AI", readingColors: {} });`,
         ],
         [
@@ -131,7 +131,7 @@ test("annotate.saveSelectionAsHighlight 与 saveImageAnnotation 内置 markdownT
           `export const getMainAttachment = async () => null; export const resolveAnnotation = () => null;`,
         ],
         [
-          "./reader-utils",
+          "./platform/reader-utils",
           `export const ensureReader = async () => null; export const getPageCount = async () => 0; export const getPageData = async () => ({ chars: [], viewBox: [0,0,100,100] }); export const getPageLabel = async () => "1"; export const getCurrentPageIndex = () => 0;`,
         ],
         [
@@ -173,12 +173,15 @@ test("SessionRuntime.send 使用注入的 getContext 而非直接依赖全局 Zo
       `export class CliAgentEngine { constructor() { this.state = { model: { id: "m" }, thinkingLevel: "low", messages: [], isStreaming: false }; } subscribe() { return () => {}; } abort() {} async prompt() {} followUp() {} }`,
     ],
     [
-      "./agents/engine-types",
+      "./runtime/agents/engine-types",
       `export const extractEngineSnapshot = () => ({ modelId: "m", thinkingLevel: "low", isStreaming: false, hasStreamingMessage: false, pendingTools: [] }); export const filterVisibleMessages = (m) => m;`,
     ],
-    ["./config", `export const getSettings = () => ({ model: "m", thinkingLevel: "low" });`],
     [
-      "./llm",
+      "./platform/config",
+      `export const getSettings = () => ({ model: "m", thinkingLevel: "low" });`,
+    ],
+    [
+      "./runtime/llm",
       `export const clampThinking = (_, l) => l; export const completeText = async () => "{}"; export const getModel = (id) => ({ id });`,
     ],
     [
@@ -192,7 +195,7 @@ test("SessionRuntime.send 使用注入的 getContext 而非直接依赖全局 Zo
     ["./prompts", `export const buildSystemPrompt = () => "";`],
     ["./tools", `export const buildTools = () => []; export const localTools = () => [];`],
     ["./vision", `export const visionModelId = () => "v";`],
-    ["../vision", `export const modelSupportsImages = () => true;`],
+    ["../../vision", `export const modelSupportsImages = () => true;`],
     [
       "./store",
       `

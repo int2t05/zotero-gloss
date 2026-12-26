@@ -6,10 +6,10 @@ import {
 } from "@earendil-works/pi-agent-core";
 import type { Api, Model } from "@earendil-works/pi-ai";
 import { clampThinking, isCliModel, streamFn } from "../llm";
-import { readPromptMemory } from "../memory";
-import type { PaperRef } from "../paper";
-import type { Tool } from "../tools/common";
-import { modelSupportsImages } from "../vision";
+import { readPromptMemory } from "../../memory";
+import type { PaperRef } from "../../paper";
+import type { Tool } from "../../tools/common";
+import { modelSupportsImages } from "../../vision";
 import { CliAgentEngine } from "./engine";
 import { filterVisibleMessages, type AgentEngine } from "./engine-types";
 

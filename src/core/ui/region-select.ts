@@ -2,8 +2,8 @@
  * "框图" mode: a crosshair overlay over the PDF reader; the user drags a box and we
  * convert it to a PDF page index + user-space rect.
  */
-import { getPdfApp, getPrimaryView, getSdtView, waive } from "../reader-utils";
-import { h } from "./dom";
+import { getPdfApp, getPrimaryView, getSdtView, waive } from "../platform/reader-utils";
+import { h } from "../platform/ui/dom";
 
 export interface SelectedRegion {
   pageIndex: number;

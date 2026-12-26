@@ -1,6 +1,6 @@
 import { Type } from "@earendil-works/pi-ai";
 import { getMainAttachment, resolveAnnotation } from "../paper";
-import { ensureReader } from "../reader-utils";
+import { ensureReader } from "../platform/reader-utils";
 import {
   describeImage,
   fractionToRect,

@@ -12,12 +12,12 @@
  */
 import type { AgentEvent } from "@earendil-works/pi-agent-core";
 import type { ImageContent } from "@earendil-works/pi-ai";
-import { getSettings } from "../config";
+import { getSettings } from "../../platform/config";
 import type { BridgeRun } from "../mcp/bridge";
-import { readPromptMemory } from "../memory";
-import type { PaperRef } from "../paper";
-import { buildCliSystemPrompt } from "../prompts";
-import type { Tool } from "../tools/common";
+import { readPromptMemory } from "../../memory";
+import type { PaperRef } from "../../paper";
+import { buildCliSystemPrompt } from "../../prompts";
+import type { Tool } from "../../tools/common";
 import { CliEventTranslator } from "./event-translator";
 import {
   CLI_PROVIDERS,

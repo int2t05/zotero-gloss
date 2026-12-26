@@ -7,8 +7,8 @@ import {
 } from "@earendil-works/pi-ai";
 import { deepseekProvider } from "@earendil-works/pi-ai/providers/deepseek";
 import type { StreamFn } from "@earendil-works/pi-agent-core";
-import { getSettings, saveSettings } from "./config";
-import { globalEvents } from "./events";
+import { getSettings, saveSettings } from "../platform/config";
+import { globalEvents } from "../platform/events";
 import { cliComplete } from "./agents/runner";
 import {
   CLI_PRESET_MODELS,

@@ -6,8 +6,6 @@ import {
   formatOverlapWarning,
   formatSemanticWarning,
 } from "./annotation-guard";
-import { getMainAttachment } from "../paper";
-import { ensureReader, navigateToPage, selectReaderTab } from "../reader-utils";
 import {
   COMMENT_FORMAT_TEMPLATE,
   COMMENT_LIMIT,
@@ -176,20 +174,5 @@ export function annotationTools(ctx: ToolContext): Tool[] {
     },
   });
 
-  const goToPage = tool({
-    name: "go_to_page",
-    label: "跳转页面",
-    description: "Scroll the PDF reader of the current paper to a page so the user can see it.",
-    parameters: Type.Object({ page: Type.Integer({ minimum: 1, description: "1-based page" }) }),
-    async execute(_id, p) {
-      const att = await getMainAttachment(resolvePaperItem(ctx));
-      if (!att) throw new Error("没有可打开的附件");
-      const reader = await ensureReader(att.id);
-      selectReaderTab(reader);
-      await navigateToPage(reader, Math.max(0, p.page - 1));
-      return ok(`Reader moved to page ${p.page}.`);
-    },
-  });
-
-  return [highlight, updateComment, removeAnnotation, goToPage];
+  return [highlight, updateComment, removeAnnotation];
 }

@@ -5,7 +5,7 @@ import {
   bindPointerDrag,
   computeResizeRect,
   RESIZE_DIRS,
-} from "../src/core/ui/pointer-drag.ts";
+} from "../src/core/platform/ui/pointer-drag.ts";
 
 /** 构造可手动派发事件的最小 HTMLElement 替身。 */
 function createFakeTarget() {

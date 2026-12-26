@@ -2,9 +2,12 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
 import * as esbuild from "esbuild";
-import { extractEngineSnapshot, filterVisibleMessages } from "../src/core/agents/engine-types.ts";
-import { CliEventTranslator } from "../src/core/agents/event-translator.ts";
-import { invalidateSearchPath, withProcessTimeout } from "../src/core/agents/proc.ts";
+import {
+  extractEngineSnapshot,
+  filterVisibleMessages,
+} from "../src/core/runtime/agents/engine-types.ts";
+import { CliEventTranslator } from "../src/core/runtime/agents/event-translator.ts";
+import { invalidateSearchPath, withProcessTimeout } from "../src/core/runtime/agents/proc.ts";
 
 const root = path.resolve(import.meta.dirname, "..");
 
@@ -12,10 +15,10 @@ const root = path.resolve(import.meta.dirname, "..");
 async function loadAgyLifecycle() {
   const stubs = new Map<string, string>([
     [
-      "../config",
+      "../../platform/config",
       `export const getSettings = () => ({ cliClaudePath: "", cliCodexPath: "", cliAgyPath: "", cliAgyCatalog: "[]", cliAgyMode: "auto", cliIsolateConfig: false }); export const saveSettings = () => {};`,
     ],
-    ["../events", `export const globalEvents = { emit() {} };`],
+    ["../../platform/events", `export const globalEvents = { emit() {} };`],
     [
       "../mcp/bridge",
       `export const agyToken = () => "tok"; export const mcpUrl = (t) => "http://127.0.0.1/gloss/mcp/" + t; export const openRun = () => ({ url: "u", close() {} }); export const setAgyRun = () => {};`,
@@ -39,9 +42,9 @@ async function loadAgyLifecycle() {
   ]);
 
   const entry = `
-    export * from "./src/core/agents/runner.ts";
-    export { uninstallAgyPlugin, installAgyPlugin, agyPluginStatus } from "./src/core/agents/agy.ts";
-    export { calls, setCaptureHandler } from "./src/core/agents/proc.ts";
+    export * from "./src/core/runtime/agents/runner.ts";
+    export { uninstallAgyPlugin, installAgyPlugin, agyPluginStatus } from "./src/core/runtime/agents/agy.ts";
+    export { calls, setCaptureHandler } from "./src/core/runtime/agents/proc.ts";
   `;
 
   const res = await esbuild.build({
@@ -55,7 +58,7 @@ async function loadAgyLifecycle() {
         name: "stub-agy-deps",
         setup(build) {
           build.onResolve({ filter: /.*/ }, (args) => {
-            if (args.path === "./src/core/agents/proc.ts")
+            if (args.path === "./src/core/runtime/agents/proc.ts")
               return { path: "./proc", namespace: "stub" };
             if (stubs.has(args.path)) return { path: args.path, namespace: "stub" };
             return null;

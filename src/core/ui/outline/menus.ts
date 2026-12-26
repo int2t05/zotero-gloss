@@ -2,11 +2,11 @@
  * 文章脉络侧栏的下拉菜单渲染/定位模块（模型选择、思考强度、菜单定位）。
  */
 import { THINKING_MENU_LABELS, THINKING_SHORT_LABELS } from "../../../shared/thinking-levels";
-import { refreshAgyModels } from "../../agents/agy";
-import { getSettings, saveSettings } from "../../config";
-import { globalEvents } from "../../events";
-import { listModels, type ModelInfo } from "../../llm";
-import { h } from "../dom";
+import { refreshAgyModels } from "../../runtime/agents/agy";
+import { getSettings, saveSettings } from "../../platform/config";
+import { globalEvents } from "../../platform/events";
+import { listModels, type ModelInfo } from "../../runtime/llm";
+import { h } from "../../platform/ui/dom";
 
 /** 将菜单定位到锚点按钮下方（或空间不足时置于上方）。 */
 export function positionOutlineMenu(

@@ -3,15 +3,15 @@
  * transcript to SQLite and exposes snapshots to the UI.
  */
 import type { AgentEvent } from "@earendil-works/pi-agent-core";
-import { EngineSession } from "./agents/engine-session";
+import { EngineSession } from "./runtime/agents/engine-session";
 import {
   extractEngineSnapshot,
   filterVisibleMessages,
   type AgentEngine,
-} from "./agents/engine-types";
-import { getSettings } from "./config";
-import { Emitter, globalEvents } from "./events";
-import { clampThinking, completeText, getModel } from "./llm";
+} from "./runtime/agents/engine-types";
+import { getSettings } from "./platform/config";
+import { Emitter, globalEvents } from "./platform/events";
+import { clampThinking, completeText, getModel } from "./runtime/llm";
 import { extractJson } from "./outline-schema";
 import { getItem, paperKey, paperTitle, type PaperRef } from "./paper";
 import { canDistillMemory, MemoryDistiller } from "./memory";

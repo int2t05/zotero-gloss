@@ -10,8 +10,8 @@
  */
 import type { AgentToolResult } from "@earendil-works/pi-agent-core";
 import { validateToolArguments } from "@earendil-works/pi-ai/utils/validation";
-import { getPref, setPref } from "../config";
-import type { Tool } from "../tools/common";
+import { getPref, setPref } from "../../platform/config";
+import type { Tool } from "../../tools/common";
 import {
   handleMcpPost,
   MCP_SERVER_NAME,

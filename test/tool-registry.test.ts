@@ -7,10 +7,10 @@ const { buildTools }: typeof import("../src/core/tools/index.ts") = await bundle
   "src/core/tools/index.ts",
   new Map([
     [
-      "../config",
+      "../platform/config",
       "export const getWebMcpConfig=()=>({}); export const getSettings = () => ({ searchEngine: 'bing' });",
     ],
-    ["./llm", "module.exports = {};"],
+    ["./runtime/llm", "module.exports = {};"],
     ["@earendil-works/pi-ai", "export const Type = new Proxy({}, { get: () => () => ({}) });"],
   ]),
 );

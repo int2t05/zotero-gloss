@@ -338,7 +338,7 @@ async function loadAnnotateHarness(
 ) {
   const stubs = new Map<string, string>([
     [
-      "./config",
+      "./platform/config",
       `export const getSettings = () => ({ annotationColor: "#a28ae5", annotationTag: "AI辅助", readingColors: "{}" });`,
     ],
     [
@@ -349,7 +349,7 @@ async function loadAnnotateHarness(
       `,
     ],
     [
-      "./reader-utils",
+      "./platform/reader-utils",
       `
       export const ensureReader = async () => ({ id: 1 });
       export const getPageCount = async () => globalThis.__testPages.length;
@@ -377,7 +377,7 @@ async function loadAnnotateHarness(
       {
         name: "stub-annotate-test",
         setup(build) {
-          build.onResolve({ filter: /^\.\/(config|paper|reader-utils)$/ }, (args) => {
+          build.onResolve({ filter: /^\.\/(paper|platform\/(config|reader-utils))$/ }, (args) => {
             if (stubs.has(args.path)) return { path: args.path, namespace: "stub" };
             return null;
           });
@@ -871,7 +871,7 @@ async function loadPaperReadingModule() {
   const stubs = new Map<string, string>([
     ["./mineru", `export const cachedPdf = async () => null;`],
     [
-      "./reader-utils",
+      "./platform/reader-utils",
       `
       export const findReader = (id) => globalThis.__testFindReader?.(id) ?? null;
       export const getCurrentPageIndex = (reader) => reader?.currentPageIndex ?? null;
@@ -880,7 +880,7 @@ async function loadPaperReadingModule() {
   ]);
   return bundleAndImport("src/core/paper.ts", stubs, {
     fresh: true,
-    filter: /^\.\/(mineru|reader-utils)$/,
+    filter: /^\.\/(mineru|platform\/reader-utils)$/,
   }) as Promise<{
     resolveContextAttachment: (context: {
       refresh(): void;
@@ -900,7 +900,7 @@ async function loadPaperReadingModule() {
 
 async function loadGuardedAnnotateModule() {
   const stubs = new Map<string, string>([
-    ["./config", `export const getSettings = () => ({ annotationTag: "AI辅助" });`],
+    ["./platform/config", `export const getSettings = () => ({ annotationTag: "AI辅助" });`],
     [
       "./paper",
       `
@@ -909,7 +909,7 @@ async function loadGuardedAnnotateModule() {
       `,
     ],
     [
-      "./reader-utils",
+      "./platform/reader-utils",
       `
       export const ensureReader = async () => null;
       export const getPageCount = async () => 0;
@@ -921,7 +921,7 @@ async function loadGuardedAnnotateModule() {
   ]);
   return bundleAndImport("src/core/annotate.ts", stubs, {
     fresh: true,
-    filter: /^\.\/(config|paper|reader-utils)$/,
+    filter: /^\.\/(paper|platform\/(config|reader-utils))$/,
   }) as Promise<{
     editPaperAnnotationComment: (
       attachment: {

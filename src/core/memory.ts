@@ -1,4 +1,4 @@
-import { CLI_PROVIDERS, parseCliModelId } from "./agents/providers";
+import { CLI_PROVIDERS, parseCliModelId } from "./runtime/agents/providers";
 import type { PaperRef } from "./paper";
 
 const headings = ["## 研究结论与理解", "## 已核查的事实与疑点", "## 待跟进问题"] as const;
@@ -138,7 +138,7 @@ export class MemoryDistiller {
 
   constructor(
     private readonly ref: PaperRef,
-    private readonly complete: typeof import("./llm").completeText,
+    private readonly complete: typeof import("./runtime/llm").completeText,
   ) {}
 
   add(model: string, question: string, answer: string): void {

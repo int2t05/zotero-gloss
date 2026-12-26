@@ -5,10 +5,10 @@
  */
 import { buildOrthogonalTags, colorRoles } from "../shared/reading-colors";
 import { quotePrompt, translationPrompt } from "./selection-prompt";
-import { getSettings, type QuickAction } from "./config";
-import { saveReadingFile } from "./ui/save-file";
-import { Emitter } from "./events";
-import { streamText } from "./llm";
+import { getSettings, type QuickAction } from "./platform/config";
+import { saveReadingFile } from "./platform/ui/save-file";
+import { Emitter } from "./platform/events";
+import { streamText } from "./runtime/llm";
 import { refFromItem, type PaperRef } from "./paper";
 import type { SessionManager } from "./sessions";
 import { saveImageAnnotation, saveSelectionAsHighlight } from "./annotate";

@@ -2,9 +2,9 @@ import {
   DEFAULT_QUICK_ACTIONS,
   normalizeQuickActions,
   type QuickAction,
-} from "../shared/selection-toolbar";
+} from "../../shared/selection-toolbar";
 export { DEFAULT_QUICK_ACTIONS, type QuickAction };
-import { AI_ASSIST_TAG } from "../shared/reading-colors";
+import { AI_ASSIST_TAG } from "../../shared/reading-colors";
 
 const PREFIX = "extensions.gloss.";
 

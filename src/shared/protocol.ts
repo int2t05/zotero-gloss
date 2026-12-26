@@ -2,19 +2,19 @@
  * Core ↔ Web 共享协议契约。
  * 仅存放类型定义与无运行时依赖的展示元数据，供 `src/core/` 与 `src/web/` 共同复用。
  */
-import type { PaperContext } from "../core/context";
-import type { QuickAction, Settings, WebMcpConfig } from "../core/config";
-import type { GlobalEvent } from "../core/events";
-import type { ModelInfo } from "../core/llm";
+import type { PaperContext } from "../core/platform/context";
+import type { QuickAction, Settings, WebMcpConfig } from "../core/platform/config";
+import type { GlobalEvent } from "../core/platform/events";
+import type { ModelInfo } from "../core/runtime/llm";
 import type { AnnotationInfo, PaperRef } from "../core/paper";
 import type { QuickJob, Selection } from "../core/quick";
 import type { SessionRuntime } from "../core/sessions";
 import type { SessionMeta } from "../core/store";
 import type { RenderedRegion } from "../core/vision";
-import type { AgyPluginStatus } from "../core/agents/agy";
-import type { CliProviderId, DiscoveredCliModel } from "../core/agents/providers";
-import type { CliStatus } from "../core/agents/runner";
-import type { WorkspaceInfo } from "../core/agents/workspace";
+import type { AgyPluginStatus } from "../core/runtime/agents/agy";
+import type { CliProviderId, DiscoveredCliModel } from "../core/runtime/agents/providers";
+import type { CliStatus } from "../core/runtime/agents/runner";
+import type { WorkspaceInfo } from "../core/runtime/agents/workspace";
 
 export type { AnnotationInfo };
 

@@ -15,7 +15,7 @@ async function loadBundledModule<T = any>(
 
 describe("reader-utils seam", () => {
   it("unwraps Xray wrappers via getPrimaryView / getViewerWindow and handles missing nodes", async () => {
-    const mod = await loadBundledModule("src/core/reader-utils.ts");
+    const mod = await loadBundledModule("src/core/platform/reader-utils.ts");
     const realWin = { PDFViewerApplication: { pdfDocument: { numPages: 5 } } };
     const realView = { _iframeWindow: { wrappedJSObject: realWin } };
     const reader = {
@@ -29,7 +29,7 @@ describe("reader-utils seam", () => {
   });
 
   it("deduplicates concurrent getPageData calls and clears inflight entry after failure", async () => {
-    const mod = await loadBundledModule("src/core/reader-utils.ts");
+    const mod = await loadBundledModule("src/core/platform/reader-utils.ts");
     const prevComponents = (globalThis as any).Components;
     (globalThis as any).Components = { utils: { cloneInto: (x: any) => x } };
     try {
@@ -126,13 +126,13 @@ describe("paper.getPaperText inflight deduplication", () => {
 describe("region-select PDF-only guard", () => {
   it("rejects region selection when reader is in Zotero reading mode", async () => {
     const mod = await loadBundledModule("src/core/ui/region-select.ts", {
-      "../reader-utils": `
+      "../platform/reader-utils": `
         export const getSdtView = () => ({});
         export const getPdfApp = async () => { throw new Error("should not call getPdfApp"); };
         export const getPrimaryView = () => null;
         export const waive = (x) => x;
       `,
-      "./dom": `export const h = () => { throw new Error("should not create overlay"); };`,
+      "../platform/ui/dom": `export const h = () => { throw new Error("should not create overlay"); };`,
     });
 
     await assert.rejects(

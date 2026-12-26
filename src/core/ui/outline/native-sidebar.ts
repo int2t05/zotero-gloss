@@ -9,9 +9,9 @@
  * - 当原生侧栏收起（React 卸载 `#sidebarContainer`）后重开时，通过 `sync(reader)` 自动重注入并恢复激活态；
  * - 若宿主版本不提供兼容的原生侧栏结构（无 `_state.sidebarOpen` 且无 `#sidebarContainer`），返回 unsupported 以走兼容回退。
  */
-import { ensureStylesheet } from "../dom.ts";
-import { SIDEBAR_ICON_SVG } from "../icons.ts";
-import { waive } from "../../reader-utils.ts";
+import { ensureStylesheet } from "../../platform/ui/dom.ts";
+import { SIDEBAR_ICON_SVG } from "../../platform/ui/icons.ts";
+import { waive } from "../../platform/reader-utils.ts";
 
 export const SIDEBAR_TAB_ID = "viewGlossOutline";
 export const SIDEBAR_PANEL_ID = "glossOutlineView";

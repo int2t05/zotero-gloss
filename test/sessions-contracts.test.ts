@@ -88,7 +88,7 @@ function createSessionHarness() {
       `export class CliAgentEngine { constructor() { this.state = { model: { id: "m" }, thinkingLevel: "low", messages: [], isStreaming: false }; } subscribe() { return () => {}; } abort() {} async prompt() {} followUp() {} async continue() {} }`,
     ],
     [
-      "./agents/engine-types",
+      "./runtime/agents/engine-types",
       `
       export const extractEngineSnapshot = (st) => ({
         modelId: st.model?.id || "m",
@@ -101,11 +101,11 @@ function createSessionHarness() {
       `,
     ],
     [
-      "./config",
+      "./platform/config",
       `export const getSettings = () => globalThis.__glossSessionHarness.getSettings();`,
     ],
     [
-      "./llm",
+      "./runtime/llm",
       `
       export const clampThinking = (_, l) => l;
       export const completeText = (input, opts) => globalThis.__glossSessionHarness.runCompleteText(input, opts);
@@ -131,7 +131,7 @@ function createSessionHarness() {
     ["./prompts", `export const buildSystemPrompt = () => "";`],
     ["./tools", `export const buildTools = () => []; export const localTools = () => [];`],
     ["./vision", `export const visionModelId = () => "v";`],
-    ["../vision", `export const modelSupportsImages = () => true;`],
+    ["../../vision", `export const modelSupportsImages = () => true;`],
     [
       "./store",
       `

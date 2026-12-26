@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { clamp, ensureStylesheet, h, HTML_NS } from "../src/core/ui/dom.ts";
+import { clamp, ensureStylesheet, h, HTML_NS } from "../src/core/platform/ui/dom.ts";
 
 interface FakeEl {
   ns: string;

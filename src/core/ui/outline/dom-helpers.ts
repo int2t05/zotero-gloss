@@ -3,7 +3,7 @@
  */
 import { findNormalizedQuoteRange } from "../../outline-geometry";
 import { readingPageSpan } from "../../outline-sdt-geometry";
-import { waive } from "../../reader-utils";
+import { waive } from "../../platform/reader-utils";
 import { buildEvenOddHolePath } from "./geometry-helpers";
 import type { Box } from "./types";
 

@@ -12,7 +12,7 @@ import {
   THINKING_MENU_LABELS,
   THINKING_SHORT_LABELS,
 } from "../src/shared/thinking-levels.ts";
-import { computeResizeRect } from "../src/core/ui/pointer-drag.ts";
+import { computeResizeRect } from "../src/core/platform/ui/pointer-drag.ts";
 
 describe("turn-groups", () => {
   it("groups user and assistant messages and skips toolResult", () => {

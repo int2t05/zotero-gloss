@@ -1,7 +1,7 @@
 /**
  * Helpers around Zotero's reader internals (pdf.js document access, navigation).
  */
-import type { PdfChar } from "./text";
+import type { PdfChar } from "../text";
 
 export function waive<T = any>(x: any): T {
   return x?.wrappedJSObject ? x.wrappedJSObject : x;

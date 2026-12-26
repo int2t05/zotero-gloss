@@ -3,9 +3,9 @@
  * Zotero uses for image annotations), and helpers for vision-capable models.
  */
 import type { ImageContent } from "@earendil-works/pi-ai";
-import { getSettings } from "./config";
-import { completeText, getModel, isCliModel, listModels } from "./llm";
-import { getPdfApp, getPageLabel, getViewerWindow, waive } from "./reader-utils";
+import { getSettings } from "./platform/config";
+import { completeText, getModel, isCliModel, listModels } from "./runtime/llm";
+import { getPdfApp, getPageLabel, getViewerWindow, waive } from "./platform/reader-utils";
 import { normalizeRect } from "./text";
 
 export interface RenderedRegion {

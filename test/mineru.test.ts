@@ -102,7 +102,7 @@ test("工具读正文不上载，重启命中缓存，文件变更、禁用或�
   );
   const stubs = new Map([
     [
-      "./db",
+      "./platform/db",
       `export const kvGet=async k=>globalThis.cache.get(k);export const kvSet=async(k,v)=>globalThis.cache.set(k,v);export const kvPrefixBytes=async()=>0;export const kvDeletePrefix=async()=>{};`,
     ],
   ]);
@@ -139,13 +139,13 @@ test("工具读正文不上载，重启命中缓存，文件变更、禁用或�
 test("SQLite 重开后按 UTF-8 字节统计，精确匹配前缀且清理保留其他业务数据", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "gloss-test-"));
   const g = globalThis as Record<string, unknown>;
-  const db = await bundleAndImport("src/core/db.ts", new Map(), { fresh: true });
+  const db = await bundleAndImport("src/core/platform/db.ts", new Map(), { fresh: true });
   g["__testDb"] = db;
   const miner = await bundleAndImport(
     "src/core/mineru.ts",
     new Map([
       [
-        "./db",
+        "./platform/db",
         `export const kvGet=(...a)=>globalThis.__testDb.kvGet(...a);
          export const kvSet=(...a)=>globalThis.__testDb.kvSet(...a);
          export const kvPrefixBytes=(...a)=>globalThis.__testDb.kvPrefixBytes(...a);
@@ -201,7 +201,7 @@ test("SQLite 重开后按 UTF-8 字节统计，精确匹配前缀且清理保留
 
 test("openDb 并发复用同一连接，建表失败清理临时连接且 closeDb 先摘除引用", async (t) => {
   const g = globalThis as Record<string, unknown>;
-  const db = await bundleAndImport("src/core/db.ts", new Map(), { fresh: true });
+  const db = await bundleAndImport("src/core/platform/db.ts", new Map(), { fresh: true });
   let opens = 0;
   let closes = 0;
   let failSchema = true;

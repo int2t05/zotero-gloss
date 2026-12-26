@@ -4,18 +4,18 @@
  * 本模块仅负责生命周期编排、原生侧栏/左侧停靠布局、头部与菜单交互及事件接线。
  */
 import { TOOLBAR_STYLE } from "../../../shared/selection-toolbar";
-import { getPref, getSettings, saveSettings, setPref } from "../../config";
-import type { ContextTracker, PaperContext } from "../../context";
-import { globalEvents } from "../../events";
-import type { ModelInfo } from "../../llm";
+import { getPref, getSettings, saveSettings, setPref } from "../../platform/config";
+import type { ContextTracker, PaperContext } from "../../platform/context";
+import { globalEvents } from "../../platform/events";
+import type { ModelInfo } from "../../runtime/llm";
 import { resolveAnchor, type OutlineService, type OutlineState } from "../../outline";
 import { outlineToMarkdown, type OutlineAnchor, type PaperOutline } from "../../outline-schema";
 import { paperKey } from "../../paper";
-import { findReader, getReadingModeButton, toggleReadingMode } from "../../reader-utils";
-import { ensureStylesheet, h } from "../dom";
-import { logoMark } from "../mark";
-import { bindPointerDrag } from "../pointer-drag";
-import { saveReadingFile } from "../save-file";
+import { findReader, getReadingModeButton, toggleReadingMode } from "../../platform/reader-utils";
+import { ensureStylesheet, h } from "../../platform/ui/dom";
+import { logoMark } from "../../platform/ui/mark";
+import { bindPointerDrag } from "../../platform/ui/pointer-drag";
+import { saveReadingFile } from "../../platform/ui/save-file";
 import { isInsideBox } from "./geometry-helpers";
 import {
   createModelControls,

@@ -2,7 +2,7 @@
  * Chat session storage in <Zotero data dir>/gloss.sqlite (sessions/messages tables).
  * Sessions belong to a paper (libraryID + item key of the parent item).
  */
-import { closeDb, kvDelete, kvGet, kvSet, openDb, requireDb } from "./db";
+import { closeDb, kvDelete, kvGet, kvSet, openDb, requireDb } from "./platform/db";
 
 const activeSessionKey = (paperKey: string) => `active:${paperKey}`;
 const titleLockedKey = (sessionId: string) => `titleLocked:${sessionId}`;

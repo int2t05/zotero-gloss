@@ -4,7 +4,7 @@
  * Also provides one-shot text completion (translation, session titles, outline,
  * image description) through a CLI.
  */
-import { getSettings } from "../config";
+import { getSettings } from "../../platform/config";
 import { agyToken, mcpUrl, openRun, setAgyRun, type BridgeRun } from "../mcp/bridge";
 import { LineSplitter, type CliEvent } from "./parsers";
 import {

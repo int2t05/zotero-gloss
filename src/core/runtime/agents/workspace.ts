@@ -13,10 +13,10 @@
  *       attachments/       images sent with messages (for CLIs that take files)
  *     agy-plugin/gloss/  Antigravity plugin registering the MCP bridge
  */
-import { getSettings } from "../config";
+import { getSettings } from "../../platform/config";
 import { MCP_SERVER_NAME } from "../mcp/protocol";
-import { getItem, paperMetadata, paperTitle, type PaperRef } from "../paper";
-import * as store from "../store";
+import { getItem, paperMetadata, paperTitle, type PaperRef } from "../../paper";
+import * as store from "../../store";
 
 export interface WorkspaceInfo {
   dir: string;

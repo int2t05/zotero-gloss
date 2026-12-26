@@ -9,11 +9,11 @@ const root = path.resolve(import.meta.dirname, "..");
 async function loadQuickService() {
   const stubs = new Map<string, string>([
     [
-      "./config",
+      "./platform/config",
       `export const getSettings = () => ({ targetLanguage: "简体中文", quickModel: "m", annotationTag: "AI" });`,
     ],
-    ["./ui/save-file", `export const saveReadingFile = async () => {};`],
-    ["./llm", `export const streamText = async () => "translated";`],
+    ["./platform/ui/save-file", `export const saveReadingFile = async () => {};`],
+    ["./runtime/llm", `export const streamText = async () => "translated";`],
     [
       "./paper",
       `export const refFromItem = (att) => att ? { libraryID: att.libraryID, itemKey: att.parentKey } : null;`,
@@ -69,15 +69,15 @@ async function loadSessionManager() {
       `export class CliAgentEngine { constructor() { this.state = { messages: [], isStreaming: false }; } subscribe() { return () => {}; } abort() {} }`,
     ],
     [
-      "./agents/engine-types",
+      "./runtime/agents/engine-types",
       `export const extractEngineSnapshot = () => ({}); export const filterVisibleMessages = (m) => m;`,
     ],
     [
-      "./config",
+      "./platform/config",
       `export const getSettings = () => ({ model: "test-model", thinkingLevel: "low" });`,
     ],
     [
-      "./llm",
+      "./runtime/llm",
       `export const clampThinking = (_, l) => l; export const completeText = async () => "{}"; export const getModel = (id) => ({ id });`,
     ],
     [
@@ -91,7 +91,7 @@ async function loadSessionManager() {
     ["./prompts", `export const buildSystemPrompt = () => "";`],
     ["./tools", `export const buildTools = () => []; export const localTools = () => [];`],
     ["./vision", `export const visionModelId = () => "v";`],
-    ["../vision", `export const modelSupportsImages = () => true;`],
+    ["../../vision", `export const modelSupportsImages = () => true;`],
     [
       "./store",
       `

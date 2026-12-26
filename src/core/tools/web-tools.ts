@@ -1,7 +1,7 @@
 import { Type } from "@earendil-works/pi-ai";
 import { arxivGet, arxivSearch, arxivSections, normalizeArxivId, scholarSearch } from "../academic";
-import { getSettings } from "../config";
-import { tryWebMcp } from "../mcp/web-client";
+import { getSettings } from "../platform/config";
+import { tryWebMcp } from "../integrations/web/web-client";
 import { sliceWithHint } from "../text";
 import { fetchPage, webSearch } from "../web";
 import { clip, ok, tool, type Tool, type ToolContext } from "./common";

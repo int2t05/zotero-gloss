@@ -25,7 +25,7 @@ class ElementStub extends EventTarget {
 
 async function popup(actions?: unknown[]) {
   const { registerReaderHooks } = await bundleAndImport("src/core/ui/reader-hooks.ts");
-  const cfg = await bundleAndImport("src/core/config.ts");
+  const cfg = await bundleAndImport("src/core/platform/config.ts");
   const prefs = new Map<string, unknown>();
   const prev = (globalThis as any).Zotero;
   let render!: (event: unknown) => void;

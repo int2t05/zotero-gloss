@@ -9,19 +9,19 @@ import {
   type QuickAction,
   type Settings,
 } from "./config";
-import { editPaperAnnotationComment, softDeletePaperAnnotations } from "./annotate";
+import { editPaperAnnotationComment, softDeletePaperAnnotations } from "../annotate";
 import { ContextTracker } from "./context";
 import { globalEvents } from "./events";
-import { fetchRemoteModels, listModels, testConnection, testModel } from "./llm";
+import { fetchRemoteModels, listModels, testConnection, testModel } from "../runtime/llm";
 import {
   agyPluginStatus,
   installAgyPlugin,
   refreshAgyModels,
   uninstallAgyPlugin,
-} from "./agents/agy";
-import { detectCli, disposeCliProcesses } from "./agents/runner";
-import { CLI_PRESET_MODELS, type CliProviderId } from "./agents/providers";
-import * as workspaces from "./agents/workspace";
+} from "../runtime/agents/agy";
+import { detectCli, disposeCliProcesses } from "../runtime/agents/runner";
+import { CLI_PRESET_MODELS, type CliProviderId } from "../runtime/agents/providers";
+import * as workspaces from "../runtime/agents/workspace";
 import {
   getAnnotations,
   getItem,
@@ -30,28 +30,28 @@ import {
   resolveAnnotation,
   resolveContextAttachment,
   type PaperRef,
-} from "./paper";
-import { IMAGE_ACTIONS, QuickService, type Selection } from "./quick";
+} from "../paper";
+import { IMAGE_ACTIONS, QuickService, type Selection } from "../quick";
 import { ensureReader, findReader, navigateToPage, selectReaderTab } from "./reader-utils";
-import { SessionManager } from "./sessions";
-import { cancelMiner, clearMinerCache, minerCacheBytes, parsePdf } from "./mineru";
-import { ParseError } from "./mineru-parser";
-import { closeStore, openStore } from "./store";
+import { SessionManager } from "../sessions";
+import { cancelMiner, clearMinerCache, minerCacheBytes, parsePdf } from "../mineru";
+import { ParseError } from "../mineru-parser";
+import { closeStore, openStore } from "../store";
 import { ChatPanel } from "./ui/panel";
-import { OutlineService } from "./outline";
-import { OutlineGutter } from "./ui/outline/index";
-import { QuickCard } from "./ui/quickcard";
+import { OutlineService } from "../outline";
+import { OutlineGutter } from "../ui/outline/index";
+import { QuickCard } from "../ui/quickcard";
 import {
   injectToolbarIntoOpenReaders,
   registerReaderHooks,
   removeToolbarFromReaders,
-} from "./ui/reader-hooks";
+} from "../ui/reader-hooks";
 import { registerDevEndpoint, unregisterDevEndpoint } from "./dev";
-import { registerMcpEndpoint, unregisterMcpEndpoint } from "./mcp/bridge";
-import { cancelRegionSelect, selectRegion, type SelectedRegion } from "./ui/region-select";
+import { registerMcpEndpoint, unregisterMcpEndpoint } from "../runtime/mcp/bridge";
+import { cancelRegionSelect, selectRegion, type SelectedRegion } from "../ui/region-select";
 import { BRAND, BRAND_ZH } from "./ui/mark";
-import { renderRegion, type RenderedRegion } from "./vision";
-import type { GlossApi, ReadingApi } from "../shared/protocol";
+import { renderRegion, type RenderedRegion } from "../vision";
+import type { GlossApi, ReadingApi } from "../../shared/protocol";
 
 function showNotice(headline: string, description?: string, closeMs = 1600): void {
   const pw = new (Zotero as any).ProgressWindow({ closeOnClick: true });

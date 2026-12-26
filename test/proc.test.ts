@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn as nodeSpawn } from "node:child_process";
 import { describe, it } from "node:test";
-import * as proc from "../src/core/agents/proc.ts";
+import * as proc from "../src/core/runtime/agents/proc.ts";
 
 // proc.ts 在首次调用 sp() 时缓存 Subprocess 对象引用，此处用代理把每次测试的实现转发到当前活跃替身。
 let activeSubprocess: Record<string, unknown> = {};
@@ -135,7 +135,7 @@ async function withFreshProc<T>(
     debugLogs?: string[];
     loggedErrors?: unknown[];
   },
-  fn: (proc: typeof import("../src/core/agents/proc.ts")) => Promise<T>,
+  fn: (proc: typeof import("../src/core/runtime/agents/proc.ts")) => Promise<T>,
 ): Promise<T> {
   const g = globalThis as Record<string, unknown>;
   const keys = ["Zotero", "ChromeUtils", "Services", "Components", "IOUtils"] as const;

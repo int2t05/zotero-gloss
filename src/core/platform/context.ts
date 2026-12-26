@@ -3,7 +3,7 @@
  * the selected reader tab, or the single selected item in the library view.
  */
 import { Emitter } from "./events";
-import { paperTitle, refFromItem, getItem, type PaperRef } from "./paper";
+import { paperTitle, refFromItem, getItem, type PaperRef } from "../paper";
 
 export interface PaperContext {
   ref: PaperRef;

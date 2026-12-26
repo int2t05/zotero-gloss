@@ -12,7 +12,7 @@ import {
   type OutlineSection,
   type PaperOutline,
 } from "../../outline-schema";
-import { h } from "../dom";
+import { h } from "../../platform/ui/dom";
 import { makeSvgEl } from "../outline-svg";
 import { anchorLabel } from "./geometry-helpers";
 

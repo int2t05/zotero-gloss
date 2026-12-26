@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { it, afterEach, mock } from "node:test";
 import { bundleAndImport } from "./helpers/stub-bundle.ts";
-const config: typeof import("../src/core/config.ts") = await bundleAndImport("src/core/config.ts");
+const config: typeof import("../src/core/platform/config.ts") = await bundleAndImport(
+  "src/core/platform/config.ts",
+);
 const prefs = new Map<string, string>();
 Object.assign(globalThis, {
   Zotero: {
@@ -47,7 +49,7 @@ it("默认禁用，认证配置独立保存，拒绝危险配置和损坏的偏�
 const { buildTools }: typeof import("../src/core/tools/index.ts") = await bundleAndImport(
   "src/core/tools/index.ts",
   new Map([
-    ["./llm", "module.exports = {};"],
+    ["./runtime/llm", "module.exports = {};"],
     ["@earendil-works/pi-ai", "export const Type = new Proxy({}, { get: () => () => ({}) });"],
   ]),
 );

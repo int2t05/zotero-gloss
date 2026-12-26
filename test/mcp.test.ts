@@ -4,7 +4,7 @@ import {
   handleMcpPost,
   normalizeInputSchema,
   type McpServerImpl,
-} from "../src/core/mcp/protocol.ts";
+} from "../src/core/runtime/mcp/protocol.ts";
 
 function server(calls: any[] = []): McpServerImpl {
   return {
