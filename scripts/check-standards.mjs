@@ -6,7 +6,8 @@
  * 4. 禁止 src/web/、src/core/outline/、src/core/selection/ 回流 alert() 系列调用，
  *    并禁止 chat.tsx / quick.tsx 回流原生 <select> / <details>；
  * 5. 基于 AST 校验 src/ 文件级零循环依赖与模块硬禁边；
- * 6. 基于 AST 校验 ADR-0005 单点写口：禁止在 src/core/annotation/annotate.ts 之外调用 .saveTx() / .erase()。
+ * 6. 基于 AST 校验 ADR-0005 单点写口：禁止在 src/core/annotation/annotate.ts 之外调用 .saveTx() / .erase()；
+ * 7. 基于 AST 禁止 test/（含 test/linux/）使用 skip / todo 测试标记。
  */
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
@@ -201,6 +202,109 @@ export function checkUiPrimitives(file, code, checkNativeMenu = false) {
       violations.push(
         `[ui-primitive] ${normFile}:${lineOfNode(source, node)} 禁止原生 <${node.tagName.text}>，请改用 <Dropdown> 或 <Menu>`,
       );
+    }
+    ts.forEachChild(node, visit);
+  }
+
+  visit(source);
+  return violations;
+}
+
+const TEST_SKIP_RECEIVERS = new Set(["test", "it", "describe", "suite", "t"]);
+const TEST_OPTION_CALLEES = new Set(["test", "it", "describe", "suite"]);
+const TEST_SKIP_KEYS = new Set(["skip", "todo"]);
+const TEST_CHAIN_WRAPPERS = new Set(["call", "apply", "bind", "only"]);
+const NO_TEST_SKIP_HINT = "平台专属测试请放到 test/linux/ 并由 npm run test:linux 执行";
+
+function unwrapExpr(expr) {
+  let cur = expr;
+  while (
+    ts.isParenthesizedExpression(cur) ||
+    ts.isAsExpression(cur) ||
+    ts.isSatisfiesExpression(cur) ||
+    ts.isNonNullExpression(cur)
+  ) {
+    cur = cur.expression;
+  }
+  return cur;
+}
+
+function propNameText(name) {
+  if (ts.isComputedPropertyName(name)) {
+    return staticStringLiteral(name.expression);
+  }
+  if (
+    ts.isIdentifier(name) ||
+    ts.isStringLiteral(name) ||
+    ts.isNoSubstitutionTemplateLiteral(name)
+  ) {
+    return name.text;
+  }
+  return null;
+}
+
+/** 剥离 .call / .apply / .bind / .only 包装，提取内层 test/it/describe/suite/t 的 skip/todo 成员访问 */
+function findTestSkipAccess(callee) {
+  let cur = getMemberAccess(callee);
+  while (cur !== null && TEST_CHAIN_WRAPPERS.has(cur.name)) {
+    cur = getMemberAccess(cur.target);
+  }
+  if (cur === null || !TEST_SKIP_KEYS.has(cur.name)) return null;
+  const receiver = unwrapExpr(cur.target);
+  if (ts.isIdentifier(receiver) && TEST_SKIP_RECEIVERS.has(receiver.text)) {
+    return { receiver: receiver.text, key: cur.name };
+  }
+  return null;
+}
+
+/**
+ * 基于 TypeScript AST 禁止测试代码出现 skip / todo：
+ * - 拦截 test/it/describe/suite/t 的 .skip() / .todo()（含括号、可选链、静态下标及 .call/.apply/.bind/.only 链式调用）；
+ * - 拦截 test/it/describe/suite 及其 .only 变体选项对象（含括号、as/satisfies 断言及计算属性键）中的 skip / todo 属性。
+ */
+export function checkNoTestSkips(file, code) {
+  const normFile = toPosix(file);
+  const source = createTsSource(normFile, code);
+  const violations = [];
+
+  function visit(node) {
+    if (ts.isCallExpression(node)) {
+      const callee = unwrapExpr(node.expression);
+      const skipAccess = findTestSkipAccess(callee);
+      if (skipAccess !== null) {
+        violations.push(
+          `[no-test-skip] ${normFile}:${lineOfNode(source, node)} 禁止使用 ${skipAccess.receiver}.${skipAccess.key}()，${NO_TEST_SKIP_HINT}`,
+        );
+      }
+      const member = getMemberAccess(callee);
+      const memberTarget = member !== null ? unwrapExpr(member.target) : null;
+      const isDirectTestCall = ts.isIdentifier(callee) && TEST_OPTION_CALLEES.has(callee.text);
+      const isOnlyTestCall =
+        member !== null &&
+        member.name === "only" &&
+        memberTarget !== null &&
+        ts.isIdentifier(memberTarget) &&
+        TEST_OPTION_CALLEES.has(memberTarget.text);
+      if (isDirectTestCall || isOnlyTestCall) {
+        for (const rawArg of node.arguments) {
+          const arg = unwrapExpr(rawArg);
+          if (!ts.isObjectLiteralExpression(arg)) continue;
+          for (const prop of arg.properties) {
+            if (
+              !(ts.isPropertyAssignment(prop) || ts.isShorthandPropertyAssignment(prop)) ||
+              !prop.name
+            ) {
+              continue;
+            }
+            const key = propNameText(prop.name);
+            if (key !== null && TEST_SKIP_KEYS.has(key)) {
+              violations.push(
+                `[no-test-skip] ${normFile}:${lineOfNode(source, prop)} 禁止在测试选项中使用 ${key}，${NO_TEST_SKIP_HINT}`,
+              );
+            }
+          }
+        }
+      }
     }
     ts.forEachChild(node, visit);
   }
@@ -498,6 +602,14 @@ function runCli() {
     errors.push(...checkAnnotationMutations(file, code));
   }
   errors.push(...checkBoundaries(srcFiles));
+
+  // 6. 禁止测试代码使用 skip / todo（覆盖 test/ 及其子目录 test/linux/）
+  for (const rel of walk("test")) {
+    if (!/\.tsx?$/.test(rel)) continue;
+    const file = toPosix(rel);
+    const code = readFileSync(path.join(ROOT, rel), "utf8");
+    errors.push(...checkNoTestSkips(file, code));
+  }
 
   if (errors.length > 0) {
     console.error("Standards check failed:");
