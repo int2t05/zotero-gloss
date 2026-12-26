@@ -10,6 +10,7 @@ import { clone, getApi } from "./api";
 import { AnnotationSection } from "./settings/AnnotationSection";
 import { ChatSection } from "./settings/ChatSection";
 import { errText, type SetSetting, type SettingsGroup, type Status } from "./settings/controls";
+import { ToolAccessSection } from "./settings/ToolAccessSection";
 import { LocalToolsSection } from "./settings/LocalToolsSection";
 import { MinerSection } from "./settings/MinerSection";
 import { ModelsSection } from "./settings/ModelsSection";
@@ -27,7 +28,7 @@ const SETTINGS_GROUPS: readonly { id: SettingsGroup; label: string }[] = [
   { id: "outline", label: "文章脉络" },
   { id: "annotation", label: "划词与批注" },
   { id: "external", label: "外部增强" },
-  { id: "local", label: "本机工具与工作区" },
+  { id: "local", label: "工具权限与工作区" },
 ];
 
 function App() {
@@ -312,6 +313,15 @@ function App() {
       <MinerSection api={api} query={query} group={group} settings={s} set={set} />
       <WebMcpSection query={query} group={group} mcp={mcp} dirty={dirty} editMcp={editMcp} />
       <WebSearchSection query={query} group={group} settings={s} set={set} />
+      <ToolAccessSection
+        query={query}
+        group={group}
+        settings={s}
+        set={(key, value) => {
+          const next = { ...s, [key]: value };
+          if (persistNow(next)) setS(next);
+        }}
+      />
       <LocalToolsSection query={query} group={group} settings={s} set={set} />
       <WorkspaceSection
         api={api}

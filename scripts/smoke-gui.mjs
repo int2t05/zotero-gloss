@@ -1038,7 +1038,7 @@ async function main() {
               port,
               `
           const doc=Services.wm.getMostRecentWindow("gloss:settings")?.document;
-          const tab=Array.from(doc?.querySelectorAll("nav button")||[]).find(el=>el.textContent==="本机工具与工作区");
+          const tab=Array.from(doc?.querySelectorAll("nav button")||[]).find(el=>el.textContent==="工具权限与工作区");
           if (!tab) return false;
           if(tab.getAttribute("aria-pressed")!=="true"){tab.click();return false}
           const box=doc.querySelector("#local-tools");
@@ -1047,7 +1047,7 @@ async function main() {
           return box.querySelector("input").checked===false && box.querySelector("textarea").value==="" && box.textContent.includes("发送给模型");
         `,
             ),
-          { timeoutMs: 15000, intervalMs: 300, label: "本机工具与工作区设置默认关闭及授权提示" },
+          { timeoutMs: 15000, intervalMs: 300, label: "工具权限与工作区设置默认关闭及授权提示" },
         );
         await sleep(250);
         const file = "06-local-tools.png";
@@ -1181,13 +1181,13 @@ async function main() {
           "文章脉络",
           "划词与批注",
           "外部增强",
-          "本机工具与工作区",
+          "工具权限与工作区",
         ];
         if (JSON.stringify(settingsInfo.navLabels) !== JSON.stringify(expectedGroups))
           throw new Error(`设置分组异常：${JSON.stringify(settingsInfo.navLabels)}`);
         if (settingsInfo.navOverflow) throw new Error("设置分组导航出现横向溢出");
-        if (settingsInfo.sections !== 11)
-          throw new Error(`设置分区数量异常：期望 11，实际 ${settingsInfo.sections}`);
+        if (settingsInfo.sections !== 12)
+          throw new Error(`设置分区数量异常：期望 12，实际 ${settingsInfo.sections}`);
         const { color, background } = settingsInfo;
         if (background === "rgba(0, 0, 0, 0)" || color === background)
           throw new Error(`划词与批注分组激活态不可辨识，文字 ${color}，背景 ${background}`);
@@ -1209,7 +1209,7 @@ async function main() {
             "文章脉络": ["文章脉络"],
             "划词与批注": ["批注与颜色", "划词操作"],
             "外部增强": ["MinerU · PDF 解析增强", "联网增强 MCP", "网络搜索"],
-            "本机工具与工作区": ["内置 pi · 本机文件工具", "CLI 工作区"],
+            "工具权限与工作区": ["工具写入权限","内置 pi · 本机文件工具", "CLI 工作区"],
           };
           const buttons = Array.from(app.querySelectorAll("nav button"));
           const seen = {};
@@ -1244,6 +1244,37 @@ async function main() {
         }
         if (JSON.stringify(navCheck.filteredHeadings) !== JSON.stringify(["MinerU · PDF 解析增强"]))
           throw new Error(`设置搜索过滤 MinerU 异常：${JSON.stringify(navCheck.filteredHeadings)}`);
+        await zoteroEval(
+          port,
+          `
+          const w=Services.wm.getMostRecentWindow("gloss:settings");
+          const section=w.document.querySelector("#tool-access");
+          section.scrollIntoView({block:"start",behavior:"instant"});
+          const edit=section.querySelector('input[value="edit"]');
+          if(!edit.getBoundingClientRect().width || edit.checked || edit.disabled) throw new Error("写权限默认状态异常");
+          edit.click();
+          await new Promise(r=>w.setTimeout(r,100));
+          if(addon.getSettings().writeTools!=="edit")throw new Error("单独授权未保存");
+        `,
+        );
+        try {
+          captureWindow({
+            captureScript,
+            display: xvfb?.display,
+            pid: child.pid,
+            outPath: path.join(outDir, "06-tool-access.png"),
+            titleContains: "Gloss 设置",
+          });
+        } finally {
+          await zoteroEval(
+            port,
+            `
+            const w=Services.wm.getMostRecentWindow("gloss:settings");
+            w.document.querySelector('#tool-access input[value="edit"]').click();
+            if(addon.getSettings().writeTools!=="")throw new Error("撤销写权限失败");
+          `,
+          );
+        }
         return {
           detail: `"${settingsInfo.title}" · 6 组切换与搜索通过 · ${settingsInfo.sections} 个设置分区`,
           screenshot: file,

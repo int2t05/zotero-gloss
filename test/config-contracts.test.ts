@@ -57,6 +57,12 @@ describe("config.ts 默认值与无效值回退契约", () => {
       assert.equal(s.minerEnabled, false);
       assert.equal(s.minerAuto, false);
       assert.equal(s.apiKey, "");
+      assert.equal(s.writeTools, "");
+      assert.equal(s.turbo, false);
+      cfg.saveSettings({ writeTools: "memory_write,edit", turbo: true });
+      const saved = await bundleConfigModule("src/core/platform/config.ts", new Map());
+      assert.equal(saved.getSettings().writeTools, "memory_write,edit");
+      assert.equal(saved.getSettings().turbo, true);
       assert.equal(s.localToolsEnabled, false);
       assert.equal(s.localToolRoots, "");
       assert.equal(s.baseUrl, "https://api.deepseek.com");
