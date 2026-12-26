@@ -287,6 +287,17 @@ export class SessionRuntime {
     this.flushOnEnd = false;
     this.engineSession.refreshTools();
     this.promptChanged = true;
+    if (!this.isStreaming) this.refreshApiModel();
+  }
+
+  private refreshApiModel(): void {
+    const current = this.agent.state.model;
+    if (current.api === "cli") return;
+    const model = getModel(this.meta.model || current.id);
+    if (model.id !== current.id || model.baseUrl !== current.baseUrl) {
+      this.engineSession.setModel(model);
+      this.scheduleEmit();
+    }
   }
 
   private attachment(id: number | null) {
@@ -325,9 +336,11 @@ export class SessionRuntime {
     this.attachment(target);
     this.attachmentID = target;
     if (this.promptChanged && !this.isStreaming) {
+      this.refreshApiModel();
       this.engineSession.refreshPrompt();
       this.promptChanged = false;
     }
+    if (!this.agent.state.model.id) throw new Error("请先选择 API 模型");
     clearTimeout(this.titleTimer);
     this.titleAbort?.abort();
     if (images.length && !this.engineSession.supportsImages) {

@@ -175,13 +175,9 @@ function isModelConfigured(
 /** A configured model that accepts image input (prefers the quick model, falls back to agy disk images). */
 export function visionModelId(preferred?: string): string | null {
   const s = getSettings();
-  const candidates = [
-    preferred,
-    s.quickModel,
-    s.model,
-    "deepseek-flash",
-    ...listModels().map((m) => m.id),
-  ].filter((id): id is string => isModelConfigured(id, s));
+  const candidates = [preferred, s.quickModel, s.model, ...listModels().map((m) => m.id)].filter(
+    (id): id is string => isModelConfigured(id, s),
+  );
   for (const id of candidates) {
     if (modelSupportsImages(getModel(id))) return id;
   }

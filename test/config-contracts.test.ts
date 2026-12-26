@@ -437,3 +437,96 @@ describe("Settings 自动保存契约", () => {
     }
   });
 });
+it("自定义网关只显示所选模型，旧默认解析到首项且不改写偏好", async () => {
+  const id = "volcengine/deepseek-v4.1-flash";
+  const fake = withFakePrefs({
+    "extensions.gloss.baseUrl": "https://gateway.invalid/v1",
+    "extensions.gloss.extraModels": id,
+  });
+  try {
+    const llm = await bundleConfigModule(
+      "src/core/runtime/llm.ts",
+      new Map([["./agents/runner", "export function cliComplete() {}"]]),
+    );
+    assert.deepEqual(
+      llm
+        .listModels()
+        .filter((m: { source: string }) => m.source === "deepseek")
+        .map((m: { id: string }) => m.id),
+      [id],
+    );
+    assert.equal(llm.getModel().id, id);
+    assert.equal(fake.store.has("extensions.gloss.model"), false);
+  } finally {
+    fake.restore();
+  }
+});
+
+it("默认地址只在未选模型时使用内置目录，指定默认和 CLI 选择优先", async () => {
+  const fake = withFakePrefs({ "extensions.gloss.baseUrl": "https://api.deepseek.com/" });
+  try {
+    const llm = await bundleConfigModule(
+      "src/core/runtime/llm.ts",
+      new Map([["./agents/runner", "export function cliComplete() {}"]]),
+    );
+    const ids = () => llm.listModels().map((m: { id: string }) => m.id);
+    assert.deepEqual(ids(), ["deepseek-flash", "deepseek-v4-pro"]);
+    assert.equal(llm.getModel().id, "deepseek-flash");
+    fake.store.set("extensions.gloss.extraModels", "first, second, first");
+    assert.deepEqual(ids(), ["first", "second"]);
+    fake.store.set("extensions.gloss.model", "second");
+    assert.equal(llm.getModel().id, "second");
+    fake.store.set("extensions.gloss.model", "codex");
+    assert.equal(llm.getModel().id, "codex");
+    fake.store.set("extensions.gloss.baseUrl", "https://gateway.invalid");
+    fake.store.set("extensions.gloss.extraModels", "");
+    assert.deepEqual(ids(), []);
+  } finally {
+    fake.restore();
+  }
+});
+it("全量保存和重开不固化临时默认值，移除模型后旧会话失效，空目录禁止请求", async () => {
+  const fake = withFakePrefs({
+    "extensions.gloss.baseUrl": "https://gateway.invalid",
+    "extensions.gloss.extraModels": "A",
+  });
+  try {
+    const cfg = await bundleConfigModule("src/core/platform/config.ts", new Map());
+    const llm = await bundleConfigModule(
+      "src/core/runtime/llm.ts",
+      new Map([["./agents/runner", "export function cliComplete() {}"]]),
+    );
+    const session = llm.getModel();
+    assert.equal(session.id, "A");
+    cfg.saveSettings({ ...cfg.getSettings("draft"), extraModels: "B" });
+    assert.equal(fake.store.get("extensions.gloss.model"), "deepseek-flash");
+    assert.equal(llm.getModel(session.id).id, "B");
+    assert.equal(llm.getModel().id, "B");
+    cfg.saveSettings({ ...cfg.getSettings("draft"), extraModels: "" });
+    assert.equal(llm.getModel("B").id, "");
+    await assert.rejects(llm.completeText({ messages: [] }, { model: "B" }), /请先选择 API 模型/);
+    assert.throws(() => llm.streamFn(session, { messages: [] }), /请先选择 API 模型/);
+  } finally {
+    fake.restore();
+  }
+});
+
+it("同名模型切换网关后，旧流在注入密钥前终止", async () => {
+  const fake = withFakePrefs({
+    "extensions.gloss.baseUrl": "https://first.invalid/v1",
+    "extensions.gloss.extraModels": "A",
+  });
+  try {
+    const llm = await bundleConfigModule(
+      "src/core/runtime/llm.ts",
+      new Map([["./agents/runner", "export function cliComplete() {}"]]),
+    );
+    const stale = llm.getModel();
+    fake.store.set("extensions.gloss.baseUrl", "https://second.invalid/v1/");
+    assert.throws(() => llm.streamFn(stale, { messages: [] }), /API 地址已变更/);
+    assert.equal(llm.getModel().baseUrl, "https://second.invalid/v1");
+    await assert.rejects(llm.completeText({ messages: [] }, { model: "A" }), /尚未配置 API Key/);
+  } finally {
+    fake.restore();
+  }
+});

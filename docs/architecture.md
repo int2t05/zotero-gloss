@@ -70,6 +70,8 @@ flowchart LR
 
 ## 2. 双引擎会话模型
 
+OpenAI 兼容 API 沿用来源 ID `deepseek` 和原偏好键。默认地址 `https://api.deepseek.com`（含留空或尾斜杠）且未填写模型列表时提供内置模型。自定义地址只展示用户填写或点选的 ID。任一地址显式配置列表后，按填写顺序去重，远端目录只提供候选。设置页保存原始偏好，运行时只使用有效选择。已移除的 API 默认值解析到首个可选项，失效的会话模型优先跟随有效 API 默认值。自定义网关未选择模型时禁止 API 推理请求，CLI 选择独立保留。
+
 `SessionRuntime`（`src/core/sessions/sessions.ts`）通过 `EngineSession`（`src/core/runtime/agents/engine-session.ts`）与统一 `AgentEngine` 接口（`src/core/runtime/agents/engine-types.ts`）解耦具体后端实现：
 
 - **API 引擎（pi Agent）**：通过 `@earendil-works/pi-agent-core` 与 `@earendil-works/pi-ai` 调用 DeepSeek API，工具直接进程内执行。

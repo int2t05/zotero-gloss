@@ -1,3 +1,4 @@
+import { isCliId } from "../shared/api-models";
 import type { RenderedRegion } from "../core/pdf/vision";
 import type { PaperContext } from "../core/platform/context";
 import type { ModelInfo } from "../core/runtime/llm";
@@ -18,7 +19,6 @@ import { render } from "preact";
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { clone, getApi, subscribe } from "./api";
 import { ActivityBar, AutoScroll, Composer, MessageList, textOf } from "./components";
-import { LEVEL_LABELS } from "../shared/thinking-levels";
 import {
   Button,
   Chip,
@@ -67,12 +67,12 @@ function ModelPicker({
     label: m.name,
     group: m.group || "模型",
   }));
-  if (!models.some((m) => m.id === snap.modelId) && snap.modelId) {
+  if (!model && isCliId(snap.modelId)) {
     modelOptions.push({ value: snap.modelId, label: snap.modelId, group: "其他" });
   }
   const thinkingOptions = thinkingLevels.map((l: string) => ({
     value: l,
-    label: `思考：${LEVEL_LABELS[l] || l}`,
+    label: `思考：${l}`,
   }));
   return (
     <div class="picker">
@@ -81,7 +81,7 @@ function ModelPicker({
         className="picker-model"
         ariaLabel="选择模型"
         title="模型"
-        value={snap.modelId}
+        value={model || isCliId(snap.modelId) ? snap.modelId : ""}
         options={modelOptions}
         onChange={(v) => {
           try {

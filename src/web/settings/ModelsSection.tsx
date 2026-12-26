@@ -1,3 +1,4 @@
+import { resolveModelSettings } from "../../shared/api-models";
 /**
  * 设置页「模型来源 / 模型分配」区块。
  */
@@ -8,7 +9,7 @@ import type { DiscoveredCliModel } from "../../core/runtime/agents/providers";
 import type { CliStatus } from "../../core/runtime/agents/runner";
 import type { ModelInfo } from "../../core/runtime/llm";
 import type { GlossApi } from "../../shared/protocol";
-import { LEVEL_LABELS, LEVEL_ORDER, THINKING_MENU_LABELS } from "../../shared/thinking-levels";
+import { LEVEL_ORDER } from "../../shared/thinking-levels";
 import { clone } from "../api";
 import { Collapsible, Dropdown } from "../ui";
 import {
@@ -56,7 +57,7 @@ export function ModelsSection({
   api,
   query,
   group,
-  settings: s,
+  settings: raw,
   set,
   updateSettings,
   models,
@@ -67,6 +68,7 @@ export function ModelsSection({
   panelMsg,
   onTabChange,
 }: ModelsSectionProps) {
+  const s = resolveModelSettings(raw);
   const [tab, setTab] = useState<SourceId>(() => sourceOf(s.model));
   const [showKey, setShowKey] = useState(false);
   const [remote, setRemote] = useState<string[]>(() => parseJsonList<string>(s.deepseekCatalog));
@@ -199,16 +201,16 @@ export function ModelsSection({
   const cliPresets: DiscoveredCliModel[] =
     def.bin && def.id !== "agy" && def.id !== "deepseek" ? clone(api.cli.presets(def.id)) : [];
   const activeCliExtra = def.modelsKey ? new Set(splitIds(s[def.modelsKey])) : new Set<string>();
-  const activeDeepSeekExtra = new Set(splitIds(s.extraModels));
+  const selectedApiIds = new Set(splitIds(s.extraModels));
 
   return (
     <>
       <section hidden={!query && group !== "models"}>
         <h2>模型来源</h2>
         <div class="hint top">
-          可以用 DeepSeek API，也可以直接调用本机已登录的 Claude Code、Codex 或 Antigravity CLI。CLI
-          通过 Zotero 本地服务（MCP）使用与内置 Agent 完全相同的论文 / 批注 /
-          文献库工具。聊天框下方的模型菜单可以随时在已启用的来源之间切换。
+          可以用 OpenAI 兼容 API（支持自定义地址和模型），也可以直接调用本机已登录的 Claude
+          Code、Codex 或 Antigravity CLI。CLI 通过 Zotero 本地服务（MCP）使用与内置 Agent
+          完全相同的论文 / 批注 / 文献库工具。聊天框下方的模型菜单可以随时在已启用的来源之间切换。
         </div>
         <div class="sources" role="tablist">
           {SOURCES.map((src) => {
@@ -235,10 +237,7 @@ export function ModelsSection({
         <div class="panel">
           {tab === "deepseek" ? (
             <>
-              <Field
-                label="API Key"
-                hint="保存在 Zotero 本地偏好设置中。获取：platform.deepseek.com"
-              >
+              <Field label="API Key" hint="保存在 Zotero 本地偏好设置中。">
                 <div class="row">
                   <input
                     type={showKey ? "text" : "password"}
@@ -258,8 +257,8 @@ export function ModelsSection({
                 />
               </Field>
               <Field
-                label="额外模型 ID"
-                hint="逗号分隔，或点「刷新模型列表」从接口拉取全部可用模型后直接点选"
+                label="API 模型 ID"
+                hint="逗号分隔，或刷新列表后点选。仅在默认地址且留空时使用内置模型"
               >
                 <div class="row">
                   <input
@@ -274,22 +273,12 @@ export function ModelsSection({
                 {remote.length > 0 && (
                   <div class="model-chips">
                     {remote.map((id) => {
-                      const isBuiltin = models.some(
-                        (m) => m.source === "deepseek" && m.builtin && m.id === id,
-                      );
-                      const on = isBuiltin || activeDeepSeekExtra.has(id);
+                      const on = selectedApiIds.has(id);
                       return (
                         <button
                           type="button"
                           class={`model-chip${on ? " on" : ""}`}
-                          disabled={isBuiltin}
-                          title={
-                            isBuiltin
-                              ? "内置模型（始终显示）"
-                              : on
-                                ? "点击从模型菜单移出"
-                                : "点击加入模型菜单"
-                          }
+                          title={on ? "点击从模型菜单移出" : "点击加入模型菜单"}
                           onClick={() => toggleIdInField("extraModels", id)}
                         >
                           {on ? "✓ " : "+ "}
@@ -555,7 +544,7 @@ export function ModelsSection({
               value={s.thinkingLevel}
               onChange={(v) => set("thinkingLevel", v)}
               options={LEVEL_ORDER.filter((l) => levels.includes(l) || l === s.thinkingLevel).map(
-                (l) => ({ value: l, label: LEVEL_LABELS[l] || l }),
+                (l) => ({ value: l, label: l }),
               )}
             />
           )}
@@ -589,7 +578,7 @@ export function ModelsSection({
           hint={
             outlineFixedThinking
               ? "当前所选脉络模型为固定思考档位，运行时会自动省略 effort 参数"
-              : "默认「中」；模型不支持的强度会自动改用较低一档"
+              : "默认 medium；模型不支持的强度会自动改用较低一档"
           }
         >
           {outlineFixedThinking ? (
@@ -605,7 +594,7 @@ export function ModelsSection({
                   : ["low", "medium", "high"]),
               ].map((l: string) => ({
                 value: l,
-                label: THINKING_MENU_LABELS[l] || l,
+                label: l,
               }))}
             />
           )}

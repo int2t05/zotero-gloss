@@ -31,7 +31,7 @@ const SETTINGS_GROUPS: readonly { id: SettingsGroup; label: string }[] = [
 ];
 
 function App() {
-  const [s, setS] = useState<Settings>(() => clone(api.getSettings()));
+  const [s, setS] = useState<Settings>(() => clone(api.getSettings("draft")));
   const [group, setGroup] = useState<SettingsGroup>("models");
   const [status, setStatus] = useState<Status>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -101,6 +101,7 @@ function App() {
   const models: ModelInfo[] = useMemo(
     () => clone(api.listModels(s)),
     [
+      s.baseUrl,
       s.extraModels,
       s.cliClaudeEnabled,
       s.cliCodexEnabled,

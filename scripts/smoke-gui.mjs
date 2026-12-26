@@ -1097,6 +1097,37 @@ async function main() {
       });
     }
 
+    await runScenario("06-api-source", "兼容 API 来源完整显示", async () => {
+      await zoteroEval(port, "addon.openSettings();");
+      try {
+        await waitFor(
+          () =>
+            zoteroEval(
+              port,
+              `
+          const label=Services.wm.getMostRecentWindow("gloss:settings")?.document.querySelector(".source-name");
+          return label?.textContent==="OpenAI 兼容 API" && label.clientWidth>0 && label.scrollWidth<=label.clientWidth;
+        `,
+            ),
+          { timeoutMs: 10000, intervalMs: 250, label: "API 来源卡片" },
+        );
+        const screenshot = "06-api-source.png";
+        return {
+          detail: "来源名称无截断",
+          screenshot,
+          imageStats: captureWindow({
+            captureScript,
+            display: xvfb?.display,
+            pid: child.pid,
+            outPath: path.join(outDir, screenshot),
+            titleContains: "Gloss 设置",
+          }),
+        };
+      } finally {
+        await zoteroEval(port, 'Services.wm.getMostRecentWindow("gloss:settings")?.close();');
+      }
+    });
+
     await runScenario("06-settings-window", "独立设置窗口", async () => {
       await zoteroEval(port, "addon.openSettings();");
       try {
@@ -1685,6 +1716,61 @@ async function main() {
         screenshot: file,
         imageStats: stats,
       };
+    });
+
+    await runScenario("08-api-model", "聊天菜单同步自定义网关模型和思考强度", async () => {
+      const before = await zoteroEval(
+        port,
+        "const {baseUrl,extraModels}=addon.getSettings();return {baseUrl,extraModels};",
+      );
+      const chat = `
+        const doc=Zotero.getMainWindow().document.querySelector("#gloss-root iframe.gl-frame")?.contentDocument;
+        const model=doc?.querySelector('[aria-label="选择模型"]');
+        const effort=doc?.querySelector('[aria-label="选择思考强度"]');
+      `;
+      try {
+        await zoteroEval(
+          port,
+          'addon.saveSettings({baseUrl:"https://gateway.invalid/v1",extraModels:"volcengine/deepseek-v4.1-flash"});',
+        );
+        await waitFor(
+          () =>
+            zoteroEval(
+              port,
+              chat +
+                `
+          if(model?.querySelector(".dd-value")?.textContent!=="volcengine/deepseek-v4.1-flash")return false;
+          if(model.getAttribute("aria-expanded")!=="true"){model.click();return false;}
+          return doc.querySelector(".dd-group")?.textContent==="OpenAI 兼容 API" && doc.querySelector(".dd-label")?.textContent==="volcengine/deepseek-v4.1-flash";
+        `,
+            ),
+          { timeoutMs: 10000, intervalMs: 250, label: "自定义模型" },
+        );
+        const shot = readerShot("08-api-model.png");
+        await zoteroEval(port, chat + "model.click();effort.click();");
+        await waitFor(
+          () =>
+            zoteroEval(
+              port,
+              chat +
+                `
+          return [...doc.querySelectorAll(".dd-label")].some(el=>el.textContent==="思考：high");
+        `,
+            ),
+          { timeoutMs: 10000, intervalMs: 250, label: "原始思考强度" },
+        );
+        readerShot("08-api-effort.png");
+        return { ...shot, detail: "聊天菜单已显示网关模型和原始档位" };
+      } finally {
+        await zoteroEval(
+          port,
+          chat +
+            `
+          if(effort?.getAttribute("aria-expanded")==="true")effort.click();
+          addon.saveSettings(${JSON.stringify(before)});
+        `,
+        );
+      }
     });
 
     await runScenario("08b-memory-cli", "不支持自动沉淀的 CLI 显示限制", async () => {
