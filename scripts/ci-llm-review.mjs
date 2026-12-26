@@ -12,7 +12,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 export const REVIEW_COMMENT_MARKER = "<!-- gloss-ci-llm-review -->";
 export const DEFAULT_MAX_DIFF_CHARS = 60000;
 export const DEFAULT_TIMEOUT_MS = 120000;
-export const DEFAULT_MAX_TOKENS = 32768;
+export const DEFAULT_MAX_TOKENS = 131072;
 
 // 排除规则单点定义，同时驱动 git :(exclude) pathspec 与 diff 文本过滤
 const EXCLUDED_EXACT_PATHS = [
@@ -217,6 +217,11 @@ export function validateEnvConfig(env) {
       env.LLM_REVIEW_TIMEOUT_MS,
       DEFAULT_TIMEOUT_MS,
       "LLM_REVIEW_TIMEOUT_MS",
+    ),
+    maxTokens: parsePositiveInt(
+      env.LLM_REVIEW_MAX_TOKENS,
+      DEFAULT_MAX_TOKENS,
+      "LLM_REVIEW_MAX_TOKENS",
     ),
     reasoningEffort: env.LLM_REVIEW_REASONING_EFFORT?.trim() || undefined,
   };
@@ -562,6 +567,7 @@ export async function runReview({ env, standards, diff, headSha, fetchImpl = fet
     model: config.model,
     messages,
     timeoutMs: config.timeoutMs,
+    maxTokens: config.maxTokens,
     reasoningEffort: config.reasoningEffort,
     fetchImpl,
   });

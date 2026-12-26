@@ -29,6 +29,7 @@ export interface ReviewEnvConfig {
   model: string;
   maxDiffChars: number;
   timeoutMs: number;
+  maxTokens: number;
   reasoningEffort: string | undefined;
 }
 
