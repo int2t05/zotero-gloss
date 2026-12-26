@@ -1,4 +1,9 @@
-import { API_LABEL, DEFAULT_API_URL, apiModelIds } from "../../shared/api-models";
+import {
+  API_LABEL,
+  DEFAULT_API_URL,
+  selectedApiIds,
+  resolveApiDefault,
+} from "../../shared/api-models";
 import {
   createModels,
   type Model,
@@ -50,10 +55,8 @@ function toApiThinkingLevel(level: string): ThinkingLevel | undefined {
 /** Selected API models, then the enabled CLI agents. */
 export function listModels(override?: Partial<ReturnType<typeof getSettings>>): ModelInfo[] {
   const s = { ...getSettings(), ...(override || {}) };
-  const ids = apiModelIds(s.extraModels);
-  const url = s.baseUrl.trim().replace(/\/+$/, "");
-  const defaults = !ids.length && (!url || url === DEFAULT_API_URL);
-  const selected = defaults ? models.getModels(API_SOURCE).map((m) => m.id) : ids;
+  const ids = selectedApiIds(s);
+  const selected = ids ?? models.getModels(API_SOURCE).map((m) => m.id);
   const out: ModelInfo[] = selected.map((id) => {
     const m = models.getModel(API_SOURCE, id);
     return {
@@ -61,7 +64,7 @@ export function listModels(override?: Partial<ReturnType<typeof getSettings>>): 
       name: m?.name ?? id,
       reasoning: m?.reasoning ?? true,
       thinkingLevels: m ? thinkingLevelsOf(m) : ["off", "low", "high", "max"],
-      builtin: defaults,
+      builtin: ids === null,
       images: m?.input.includes("image") ?? false,
       source: API_SOURCE,
       group: API_LABEL,
@@ -133,7 +136,7 @@ function thinkingLevelsOf(m: Model<Api>): string[] {
 /** Resolve a model id to a pi Model, applying the configured base URL. */
 export function getModel(id?: string): Model<Api> {
   const settings = getSettings();
-  const wanted = id || settings.model;
+  const wanted = resolveApiDefault(id ?? settings.model, settings, settings.model);
   if (isCliModel(wanted)) return cliModel(wanted);
   let model = models.getModel("deepseek", wanted);
   if (!model) {
@@ -187,6 +190,11 @@ export function clampThinking(model: Model<Api>, level: string): string {
   return nearestThinkingLevel(levels, level, false) ?? levels[levels.length - 1] ?? "off";
 }
 
+function requireSelectedModel(id: string): void {
+  if (!id || !listModels().some((m) => m.source === API_SOURCE && m.id === id))
+    throw new Error("请先选择 API 模型");
+}
+
 function requireApiKey(): string {
   const key = getSettings().apiKey.trim();
   if (!key)
@@ -218,6 +226,7 @@ function prepareCall(context: Context, opts: TextCallOpts) {
       },
     };
   }
+  requireSelectedModel(opts.model ?? model.id);
   const apiReasoning = reasoning !== undefined ? toApiThinkingLevel(reasoning) : undefined;
   return {
     kind: "api" as const,
@@ -232,8 +241,10 @@ function prepareCall(context: Context, opts: TextCallOpts) {
 }
 
 /** streamFn for pi Agent instances: injects the API key on every request. */
-export const streamFn: StreamFn = (model, context, options) =>
-  models.streamSimple(model, context, { ...options, apiKey: requireApiKey() });
+export const streamFn: StreamFn = (model, context, options) => {
+  requireSelectedModel(model.id);
+  return models.streamSimple(model, context, { ...options, apiKey: requireApiKey() });
+};
 
 export async function completeText(context: Context, opts: TextCallOpts = {}): Promise<string> {
   const call = prepareCall(context, opts);

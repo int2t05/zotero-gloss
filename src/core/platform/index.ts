@@ -316,8 +316,8 @@ class GlossAddon implements GlossApi {
   }
   readonly readingDefaults = readingDefaults;
 
-  getSettings(): Settings {
-    return getSettings();
+  getSettings(mode?: "draft"): Settings {
+    return getSettings(mode);
   }
 
   saveSettings(patch: Partial<Settings>): void {

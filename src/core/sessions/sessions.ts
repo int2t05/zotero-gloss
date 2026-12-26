@@ -1,4 +1,3 @@
-import { resolveApiDefault } from "../../shared/api-models";
 /**
  * Chat sessions: each session wraps an engine bound to one paper, persists its
  * transcript to SQLite and exposes snapshots to the UI.
@@ -126,7 +125,7 @@ export class SessionRuntime {
     this.ref = ref;
     this.memory = new MemoryDistiller(ref, completeText);
     const settings = getSettings();
-    const model = getModel(resolveApiDefault(meta.model || settings.model, settings.extraModels));
+    const model = getModel(meta.model || settings.model);
     this.lastUser = userText([...messages].reverse().find((m) => m.role === "user"));
     const toolContext: ToolContext = {
       paper: ref,
@@ -294,9 +293,7 @@ export class SessionRuntime {
   private refreshApiModel(): void {
     const current = this.agent.state.model;
     if (current.api === "cli") return;
-    const model = getModel(
-      resolveApiDefault(this.meta.model || current.id, getSettings().extraModels),
-    );
+    const model = getModel(this.meta.model || current.id);
     if (model.id !== current.id || model.baseUrl !== current.baseUrl) {
       this.engineSession.setModel(model);
       this.scheduleEmit();
@@ -343,6 +340,7 @@ export class SessionRuntime {
       this.engineSession.refreshPrompt();
       this.promptChanged = false;
     }
+    if (!this.agent.state.model.id) throw new Error("请先选择 API 模型");
     clearTimeout(this.titleTimer);
     this.titleAbort?.abort();
     if (images.length && !this.engineSession.supportsImages) {

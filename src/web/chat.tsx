@@ -1,3 +1,4 @@
+import { isCliId } from "../shared/api-models";
 import type { RenderedRegion } from "../core/pdf/vision";
 import type { PaperContext } from "../core/platform/context";
 import type { ModelInfo } from "../core/runtime/llm";
@@ -66,7 +67,7 @@ function ModelPicker({
     label: m.name,
     group: m.group || "模型",
   }));
-  if (!models.some((m) => m.id === snap.modelId) && snap.modelId) {
+  if (!model && isCliId(snap.modelId)) {
     modelOptions.push({ value: snap.modelId, label: snap.modelId, group: "其他" });
   }
   const thinkingOptions = thinkingLevels.map((l: string) => ({
@@ -80,7 +81,7 @@ function ModelPicker({
         className="picker-model"
         ariaLabel="选择模型"
         title="模型"
-        value={snap.modelId}
+        value={model || isCliId(snap.modelId) ? snap.modelId : ""}
         options={modelOptions}
         onChange={(v) => {
           try {

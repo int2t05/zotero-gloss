@@ -118,7 +118,7 @@ export interface GlossApi {
   applyWebMcpDraft(draft: WebMcpConfig): void;
   minerCacheBytes(): Promise<number>;
   clearParsedPdfs(): Promise<void>;
-  getSettings(): Settings;
+  getSettings(mode?: "draft"): Settings;
   saveSettings(patch: Partial<Settings>): void;
   listModels(override?: Partial<Settings>): ModelInfo[];
   testConnection(): Promise<ConnectionTestResult>;

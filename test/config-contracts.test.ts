@@ -485,3 +485,28 @@ it("默认地址只在未选模型时使用内置目录，指定默认和 CLI �
     fake.restore();
   }
 });
+it("全量保存和重开不固化临时默认值，移除模型后旧会话失效，空目录禁止请求", async () => {
+  const fake = withFakePrefs({
+    "extensions.gloss.baseUrl": "https://gateway.invalid",
+    "extensions.gloss.extraModels": "A",
+  });
+  try {
+    const cfg = await bundleConfigModule("src/core/platform/config.ts", new Map());
+    const llm = await bundleConfigModule(
+      "src/core/runtime/llm.ts",
+      new Map([["./agents/runner", "export function cliComplete() {}"]]),
+    );
+    const session = llm.getModel();
+    assert.equal(session.id, "A");
+    cfg.saveSettings({ ...cfg.getSettings("draft"), extraModels: "B" });
+    assert.equal(fake.store.get("extensions.gloss.model"), "deepseek-flash");
+    assert.equal(llm.getModel(session.id).id, "B");
+    assert.equal(llm.getModel().id, "B");
+    cfg.saveSettings({ ...cfg.getSettings("draft"), extraModels: "" });
+    assert.equal(llm.getModel("B").id, "");
+    await assert.rejects(llm.completeText({ messages: [] }, { model: "B" }), /请先选择 API 模型/);
+    assert.throws(() => llm.streamFn(session, { messages: [] }), /请先选择 API 模型/);
+  } finally {
+    fake.restore();
+  }
+});
