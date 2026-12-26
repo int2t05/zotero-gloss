@@ -8,7 +8,7 @@
  *
  * 用法：
  *   npm run smoke:gui
- *   node scripts/smoke-gui.mjs [--offline | --live-llm] [--zotero <path>] [--keep] [--skip-build] [--port <n>] [--timeout <ms>] [--out <dir>]
+ *   node scripts/smoke-gui.mjs [--offline | --live-llm | --benchmark] [--zotero <path>] [--keep] [--skip-build] [--port <n>] [--timeout <ms>] [--out <dir>]
  */
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -2463,10 +2463,17 @@ async function main() {
       }
     });
 
+    const bench = opts.benchmark
+      ? await (await import("./smoke-bench.mjs")).prepareBenchmark(
+          tmpRoot,
+          (await loadLiveConfig(opts)).config.model,
+        )
+      : null;
     let live;
-    for (const [id, title, run] of [
+    for (const [id, title, run, task] of [
       ["12-live-agent", "真实主 Agent 多轮读论文与工具调用", runLiveAgent],
       ["13-live-outline", "真实文章脉络生成", runLiveOutline],
+      ...(bench?.tasks ?? []),
     ]) {
       await runScenario(id, title, async () => {
         live ??= loadLiveConfig(opts);
@@ -2481,11 +2488,14 @@ async function main() {
         if (empty !== true)
           throw new Error("无法确认隔离配置的 API Key 为空，请移除 --skip-build 后重试");
         try {
+          const evaluate = (code, timeoutMs) => zoteroEval(port, code, timeoutMs);
+          const fixture = task ? await task.importItem(evaluate) : createdItem;
           return await run({
             config: selection.config,
-            createdItem,
-            zoteroEval: (code, timeoutMs) => zoteroEval(port, code, timeoutMs),
-            outDir,
+            createdItem: fixture,
+            paper: task?.paper,
+            zoteroEval: evaluate,
+            outDir: task?.outDir ?? outDir,
           });
         } catch (error) {
           // 禁止将宿主求值代码、上游响应和凭据带入控制台或报告。
@@ -2498,6 +2508,12 @@ async function main() {
       });
     }
     if (existsSync(path.join(outDir, "trace.jsonl"))) await archiveTrace(outDir);
+    if (bench)
+      execFileSync(
+        process.execPath,
+        [path.join(ROOT, "scripts/bench-score.mjs"), bench.directory],
+        { stdio: "inherit" },
+      );
   } finally {
     if (opts.keep) {
       console.log(

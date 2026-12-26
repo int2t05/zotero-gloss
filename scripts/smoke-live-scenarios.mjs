@@ -22,7 +22,7 @@ export async function runInZotero(
   if (
     !attachment ||
     !parent ||
-    parent.getField("title") !== "Gloss Smoke Test Paper" ||
+    parent.getField("title") !== (item.paper?.title ?? "Gloss Smoke Test Paper") ||
     parent.key !== item.itemKey ||
     attachment.key !== item.attachmentKey ||
     attachment.parentID !== item.parentID ||
@@ -69,12 +69,15 @@ export async function runInZotero(
             .map((a) => a.key),
         ]);
       const before = snapshot();
-      const questions = [
-        "请务必先调用 paper_read 读取当前 PDF 第 2 页，然后仅逐字引用 Conclusion 下的完整英文句子并在末尾标明物理页码（格式 [Page N]）。记住本轮代号 " +
-          marker +
-          "，本轮不要输出代号。",
-        "不要调用工具。请复述上一轮用户给出的代号，随后重复上一轮引用的完整英文原句。",
-      ];
+      const questions = item.paper
+        ? [item.paper.question]
+        : [
+            "请务必先调用 paper_read 读取当前 PDF 第 2 页，然后仅逐字引用 Conclusion 下的完整英文句子并在末尾标明物理页码（格式 [Page N]）。记住本轮代号 " +
+              marker +
+              "，本轮不要输出代号。",
+            "不要调用工具。请复述上一轮用户给出的代号，随后重复上一轮引用的完整英文原句。",
+            "请调用 paper_search 检索 toolbar injection，逐字引用包含该短语的完整英文句子并在末尾标明物理页码（格式 [Page N]）。",
+          ];
       for (const [index, question] of questions.entries()) {
         const offset = state.messages.length;
         await rt.send(question, [], item.attachmentID);
@@ -93,6 +96,11 @@ export async function runInZotero(
           /All core UI surfaces render cleanly inside an isolated Zotero profile/i.test(
             s.replace(/\s+/g, " "),
           );
+        const method = (s) =>
+          /Our smoke test verifies toolbar injection, chat iframe mounting, and outline nodes/i.test(
+            s.replace(/\s+/g, " "),
+          );
+        let searched = false;
         let read = false;
         for (const call of calls) {
           const result = results.find((m) => m.toolCallId === call.id);
@@ -100,6 +108,7 @@ export async function runInZotero(
           const body = ok ? text(result) : "";
           if (!ok) return "LIVE_TOOL_RESULT";
           if (!allowed.includes(call.name)) return "LIVE_TOOL_DENIED";
+          if (call.name === "paper_search" && method(body)) searched = true;
           if (call.name === "paper_read" && evidence(body)) read = true;
         }
         const final = messages.at(-1);
@@ -108,6 +117,9 @@ export async function runInZotero(
         const answer = text(final);
 
         if (snapshot() !== before) return "LIVE_WRITE";
+        if (item.paper) continue;
+        if (index === 2 && (!searched || !method(answer) || !checkPage(answer)))
+          return "LIVE_EVIDENCE";
         if (index === 0 && (!read || !evidence(answer) || !checkPage(answer)))
           return "LIVE_EVIDENCE";
         if (index === 1 && (calls.length || !answer.includes(marker) || !evidence(answer)))
@@ -146,7 +158,7 @@ export async function runInZotero(
       if (
         !nodes.some((n) => n.title.trim() && n.summary.trim()) ||
         !pages.length ||
-        pages.some((p) => p !== 1 && p !== 2)
+        pages.some((p) => !Number.isInteger(p) || p < 1 || p > (item.paper?.pages ?? 2))
       )
         return "LIVE_OUTLINE_CONTENT";
       service.states.delete(key);
@@ -197,7 +209,7 @@ async function run(ctx, stage) {
         minerAuto: false,
         localToolsEnabled: false,
       };
-      const args = [stage, ctx.createdItem, patch, randomUUID(), readTools]
+      const args = [stage, { ...ctx.createdItem, paper: ctx.paper }, patch, randomUUID(), readTools]
         .map((value) => JSON.stringify(value))
         .join(",");
       const result = await ctx.zoteroEval(
@@ -214,7 +226,9 @@ async function run(ctx, stage) {
     return {
       detail:
         stage === "agent"
-          ? "只读工具、原文证据及两轮上下文验证通过"
+          ? ctx.paper
+            ? "论文问答已完成，只读快照一致"
+            : "只读检索、原文证据及跨轮上下文验证通过"
           : "脉络刷新、页码及持久缓存回读验证通过",
     };
   });

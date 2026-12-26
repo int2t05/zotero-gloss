@@ -21,7 +21,9 @@ export function parseSmokeArgs(argv, env = process.env) {
   };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
-    if (arg === "--offline" || arg === "--live-llm") {
+    if (arg === "--benchmark") {
+      opts.benchmark = true;
+    } else if (arg === "--offline" || arg === "--live-llm") {
       if (opts.liveMode !== "auto") throw new Error("仅允许指定一次 --offline 或 --live-llm");
       opts.liveMode = arg === "--offline" ? "offline" : "required";
     } else if (arg === "--keep") {
@@ -45,6 +47,11 @@ export function parseSmokeArgs(argv, env = process.env) {
     } else {
       throw new Error(`未知或缺少参数值的选项：${arg}`);
     }
+  }
+  if (opts.benchmark) {
+    if (opts.keep || opts.liveMode === "offline" || env.CI)
+      throw new Error("--benchmark 不兼容 --keep、--offline 或 CI");
+    opts.liveMode = "required";
   }
   return opts;
 }
