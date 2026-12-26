@@ -207,3 +207,41 @@ it("重建读回新批注并核对位置后才软删来源", async () => {
     assert.match(JSON.stringify(result), valid ? /success/ : /failed/);
   }
 });
+for (const field of ["annotationText", "annotationPageLabel", "annotationSortIndex"] as const) {
+  it(`合并保存期间 ${field} 改变则保留来源`, async () => {
+    const { a, b, run } = setup();
+    b.annotationText = a.annotationText;
+    b.saveTx = async () => {
+      (field === "annotationText" ? b : a)[field] = "changed";
+      return true;
+    };
+    const result = await run([{ action: "merge", key: "A", into: "B" }]);
+    assert.equal(a.deleted, false);
+    assert.match(JSON.stringify(result), /failed/);
+  });
+}
+for (const field of ["annotationColor", "annotationPageLabel"]) {
+  it(`重建读回 ${field} 不符则保留来源`, async () => {
+    const { a, items, host, run } = setup();
+    host.Annotations.saveFromJSON = async () => {
+      items.set("NEW", {
+        ...a,
+        key: "NEW",
+        annotationType: "underline",
+        annotationComment: "comment A\n\nA · 1 · Alice",
+        [field]: "changed",
+      });
+    };
+    await run([{ action: "rebuild", key: "A", style: "underline" }]);
+    assert.equal(a.deleted, false);
+  });
+}
+it("禁止通过 item_key 把高亮写入其他论文", async () => {
+  const { tools } = setup();
+  const create = tools.find((t) => t.name === "create_highlight");
+  assert.ok(create);
+  await assert.rejects(
+    create.execute("id", { item_key: "OTHER", quote: "quote" }),
+    /仅可在当前论文/,
+  );
+});

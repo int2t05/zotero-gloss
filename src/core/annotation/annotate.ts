@@ -648,12 +648,11 @@ export async function changeAnnotation(
     const into = editable(target, change.into);
     if (into.key === source.key || into.parentID !== source.parentID)
       throw Error("须选择同一附件内的另一条批注");
+    const targetText = into.annotationText;
     const existing = into.annotationComment || "";
     const parts = [attribution, source.annotationText, source.annotationComment].filter(
       (part): part is string =>
-        !!part &&
-        part !== into.annotationText &&
-        !`\n\n${existing}\n\n`.includes(`\n\n${part}\n\n`),
+        !!part && part !== targetText && !`\n\n${existing}\n\n`.includes(`\n\n${part}\n\n`),
     );
     const comment = [existing, ...parts].filter(Boolean).join("\n\n");
     const current = into.getTags();
@@ -665,6 +664,7 @@ export async function changeAnnotation(
     const saved = editable(target, into.key);
     if (
       saved.parentID !== source.parentID ||
+      saved.annotationText !== targetText ||
       (saved.annotationComment || "") !== comment ||
       [...current, ...missing].some((t) => !saved.getTags().some((x) => x.tag === t.tag))
     )
@@ -680,13 +680,15 @@ export async function changeAnnotation(
     const key = Zotero.DataObjectUtilities.generateKey();
     if (Zotero.Items.getByLibraryAndKey(source.libraryID, key)) throw Error("新 key 冲突");
     const comment = [source.annotationComment, attribution].filter(Boolean).join("\n\n");
+    const color = resolveColor(source.annotationColor);
+    const pageLabel = source.annotationPageLabel || "";
     await Zotero.Annotations.saveFromJSON(parent, {
       key,
       type: change.style,
       text: source.annotationText,
       comment,
-      color: resolveColor(source.annotationColor),
-      pageLabel: source.annotationPageLabel || "",
+      color,
+      pageLabel,
       sortIndex: source.annotationSortIndex,
       position: JSON.parse(source.annotationPosition),
       tags: tags.map(({ tag }) => ({ name: tag })),
@@ -695,6 +697,8 @@ export async function changeAnnotation(
     if (
       created.parentID !== source.parentID ||
       created.annotationType !== change.style ||
+      created.annotationColor?.toLowerCase() !== color.toLowerCase() ||
+      (created.annotationPageLabel || "") !== pageLabel ||
       created.annotationSortIndex !== source.annotationSortIndex ||
       !created.annotationPosition ||
       JSON.stringify(JSON.parse(created.annotationPosition)) !==
@@ -724,6 +728,8 @@ function snapshot(ann: ZoteroItem): string {
     ann.annotationText,
     ann.annotationComment,
     ann.annotationPosition,
+    ann.annotationPageLabel,
+    ann.annotationSortIndex,
     ann.annotationColor,
     ann.getTags(),
   ]);

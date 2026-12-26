@@ -172,7 +172,7 @@ export function annotationTools(ctx: ToolContext): Tool[] {
     label: "创建高亮",
     description:
       WRITE_SCOPE +
-      "Highlight (or underline) a passage in the paper's PDF and optionally attach a comment. `quote` must be copied VERBATIM from paper_read/paper_search output and lie within one page (one to a few sentences). Give the 1-based page if known.",
+      "Highlight (or underline) a passage only in the current paper's PDF and optionally attach a comment. `quote` must be copied VERBATIM from paper_read/paper_search output and lie within one page (one to a few sentences). Give the 1-based page if known.",
     parameters: Type.Object({
       quote: Type.String({ description: "Exact text from the paper" }),
       page: Type.Optional(
@@ -189,12 +189,23 @@ export function annotationTools(ctx: ToolContext): Tool[] {
             "highlight: key conclusions, mechanisms, evidence, and gaps; underline: terms, definitions, citations, and secondary pointers.",
         }),
       ),
-      item_key: itemKeyParam,
+      item_key: Type.Optional(
+        Type.String({ description: "Current paper key only. Prefer omitting it." }),
+      ),
     }),
     executionMode: "sequential",
     async execute(_id, p) {
       checkComment(p.comment);
-      const item = resolvePaperItem(ctx, p.item_key);
+      if (p.item_key !== undefined && p.item_key !== ctx.paper.itemKey)
+        throw Error("仅可在当前论文创建批注");
+      const item = resolvePaperItem(ctx);
+      if (
+        item.deleted ||
+        item.parentItem?.deleted ||
+        item.libraryID !== ctx.paper.libraryID ||
+        (item.parentItem || item).key !== ctx.paper.itemKey
+      )
+        throw Error("仅可在当前论文创建批注");
       const r = await createHighlight(item, {
         quote: p.quote,
         ...(p.page !== undefined ? { page: p.page } : {}),
