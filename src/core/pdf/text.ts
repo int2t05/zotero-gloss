@@ -361,3 +361,15 @@ export function getRangeRects(
   }
   return rects;
 }
+
+/** 将 PDF 字符区间还原为可读文本（跳过可忽略字符，合并行末软连字符）。 */
+export function charsText(chars: PdfChar[], start: number, end: number): string {
+  let s = "";
+  for (let i = start; i <= end; i++) {
+    const ch = chars[i];
+    if (!ch || ch.ignorable) continue;
+    s += ch.u ?? ch.c ?? "";
+    if (i < end && (ch.spaceAfter || ch.lineBreakAfter)) s += " ";
+  }
+  return s.replace(/-\s(?=\p{Ll})/gu, "").trim();
+}

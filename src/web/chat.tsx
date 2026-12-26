@@ -12,6 +12,7 @@ import {
   type Snap,
 } from "./session-hooks";
 import { composeQuestion } from "../shared/question";
+import { errorMessage } from "../shared/error-message";
 import { Reading } from "./reading";
 import { render } from "preact";
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
@@ -39,13 +40,6 @@ const MODE = params.get("mode") === "quick" ? "quick" : "panel";
 interface ModelController {
   setModel: (id: string) => unknown;
   setThinking: (level: string) => unknown;
-}
-
-function errMessage(err: unknown): string {
-  if (err && typeof err === "object" && "message" in err && err.message) {
-    return String(err.message);
-  }
-  return String(err);
 }
 
 function fmtDate(t: number): string {
@@ -93,7 +87,7 @@ function ModelPicker({
           try {
             runtime.setModel(v);
           } catch (err: unknown) {
-            onError(errMessage(err));
+            onError(errorMessage(err));
           }
         }}
       />
@@ -270,7 +264,7 @@ function PanelAppInner() {
       const img = clone(await api.captureRegion());
       if (img && ctxRef.current === ctx) setAttachments((a) => [...a, img]);
     } catch (e: unknown) {
-      toast.error(errMessage(e) || "截图失败");
+      toast.error(errorMessage(e) || "截图失败");
     }
   };
   // 浏览文献只读历史，首次发送或主动选择模型时才建立会话。

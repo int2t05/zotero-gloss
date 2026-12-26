@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   buildCharIndex,
   buildTextIndex,
+  charsText,
   detectHeadings,
   findQuote,
   findQuoteSpan,
@@ -167,4 +168,15 @@ test("pageOrder expands outward from valid hint and falls back sequentially", ()
 test("normalizeRect orders min/max corners", () => {
   assert.deepEqual(normalizeRect([10, 40, 2, 15]), [2, 15, 10, 40]);
   assert.deepEqual(normalizeRect([1, 2, 3, 4]), [1, 2, 3, 4]);
+});
+
+test("charsText restores spacing, skips ignorable chars, and rejoins hyphenated line breaks", () => {
+  const chars: PdfChar[] = [
+    ...makeChars("atten-\ntion span"),
+    { c: "X", u: "X", rect: [0, 0, 1, 1], ignorable: true },
+  ];
+  assert.equal(charsText(chars, 0, chars.length - 1), "attention span");
+  // start/end 边界内不输出尾随空格
+  const spaceChars = makeChars("hello world");
+  assert.equal(charsText(spaceChars, 0, 4), "hello");
 });

@@ -13,7 +13,7 @@ flowchart LR
   end
   subgraph Shared["src/shared (纯函数 / 协议)"]
     protocol["protocol.ts (GlossApi)"]
-    sharedCore["reading-colors / note-format / question / markdown / selection-toolbar / local-commands / thinking-levels"]
+    sharedCore["reading-colors / note-format / question / markdown / selection-toolbar / local-commands / thinking-levels / error-message"]
   end
   subgraph Core["src/core (Zotero 沙箱)"]
     platform["platform/* (index / config / context / events / db / json / reader-utils / navigation-tools / dev / polyfill* / ui/*)"]
@@ -49,11 +49,11 @@ flowchart LR
 
 - **构建入口**（`scripts/build.mjs`）：`src/core/platform/index.ts` → `addon/content/core.js`，`src/web/chat.tsx` → `addon/content/chat.js`，`src/web/settings.tsx` → `addon/content/settings.js`。
 - **底座层**：
-  - `src/core/platform/`：插件生命周期入口 `index.ts`（`GlossAddon` 实现 `GlossApi`）、平铺配置 `config.ts`（`extensions.gloss.*`）、论文上下文 `context.ts`、事件总线 `events.ts`、SQLite 连接与共享 `kv` 表 `db.ts`、JSON 提取 `json.ts`、阅读器查找/翻页 `reader-utils.ts` 与 `navigation-tools.ts`（`go_to_page`）、开发端点 `dev.ts`、运行时垫片 `polyfill.ts` / `polyfill-install.ts`，以及宿主 UI 壳 `ui/`（`dom.ts`、`icons.ts`、`mark.ts`、`panel.ts`、`pointer-drag.ts`、`save-file.ts`）。
-  - `src/shared/`：无 Zotero 运行时依赖的纯逻辑与共享契约（`protocol.ts`、`reading-colors.ts`、`note-format.ts`、`question.ts`、`markdown.ts`、`selection-toolbar.ts`、`local-commands.ts`、`thinking-levels.ts`）。其中 `protocol.ts` 仅含类型定义（构建时完全擦除）。
+  - `src/core/platform/`：插件生命周期与组合根入口 `index.ts`（`GlossAddon` 实现 `GlossApi`）、平铺配置 `config.ts`（`extensions.gloss.*`）、论文上下文 `context.ts`、事件总线 `events.ts`、SQLite 连接与共享 `kv` 表 `db.ts`、JSON 提取 `json.ts`、阅读器查找/翻页 `reader-utils.ts` 与 `navigation-tools.ts`（`go_to_page`）、开发端点 `dev.ts`、运行时垫片 `polyfill.ts` / `polyfill-install.ts`，以及宿主 UI 壳 `ui/`（`dom.ts`（含 `showNotice`）、`icons.ts`、`mark.ts`、`panel.ts`、`pointer-drag.ts`、`save-file.ts`）。
+  - `src/shared/`：无 Zotero 运行时依赖的纯逻辑与共享契约（`protocol.ts`、`reading-colors.ts`、`note-format.ts`、`question.ts`、`markdown.ts`、`selection-toolbar.ts`、`local-commands.ts`、`thinking-levels.ts`、`error-message.ts`（统一 `errorMessage` 纯函数））。其中 `protocol.ts` 仅含类型定义（构建时完全擦除）。
   - `src/core/runtime/`：模型目录与调用 `llm.ts`、统一会话包装与本地 CLI 适配器 `agents/`（`engine-session.ts`、`engine-types.ts`、`engine.ts`、`event-translator.ts`、`parsers.ts`、`proc.ts`、`providers.ts`、`runner.ts`、`agy.ts`、`workspace.ts`），以及仅向外部 CLI 暴露的入站本地 MCP 桥 `mcp/`（`bridge.ts`、`protocol.ts`）。
 - **业务模块**：
-  - `src/core/pdf/`：原始 PDF 正文与图像渲染唯一通道（`paper.ts`、`paper-tools.ts`、`text.ts`、`mineru.ts`、`mineru-parser.ts`、`vision.ts`、`vision-tools.ts`），不包含批注、脉络与会话聚合。
+  - `src/core/pdf/`：原始 PDF 正文与图像渲染唯一通道（`paper.ts`、`paper-tools.ts`、`text.ts`（含 `charsText`）、`mineru.ts`、`mineru-parser.ts`、`vision.ts`、`vision-tools.ts`），不包含批注、脉络与会话聚合。
   - `src/core/outline/`：只读 AI 文章脉络（`outline.ts`、`outline-schema.ts`、`outline-prompt.ts`、`outline-anchor.ts`、`outline-geometry.ts`、原生阅读模式跳转反查 `sdt-jump.ts`）及侧栏视图 `ui/`（10 个文件）。
   - `src/core/annotation/`：Zotero 批注读写与软删除唯一入口（`annotate.ts`、`annotation-guard.ts`、`annotation-tools.ts`，含划词浮卡图片批注追加评语 `appendPaperAnnotationComment`）。
   - `src/core/selection/`：阅读器侧交互编排（`quick.ts`、`quickcard.ts`、`reader-hooks.ts`、`region-select.ts`、`selection-prompt.ts`），仅支持 PDF 区域框选。
@@ -65,8 +65,8 @@ flowchart LR
   - 主界面与共享逻辑：`api.ts`、`chat.tsx`、`reading.tsx`（`正文` 只读 / `批注` 检索、编辑与软删除标签页）、`quick.tsx`、`markdown.tsx`、`mermaid.ts`、`session-hooks.ts`、`turn-groups.ts`。
   - 组件库：`ui/`（`Button`、`Chip`、`Collapsible`、`Dropdown`、`Icon`、`Menu`、`Notice`、`index.ts`）、`components/`（`Composer.tsx`、`tool-meta.ts`）与重导出入口 `components.tsx`。
   - 设置页：`settings.tsx` 薄外壳将 `settings/` 下的 10 个独立 Section 组件组织为 6 个分组（模型与引擎：`ModelsSection`；对话与记忆：`ChatSection`；文章脉络：`OutlineSection`；划词与批注：`AnnotationSection`、`SelectionSection`；外部增强：`MinerSection`、`WebMcpSection`、`WebSearchSection`；本机工具与工作区：`LocalToolsSection`、`WorkspaceSection`），共享辅助为 `controls.tsx` 与 `sources.ts`。
-- **单向依赖与工具集**：`src/core` 不依赖 `src/web`，`selection` 不依赖 `outline`，`pdf` 不依赖 `annotation`/`outline`/`sessions`/`memory`，`memory` 不依赖 `sessions`/`store`/`ui`，`outline` 零批注写入，全仓无文件级循环依赖（注：上方 Mermaid 图仅示主业务调用方向；工具契约 `integrations/common.ts` 及部分复用存在目录级互引，`selection` → `sessions` 为纯类型依赖）。`buildTools()` 默认注册 18 个内置工具（`paper` 3、`vision` 1、`annotation` 5、`navigation` 1、`library` 1、`memory` 2、`web` 5），按需挂载 `local` 工具集 3 个工具（`read`、`edit`、`bash`），共 21 个。
-- **类型与静态检查**：全仓启用 TypeScript 全量严格模式与 Biome 严格规则集（含 `noExplicitAny: "error"`），配合 `scripts/check-standards.mjs` 对 `src/`、`test/` 与 `typings/` 执行 AST 显式 `any` 零上限校验，保持 0 处显式 `any`。
+- **单向依赖与工具集**：`src/core` 不依赖 `src/web`，`selection` 不依赖 `outline`，`pdf` 不依赖 `annotation`/`outline`/`sessions`/`memory`，`memory` 不依赖 `sessions`/`store`/`ui`，`outline` 零依赖 `annotation` 且零批注写入，全仓无文件级循环依赖；`src/core/platform/index.ts` 承担插件组合根角色，`.saveTx(` / `.erase(` 写口仅限 `src/core/annotation/annotate.ts`（硬禁边、零环与单点写口均由 `scripts/check-standards.mjs` AST 守卫校验；注：上方 Mermaid 图仅示主业务调用方向，`integrations/common.ts` 等共享契约存在目录级复用，`selection` → `sessions` 为纯类型依赖）。`buildTools()` 默认注册 18 个内置工具（`paper` 3、`vision` 1、`annotation` 5、`navigation` 1、`library` 1、`memory` 2、`web` 5），按需挂载 `local` 工具集 3 个工具（`read`、`edit`、`bash`），共 21 个。
+- **类型与静态检查**：全仓启用 TypeScript 全量严格模式（含 `verbatimModuleSyntax` 与 `noUncheckedSideEffectImports`）与 Biome 严格规则集（含 `noExplicitAny: "error"`，纳入 `typings/`），配合 `scripts/check-standards.mjs`（`SCAN_DIRS` 含 `typings/`）对 `src/`、`test/` 与 `typings/` 执行 AST 显式 `any` 零上限校验，保持 0 处显式 `any`。
 
 ## 2. 双引擎会话模型
 

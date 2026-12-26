@@ -5,12 +5,12 @@
       "src/**",
       "test/**",
       "scripts/**",
+      "typings/**",
       "addon/bootstrap.js",
       "addon/prefs.js",
       "addon/content/diagram.js",
       "!**/build",
       "!**/node_modules",
-      "!**/typings",
       "!**/addon/content/vendor"
     ]
   },

@@ -1,18 +1,26 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { checkUiPrimitives } from "../scripts/check-standards.mjs";
+import {
+  checkAnnotationMutations,
+  checkBoundaries,
+  checkUiPrimitives,
+} from "../scripts/check-standards.mjs";
 
 describe("checkUiPrimitives (AST)", () => {
-  it("detects bare, window, globalThis, and optional-chaining alert() calls", () => {
+  it("detects bare, window, globalThis, win, this.win, and optional-chaining alert() calls", () => {
     const cases = [
       'alert("x");',
       'window.alert("x");',
       'globalThis.alert("x");',
       'window?.alert?.("x");',
       'globalThis?.alert("x");',
+      'win.alert("x");',
+      'this.win.alert("x");',
+      'this.win?.alert("x");',
+      '(this.win).alert("x");',
     ];
     for (const code of cases) {
-      const errors = checkUiPrimitives("src/web/foo.ts", code, false);
+      const errors = checkUiPrimitives("src/core/outline/ui/foo.ts", code, false);
       assert.equal(errors.length, 1, `expected violation for: ${code}`);
       assert.match(errors[0] ?? "", /alert\(\)/);
     }
@@ -81,5 +89,127 @@ describe("checkUiPrimitives (AST)", () => {
     assert.equal(errors.length, 2);
     assert.match(errors[0] ?? "", /src\/web\/chat\.tsx:3\b/);
     assert.match(errors[1] ?? "", /src\/web\/chat\.tsx:4\b/);
+  });
+});
+
+describe("checkAnnotationMutations (AST)", () => {
+  it("allows .saveTx() and .erase() only inside src/core/annotation/annotate.ts", () => {
+    assert.deepEqual(
+      checkAnnotationMutations("src/core/annotation/annotate.ts", "ann.saveTx(); ann.erase();"),
+      [],
+    );
+    const bad = [
+      "ann.saveTx();",
+      "ann?.saveTx();",
+      "(ann?.saveTx)?.();",
+      "ann.erase();",
+      "this.item?.erase();",
+    ];
+    for (const code of bad) {
+      const errors = checkAnnotationMutations("src/core/outline/outline.ts", code);
+      assert.equal(errors.length, 1, `expected ADR-0005 violation for: ${code}`);
+      assert.match(errors[0] ?? "", /adr-0005/);
+    }
+  });
+
+  it("ignores .saveTx() / .erase() inside comments and strings", () => {
+    const code = '// ann.saveTx()\nconst s = "item.erase()";\nconst fn = saveTx();';
+    assert.deepEqual(checkAnnotationMutations("src/core/pdf/paper.ts", code), []);
+  });
+});
+
+describe("checkBoundaries (AST)", () => {
+  it("accepts acyclic allowed dependencies including index resolution", () => {
+    const files = new Map<string, string>([
+      ["src/shared/error-message.ts", "export const errorMessage = String;"],
+      ["src/core/pdf/text.ts", "export const charsText = () => '';"],
+      ["src/core/platform/ui/index.ts", "export const ui = 1;"],
+      [
+        "src/core/outline/outline.ts",
+        [
+          'import { charsText } from "../pdf/text";',
+          'import { errorMessage } from "../../shared/error-message";',
+          'import { ui } from "../platform/ui";',
+          "export const out = [charsText, errorMessage, ui];",
+        ].join("\n"),
+      ],
+    ]);
+    assert.deepEqual(checkBoundaries(files), []);
+  });
+
+  it("catches static bracket and template-literal bypasses for alert and annotation mutations", () => {
+    const alertCode = [
+      'win["alert"]("x");',
+      'this["win"]?.["alert"]("y");',
+      'globalThis[`alert`]("z");',
+    ].join("\n");
+    const alertErrors = checkUiPrimitives("src/core/outline/ui/index.ts", alertCode);
+    assert.equal(alertErrors.length, 3);
+    assert.match(alertErrors[0] ?? "", /:1 /);
+    assert.match(alertErrors[1] ?? "", /:2 /);
+    assert.match(alertErrors[2] ?? "", /:3 /);
+
+    const mutCode = ['ann["saveTx"]();', "ann?.[`erase`]();"].join("\n");
+    const mutErrors = checkAnnotationMutations("src/core/selection/quick.ts", mutCode);
+    assert.equal(mutErrors.length, 2);
+    assert.match(mutErrors[0] ?? "", /\.saveTx\(\)/);
+    assert.match(mutErrors[1] ?? "", /\.erase\(\)/);
+  });
+
+  it("detects forbidden edges across static import, re-export, dynamic import(), and import() type", () => {
+    const files = new Map<string, string>([
+      ["src/web/app.ts", "export const App = 1;"],
+      ["src/core/annotation/annotate.ts", "export const save = 1;"],
+      ["src/core/outline/outline.ts", "export const out = 1;"],
+      ["src/core/outline/ui/index.ts", "export const view = 1;"],
+      ["src/core/platform/ui/dom.ts", "export const dom = 1;"],
+      ["src/core/sessions/sessions.ts", "export type Session = { id: string };"],
+      [
+        "src/core/pdf/paper.ts",
+        [
+          'import { out } from "../outline/outline";',
+          'export { save } from "../annotation/annotate";',
+          'export const load = () => import("../memory/mem");',
+          'export type S = import("../sessions/sessions").Session;',
+          "export const loadTpl = () => import(`../outline/outline`);",
+        ].join("\n"),
+      ],
+      [
+        "src/core/memory/mem.ts",
+        [
+          'import { App } from "../../web/app";',
+          'import { dom } from "../platform/ui/dom";',
+          'import { view } from "../outline/ui/index";',
+          "export { App, dom, view };",
+        ].join("\n"),
+      ],
+      ["src/core/runtime/llm.ts", 'import type { Session } from "../sessions/sessions";'],
+      ["src/core/selection/quick.ts", 'import { out } from "../outline/outline";'],
+      ["src/core/platform/config.ts", 'import { save } from "../annotation/annotate";'],
+    ]);
+    const errors = checkBoundaries(files);
+    assert.ok(errors.some((e) => e.includes("src/core/pdf/paper.ts:1")));
+    assert.ok(errors.some((e) => e.includes("src/core/pdf/paper.ts:2")));
+    assert.ok(errors.some((e) => e.includes("src/core/pdf/paper.ts:3")));
+    assert.ok(errors.some((e) => e.includes("src/core/pdf/paper.ts:4")));
+    assert.ok(errors.some((e) => e.includes("src/core/pdf/paper.ts:5")));
+    assert.ok(errors.some((e) => e.includes("src/core/memory/mem.ts:1")));
+    assert.ok(errors.some((e) => e.includes("src/core/memory/mem.ts:2")));
+    assert.ok(errors.some((e) => e.includes("src/core/memory/mem.ts:3")));
+    assert.ok(errors.some((e) => e.includes("src/core/runtime/llm.ts:1")));
+    assert.ok(errors.some((e) => e.includes("src/core/selection/quick.ts:1")));
+    assert.ok(errors.some((e) => e.includes("src/core/platform/config.ts:1")));
+  });
+
+  it("detects file-level circular dependencies without duplicate entries", () => {
+    const files = new Map<string, string>([
+      ["src/core/a.ts", 'import { b } from "./b"; export const a = b;'],
+      ["src/core/b.ts", 'import { c } from "./c"; export const b = c;'],
+      ["src/core/c.ts", 'import { a } from "./a"; export const c = a;'],
+    ]);
+    const errors = checkBoundaries(files);
+    assert.equal(errors.length, 1);
+    assert.match(errors[0] ?? "", /\[cycle\]/);
+    assert.match(errors[0] ?? "", /src\/core\/a\.ts -> src\/core\/b\.ts -> src\/core\/c\.ts/);
   });
 });

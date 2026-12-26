@@ -4,6 +4,7 @@
  * Also provides one-shot text completion (translation, session titles, outline,
  * image description) through a CLI.
  */
+import { errorMessage } from "../../../shared/error-message.ts";
 import { getSettings } from "../../platform/config";
 import { agyToken, mcpUrl, openRun, setAgyRun, type BridgeRun } from "../mcp/bridge";
 import { LineSplitter, type CliEvent } from "./parsers";
@@ -83,13 +84,6 @@ interface AgyPluginEntry {
   name?: string;
   enabled?: boolean;
   status?: string;
-}
-
-function errorMessage(err: unknown): string {
-  if (err !== null && typeof err === "object" && "message" in err && err.message) {
-    return String(err.message);
-  }
-  return String(err);
 }
 
 /** 查询当前 agy Zotero 工具插件安装与启用状态。 */

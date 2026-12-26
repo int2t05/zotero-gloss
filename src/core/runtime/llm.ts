@@ -10,6 +10,7 @@ import {
 } from "@earendil-works/pi-ai";
 import { deepseekProvider } from "@earendil-works/pi-ai/providers/deepseek";
 import type { StreamFn } from "@earendil-works/pi-agent-core";
+import { errorMessage } from "../../shared/error-message.ts";
 import { getSettings, saveSettings } from "../platform/config";
 import { globalEvents } from "../platform/events";
 import { cliComplete } from "./agents/runner";
@@ -40,13 +41,6 @@ export interface ModelInfo {
 }
 
 const API_SOURCE = "deepseek";
-
-function errorMessage(err: unknown): string {
-  if (err !== null && typeof err === "object" && "message" in err && err.message) {
-    return String(err.message);
-  }
-  return String(err);
-}
 
 function toApiThinkingLevel(level: string): ThinkingLevel | undefined {
   return (EFFORT_ORDER as readonly string[]).includes(level) ? (level as ThinkingLevel) : undefined;

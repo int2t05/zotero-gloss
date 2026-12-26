@@ -10,6 +10,8 @@ npm run verify       # check + lint + format:check + typecheck + typecheck:test 
 npm run build:public # 对外发布构建（严禁读取 .env 中的 API Key）
 ```
 
+新克隆仓库后运行 `git config core.hooksPath .githooks` 以启用 `pre-push` 校验。
+
 ## 提交流程
 
 1. 从 `main` 切出临时分支（请勿直推 `main`）。

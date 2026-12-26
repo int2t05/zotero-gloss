@@ -11,6 +11,7 @@
 import type { AgentToolResult } from "@earendil-works/pi-agent-core";
 import type { JsonObject } from "@earendil-works/pi-ai";
 import { validateToolArguments } from "@earendil-works/pi-ai/utils/validation";
+import { errorMessage } from "../../../shared/error-message.ts";
 import { getPref, setPref } from "../../platform/config";
 import type { Tool } from "../../integrations/common";
 import {
@@ -24,13 +25,6 @@ import {
 } from "./protocol";
 
 const PATH = "/gloss/mcp/:token";
-
-function errorMessage(err: unknown): string {
-  if (err !== null && typeof err === "object" && "message" in err && err.message) {
-    return String(err.message);
-  }
-  return String(err);
-}
 
 export interface ToolCallInfo {
   id: string;

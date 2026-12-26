@@ -7,7 +7,8 @@ export interface ContentPart {
   id?: string;
   text?: string;
   thinking?: string;
-  [key: string]: unknown;
+  name?: unknown;
+  arguments?: unknown;
 }
 
 export interface ToolCallPart extends ContentPart {
@@ -27,9 +28,8 @@ export interface ThinkingPart extends ContentPart {
 
 export interface MessageLike {
   role?: string;
-  content?: ContentPart[];
+  content?: string | readonly ContentPart[];
   timestamp?: number;
-  [key: string]: unknown;
 }
 
 interface ProcItemBase {
@@ -50,12 +50,16 @@ export interface TurnGroup<M extends MessageLike = MessageLike> {
   assistants: M[];
 }
 
+function contentPartsOf(m: MessageLike | null | undefined): readonly ContentPart[] {
+  return Array.isArray(m?.content) ? m.content : [];
+}
+
 export function hasNonEmptyText(m: MessageLike | null | undefined): boolean {
-  return (m?.content || []).some((c) => c.type === "text" && !!c.text?.trim());
+  return contentPartsOf(m).some((c) => c.type === "text" && !!c.text?.trim());
 }
 
 export function hasToolCall(m: MessageLike | null | undefined): boolean {
-  return (m?.content || []).some((c) => c.type === "toolCall");
+  return contentPartsOf(m).some((c) => c.type === "toolCall");
 }
 
 /** 将已提交消息与流式消息按 user/assistant 轮次分组。 */
@@ -107,7 +111,7 @@ export function buildProcessItems<M extends MessageLike>(msgs: M[], liveMsg: M |
   const items: ProcItem[] = [];
   msgs.forEach((m, mi) => {
     const isLive = m === liveMsg;
-    const parts = m.content || [];
+    const parts = contentPartsOf(m);
     parts.forEach((c, i) => {
       const lastPart = i === parts.length - 1;
       const base = { key: `${mi}-${c.id || i}`, live: isLive, lastPart };

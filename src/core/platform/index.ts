@@ -55,6 +55,7 @@ import { registerDevEndpoint, unregisterDevEndpoint } from "./dev";
 import { registerMcpEndpoint, unregisterMcpEndpoint } from "../runtime/mcp/bridge";
 import { cancelRegionSelect, selectRegion, type SelectedRegion } from "../selection/region-select";
 import { BRAND, BRAND_ZH } from "./ui/mark";
+import { showNotice } from "./ui/dom";
 import { renderRegion, type RenderedRegion } from "../pdf/vision";
 import type { GlossApi, ReadingApi } from "../../shared/protocol";
 
@@ -69,14 +70,6 @@ function requireAnnotationAttachment(attachment: ContextAttachmentLike): Editabl
     throw new Error("当前附件不支持批注操作");
   }
   return attachment;
-}
-
-function showNotice(headline: string, description?: string, closeMs = 1600): void {
-  const pw = new Zotero.ProgressWindow({ closeOnClick: true });
-  pw.changeHeadline(headline);
-  if (description) pw.addDescription(description);
-  pw.show();
-  pw.startCloseTimer(closeMs);
 }
 
 class GlossAddon implements GlossApi {

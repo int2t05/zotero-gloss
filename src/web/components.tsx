@@ -17,25 +17,11 @@ import {
   groupTurns,
   shouldShowWaiting,
   splitAssistantTurn,
-  type ContentPart,
-  type MessageLike,
   type ProcItem,
 } from "./turn-groups";
 import { Button, Icon, Notice } from "./ui";
 export { textOf } from "./components/tool-meta";
 export { Composer } from "./components/Composer";
-
-/** 与 `turn-groups.ts` 的 `MessageLike` 兼容的数组内容消息视图。 */
-interface TurnMessage extends MessageLike {
-  role?: string;
-  content?: ContentPart[];
-  toolCallId?: string;
-  isError?: boolean;
-  durationMs?: number;
-  stopReason?: string;
-  errorMessage?: string;
-  timestamp?: number;
-}
 
 interface ToolCallViewData {
   id: string;
@@ -295,8 +281,8 @@ function ProcessGroup({
   tailError,
   onRetry,
 }: {
-  msgs: TurnMessage[];
-  liveMsg: TurnMessage | null;
+  msgs: TranscriptMessage[];
+  liveMsg: TranscriptMessage | null;
   live: boolean;
   results: Map<string, TranscriptMessage>;
   pending: Set<string>;
@@ -334,8 +320,8 @@ function ProcessGroup({
         key={it.key}
         call={{
           id: c.id,
-          name: typeof c["name"] === "string" ? c["name"] : "",
-          arguments: c["arguments"],
+          name: typeof c.name === "string" ? c.name : "",
+          arguments: c.arguments,
         }}
         result={results.get(c.id)}
         pending={pending.has(c.id) || (it.live && !results.has(c.id))}
@@ -397,8 +383,8 @@ function AssistantTurn({
   active,
   onRetry,
 }: {
-  msgs: TurnMessage[];
-  liveMsg: TurnMessage | null;
+  msgs: TranscriptMessage[];
+  liveMsg: TranscriptMessage | null;
   live: boolean;
   isLastTurn: boolean;
   isStreaming: boolean;
@@ -465,12 +451,9 @@ export function MessageList({
   const visible = messages.filter((m) => m.role === "user" || m.role === "assistant");
   if (!visible.length && !streaming && !isStreaming) return <>{empty}</>;
 
-  // turn-groups.ts 的 MessageLike.content 仅声明为数组且含索引签名，此处按既有契约桥接。
-  const turnMessages = messages as unknown as TurnMessage[];
-  const turnStreaming = streaming as unknown as TurnMessage | null;
-  const turns = groupTurns(turnMessages, turnStreaming);
+  const turns = groupTurns(messages, streaming);
   const lastTurn = turns.length - 1;
-  const showWaiting = shouldShowWaiting(isStreaming, turnStreaming, turnMessages, pending);
+  const showWaiting = shouldShowWaiting(isStreaming, streaming, messages, pending);
 
   return (
     <div class="messages">
@@ -481,7 +464,7 @@ export function MessageList({
             <div class="msg assistant">
               <AssistantTurn
                 msgs={t.assistants}
-                liveMsg={turnStreaming}
+                liveMsg={streaming}
                 live={isStreaming && ti === lastTurn}
                 isLastTurn={ti === lastTurn}
                 isStreaming={isStreaming}

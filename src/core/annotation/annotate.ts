@@ -21,7 +21,14 @@ import {
   type AnnotationOverlapSummary,
   type PaperTargetLike,
 } from "./annotation-guard";
-import { buildCharIndex, findQuote, getRangeRects, pageOrder, type PdfChar } from "../pdf/text";
+import {
+  buildCharIndex,
+  charsText,
+  findQuote,
+  getRangeRects,
+  pageOrder,
+  type PdfChar,
+} from "../pdf/text";
 import { COMMENT_LIMIT, markdownToComment } from "../../shared/note-format";
 
 export interface AnnotationInfo {
@@ -227,17 +234,6 @@ async function locate(item: ZoteroItem, quote: string, page?: number): Promise<L
   throw new Error(
     "在 PDF 中没有找到这段原文。请使用 paper_read / paper_search 返回的原文逐字复制（单页内的一句或几句话），不要改写或翻译。",
   );
-}
-
-export function charsText(chars: PdfChar[], start: number, end: number): string {
-  let s = "";
-  for (let i = start; i <= end; i++) {
-    const ch = chars[i];
-    if (!ch || ch.ignorable) continue;
-    s += ch.u ?? ch.c ?? "";
-    if (i < end && (ch.spaceAfter || ch.lineBreakAfter)) s += " ";
-  }
-  return s.replace(/-\s(?=\p{Ll})/gu, "").trim();
 }
 
 export interface CreatedAnnotation {

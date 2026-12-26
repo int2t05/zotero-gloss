@@ -6,6 +6,8 @@
  * plugin's tools.
  */
 
+import { errorMessage } from "../../../shared/error-message.ts";
+
 const SUPPORTED_PROTOCOL_VERSIONS = [
   "2025-11-25",
   "2025-06-18",
@@ -81,13 +83,6 @@ const INTERNAL_ERROR = -32603;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function errorMessage(err: unknown): string {
-  if (err !== null && typeof err === "object" && "message" in err && err.message) {
-    return String(err.message);
-  }
-  return String(err);
 }
 
 function rpcErrorId(id: unknown): string | number | null {

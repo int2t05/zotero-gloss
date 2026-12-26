@@ -212,9 +212,7 @@ interface ZoteroReaderEventParams {
     ids?: string[];
     [key: string]: unknown;
   };
-  append?: (
-    item: Node | { label: string; onCommand: () => void; [key: string]: unknown },
-  ) => void;
+  append?: (item: Node | { label: string; onCommand: () => void; [key: string]: unknown }) => void;
   add?: (node: Node) => void;
   items?: ZoteroItem[];
   [key: string]: unknown;
