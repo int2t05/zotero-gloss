@@ -200,6 +200,15 @@
   background: var(--gl-toolbar-hover);
   color: var(--gl-icon);
 }
+/* 置于悬停规则之后：点击后指针仍停在按钮上，也要立即看出开关态 */
+.glo-head .glo-marks-toggle[data-on="false"] {
+  color: var(--glo-muted);
+}
+.glo-head .glo-marks-toggle[data-on="true"] {
+  color: color-mix(in srgb, var(--glo-accent) 75%, var(--glo-fg));
+  background: var(--glo-accent-soft);
+  border-color: var(--glo-accent);
+}
 .glo-one {
   flex: 0 0 auto;
   margin: 0 10px 6px;

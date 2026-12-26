@@ -866,6 +866,7 @@ async function main() {
         if (toggle.dataset.on !== "true") toggle.click();
       `);
       await untilReader('return visibleLine(".glo-mark-line");', "首页重点句下划线");
+      await untilReader('return toggle.textContent === "重点 4/4";', "重点计数完成");
       await inReader(`
         if (win.document.querySelector(".glo-marks g :is(rect, circle, path)"))
           throw new Error("常驻重点包含色块、圆点或曲线");
@@ -876,7 +877,17 @@ async function main() {
       await sleep(600);
       await inReader(`
         if (win.document.querySelector(".glo-pop:not([hidden])")) throw new Error("悬停重点出现浮卡");
+        const kept = [toggle, doc.querySelector(".glo-head"), doc.querySelector(".glo-body")];
+        const look = () => {
+          const style = doc.defaultView.getComputedStyle(toggle);
+          return [style.color, style.backgroundColor, toggle.getAttribute("aria-pressed")];
+        };
+        const shown = look();
         toggle.click();
+        if (kept.some(el => !el.isConnected)) throw new Error("切换重点重建了顶栏或脉络树");
+        const hidden = look();
+        if (shown.some((v, i) => v === hidden[i]) || !toggle.title.includes("已隐藏"))
+          throw new Error("重点开关两态不可区分：" + [shown, hidden, toggle.title].join(" | "));
       `);
       await untilReader(
         'return toggle.dataset.on === "false" && !visibleLine(".glo-mark-line");',
@@ -1964,6 +1975,10 @@ async function main() {
           );
         }
 
+        await untilReader(
+          'if (toggle.dataset.on !== "true") toggle.click(); return toggle.dataset.on === "true";',
+          "暗色重点开启",
+        );
         await sleep(500);
         const stats = captureWindow({
           captureScript,
@@ -1972,6 +1987,10 @@ async function main() {
           outPath: path.join(outDir, file),
           titleContains: "Zotero",
         });
+        await inReader("toggle.click();");
+        await sleep(300);
+        readerShot("09-theme-dark-marks-off.png");
+        await inReader("toggle.click();");
         return {
           detail: `chat bg=${themeInfo.chatBg} fg=${themeInfo.chatFg} · 对比度=${themeInfo.contrast}:1 · media=${themeInfo.darkMedia} · gutter=${themeInfo.gutterBg || "inherit"}`,
           screenshot: file,
