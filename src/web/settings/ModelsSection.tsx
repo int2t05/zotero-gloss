@@ -1,7 +1,7 @@
-import { resolveModelSettings } from "../../shared/api-models";
 /**
  * 设置页「模型来源 / 模型分配」区块。
  */
+import { resolveModelSettings } from "../../shared/api-models";
 import { useEffect, useState } from "preact/hooks";
 import type { Settings } from "../../core/platform/config";
 import type { AgyPluginStatus } from "../../core/runtime/agents/agy";
@@ -578,7 +578,7 @@ export function ModelsSection({
           hint={
             outlineFixedThinking
               ? "当前所选脉络模型为固定思考档位，运行时会自动省略 effort 参数"
-              : "默认 medium；模型不支持的强度会自动改用较低一档"
+              : "默认 medium（中等）；模型不支持的强度会自动改用较低一档"
           }
         >
           {outlineFixedThinking ? (

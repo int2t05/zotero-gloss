@@ -1,9 +1,4 @@
-import {
-  API_LABEL,
-  DEFAULT_API_URL,
-  selectedApiIds,
-  resolveApiDefault,
-} from "../../shared/api-models";
+import { API_LABEL, DEFAULT_API_URL, apiCatalog, resolveApiDefault } from "../../shared/api-models";
 import {
   createModels,
   type Model,
@@ -55,8 +50,7 @@ function toApiThinkingLevel(level: string): ThinkingLevel | undefined {
 /** Selected API models, then the enabled CLI agents. */
 export function listModels(override?: Partial<ReturnType<typeof getSettings>>): ModelInfo[] {
   const s = { ...getSettings(), ...(override || {}) };
-  const ids = selectedApiIds(s);
-  const selected = ids ?? models.getModels(API_SOURCE).map((m) => m.id);
+  const { ids: selected, builtin } = apiCatalog(s);
   const out: ModelInfo[] = selected.map((id) => {
     const m = models.getModel(API_SOURCE, id);
     return {
@@ -64,7 +58,7 @@ export function listModels(override?: Partial<ReturnType<typeof getSettings>>): 
       name: m?.name ?? id,
       reasoning: m?.reasoning ?? true,
       thinkingLevels: m ? thinkingLevelsOf(m) : ["off", "low", "high", "max"],
-      builtin: ids === null,
+      builtin,
       images: m?.input.includes("image") ?? false,
       source: API_SOURCE,
       group: API_LABEL,
@@ -191,8 +185,7 @@ export function clampThinking(model: Model<Api>, level: string): string {
 }
 
 function requireSelectedModel(model: Model<Api>, id = model.id): void {
-  if (!id || !listModels().some((m) => m.source === API_SOURCE && m.id === id))
-    throw new Error("请先选择 API 模型");
+  if (!id || !apiCatalog(getSettings()).ids.includes(id)) throw new Error("请先选择 API 模型");
   if (model.baseUrl !== getModel(id).baseUrl) throw new Error("API 地址已变更，请重新发送");
 }
 

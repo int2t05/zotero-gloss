@@ -20,18 +20,21 @@ interface ApiSettings {
   extraModels: string;
 }
 
-// null 表示使用内置目录，空数组表示网关尚未选择模型。
-export function selectedApiIds(s: ApiSettings): string[] | null {
+const builtinIds = ["deepseek-flash", "deepseek-v4-pro"];
+
+// 自定义网关未选模型时保留空目录。
+export function apiCatalog(s: ApiSettings): { ids: readonly string[]; builtin: boolean } {
   const ids = apiModelIds(s.extraModels);
   const url = String(s.baseUrl || "")
     .trim()
     .replace(/\/+$/, "");
-  return !ids.length && (!url || url === DEFAULT_API_URL) ? null : ids;
+  const builtin = !ids.length && (!url || url === DEFAULT_API_URL);
+  return { ids: builtin ? builtinIds : ids, builtin };
 }
 
 export function resolveApiDefault(id: string, s: ApiSettings, preferred = ""): string {
   if (isCliId(id)) return id;
-  const ids = selectedApiIds(s) ?? ["deepseek-flash", "deepseek-v4-pro"];
+  const { ids } = apiCatalog(s);
   return ids.includes(id) ? id : ids.includes(preferred) ? preferred : (ids[0] ?? "");
 }
 

@@ -1209,7 +1209,7 @@ async function main() {
             "文章脉络": ["文章脉络"],
             "划词与批注": ["批注与颜色", "划词操作"],
             "外部增强": ["MinerU · PDF 解析增强", "联网增强 MCP", "网络搜索"],
-            "工具权限与工作区": ["工具写入权限","内置 pi · 本机文件工具", "CLI 工作区"],
+            "工具权限与工作区": ["工具写入权限", "内置 pi · 本机文件工具", "CLI 工作区"],
           };
           const buttons = Array.from(app.querySelectorAll("nav button"));
           const seen = {};
@@ -1752,7 +1752,7 @@ async function main() {
     await runScenario("08-api-model", "聊天菜单同步自定义网关模型和思考强度", async () => {
       const before = await zoteroEval(
         port,
-        "const {baseUrl,extraModels}=addon.getSettings();return {baseUrl,extraModels};",
+        'const {baseUrl,extraModels}=addon.getSettings("draft");return {baseUrl,extraModels};',
       );
       const chat = `
         const doc=Zotero.getMainWindow().document.querySelector("#gloss-root iframe.gl-frame")?.contentDocument;
