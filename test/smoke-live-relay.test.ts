@@ -96,3 +96,17 @@ test("默认网络调用拒绝越界工具，错误和密钥不写入 trace", as
   assert.equal(upstream.mock.callCount(), 0);
   assert.doesNotMatch(readFileSync(join(outDir, "trace.jsonl"), "utf8"), /private-key|web_fetch/);
 });
+
+test("转发未完成时验收必须失败且不能留下成功记录", async (t) => {
+  const outDir = mkdtempSync(join(tmpdir(), "relay-"));
+  t.after(() => rmSync(outDir, { recursive: true, force: true }));
+  await assert.rejects(
+    withLiveRelay({ config, outDir }, "agent", async () => true),
+    /LIVE_INCOMPLETE/,
+  );
+  const lines = readFileSync(join(outDir, "trace.jsonl"), "utf8").trim().split("\n");
+  const last = JSON.parse(lines.at(-1) ?? "{}");
+  assert.equal(last.type, "acceptance");
+  assert.equal(last.ok, false);
+  assert.equal(last.code, "LIVE_INCOMPLETE");
+});

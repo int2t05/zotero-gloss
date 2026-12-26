@@ -101,7 +101,7 @@ function resolveZoteroBin(explicitBin) {
 }
 
 /** 调用 dev 构建暴露的 POST /gloss/eval 端点。 */
-async function zoteroEval(port, code, timeoutMs = 15_000) {
+async function sendEval(port, code, timeoutMs = 15_000) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
@@ -191,6 +191,16 @@ async function main() {
   const tmpRoot = await mkdtemp(path.join(os.tmpdir(), "zotero-gloss-smoke-"));
   const profileDir = path.join(tmpRoot, "profile");
   const dataDir = path.join(tmpRoot, "data");
+  // 每次求值都核对隔离目录，防止指定端口上已有其他 Zotero 实例。
+  const zoteroEval = (port, code, timeoutMs) =>
+    sendEval(
+      port,
+      "if (Zotero.DataDirectory.dir !== " +
+        JSON.stringify(dataDir) +
+        ') throw new Error("非冒烟数据目录");\n' +
+        code,
+      timeoutMs,
+    );
   const extDir = path.join(profileDir, "extensions");
   const captureScript = path.join(tmpRoot, "capture.ps1");
   const samplePdfPath = path.join(tmpRoot, "gloss-smoke-sample.pdf");

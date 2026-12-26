@@ -4,7 +4,7 @@ import { createServer } from "node:http";
 import { join } from "node:path";
 import { once } from "node:events";
 
-const allowed = new Set(["paper_read", "paper_search", "paper_overview", "get_annotations"]);
+export const readTools = ["paper_read", "paper_search", "paper_overview", "get_annotations"];
 function failure(code) {
   return Object.assign(new Error(code), { code });
 }
@@ -109,6 +109,7 @@ export async function withLiveRelay({ config, outDir }, stage, fn) {
       redact({ ...event, time: new Date().toISOString(), stage }, secrets) + "\n",
       { mode: 0o600 },
     );
+  const started = Date.now();
   const controller = new AbortController();
   const active = new Set();
   let count = 0,
@@ -140,13 +141,30 @@ export async function withLiveRelay({ config, outDir }, stage, fn) {
       !Array.isArray(tools) ||
       tools.some(
         (tool) =>
-          stage !== "agent" || tool.type !== "function" || !allowed.has(tool.function?.name),
+          stage !== "agent" || tool.type !== "function" || !readTools.includes(tool.function?.name),
       ) ||
       request.functions ||
       request.web_search_options
     )
       throw failure("LIVE_REQUEST");
-    record({ type: "request", model, messages, tools, requestId: count });
+    const requestId = count;
+    const start = Date.now();
+    const turn = messages.filter((m) => m.role === "user").length;
+    // 此轮新增工具结果位于请求末尾，历史消息不重复计入步骤。
+    const previous = messages.findLastIndex((m) => m.role !== "tool");
+    for (const message of messages.slice(previous + 1)) {
+      const call = messages[previous]?.tool_calls?.find((c) => c.id === message.tool_call_id);
+      record({
+        type: "tool",
+        turn,
+        requestId,
+        callId: message.tool_call_id,
+        name: call?.function?.name,
+        args: call?.function?.arguments,
+        result: message.content,
+      });
+    }
+    record({ type: "request", model, messages, tools, requestId, turn });
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(120000)]);
     const upstream = await fetch(url, {
       method: "POST",
@@ -155,7 +173,12 @@ export async function withLiveRelay({ config, outDir }, stage, fn) {
       redirect: "error",
       signal,
     });
-    await forward(upstream, res, record, secrets);
+    await forward(
+      upstream,
+      res,
+      (event) => record({ ...event, requestId, turn, elapsedMs: Date.now() - start }),
+      secrets,
+    );
     completed++;
   }
   const server = createServer({ requestTimeout: 15000 }, (req, res) => {
@@ -181,11 +204,21 @@ export async function withLiveRelay({ config, outDir }, stage, fn) {
       apiKey,
       record,
     });
+    await Promise.all(active);
     if (failed) throw failed;
     if (!completed || completed !== count) throw failure("LIVE_INCOMPLETE");
+    record({ type: "acceptance", ok: true, requests: completed, elapsedMs: Date.now() - started });
     return result;
   } catch (error) {
-    throw failed ?? error;
+    const code = failed?.code ?? (/^LIVE_[A-Z_]+$/.test(error?.code) ? error.code : "LIVE_FAILED");
+    record({
+      type: "acceptance",
+      ok: false,
+      code,
+      requests: completed,
+      elapsedMs: Date.now() - started,
+    });
+    throw failure(code);
   } finally {
     controller.abort();
     server.close();

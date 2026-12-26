@@ -67,3 +67,11 @@ it("预置脉络不能代替真实刷新和缓存回读", async () => {
   assert.equal(forced, true);
   assert.equal(result.code, "LIVE_OUTLINE_CONTENT");
 });
+
+it("引用必须指向第 2 页，不能误收第 20 页", async () => {
+  const { hasPageTwo } = await import(modulePath);
+  assert.ok(hasPageTwo("结论 [Page 2]"));
+  assert.ok(hasPageTwo("第 2 页"));
+  assert.equal(hasPageTwo("Page 20"), false);
+  assert.equal(hasPageTwo("p21"), false);
+});

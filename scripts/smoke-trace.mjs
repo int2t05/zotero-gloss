@@ -16,7 +16,17 @@ try {
     .map((line) => JSON.parse(line));
   if (step === undefined) {
     for (const [i, event] of events.entries())
-      console.log(i + 1, event.time, event.stage, event.type);
+      console.log(
+        i + 1,
+        event.time,
+        event.stage,
+        event.type,
+        event.turn ? "turn=" + event.turn : "",
+        event.requestId ? "req=" + event.requestId : "",
+        event.name ?? event.finish ?? event.code ?? (event.ok ? "PASS" : ""),
+        event.elapsedMs !== undefined ? event.elapsedMs + "ms" : "",
+        event.usage?.total_tokens ? event.usage.total_tokens + " tokens" : "",
+      );
   } else {
     if (!/^[1-9]\d*$/.test(step) || Number(step) > events.length) throw new Error();
     console.log(JSON.stringify(events[Number(step) - 1], null, 2));

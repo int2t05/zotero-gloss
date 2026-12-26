@@ -1,7 +1,21 @@
 import { randomUUID } from "node:crypto";
+import { readTools, withLiveRelay } from "./smoke-live-relay.mjs";
+
+export function hasPageTwo(answer) {
+  return /(?:第\s*2\s*页|页码[：:\s]*2(?!\d)|\bp(?:age)?[.：:\s]*2(?!\d)|\[2\])/i.test(answer);
+}
 
 // 整个函数序列化到隔离的 Zotero，不能引用 Node 闭包。
-export async function runInZotero(addon, host, stage, item, patch, marker) {
+export async function runInZotero(
+  addon,
+  host,
+  stage,
+  item,
+  patch,
+  marker,
+  allowed = readTools,
+  checkPage = hasPageTwo,
+) {
   const events = [];
   const attachment = host.Items?.get(item.attachmentID);
   const parent = host.Items?.get(item.parentID);
@@ -36,7 +50,7 @@ export async function runInZotero(addon, host, stage, item, patch, marker) {
       // 仅对本次临时实例关闭跨轮记忆提炼。
       rt.memory.add = () => {};
       const state = rt.agent.state;
-      const allowed = ["paper_read", "paper_search", "paper_overview", "get_annotations"];
+
       state.tools = state.tools
         .filter((t) => allowed.includes(t.name))
         .map((t) => ({
@@ -62,7 +76,6 @@ export async function runInZotero(addon, host, stage, item, patch, marker) {
         "不要调用工具。请复述上一轮用户给出的代号，随后重复上一轮引用的完整英文原句。",
       ];
       for (const [index, question] of questions.entries()) {
-        const start = Date.now();
         const offset = state.messages.length;
         await rt.send(question, [], item.attachmentID);
         if (!(await wait(() => rt.isStreaming))) return "LIVE_AGENT_TIMEOUT";
@@ -85,13 +98,6 @@ export async function runInZotero(addon, host, stage, item, patch, marker) {
           const result = results.find((m) => m.toolCallId === call.id);
           const ok = result && !result.isError;
           const body = ok ? text(result) : "";
-          events.push({
-            type: "tool",
-            name: call.name,
-            args: call.arguments,
-            result: body,
-            ok: Boolean(ok),
-          });
           if (!ok) return "LIVE_TOOL_RESULT";
           if (!allowed.includes(call.name)) return "LIVE_TOOL_DENIED";
           if (call.name === "paper_read" && evidence(body)) read = true;
@@ -100,14 +106,9 @@ export async function runInZotero(addon, host, stage, item, patch, marker) {
         if (final?.role !== "assistant" || final.stopReason !== "stop")
           return "LIVE_AGENT_RESPONSE";
         const answer = text(final);
-        events.push({ type: "turn", turn: index + 1, answer, elapsedMs: Date.now() - start });
+
         if (snapshot() !== before) return "LIVE_WRITE";
-        if (
-          index === 0 &&
-          (!read ||
-            !evidence(answer) ||
-            !/(?:第\s*2\s*页|页码[：:\s]*2|[Pp](?:age)?[.：:\s]*2|\[2\])/i.test(answer))
-        )
+        if (index === 0 && (!read || !evidence(answer) || !checkPage(answer)))
           return "LIVE_EVIDENCE";
         if (index === 1 && (calls.length || !answer.includes(marker) || !evidence(answer)))
           return "LIVE_CONTEXT";
@@ -172,9 +173,7 @@ export async function runInZotero(addon, host, stage, item, patch, marker) {
 }
 
 async function run(ctx, stage) {
-  const { withLiveRelay } = await import("./smoke-live-relay.mjs");
   return withLiveRelay(ctx, stage, async ({ baseUrl, apiKey, record }) => {
-    const started = Date.now();
     const { model } = ctx.config;
     let code = "LIVE_HOST";
     try {
@@ -198,11 +197,11 @@ async function run(ctx, stage) {
         minerAuto: false,
         localToolsEnabled: false,
       };
-      const args = [stage, ctx.createdItem, patch, randomUUID()]
+      const args = [stage, ctx.createdItem, patch, randomUUID(), readTools]
         .map((value) => JSON.stringify(value))
         .join(",");
       const result = await ctx.zoteroEval(
-        `return await (${runInZotero})(addon,Zotero,${args});`,
+        `return await (${runInZotero})(addon,Zotero,${args},${hasPageTwo});`,
         195000,
       );
       for (const event of result.events) record(event);
@@ -210,7 +209,7 @@ async function run(ctx, stage) {
     } catch {
       code = "LIVE_HOST";
     }
-    record({ type: "acceptance", ok: code === null, code, elapsedMs: Date.now() - started });
+
     if (code !== null) throw Object.assign(new Error("真实推理验收失败"), { code });
     return {
       detail:
