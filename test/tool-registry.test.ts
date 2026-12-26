@@ -6,7 +6,10 @@ import { bundleAndImport } from "./helpers/stub-bundle.ts";
 const { buildTools }: typeof import("../src/core/tools/index.ts") = await bundleAndImport(
   "src/core/tools/index.ts",
   new Map([
-    ["../config", "export const getSettings = () => ({ searchEngine: 'bing' });"],
+    [
+      "../config",
+      "export const getWebMcpConfig=()=>({}); export const getSettings = () => ({ searchEngine: 'bing' });",
+    ],
     ["./llm", "module.exports = {};"],
     ["@earendil-works/pi-ai", "export const Type = new Proxy({}, { get: () => () => ({}) });"],
   ]),

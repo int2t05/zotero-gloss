@@ -79,8 +79,8 @@ const DEFAULTS: Omit<Settings, "quickActions"> = {
   replyLanguage: "简体中文",
   customSystemPrompt: "",
   maxReadChars: 8000,
-  searchEngine: "deepseek",
-  fetchEngine: "deepseek",
+  searchEngine: "duckduckgo",
+  fetchEngine: "local",
   tavilyKey: "",
   braveKey: "",
   searxngUrl: "",
@@ -179,4 +179,69 @@ export function saveSettings(patch: Partial<Settings>): void {
       setPref(k, v as any);
     }
   }
+}
+
+export interface WebMcpConfig {
+  enabled: boolean;
+  url: string;
+  headerName: string;
+  headerValue: string;
+}
+
+export function validateWebMcpConfig(config: WebMcpConfig): string | null {
+  const { enabled, url, headerName, headerValue } = config;
+  if (
+    typeof enabled !== "boolean" ||
+    typeof url !== "string" ||
+    typeof headerName !== "string" ||
+    typeof headerValue !== "string"
+  )
+    return "联网增强配置无效";
+  if (!enabled && !url && !headerName && !headerValue) return null;
+  try {
+    const endpoint = new URL(url);
+    if (
+      endpoint.protocol !== "https:" &&
+      !(
+        endpoint.protocol === "http:" &&
+        ["localhost", "127.0.0.1", "[::1]"].includes(endpoint.hostname)
+      )
+    )
+      return "请使用 HTTPS 或本机回环 HTTP 地址";
+    if (
+      endpoint.username ||
+      endpoint.password ||
+      endpoint.search ||
+      url.includes("#") ||
+      /\s/.test(url)
+    )
+      return "地址不能包含凭据、查询参数、空白或片段";
+  } catch {
+    return "请输入有效的 MCP 地址";
+  }
+  if (!headerName && !headerValue) return null;
+  if (!/^(Authorization|X-[a-z0-9-]*(Key|Token|Auth))$/i.test(headerName))
+    return "认证头请使用 Authorization 或以 Key、Token、Auth 结尾的 X- 字段";
+  if (!/^[ -~]+$/.test(headerValue) || !headerValue.trim()) return "请输入有效的认证值";
+  return null;
+}
+
+// 单独存储，避免通用设置快照携带联网凭据。
+export function getWebMcpConfig(): WebMcpConfig {
+  const raw = getPref<string>("webMcp");
+  if (raw) {
+    try {
+      const config: WebMcpConfig = JSON.parse(raw);
+      if (!validateWebMcpConfig(config)) return config;
+    } catch {
+      // 无效配置保持关闭。
+    }
+  }
+  return { enabled: false, url: "", headerName: "", headerValue: "" };
+}
+
+export function saveWebMcpConfig(config: WebMcpConfig): void {
+  const error = validateWebMcpConfig(config);
+  if (error) throw new Error(error);
+  setPref("webMcp", config.url ? JSON.stringify(config) : "");
 }
