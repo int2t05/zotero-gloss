@@ -9,7 +9,7 @@ function failure(code) {
   return Object.assign(new Error(code), { code });
 }
 
-function redact(value, secrets) {
+export function redact(value, secrets) {
   const strip = (text) =>
     text
       .replace(/<(think|thinking|reasoning)\b[^>]*>[\s\S]*?(?:<\/\1>|$)/gi, "")
@@ -30,7 +30,7 @@ function redact(value, secrets) {
   );
 }
 
-async function forward(upstream, res, record, secrets) {
+export async function forward(upstream, res, record, secrets) {
   if (!upstream.ok)
     throw failure(
       upstream.status === 401 || upstream.status === 403
@@ -41,7 +41,7 @@ async function forward(upstream, res, record, secrets) {
     );
   if (!upstream.headers.get("content-type")?.includes("text/event-stream"))
     throw failure("LIVE_UPSTREAM");
-  res.writeHead(200, { "content-type": "text/event-stream" });
+  res?.writeHead(200, { "content-type": "text/event-stream" });
   let pending = "",
     answer = "",
     usage,
@@ -60,7 +60,7 @@ async function forward(upstream, res, record, secrets) {
       if (data === "[DONE]") {
         if (!finish) throw failure("LIVE_INCOMPLETE");
         record({ type: "response", answer, calls, usage, finish });
-        res.end("data: [DONE]\n\n");
+        res?.end("data: [DONE]\n\n");
         return;
       }
       const event = JSON.parse(data);
@@ -82,7 +82,7 @@ async function forward(upstream, res, record, secrets) {
       }
       // 上游只允许返回正常的流事件，错误正文不进入宿主。
       if (secrets.some((key) => data.includes(key))) throw failure("LIVE_STREAM");
-      res.write("data: " + data + "\n\n");
+      res?.write("data: " + data + "\n\n");
     }
   }
   throw failure("LIVE_INCOMPLETE");
