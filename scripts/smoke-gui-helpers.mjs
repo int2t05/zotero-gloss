@@ -13,6 +13,7 @@ export function parseSmokeArgs(argv, env = process.env) {
   const opts = {
     zoteroBin: env.ZOTERO_BIN || "",
     keep: false,
+    liveMode: "auto",
     skipBuild: false,
     port: 0,
     timeoutMs: 90_000,
@@ -20,7 +21,10 @@ export function parseSmokeArgs(argv, env = process.env) {
   };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
-    if (arg === "--keep") {
+    if (arg === "--offline" || arg === "--live-llm") {
+      if (opts.liveMode !== "auto") throw new Error("仅允许指定一次 --offline 或 --live-llm");
+      opts.liveMode = arg === "--offline" ? "offline" : "required";
+    } else if (arg === "--keep") {
       opts.keep = true;
     } else if (arg === "--skip-build") {
       opts.skipBuild = true;
@@ -341,8 +345,8 @@ export function escapeHtml(value) {
 export function renderSmokeReportHtml(report) {
   const cards = report.scenarios
     .map((s) => {
-      const badge = s.passed ? "PASS" : "FAIL";
-      const cls = s.passed ? "pass" : "fail";
+      const badge = s.skipped ? "SKIP" : s.passed ? "PASS" : "FAIL";
+      const cls = s.skipped ? "skip" : s.passed ? "pass" : "fail";
       const img = s.screenshot
         ? `<a href="${escapeHtml(s.screenshot)}" target="_blank"><img src="${escapeHtml(s.screenshot)}" alt="${escapeHtml(s.id)}" /></a>`
         : `<div class="no-img">无截图</div>`;
@@ -394,7 +398,7 @@ export function renderSmokeReportHtml(report) {
       <h1>Gloss Zotero GUI 冒烟报告</h1>
       <p class="meta">时间：${escapeHtml(report.timestamp)} · Zotero：${escapeHtml(report.zoteroBin)} · 端口：${escapeHtml(report.port)} · 总耗时：${escapeHtml(report.totalDurationMs)} ms</p>
     </div>
-    <span class="badge ${summaryCls}">${report.passed ? "ALL PASSED" : "FAILED"}</span>
+    <span class="badge ${summaryCls}">${report.passed ? (report.scenarios.some((s) => s.skipped) ? "PASSED WITH SKIPS" : "ALL PASSED") : "FAILED"}</span>
   </div>
   <main class="grid">
     ${cards}
