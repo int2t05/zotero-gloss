@@ -51,12 +51,12 @@
       .toggle-row input { margin: 0; }
       .field .toggle-row { padding-top: 5px; }
       /* model sources */
-      .sources { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 4px 0 0; }
+      .sources { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr)); gap: 8px; margin: 4px 0 0; }
       .source { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 9px 10px; border-radius: 9px; background: var(--bg); text-align: left; white-space: normal; }
       .source:hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--border)); }
       .source.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 9%, var(--bg)); box-shadow: 0 0 0 1px var(--accent) inset; }
       .source-head { display: flex; align-items: center; gap: 6px; width: 100%; }
-      .source-name { font-weight: 600; flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .source-name { font-weight: 600; flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
       .source-sub { color: var(--muted); font-size: 11.5px; }
       .dot { flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); opacity: .5; }
       .dot.on { background: var(--gl-success); opacity: 1; }
@@ -80,7 +80,7 @@
       .ws-meta { color: var(--muted); font-size: 11.5px; }
       .ws.orphan .ws-title { color: var(--muted); text-decoration: line-through; }
       .actions .ok, .actions .err { font-size: 12px; }
-      @media (max-width: 620px) { .sources { grid-template-columns: repeat(2, minmax(0, 1fr)); } .field { flex-direction: column; gap: 4px; } .label { flex: none; } .remote { margin-left: 0; } }
+      @media (max-width: 620px) { .field { flex-direction: column; gap: 4px; } .label { flex: none; } .remote { margin-left: 0; } }
     </style>
   </head>
   <body>

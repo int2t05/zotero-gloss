@@ -1,3 +1,4 @@
+import { API_LABEL, DEFAULT_API_URL, apiModelIds } from "../../shared/api-models";
 import {
   createModels,
   type Model,
@@ -35,7 +36,7 @@ export interface ModelInfo {
   builtin: boolean;
   /** "deepseek" (pi, API key) or a CLI provider id. */
   source: string;
-  /** Display group, e.g. "DeepSeek API", "Claude Code". */
+  /** Display group, e.g. "OpenAI 兼容 API", "Claude Code". */
   group: string;
   images: boolean;
 }
@@ -46,33 +47,26 @@ function toApiThinkingLevel(level: string): ThinkingLevel | undefined {
   return (EFFORT_ORDER as readonly string[]).includes(level) ? (level as ThinkingLevel) : undefined;
 }
 
-/** DeepSeek models known to pi, user-configured extra model ids, then the enabled CLI agents. */
+/** Selected API models, then the enabled CLI agents. */
 export function listModels(override?: Partial<ReturnType<typeof getSettings>>): ModelInfo[] {
   const s = { ...getSettings(), ...(override || {}) };
-  const builtin = models.getModels("deepseek");
-  const api = { source: API_SOURCE, group: "DeepSeek API" };
-  const out: ModelInfo[] = builtin.map((m) => ({
-    id: m.id,
-    name: m.name,
-    reasoning: !!m.reasoning,
-    thinkingLevels: thinkingLevelsOf(m),
-    builtin: true,
-    images: (m.input || []).includes("image"),
-    ...api,
-  }));
-  for (const id of extraModelIds(s.extraModels)) {
-    if (!out.some((m) => m.id === id)) {
-      out.push({
-        id,
-        name: id,
-        reasoning: true,
-        thinkingLevels: ["off", "low", "high", "max"],
-        builtin: false,
-        images: false,
-        ...api,
-      });
-    }
-  }
+  const ids = apiModelIds(s.extraModels);
+  const url = s.baseUrl.trim().replace(/\/+$/, "");
+  const defaults = !ids.length && (!url || url === DEFAULT_API_URL);
+  const selected = defaults ? models.getModels(API_SOURCE).map((m) => m.id) : ids;
+  const out: ModelInfo[] = selected.map((id) => {
+    const m = models.getModel(API_SOURCE, id);
+    return {
+      id,
+      name: m?.name ?? id,
+      reasoning: m?.reasoning ?? true,
+      thinkingLevels: m ? thinkingLevelsOf(m) : ["off", "low", "high", "max"],
+      builtin: defaults,
+      images: m?.input.includes("image") ?? false,
+      source: API_SOURCE,
+      group: API_LABEL,
+    };
+  });
   const agyCatalog = parseAgyCatalogJson(s.cliAgyCatalog);
   const cli = cliModelEntries(
     { "claude-code": s.cliClaudeEnabled, codex: s.cliCodexEnabled, agy: s.cliAgyEnabled },
@@ -124,13 +118,6 @@ function cliModel(id: string): Model<Api> {
     contextWindow: 200000,
     maxTokens: 32000,
   };
-}
-
-function extraModelIds(raw = getSettings().extraModels): string[] {
-  return String(raw || "")
-    .split(/[,\s]+/)
-    .map((s) => s.trim())
-    .filter(Boolean);
 }
 
 function thinkingLevelsOf(m: Model<Api>): string[] {
@@ -204,7 +191,7 @@ function requireApiKey(): string {
   const key = getSettings().apiKey.trim();
   if (!key)
     throw new Error(
-      "尚未配置 DeepSeek API Key，请在 Gloss 设置中填写，或改用 Claude Code / Codex / Antigravity。",
+      "尚未配置 API Key，请在 Gloss 设置中填写，或改用 Claude Code / Codex / Antigravity。",
     );
   return key;
 }
@@ -345,9 +332,12 @@ export async function testModel(id: string): Promise<{ ok: boolean; message: str
 /** Fetch remote model IDs from the configured OpenAI-compatible / DeepSeek endpoint and cache them. */
 export async function fetchRemoteModels(): Promise<string[]> {
   const settings = getSettings();
-  const res = await fetch(settings.baseUrl.replace(/\/+$/, "") + "/models", {
-    headers: { Authorization: `Bearer ${requireApiKey()}` },
-  });
+  const res = await fetch(
+    (settings.baseUrl.trim() || DEFAULT_API_URL).replace(/\/+$/, "") + "/models",
+    {
+      headers: { Authorization: `Bearer ${requireApiKey()}` },
+    },
+  );
   if (!res.ok) {
     throw new Error(`HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`);
   }

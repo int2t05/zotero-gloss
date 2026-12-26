@@ -18,7 +18,6 @@ import { render } from "preact";
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { clone, getApi, subscribe } from "./api";
 import { ActivityBar, AutoScroll, Composer, MessageList, textOf } from "./components";
-import { LEVEL_LABELS } from "../shared/thinking-levels";
 import {
   Button,
   Chip,
@@ -72,7 +71,7 @@ function ModelPicker({
   }
   const thinkingOptions = thinkingLevels.map((l: string) => ({
     value: l,
-    label: `思考：${LEVEL_LABELS[l] || l}`,
+    label: `思考：${l}`,
   }));
   return (
     <div class="picker">

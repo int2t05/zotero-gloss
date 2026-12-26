@@ -101,6 +101,7 @@ function App() {
   const models: ModelInfo[] = useMemo(
     () => clone(api.listModels(s)),
     [
+      s.baseUrl,
       s.extraModels,
       s.cliClaudeEnabled,
       s.cliCodexEnabled,

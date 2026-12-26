@@ -437,3 +437,51 @@ describe("Settings 自动保存契约", () => {
     }
   });
 });
+it("自定义网关只显示所选模型，旧默认解析到首项且不改写偏好", async () => {
+  const id = "volcengine/deepseek-v4.1-flash";
+  const fake = withFakePrefs({
+    "extensions.gloss.baseUrl": "https://gateway.invalid/v1",
+    "extensions.gloss.extraModels": id,
+  });
+  try {
+    const llm = await bundleConfigModule(
+      "src/core/runtime/llm.ts",
+      new Map([["./agents/runner", "export function cliComplete() {}"]]),
+    );
+    assert.deepEqual(
+      llm
+        .listModels()
+        .filter((m: { source: string }) => m.source === "deepseek")
+        .map((m: { id: string }) => m.id),
+      [id],
+    );
+    assert.equal(llm.getModel().id, id);
+    assert.equal(fake.store.has("extensions.gloss.model"), false);
+  } finally {
+    fake.restore();
+  }
+});
+
+it("默认地址只在未选模型时使用内置目录，指定默认和 CLI 选择优先", async () => {
+  const fake = withFakePrefs({ "extensions.gloss.baseUrl": "https://api.deepseek.com/" });
+  try {
+    const llm = await bundleConfigModule(
+      "src/core/runtime/llm.ts",
+      new Map([["./agents/runner", "export function cliComplete() {}"]]),
+    );
+    const ids = () => llm.listModels().map((m: { id: string }) => m.id);
+    assert.deepEqual(ids(), ["deepseek-flash", "deepseek-v4-pro"]);
+    assert.equal(llm.getModel().id, "deepseek-flash");
+    fake.store.set("extensions.gloss.extraModels", "first, second, first");
+    assert.deepEqual(ids(), ["first", "second"]);
+    fake.store.set("extensions.gloss.model", "second");
+    assert.equal(llm.getModel().id, "second");
+    fake.store.set("extensions.gloss.model", "codex");
+    assert.equal(llm.getModel().id, "codex");
+    fake.store.set("extensions.gloss.baseUrl", "https://gateway.invalid");
+    fake.store.set("extensions.gloss.extraModels", "");
+    assert.deepEqual(ids(), []);
+  } finally {
+    fake.restore();
+  }
+});

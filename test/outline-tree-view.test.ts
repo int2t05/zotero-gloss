@@ -510,11 +510,11 @@ test("单行顶栏仅从更多菜单切换脉络模型和思考强度，重开�
   assert.equal(menu.hidden, true);
   assert.equal(more().querySelector(".glo-model-label")?.textContent, "test-model");
   menu.querySelector(".glo-effort-btn")?.click();
-  const high = menu.querySelectorAll("button").find((b) => b.textContent === "高");
+  const high = menu.querySelectorAll("button").find((b) => b.textContent === "high");
   assert.ok(high);
   high.click();
   assert.equal(menu.hidden, true);
-  assert.match(more().querySelector(".glo-effort-btn")?.textContent ?? "", /高/);
+  assert.match(more().querySelector(".glo-effort-btn")?.textContent ?? "", /high/);
   assert.equal(more().hidden, true);
 });
 

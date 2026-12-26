@@ -1,3 +1,4 @@
+import { DEFAULT_API_URL, resolveModelSettings } from "../../shared/api-models";
 import {
   DEFAULT_QUICK_ACTIONS,
   normalizeQuickActions,
@@ -71,7 +72,7 @@ const DEFAULTS: Omit<Settings, "quickActions"> = {
   minerBaseUrl: "",
   minerKey: "",
   apiKey: "",
-  baseUrl: "https://api.deepseek.com",
+  baseUrl: DEFAULT_API_URL,
   model: "deepseek-flash",
   thinkingLevel: "high",
   quickModel: "deepseek-flash",
@@ -143,10 +144,10 @@ export function getSettings(): Settings {
     out[k] = v === undefined || v === null || !isPrefValue(v) ? def : v;
   }
   out.maxReadChars = Math.max(1000, Math.min(50000, Number(out.maxReadChars) || 8000));
-  return {
+  return resolveModelSettings({
     ...(out as Omit<Settings, "quickActions">),
     quickActions: parseQuickActions(getPref<string | undefined>("quickActions")),
-  };
+  });
 }
 
 function parseQuickActions(raw: unknown): QuickAction[] {

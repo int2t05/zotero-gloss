@@ -1,3 +1,4 @@
+import { resolveApiDefault } from "../../shared/api-models";
 /**
  * Chat sessions: each session wraps an engine bound to one paper, persists its
  * transcript to SQLite and exposes snapshots to the UI.
@@ -125,7 +126,7 @@ export class SessionRuntime {
     this.ref = ref;
     this.memory = new MemoryDistiller(ref, completeText);
     const settings = getSettings();
-    const model = getModel(meta.model || settings.model);
+    const model = getModel(resolveApiDefault(meta.model || settings.model, settings.extraModels));
     this.lastUser = userText([...messages].reverse().find((m) => m.role === "user"));
     const toolContext: ToolContext = {
       paper: ref,
@@ -287,6 +288,19 @@ export class SessionRuntime {
     this.flushOnEnd = false;
     this.engineSession.refreshTools();
     this.promptChanged = true;
+    if (!this.isStreaming) this.refreshApiModel();
+  }
+
+  private refreshApiModel(): void {
+    const current = this.agent.state.model;
+    if (current.api === "cli") return;
+    const model = getModel(
+      resolveApiDefault(this.meta.model || current.id, getSettings().extraModels),
+    );
+    if (model.id !== current.id || model.baseUrl !== current.baseUrl) {
+      this.engineSession.setModel(model);
+      this.scheduleEmit();
+    }
   }
 
   private attachment(id: number | null) {
@@ -325,6 +339,7 @@ export class SessionRuntime {
     this.attachment(target);
     this.attachmentID = target;
     if (this.promptChanged && !this.isStreaming) {
+      this.refreshApiModel();
       this.engineSession.refreshPrompt();
       this.promptChanged = false;
     }

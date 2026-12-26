@@ -1,7 +1,6 @@
 /**
  * 文章脉络侧栏的下拉菜单渲染/定位模块（模型选择、思考强度、菜单定位）。
  */
-import { THINKING_MENU_LABELS, THINKING_SHORT_LABELS } from "../../../shared/thinking-levels";
 import { refreshAgyModels } from "../../runtime/agents/agy";
 import { getSettings, saveSettings } from "../../platform/config";
 import { globalEvents } from "../../platform/events";
@@ -77,7 +76,7 @@ export function createModelControls(
       text: "固定",
     });
   } else {
-    const thinkLabel = THINKING_SHORT_LABELS[s.outlineThinking] || s.outlineThinking || "中";
+    const thinkLabel = s.outlineThinking || "medium";
     const btn = h(
       doc,
       "button",
@@ -206,7 +205,7 @@ export function populateThinkingMenu(
       doc,
       "button",
       { class: `glo-menu-opt${s.outlineThinking === l ? " selected" : ""}` },
-      [h(doc, "span", { class: "glo-menu-label", text: THINKING_MENU_LABELS[l] || l })],
+      [h(doc, "span", { class: "glo-menu-label", text: l })],
     );
     btn.addEventListener("click", (e) => {
       e.stopPropagation();

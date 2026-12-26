@@ -1,5 +1,6 @@
+import { API_LABEL } from "../../shared/api-models";
 /**
- * 设置页模型来源定义（DeepSeek API 与各 CLI Agent）。
+ * 设置页模型来源定义（OpenAI 兼容 API 与各 CLI Agent）。
  */
 export type SourceId = "deepseek" | "claude-code" | "codex" | "agy";
 
@@ -14,7 +15,7 @@ export interface SourceDef {
 }
 
 export const SOURCES: readonly [SourceDef, ...SourceDef[]] = [
-  { id: "deepseek", label: "DeepSeek API" },
+  { id: "deepseek", label: API_LABEL },
   {
     id: "claude-code",
     label: "Claude Code",
