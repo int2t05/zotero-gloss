@@ -43,9 +43,15 @@ jobs:
           fi
           echo "skip=false" >> "$GITHUB_OUTPUT"
 
-          HOTSPOTS=$(git log --since="14 days ago" --name-only --pretty=format: -- src scripts test \
-            | awk 'NF' \
-            | sort | uniq -c | sort -rn | head -n 10 || true)
+          # 热点按当前 HEAD 路径归并重命名历史：git log --follow 会把重命名前的旧路径提交归到现文件；
+          # 同时只遍历 HEAD 现存文件，窗口内删除的文件（如被弃用清理的模块）不再进入热点榜。
+          HOTSPOTS=$(git ls-tree -r -z --name-only HEAD -- src scripts test \
+            | while IFS= read -r -d '' file; do
+                count=$(git log --follow --since="14 days ago" --format=%H -- "$file" | wc -l | tr -d ' ')
+                if [ "$count" -gt 0 ]; then
+                  printf "%7d %s\n" "$count" "$file"
+                fi
+              done | sort -rn | head -n 10 || true)
           [ -n "$HOTSPOTS" ] || HOTSPOTS="(近 14 天无 src/scripts/test 变更)"
 
           LARGE_FILES=$(find src scripts -type f \( -name '*.ts' -o -name '*.tsx' -o -name '*.mjs' \) \
@@ -55,6 +61,7 @@ jobs:
           ## 热点深模块收拢周报（只读扫描）
 
           - 统计窗口：近 14 天（共 **$COMMIT_COUNT** 次提交）
+          - 统计口径：变更频次按当前 HEAD 路径归并重命名历史（git log --follow），已排除窗口内删除的文件。
           - 本工作流**仅产出审计报告 Issue，不直接修改代码或自动开 PR**。
 
           ### 变更最频繁 Top 10 文件
