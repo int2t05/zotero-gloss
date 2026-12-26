@@ -18,6 +18,7 @@ export interface Snap {
   runToolCount: number;
   streamDeltas: number;
   modelId: string;
+  canDistillMemory: boolean;
   thinkingLevel: string;
   version: number;
 }
@@ -52,6 +53,7 @@ export function useSession(sessionId: string | null): { snap: Snap | null; runti
         runToolCount: s.runToolCount,
         streamDeltas: s.streamDeltas,
         modelId: s.modelId,
+        canDistillMemory: s.canDistillMemory,
         thinkingLevel: s.thinkingLevel,
         version: s.version,
       });

@@ -1,9 +1,10 @@
+import { getCurrentSystemPrompt } from "@earendil-works/pi-ai";
 import { Agent } from "@earendil-works/pi-agent-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { bundleAndImport } from "./helpers/stub-bundle.ts";
 
-test("双引擎同路线复用，跨路线保留历史且只转发当前引擎的事件", async () => {
+test("双引擎同路线复用，跨路线保留历史，只转发当前引擎的事件且不向 Codex 用户消息拼接记忆", async () => {
   const stubs = new Map<string, string>([
     [
       "@earendil-works/pi-agent-core",
@@ -28,11 +29,12 @@ test("双引擎同路线复用，跨路线保留历史且只转发当前引擎�
     [
       "../llm",
       `
-      export const isCliModel = id => id.startsWith("codex:");
+      export const isCliModel = id => id.includes(":");
       export const streamFn = async () => {};
       export const clampThinking = (_, level) => level;
       `,
     ],
+    ["../memory", `export const readPromptMemory = async () => "【论文记忆】";`],
     ["../vision", "export const modelSupportsImages = () => false;"],
     ["../config", "export const getSettings = () => ({ cliAgyCatalog: '[]' });"],
     ["../prompts", "export const buildCliSystemPrompt = text => text;"],
@@ -40,7 +42,7 @@ test("双引擎同路线复用，跨路线保留历史且只转发当前引擎�
       "./workspace",
       `
       const sessions = new Map();
-      export const ensurePaperWorkspace = async () => "/paper";
+      export const ensurePaperWorkspace = async (_,system) => {if(system.includes("论文记忆"))throw new Error("记忆泄漏到工作区");return "/paper";};
       export const getCliState = async id => sessions.get(id);
       export const setCliState = async (id, state) => sessions.set(id, state);
       export const saveAttachment = async () => "/paper/image.png";
@@ -50,6 +52,9 @@ test("双引擎同路线复用，跨路线保留历史且只转发当前引擎�
       "./runner",
       `
       export async function runCliTurn(provider, spec, { onEvent }) {
+        if(spec.prompt.includes("【论文记忆】"))throw new Error("用户消息不应包含记忆");
+        const expected = provider === "claude-code" ? "精读论文【论文记忆】" : "精读论文";
+        if(spec.systemPrompt!==expected)throw new Error("CLI 系统提示错误");
         const text = spec.resumeId || "首次回答";
         onEvent({ type: "text", delta: text });
         return { ok: true, aborted: false, text, sessionId: "native-1" };
@@ -119,6 +124,13 @@ test("双引擎同路线复用，跨路线保留历史且只转发当前引擎�
   assert.equal(cli.state.messages.at(-1).content[0].text, "native-1");
   assert.deepEqual(events, ["agent_start", "agent_end"]);
 
+  for (const model of ["agy:model", "claude-code:model"]) {
+    session.setModel({ id: model }, "low");
+    await cli.prompt("切换模型");
+    assert.equal(cli.state.messages.at(-1).content[0].text, "首次回答");
+    await cli.prompt("继续");
+    assert.equal(cli.state.messages.at(-1).content[0].text, "native-1");
+  }
   const transcript = structuredClone(cli.state.messages);
   session.setModel({ id: "deepseek-flash" }, "low");
   const active = session.current;
@@ -166,6 +178,7 @@ test("pi 运行中撤权会终止当前快照，下一次请求不包含已撤�
   const { EngineSession } = await bundleAndImport(
     "src/core/agents/engine-session.ts",
     new Map([
+      ["../memory", "export const readPromptMemory=async()=>globalThis.__duringRead?.();"],
       ["@earendil-works/pi-agent-core", "export const Agent=globalThis.__agent"],
       [
         "../llm",
@@ -211,5 +224,63 @@ test("pi 运行中撤权会终止当前快照，下一次请求不包含已撤�
   assert.deepEqual(calls, [["/private"]]);
   await session.current.prompt("retry");
   assert.deepEqual(calls, [["/private"], []]);
+  Object.assign(globalThis, { __duringRead: () => session.current.abort() });
+  try {
+    await session.current.prompt("abort during memory read");
+    assert.equal(calls.length, 2);
+  } finally {
+    Reflect.deleteProperty(globalThis, "__duringRead");
+  }
+  session.dispose();
+});
+
+test("真实 pi Agent 只在本次模型请求中附加最新记忆", async (t) => {
+  const requests: string[] = [];
+  Object.assign(globalThis, {
+    __memoryRequests: (messages: Parameters<typeof getCurrentSystemPrompt>[0]) =>
+      requests.push(getCurrentSystemPrompt(messages)),
+  });
+  t.after(() => {
+    Reflect.deleteProperty(globalThis, "__memoryRequests");
+  });
+  const { EngineSession } = await bundleAndImport(
+    "src/core/agents/engine-session.ts",
+    new Map([
+      ["./engine", "export class CliAgentEngine {}"],
+      ["../vision", "export const modelSupportsImages=()=>false;"],
+      [
+        "../memory",
+        'const samples=["样例记忆甲","样例记忆乙",""]; export const readPromptMemory=async()=>samples.shift();',
+      ],
+      [
+        "../llm",
+        `
+
+ export const isCliModel=()=>false;
+ export const clampThinking=(_,level)=>level;
+ export const streamFn=(_,ctx)=>{
+ globalThis.__memoryRequests(ctx.messages);
+ return Object.assign([],{result:async()=>({role:"assistant",stopReason:"stop",content:[{type:"text",text:"回答"}],timestamp:1})});
+ };
+ `,
+      ],
+    ]),
+  );
+  const session = new EngineSession({
+    sessionId: "m",
+    paper: { libraryID: 1, itemKey: "ABCDEFGH" },
+    systemPrompt: "精读论文",
+    tools: { cli: () => [], pi: () => [] },
+    messages: [],
+    model: { id: "deepseek-flash" },
+    thinkingLevel: "low",
+    onEvent: () => {},
+  });
+  for (const question of ["一", "二", "三"]) await session.current.prompt(question);
+  assert.equal(requests.length, 3);
+  assert.match(requests[0] ?? "", /^精读论文\s*样例记忆甲$/);
+  assert.match(requests[1] ?? "", /^精读论文\s*样例记忆乙$/);
+  assert.equal(requests[2], "精读论文");
+  assert.doesNotMatch(JSON.stringify(session.current.state.messages), /样例记忆/);
   session.dispose();
 });

@@ -20,6 +20,7 @@ import { getSettings } from "./config";
 import { Emitter, globalEvents } from "./events";
 import { clampThinking, completeText, getModel } from "./llm";
 import { getItem, paperKey, paperTitle, type PaperRef } from "./paper";
+import { canDistillMemory, MemoryDistiller } from "./memory";
 import { buildSystemPrompt } from "./prompts";
 import * as store from "./store";
 import { buildTools, localTools, type ToolContext } from "./tools";
@@ -42,6 +43,7 @@ export interface SessionSnapshot {
   /** Number of streamed deltas received in the current run (diagnostics). */
   streamDeltas: number;
   modelId: string;
+  canDistillMemory: boolean;
   thinkingLevel: string;
   version: number;
 }
@@ -82,6 +84,10 @@ export class SessionRuntime {
   private emitTimer: any = null;
   private persistChain: Promise<void> = Promise.resolve();
   private conclusionTimer: any = null;
+  private readonly memory: MemoryDistiller;
+  private turnModel = "";
+  private turnQuestion = "";
+  private flushOnEnd = false;
   private lastUser = "";
   private attachmentID: number | null = null;
   private disposed = false;
@@ -103,6 +109,7 @@ export class SessionRuntime {
     this.persisted = messages.length;
     const ref: PaperRef = { libraryID: meta.libraryID, itemKey: meta.itemKey };
     this.ref = ref;
+    this.memory = new MemoryDistiller(ref, completeText);
     const settings = getSettings();
     const model = getModel(meta.model || settings.model);
     this.lastUser = userText([...messages].reverse().find((m) => m.role === "user"));
@@ -148,6 +155,17 @@ export class SessionRuntime {
   }
 
   private onEvent(e: AgentEvent): void {
+    if (e.type === "message_end") {
+      const msg = e.message;
+      if (msg.role === "user") {
+        this.turnModel = this.agent.state.model.id;
+        this.turnQuestion = this.lastUser = userText(msg);
+      }
+      if (msg.role === "assistant" && msg.stopReason === "stop" && this.turnQuestion) {
+        this.memory.add(this.turnModel, this.turnQuestion, userText(msg));
+        this.turnQuestion = "";
+      }
+    }
     switch (e.type) {
       case "agent_start":
         this.runStartedAt = Date.now();
@@ -171,6 +189,11 @@ export class SessionRuntime {
         break;
     }
     if (e.type === "agent_end") {
+      if (this.flushOnEnd) {
+        this.memory.flush();
+        this.flushOnEnd = false;
+      }
+      this.turnQuestion = "";
       this.activeTools.clear();
       this.runStartedAt = null;
     }
@@ -228,6 +251,7 @@ export class SessionRuntime {
       runToolCount: this.runToolCount,
       streamDeltas: this.streamDeltas,
       modelId: snap.modelId,
+      canDistillMemory: canDistillMemory(snap.modelId),
       thinkingLevel: snap.thinkingLevel,
       version: this.version,
     };
@@ -237,7 +261,15 @@ export class SessionRuntime {
     return this.agent.state.isStreaming;
   }
 
+  distillMemory(): void {
+    this.memory.flush();
+    this.flushOnEnd = this.isStreaming;
+  }
+
   settingsChanged(): void {
+    this.memory.cancel();
+    this.turnQuestion = "";
+    this.flushOnEnd = false;
     this.engineSession.refreshTools();
     this.promptChanged = true;
     if (!getSettings().autoConclusion) {
@@ -346,6 +378,10 @@ export class SessionRuntime {
   async retry(): Promise<void> {
     if (this.disposed || this.isStreaming) return;
     const msgs = this.agent.state.messages;
+    this.turnModel = this.agent.state.model.id;
+    this.turnQuestion = this.lastUser = userText(
+      [...msgs].reverse().find((m) => m.role === "user"),
+    );
     const last = msgs[msgs.length - 1] as any;
     if (
       last?.role === "assistant" &&
@@ -488,6 +524,7 @@ export class SessionRuntime {
   }
 
   dispose(): Promise<void> {
+    this.memory.cancel();
     this.disposed = true;
     this.summary?.abort();
     clearTimeout(this.conclusionTimer);
@@ -508,8 +545,15 @@ export class SessionManager {
     return store.listSessionsForPaper(ref.libraryID, ref.itemKey);
   }
 
+  paperChanged(ref: PaperRef | null): void {
+    for (const rt of this.runtimes.values())
+      if (!ref || paperKey(rt.meta) !== paperKey(ref)) rt.distillMemory();
+  }
+
   async create(ref: PaperRef, opts?: { activate?: boolean }): Promise<store.SessionMeta> {
     if (opts?.activate !== false) {
+      for (const rt of this.runtimes.values())
+        if (paperKey(rt.meta) === paperKey(ref)) rt.distillMemory();
       const existing = await this.list(ref);
       const empty = existing.find(
         (s) => s.messageCount === 0 && !this.runtimes.get(s.id)?.agent.state.isStreaming,

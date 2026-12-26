@@ -14,6 +14,7 @@ import type { AgentEvent } from "@earendil-works/pi-agent-core";
 import type { ImageContent } from "@earendil-works/pi-ai";
 import { getSettings } from "../config";
 import type { BridgeRun } from "../mcp/bridge";
+import { readPromptMemory } from "../memory";
 import type { PaperRef } from "../paper";
 import { buildCliSystemPrompt } from "../prompts";
 import type { Tool } from "../tools/common";
@@ -214,10 +215,12 @@ export class CliAgentEngine implements AgentEngine {
         parseAgyCatalogJson(settings.cliAgyCatalog),
       );
       const def = CLI_PROVIDERS[provider];
+      // 仅使用原生追加系统指令的途径，避免覆盖已有指令、污染用户消息或写入工作区。
+      const memory = provider === "claude-code" ? await readPromptMemory(this.paper) : "";
       const newSessionId = def.supportsNewSessionId && !resume ? crypto.randomUUID() : undefined;
       const spec: CliTurnSpec = {
         prompt,
-        systemPrompt: cliSystemPrompt,
+        systemPrompt: cliSystemPrompt + memory,
         instructionsInWorkspace: def.instructionsInWorkspace,
         model,
         ...(effort !== undefined ? { effort } : {}),

@@ -1,6 +1,7 @@
 import { annotationTools } from "./annotation-tools";
 import type { Tool, ToolContext } from "./common";
 import { libraryTools } from "./library-tools";
+import { memoryTools } from "./memory-tools";
 import { paperTools } from "./paper-tools";
 import { visionTools } from "./vision-tools";
 import { webTools } from "./web-tools";
@@ -15,6 +16,7 @@ const builtins: readonly Toolset[] = [
   visionTools,
   annotationTools,
   libraryTools,
+  memoryTools,
   webTools,
 ];
 

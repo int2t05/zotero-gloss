@@ -27,6 +27,8 @@ const defaults = [
   "go_to_page",
   "library_search",
   "search_annotations",
+  "memory_read",
+  "memory_write",
   "web_search",
   "web_fetch",
   "arxiv_search",

@@ -101,6 +101,7 @@ class GlossAddon implements GlossApi {
     const seenReaders = new WeakSet<object>();
     this.unsubs.push(
       this.context.changes.on((ctx) => {
+        this.sessions.paperChanged(ctx?.ref ?? null);
         if (ctx?.attachmentID) {
           // 初次选中标签时，阅读器实例可能仍在加载。
           const tabs = Zotero.getMainWindow()?.Zotero_Tabs;

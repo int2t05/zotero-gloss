@@ -1502,6 +1502,112 @@ async function main() {
       }
     });
 
+    await runScenario("08a-memory", "会话菜单触发当前会话的记忆沉淀", async () => {
+      if (!createdItem) throw new Error("前置样例 PDF 未创建");
+      const menu = `
+        const doc = Zotero.getMainWindow().document.querySelector("#gloss-root iframe.gl-frame")?.contentDocument;
+        const button = doc?.querySelector('button[aria-label="会话操作"]');
+        const entry = [...(doc?.querySelectorAll('[role="menuitem"]') || [])].find(el => el.textContent.trim() === "沉淀记忆");
+      `;
+      await waitFor(
+        () =>
+          zoteroEval(
+            port,
+            menu +
+              `
+        if (!entry) {button?.click();return false;}
+        return !entry.disabled && entry.getBoundingClientRect().width>0;
+      `,
+          ),
+        { timeoutMs: 10000, intervalMs: 250, label: "memory menu" },
+      );
+      const file = "08a-memory.png";
+      const stats = captureWindow({
+        captureScript,
+        display: xvfb?.display,
+        pid: child.pid,
+        outPath: path.join(outDir, file),
+        titleContains: "Zotero",
+      });
+      await zoteroEval(
+        port,
+        menu +
+          `
+        const ref={libraryID:${JSON.stringify(createdItem.libraryID)},itemKey:${JSON.stringify(createdItem.itemKey)}};
+        const rt=await addon.sessions.open(await addon.sessions.activeSessionId(ref,false));
+        const original=rt.distillMemory;
+        let calls=0;
+        rt.distillMemory=function(){calls++;return original.call(this);};
+        try { entry.click(); } finally { delete rt.distillMemory; }
+        if(calls!==1)throw new Error("沉淀记忆未触发当前会话或重复调用");
+        const read=rt.agent.state.tools.find(t=>t.name==="memory_read");
+        const result=await read.execute("smoke",{});
+        if(result.content[0].text!=="")throw new Error("样例论文记忆应为空");
+        return true;
+      `,
+      );
+      return {
+        detail: "当前会话触发一次沉淀，样例论文记忆为空",
+        screenshot: file,
+        imageStats: stats,
+      };
+    });
+
+    await runScenario("08b-memory-cli", "不支持自动沉淀的 CLI 显示限制", async () => {
+      if (!createdItem) throw new Error("前置样例 PDF 未创建");
+      const session = `
+        const ref={libraryID:${JSON.stringify(createdItem.libraryID)},itemKey:${JSON.stringify(createdItem.itemKey)}};
+        const rt=await addon.sessions.open(await addon.sessions.activeSessionId(ref,false));
+        const doc=Zotero.getMainWindow().document.querySelector("#gloss-root iframe.gl-frame")?.contentDocument;
+        const button=doc?.querySelector('button[aria-label="会话操作"]');
+      `;
+      const original = await zoteroEval(port, session + "return rt.snapshot().modelId;");
+      try {
+        for (const model of ["codex", "agy"]) {
+          await zoteroEval(port, session + `rt.setModel(${JSON.stringify(model)});return true;`);
+          await waitFor(
+            () =>
+              zoteroEval(
+                port,
+                session +
+                  `
+            const target = ${JSON.stringify(model)};
+            const selected = doc?.querySelector('[aria-label="选择模型"] .dd-value')?.textContent.trim();
+            if (rt.snapshot().modelId !== target || selected !== target) return false;
+            if(button?.getAttribute("aria-expanded")!=="true"){button?.click();return false;}
+            const entry=[...doc.querySelectorAll('[role="menuitem"]')].find(el=>el.textContent.trim()==="仅支持手动读写记忆无法自动注入或沉淀");
+            return !!entry?.disabled && entry.getBoundingClientRect().width>0 && entry.scrollWidth<=entry.clientWidth;
+          `,
+              ),
+            { timeoutMs: 10000, intervalMs: 250, label: model + " memory menu" },
+          );
+        }
+        const file = "08b-memory-cli.png";
+        const stats = captureWindow({
+          captureScript,
+          display: xvfb?.display,
+          pid: child.pid,
+          outPath: path.join(outDir, file),
+          titleContains: "Zotero",
+        });
+        return {
+          detail: "Codex 和 Antigravity 均禁用沉淀并提示仅支持手动读写",
+          screenshot: file,
+          imageStats: stats,
+        };
+      } finally {
+        await zoteroEval(
+          port,
+          session +
+            `
+          if(button?.getAttribute("aria-expanded")==="true")button.click();
+          rt.setModel(${JSON.stringify(original)});
+          return true;
+        `,
+        );
+      }
+    });
+
     // 9. 暗色主题切换（系统 prefers-color-scheme + data-dark）并验收阅读器、脉络面板与聊天侧栏
     await runScenario("09-theme-dark", "暗色主题切换与对比度", async () => {
       if (!createdItem) throw new Error("前置样例 PDF 未创建");

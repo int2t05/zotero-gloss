@@ -6,6 +6,7 @@ import {
 } from "@earendil-works/pi-agent-core";
 import type { Api, Model } from "@earendil-works/pi-ai";
 import { clampThinking, isCliModel, streamFn } from "../llm";
+import { readPromptMemory } from "../memory";
 import type { PaperRef } from "../paper";
 import type { Tool } from "../tools/common";
 import { modelSupportsImages } from "../vision";
@@ -102,13 +103,18 @@ export class EngineSession {
     if (cli) return new CliAgentEngine(sessionId, paper, initialState);
     return new Agent({
       initialState,
-      streamFn: (model, ctx, options) => {
-        // 同轮工具执行结束后，pi 仍可能尝试发出下一次请求。
-        if (options?.signal?.aborted) throw new Error("请求已取消");
-        return streamFn(model, ctx, options);
-      },
       sessionId,
       toolExecution: "parallel",
+      // 只修改本次请求的副本，避免追问、重试和切换引擎时重复注入。
+      streamFn: async (target, context, options) => {
+        if (options?.signal?.aborted) throw new Error("请求已取消");
+        const memory = await readPromptMemory(paper);
+        if (options?.signal?.aborted) throw new Error("请求已取消");
+        const [base, ...rest] = context.messages;
+        if (!memory || base?.role !== "system") return streamFn(target, context, options);
+        const system = { ...base, sections: { ...base.sections, glossMemory: memory } };
+        return streamFn(target, { ...context, messages: [system, ...rest] }, options);
+      },
     });
   }
 

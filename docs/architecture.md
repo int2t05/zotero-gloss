@@ -50,6 +50,12 @@ flowchart LR
 - **状态与快照**：`extractEngineSnapshot()` 与 `filterVisibleMessages()` 为纯函数，已由 `test/agent-engine.test.ts` 覆盖。
 - **中途切换 / 延迟建会话 / 附件锁定**：支持运行中切换引擎、仅在首条请求时创建会话，并将每轮工具调用锁定在当前附件。
 
+### 论文记忆
+
+`MemoryDistiller`（`src/core/memory.ts`）按会话暂存新增文本问答，每轮最多保留问题前 4000 个字符、回答前 8000 个字符（按 UTF-16 代码单元计）。队列最多保留 16 轮，超出时移除最早一轮。个人库使用 Zotero 数据目录下的 `gloss/memory/<itemKey>.md`，群组库使用 `gloss/memory/<libraryID>/<itemKey>.md`，避免同名条目串读。记忆不写入 Zotero 数据库。API 和 Claude Code 在每次请求时把非空记忆加入系统提示。Codex 和 Antigravity 缺少可安全追加系统指令且保留原生续聊的已验证途径，仅提供显式记忆工具，不把记忆写入 CLI 工作区或拼接进用户消息。临时只读共享不提供记忆工具。
+
+当新增两轮问答、切换论文、新建前台会话或点击「沉淀记忆」时，后台防抖后用原轮次模型额外发起无工具的文本请求，可能产生费用。仅 API 和支持原生禁用工具的 Claude Code 可自动沉淀。Codex 和 Antigravity 跳过沉淀，不改用其他模型。请求只包含整理指令、当前记忆与同一模型的新增问答文本（含用户引用），不附图片、思考过程、工具结果或历史会话。配置变更或会话销毁时取消待处理任务。后台仅接受能在新增问答中逐字找到的摘录，写入前复查文件内容，避免覆盖并发记录。手动记录可发送「请记住：具体结论」。
+
 ## 3. 阅读模式与文章脉络
 
 - **无 AI 原生增强**：`sdt-nav-patch.ts`、`sdt-reading.ts`、`sdt-formulas.ts` 与 `reading-role.ts` 仅依赖本地 DOM 与 Zotero 结构数据，未生成 AI 脉络也能工作。
