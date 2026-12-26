@@ -5,6 +5,7 @@ export function score(
 ): {
   score: number;
   missing: string[];
+  total: number;
   checks: Partial<
     Record<
       | "accepted"

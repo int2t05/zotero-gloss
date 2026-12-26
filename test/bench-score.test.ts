@@ -65,6 +65,22 @@ test("脉络检查嵌套页码和主题同义词，忽略原文引用中的关�
       accepted,
     ]);
   assert.equal(run().score, 100);
+  const caption = { page: 2, figure: "Table 1", caption: "encoder" };
+  const mixed = score(paper, "outline", [
+    { type: "request", messages: [{ role: "user", content: "<<<PAGE 2>>> encoder" }] },
+    {
+      type: "outline",
+      outline: {
+        oneLine: "注意力",
+        sections: [
+          { title: "方法", summary: "encoder", anchors: [caption, { page: 2, quote: "wrong" }] },
+        ],
+      },
+    },
+    accepted,
+  ]);
+  assert.equal(mixed.score, 90);
+  assert.deepEqual(mixed.missing, ["2@p2"]);
   anchor.quote = "invented";
   assert.equal(run().checks.quotes, false);
   anchor.page = 4;

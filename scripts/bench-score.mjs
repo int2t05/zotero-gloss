@@ -43,20 +43,24 @@ function agentChecks(paper, events) {
 
 export function score(paper, stage, events) {
   const last = events.at(-1);
-  const missing = [];
+  const anchors = { total: 0, missing: [] };
   const checks = {
     accepted: last?.type === "acceptance" && last.ok === true,
-    ...(stage === "agent" ? agentChecks : outlineChecks)(paper, events, missing),
+    ...(stage === "agent" ? agentChecks : outlineChecks)(paper, events, anchors),
   };
   const values = Object.values(checks);
+  const { total, missing } = anchors;
+  const partial = missing.length ? (total - missing.length) / total : 0;
   return {
-    score: Math.round((100 * values.filter(Boolean).length) / values.length),
+    score: Number(((100 * (values.filter(Boolean).length + partial)) / values.length).toFixed(2)),
     checks,
+    total,
     missing,
   };
 }
 
-function outlineChecks(paper, events, missing = []) {
+function outlineChecks(paper, events, stats) {
+  const { missing } = stats;
   const outline = events.findLast((e) => e.type === "outline")?.outline;
   const flatten = (nodes) => nodes.flatMap((n) => [n, ...flatten(n.children ?? [])]);
   const nodes = flatten(outline?.sections ?? []);
@@ -70,8 +74,10 @@ function outlineChecks(paper, events, missing = []) {
     }
   }
   const anchors = nodes.flatMap((n) => n.anchors ?? []);
+  stats.total = anchors.length;
   for (const [index, a] of anchors.entries()) {
-    if (!a.quote?.trim() || !source.get(a.page)?.includes(normalize(a.quote)))
+    const excerpt = a.figure ? a.caption : a.quote;
+    if (!excerpt?.trim() || !source.get(a.page)?.includes(normalize(excerpt)))
       missing.push(index + 1 + "@p" + a.page);
   }
   const text = [outline?.oneLine, ...nodes.flatMap((n) => [n.title, n.summary])].join(" ");
@@ -127,6 +133,7 @@ function readStage(dir, paper, stage) {
     ...result,
     detail: [
       events.at(-1)?.code,
+      result.total ? "原页匹配 " + (result.total - result.missing.length) + "/" + result.total : "",
       result.missing.length ? "引文未匹配 " + result.missing.join(",") : "",
       missed.length ? "失分 " + missed.join(",") : "通过",
       (events.at(-1)?.elapsedMs ?? "?") + "ms",
