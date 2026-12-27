@@ -208,6 +208,7 @@ export async function saveMessages(
   sessionID: string,
   messages: AgentMessage[],
   from: number,
+  options?: { resetCli: boolean },
 ): Promise<void> {
   const conn = requireDb();
   const now = Date.now();
@@ -216,6 +217,8 @@ export async function saveMessages(
       sessionID,
       from,
     ]);
+    if (options?.resetCli)
+      await conn.queryAsync("DELETE FROM kv WHERE key = ?", [cliStateKey(sessionID)]);
     for (let i = from; i < messages.length; i++) {
       const m = messages[i];
       if (!m) continue;

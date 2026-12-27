@@ -8,6 +8,7 @@ import { Icon, IconButton } from "../ui";
 
 export function Composer({
   predict,
+  restoreRef,
   onSend,
   onStop,
   busy,
@@ -22,6 +23,7 @@ export function Composer({
   onCapture,
 }: {
   predict?: Predict | undefined;
+  restoreRef?: { current: ((value: string) => void) | null };
   onSend: (text: string) => Promise<boolean>;
   onStop?: () => void;
   busy: boolean;
@@ -60,6 +62,17 @@ export function Composer({
     cancel.current = null;
     setSuffix("");
   };
+  useLayoutEffect(() => {
+    if (!restoreRef) return;
+    restoreRef.current = (value) => {
+      dismiss();
+      setText((current) => (current && value ? current + "\n\n" + value : current || value));
+      ta.current?.focus();
+    };
+    return () => {
+      restoreRef.current = null;
+    };
+  }, [restoreRef]);
   const input = (el: HTMLTextAreaElement) => {
     dismiss();
     setText(el.value);
@@ -190,7 +203,7 @@ export function Composer({
         />
         {busy && onStop ? (
           <>
-            {text.trim() && (
+            {(text.trim() || quote || hasAttach) && (
               <IconButton
                 size="lg"
                 variant="primary"

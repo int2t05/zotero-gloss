@@ -24,7 +24,16 @@ import { buildTools, localTools, type ToolContext } from "../integrations";
 import { visionModelId } from "../pdf/vision";
 import type { ImageContent } from "@earendil-works/pi-ai";
 
+interface QueuedMessage {
+  id: number;
+  text: string;
+  images: ImageContent[];
+  target: number | null;
+  error?: string;
+}
+
 export interface SessionSnapshot {
+  queued: { id: number; text: string; imageCount: number; error?: string }[];
   meta: store.SessionMeta;
   messages: AgentMessage[];
   streaming: AgentMessage | null;
@@ -100,6 +109,10 @@ export class SessionRuntime {
   private flushOnEnd = false;
   private lastUser = "";
   private attachmentID: number | null = null;
+  private undoing = false;
+  private queue: QueuedMessage[] = [];
+  private sequence = 0;
+  private running = false;
   private disposed = false;
   private titleAbort?: AbortController;
   private promptChanged = false;
@@ -250,6 +263,12 @@ export class SessionRuntime {
     const streaming: AgentMessage | null =
       snap.hasStreamingMessage && st.streamingMessage ? clone(st.streamingMessage) : null;
     return {
+      queued: this.queue.map(({ id, text, images, error }) => ({
+        id,
+        text,
+        imageCount: images.length,
+        ...(error ? { error } : {}),
+      })),
       meta: { ...this.meta },
       messages: this.committed,
       streaming,
@@ -308,13 +327,14 @@ export class SessionRuntime {
     return att;
   }
 
-  /** Send a user message (optionally with images). Returns its index in the visible transcript. */
+  /** 即时发送返回记录索引，排队时返回当前记录末尾。 */
   async send(
     text: string,
     images: ImageContent[] = [],
     attachmentID?: number | null,
   ): Promise<number> {
     if (this.disposed) throw new Error("会话已关闭");
+    if (this.undoing) throw new Error("正在撤销，请稍后再试");
     const content = text.trim();
     if (!content && !images.length) return -1;
     // 每轮锁定附件，切换标签页不会改变正在执行的工具目标。
@@ -325,8 +345,77 @@ export class SessionRuntime {
           ? ctx.attachmentID
           : null
         : attachmentID;
-    if (this.isStreaming && this.attachmentID !== target)
-      throw new Error("其他附件正在回答，请稍后发送或新建会话");
+    if (this.running || this.isStreaming || this.queue.length) {
+      this.attachment(target);
+      this.queue.push({ id: ++this.sequence, text: content, images: clone(images), target });
+      this.scheduleEmit();
+      return this.committed.length;
+    }
+    return this.start(content, images, target);
+  }
+
+  removeQueued(id: number): void {
+    this.queue = this.queue.filter((m) => m.id !== id);
+    this.drain();
+    this.scheduleEmit();
+  }
+
+  sendNow(id: number): void {
+    const item = this.queue.find((m) => m.id === id);
+    if (!item || this.disposed) return;
+    delete item.error;
+    this.queue = [item, ...this.queue.filter((m) => m !== item)];
+    if (this.isStreaming) this.abort();
+    this.drain();
+    this.scheduleEmit();
+  }
+
+  private drain(): void {
+    const item = this.queue[0];
+    if (this.disposed || this.undoing || this.running || this.isStreaming || !item || item.error)
+      return;
+    try {
+      this.start(item.text, item.images, item.target, item);
+      this.queue.shift();
+    } catch (err) {
+      item.error = String(err);
+    }
+  }
+
+  // agent_end 可能早于引擎清理完成，等本轮 Promise 结束再启动下一轮。
+  private async track(
+    run: Promise<void>,
+    pending?: { item: QueuedMessage; index: number },
+  ): Promise<void> {
+    this.running = true;
+    try {
+      await run;
+    } catch (err) {
+      // 已写入用户消息时由对话的重试入口处理，避免重复提交。
+      if (
+        !this.disposed &&
+        pending &&
+        !this.visibleMessages()
+          .slice(pending.index)
+          .some((m) => m.role === "user")
+      ) {
+        pending.item.error = String(err);
+        this.queue.unshift(pending.item);
+      }
+      Zotero.logError(err);
+    } finally {
+      this.running = false;
+      this.drain();
+      this.scheduleEmit();
+    }
+  }
+
+  private start(
+    content: string,
+    images: ImageContent[],
+    target: number | null,
+    item?: QueuedMessage,
+  ): number {
     this.attachment(target);
     this.attachmentID = target;
     if (this.promptChanged && !this.isStreaming) {
@@ -349,14 +438,6 @@ export class SessionRuntime {
         itemKey: this.meta.itemKey,
         model: vision,
       });
-    }
-    if (this.isStreaming) {
-      this.agent.followUp({
-        role: "user",
-        content: images.length ? [{ type: "text", text: content }, ...images] : content,
-        timestamp: Date.now(),
-      });
-      return this.committed.length;
     }
     const index = this.visibleMessages().length;
     this.lastUser = content;
@@ -381,10 +462,7 @@ export class SessionRuntime {
       ? this.agent.prompt(content || "请看这张图。", images)
       : this.agent.prompt(content);
     this.scheduleEmit();
-    run.catch((err) => {
-      Zotero.logError(err);
-      this.scheduleEmit();
-    });
+    void this.track(run, item ? { item, index } : undefined);
     return index;
   }
 
@@ -392,9 +470,47 @@ export class SessionRuntime {
     this.agent.abort();
   }
 
+  async undo(index: number, version: number): Promise<string> {
+    const target = this.committed[index];
+    if (this.disposed || this.undoing || version !== this.version || target?.role !== "user")
+      throw new Error("会话已变化，请重新选择消息");
+    if (this.queue.length) throw new Error("请先处理待发消息，再撤销对话");
+    this.undoing = true;
+    try {
+      this.flushOnEnd = false;
+      if (this.isStreaming) this.agent.abort();
+      // CLI 在 agent_end 后仍可能写入原生会话绑定。
+      await this.agent.waitForIdle();
+      clearTimeout(this.titleTimer);
+      this.titleAbort?.abort();
+      await this.persistChain;
+      if (this.disposed) throw new Error("会话已关闭");
+      const kept = this.visibleMessages().slice(0, index);
+      const save = store.saveMessages(this.meta.id, kept, 0, { resetCli: true });
+      this.persistChain = save.catch((err) => Zotero.logError(err));
+      await save;
+      this.memory.cancel();
+      this.turnQuestion = "";
+      this.lastUser = userText([...kept].reverse().find((m) => m.role === "user"));
+      this.agent.state.messages = kept;
+      this.persisted = this.meta.messageCount = kept.length;
+      this.meta.updated = Date.now();
+      this.commit();
+      this.scheduleEmit();
+      globalEvents.emit({
+        type: "sessions-changed",
+        libraryID: this.meta.libraryID,
+        itemKey: this.meta.itemKey,
+      });
+      return userText(target);
+    } finally {
+      this.undoing = false;
+    }
+  }
+
   /** Retry after an error / abort: drop the failed assistant message and continue. */
   async retry(): Promise<void> {
-    if (this.disposed || this.isStreaming) return;
+    if (this.disposed || this.undoing || this.running || this.isStreaming) return;
     clearTimeout(this.titleTimer);
     this.titleAbort?.abort();
     const msgs = this.agent.state.messages;
@@ -413,7 +529,7 @@ export class SessionRuntime {
     this.commit();
     this.scheduleEmit();
     this.engineSession.refreshTools();
-    await this.agent.continue().catch((err) => Zotero.logError(err));
+    await this.track(this.agent.continue());
   }
 
   setModel(modelId: string, thinkingLevel?: string): void {

@@ -22,9 +22,9 @@ export interface AgentEngine {
   readonly state: AgentEngineState;
   subscribe(fn: (e: AgentEvent) => void): () => void;
   prompt(text: string, images?: ImageContent[]): Promise<void>;
-  followUp(msg: AgentMessage): void;
   continue(): Promise<void>;
   abort(): void;
+  waitForIdle(): Promise<void>;
 }
 
 /** 从引擎实时状态提取可序列化的运行时字段（纯函数，便于单测）。 */
