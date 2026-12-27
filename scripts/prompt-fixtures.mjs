@@ -14,6 +14,7 @@ async function templates() {
  export {buildTools,localTools} from "./integrations";
  export {assembleSystemPrompt,buildCliSystemPrompt} from "./prompts/sections";
  export {buildOutlinePrompt} from "./outline/outline-prompt";
+ export {composeQuestion} from "../shared/question";
  export {DEFAULT_QUICK_ACTIONS} from "../shared/selection-toolbar";
  export {quotePrompt,translationPrompt} from "./selection/selection-prompt";
  export {IMAGE_ACTIONS} from "./selection/quick";
@@ -179,10 +180,35 @@ Abstract. This qualitative survey groups scheduling policies by their response t
       image: true,
       expected: ["Gloss Smoke Test Paper"],
     })),
+    {
+      id: "ask",
+      system,
+      user: p.composeQuestion("", { text: passage, pageLabel: "2" }, []),
+      expected: ["42", "17"],
+    },
+    {
+      id: "translate-auto",
+      system: p.translationPrompt("简体中文", "", false),
+      user: "等待时间从 42 ms 降至 17 ms [9]。",
+      expected: ["42", "17", "[9]", "waiting"],
+    },
+    {
+      id: "format",
+      system,
+      user: "请用数学公式写出 y 等于 x 的平方，再用 Mermaid 流程图展示输入到输出。",
+      expected: ["$", "x^", "```mermaid"],
+    },
+    ...p.IMAGE_ACTIONS.map((a) => ({
+      id: "image-" + a.id,
+      system,
+      user: a.prompt.replace("{page}", "1"),
+      image: true,
+      expected: a.id === "explain" ? ["Zotero"] : ["Gloss Smoke Test Paper", "$$"],
+    })),
   ];
   // 为需要论文证据的模板提供固定读取结果，隔离取证与作答两种能力。
   for (const c of cases.filter((c) =>
-    ["grounding", "explain", "summarize", "image-explain-text"].includes(c.id),
+    ["grounding", "ask", "explain", "summarize", "image-explain-text"].includes(c.id),
   )) {
     c.history = [
       { role: "user", content: "请先读取论文第二页。" },

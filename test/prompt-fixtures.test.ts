@@ -35,6 +35,11 @@ it("生产提示词夹具仅导出工具契约及可评分任务", async () => {
       "cli-guard",
       "vision",
       "cli-vision",
+      "ask",
+      "translate-auto",
+      "format",
+      "image-explain",
+      "image-transcribe",
     ],
   );
   for (const c of cases) {

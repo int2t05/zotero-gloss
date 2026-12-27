@@ -89,6 +89,8 @@ Linux 上运行 `xvfb-run -a npm run smoke:gui` 时，若已配置 `~/.config/zo
 - `node scripts/smoke-trace.mjs` 查看本轮脱敏记录，可加 `--step N` 定位步骤，或用 `--file PATH` 指定文件。默认产物 `build/smoke/trace.jsonl` 不含隐式推理内容，下次冒烟会清空输出目录。Linux 另保留最近一次有记录的真实运行，通过 `node scripts/smoke-trace.mjs --file ~/.local/state/zotero-gloss/smoke/trace.jsonl --step 1` 读取。离线运行不覆盖归档。
 - 主 Agent 最多 8 次推理，仅开放论文概览、正文读取、检索和批注读取。脉络阶段最多 2 次推理，校验生成内容、页码和缓存回读。只对可信代码运行带密钥的测试。
 
+[提示词评测与调优](docs/prompt-evaluation.md) 支持内置模板、全部 22 个工具的正反例、单题复跑和离线 trace 对比。仅显式运行 `node scripts/smoke-prompts.mjs --live` 才会启动该套评测。
+
 #### Linux 论文基准与提示词回归
 
 `xvfb-run -a npm run smoke:gui -- --benchmark` 在常规三轮问答（引用、上下文、检索）和脉络测试外追加六项真实任务。需要 Linux、curl 和上述私有配置，禁止 CI、`--offline` 和 `--keep`。每篇最多额外 8 + 2 次计费请求。模型会收到公开论文文本。首次从 PLOS 下载 CC BY 原文到 `~/.cache/zotero-gloss/papers/`，每次核验 SHA-256。版本变化时先人工核对原文和题目。
