@@ -60,19 +60,34 @@ export function Composer({
     cancel.current = null;
     setSuffix("");
   };
-  useLayoutEffect(() => {
-    window.addEventListener("unload", dismiss);
-    return () => {
-      window.removeEventListener("unload", dismiss);
-      dismiss();
-    };
-  }, [predict, busy]);
   const input = (el: HTMLTextAreaElement) => {
     dismiss();
     setText(el.value);
     if (!predict || busy || composing.current || el.selectionStart !== el.value.length) return;
     cancel.current = schedulePrediction(el.value, predict, setSuffix);
   };
+  useLayoutEffect(() => {
+    const el = ta.current;
+    if (!el) return;
+    // Gecko 未暴露 oncompositionstart 属性时，Preact 会保留 JSX 事件名的大小写。
+    const start = () => {
+      composing.current = true;
+      dismiss();
+    };
+    const end = () => {
+      composing.current = false;
+      input(el);
+    };
+    el.addEventListener("compositionstart", start);
+    el.addEventListener("compositionend", end);
+    window.addEventListener("unload", dismiss);
+    return () => {
+      el.removeEventListener("compositionstart", start);
+      el.removeEventListener("compositionend", end);
+      window.removeEventListener("unload", dismiss);
+      dismiss();
+    };
+  }, [predict, busy]);
   const send = async () => {
     if (sending.current || (!text.trim() && !quote && !hasAttach)) return;
     dismiss();
@@ -143,14 +158,6 @@ export function Composer({
           value={text}
           placeholder={placeholder || "输入问题… (Enter 发送)"}
           title="Enter 发送 · Shift+Enter 换行"
-          onCompositionStart={() => {
-            composing.current = true;
-            dismiss();
-          }}
-          onCompositionEnd={(e) => {
-            composing.current = false;
-            input(e.currentTarget);
-          }}
           onBlur={dismiss}
           onInput={(e) => input(e.currentTarget)}
           onKeyDown={(e) => {
