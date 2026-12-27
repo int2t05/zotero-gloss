@@ -40,7 +40,7 @@ manifest.json 记录模型、提交、题号和判据。scores.json 保存当次
 
 保留模板中的 `{text}` 和 `{page}` 占位符。候选使用非空 UTF-8 普通文本文件（最多 64 KiB，不接受符号链接）。文件内容会作为模型输入并在私有 trace 留档，勿放入凭据、个人信息或私有论文。候选只在 `--live --case ID` 时生效，不能用于整体评测或离线回放。工具名选中正反两题，单个题号只发一次请求。这里的 `outline` 不改变 Zotero 真实论文基准。
 
-### 例子：比较一次候选和基线
+### 比较一次候选和基线
 
 以下命令使用 Linux、Node 24 和已配置的真实模型，会产生两次请求。导出后可让外部 LLM 代替示例中的追加指令。运行目录和 trace 路径直接从 JSON 读取。
 
@@ -60,14 +60,34 @@ node scripts/smoke-trace.mjs --file "$TRACE" --step 2
 
 ### JSON 与退出码
 
+下例展示一次单题对比的主要字段。实际路径取自本次运行，分数相同也可通过请求哈希和 trace 确认输入是否变化。
+
+~~~json
+{
+  "runDir": "/path/to/run",
+  "score": 100,
+  "baseScore": 100,
+  "delta": 0,
+  "results": [
+    {
+      "id": "translate",
+      "score": 100,
+      "checks": { "content": true },
+      "missed": [],
+      "trace": "/path/to/run/translate/trace.jsonl"
+    }
+  ]
+}
+~~~
+
 加 `--json` 后标准输出只有一个 JSON 对象，诊断信息在标准错误流。原有文本输出仍是默认行为。
 
 - `runDir`、`model`、`revision` 标识运行目录、模型和源码提交。候选不改源码，使用每题的 `hash` 判断请求是否发生变化。
-- `score` 为 0–100 均分。`results` 每项含 `id`、`score`、`checks`、`missed`、`choice`、`trace`（绝对路径，缺失为 null）。有记录时另含请求 `hash`、总 `tokens` 和耗时 `ms`。
+- `score` 为 0–100 均分。`results` 每项含 `id`、`score`、`checks`、`missed`、`choice`、`trace`（绝对路径，缺失为 null）。请求 `hash`、总 `tokens` 和耗时 `ms` 均可选。请求失败或模型未返回用量时，相关字段可能省略。
 - 比较顺序为新运行、基线。顶层和每题都有 `baseScore` 与 `delta`（新分减基线分），顶层另含 `baseDir`、`baseModel`、`baseRevision`。
 - 退出 0 代表命令执行成功，低分也可退出 0。退出 1 时先检查 `error`。若已开始推理，可能返回部分成绩和失败码，缺题计零。外部调用方应保留记录并排查失败，避免把请求错误当成提示词退化。
 
-脚本一次只评测指定任务。外部 LLM 决定是否继续、预算上限、候选文件管理和是否采用改动。评测脚本不会自动修改生产提示词、工具授权或评分规则。
+使用 `--prompt-file` 时只评测指定任务。单独使用 `--live` 且省略 `--case` 会运行全部 64 题并产生相应费用。外部 LLM 决定是否继续、预算上限、候选文件管理和是否采用改动。评测脚本不会自动修改生产提示词、工具授权或评分规则。
 
 ## 内置任务
 
