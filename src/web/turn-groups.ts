@@ -42,7 +42,7 @@ interface ProcItemBase {
 
 export type ProcItem =
   | (ProcItemBase & { kind: "tool"; part: ToolCallPart })
-  | (ProcItemBase & { kind: "text"; part: TextPart })
+  | (ProcItemBase & { kind: "text"; part: TextPart; messageIndex: number })
   | (ProcItemBase & { kind: "thinking"; part: ThinkingPart });
 
 export interface TurnGroup<M extends MessageLike = MessageLike> {
@@ -118,7 +118,7 @@ export function buildProcessItems<M extends MessageLike>(msgs: M[], liveMsg: M |
       if (c.type === "toolCall") {
         items.push({ kind: "tool", part: c as ToolCallPart, ...base });
       } else if (c.type === "text" && c.text?.trim()) {
-        items.push({ kind: "text", part: c as TextPart, ...base });
+        items.push({ kind: "text", messageIndex: mi, part: c as TextPart, ...base });
       } else if (c.type === "thinking" && ((c.thinking || "").trim() || (isLive && lastPart))) {
         items.push({ kind: "thinking", part: c as ThinkingPart, ...base });
       }

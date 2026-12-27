@@ -2016,6 +2016,70 @@ async function main() {
       }
     });
 
+    await runScenario("08-message-copy", "复制工具调用过程中的 Markdown 原文", async () => {
+      if (!createdItem) throw new Error("前置样例 PDF 未创建");
+      const setup = `
+        const ref={libraryID:${JSON.stringify(createdItem.libraryID)},itemKey:${JSON.stringify(createdItem.itemKey)}};
+        const rt=await addon.sessions.open(await addon.sessions.activeSessionId(ref,false));
+        const doc=Zotero.getMainWindow().document.querySelector("#gloss-root iframe.gl-frame").contentDocument;
+        const nav=doc.defaultView.navigator;
+        const button=doc.querySelector(".proc-text .message-actions button");
+      `;
+      await zoteroEval(
+        port,
+        setup +
+          `
+        if(rt.snapshot().messages.length || Object.hasOwn(nav,"clipboard")) throw new Error("样例环境未清空");
+        Object.defineProperty(nav,"clipboard",{configurable:true,value:{async writeText(text){this.copied=text;}}});
+        rt.agent.state.messages=[{role:"assistant",timestamp:1,content:[
+          {type:"text",text:"**检索**"},
+          {type:"toolCall",id:"search",name:"search",arguments:{}},
+          {type:"text",text:"完成"}
+        ]}];
+        rt.changes.emit(rt.snapshot());
+        return true;
+      `,
+      );
+      try {
+        await waitFor(
+          () =>
+            zoteroEval(
+              port,
+              setup +
+                `
+          if(!button)return false;
+          button.click();
+          return true;
+        `,
+            ),
+          { timeoutMs: 10000, intervalMs: 200, label: "过程复制按钮" },
+        );
+        await waitFor(
+          () =>
+            zoteroEval(
+              port,
+              setup +
+                `
+          return button?.textContent==="已复制" && nav.clipboard.copied==="**检索**完成";
+        `,
+            ),
+          { timeoutMs: 3000, intervalMs: 100, label: "复制完整 Markdown" },
+        );
+        return readerShot("08-message-copy.png");
+      } finally {
+        await zoteroEval(
+          port,
+          setup +
+            `
+          delete nav.clipboard;
+          rt.agent.state.messages=[];
+          rt.changes.emit(rt.snapshot());
+          return true;
+        `,
+        );
+      }
+    });
+
     await runScenario("08b-memory-cli", "不支持自动沉淀的 CLI 显示限制", async () => {
       if (!createdItem) throw new Error("前置样例 PDF 未创建");
       const session = `
