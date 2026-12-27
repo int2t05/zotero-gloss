@@ -79,6 +79,10 @@ OpenAI 兼容 API 沿用来源 ID `deepseek` 和原偏好键。默认地址 `htt
 - **状态与快照**：`extractEngineSnapshot()` 与 `filterVisibleMessages()` 为纯函数，由 `test/agent-engine.test.ts` 覆盖。
 - **中途切换 / 延迟建会话 / 附件锁定**：支持运行中切换引擎、仅在首条请求时创建会话，并将每轮工具调用锁定在当前附件；会话自动生成标题，长期精读结论统一沉淀至论文记忆。
 
+### 待发消息
+
+每个 SessionRuntime 独立保存内存队列。入队时固定文本、图片和附件目标，切换会话或关闭面板后仍按原会话顺序发送。停止只中断当前轮，立即发送会把选中项移到队首并中断当前轮，等待引擎退出后再发送。引擎未接收的失败项留在队首，用户可重试或移除。删除会话或退出 Zotero 后不保留待发项。
+
 ### 论文记忆
 
 `MemoryDistiller`（`src/core/memory/memory.ts`）按会话暂存新增文本问答，每轮最多保留问题前 4000 个字符、回答前 8000 个字符（按 UTF-16 代码单元计）。队列最多保留 16 轮，超出时移除最早一轮。个人库使用 Zotero 数据目录下的 `gloss/memory/<itemKey>.md`，群组库使用 `gloss/memory/<libraryID>/<itemKey>.md`，避免同名条目串读。记忆不写入 Zotero 数据库。API 和 Claude Code 在每次请求时把非空记忆加入系统提示。Codex 和 Antigravity 缺少可安全追加系统指令且保留原生续聊的已验证途径，仅提供显式记忆工具，不把记忆写入 CLI 工作区或拼接进用户消息。临时只读共享不提供记忆工具。
