@@ -370,15 +370,23 @@ function ProcessGroup({
   const endTs = live ? now : lastResult ? lastResult.timestamp : msgs[msgs.length - 1]?.timestamp;
   const elapsed = firstTs && endTs ? fmtSecs(endTs - firstTs) : "";
 
+  // 每条消息只在最后一段正文下展示操作栏，复制时保留完整原文。
+  const lastText = new Map<number, ProcItem>();
+  for (const item of items) {
+    if (item.kind === "text") lastText.set(item.messageIndex, item);
+  }
   const renderItem = (it: ProcItem) => {
     if (it.kind === "thinking")
       return <Thinking key={it.key} text={it.part.thinking || ""} live={it.live && it.lastPart} />;
-    if (it.kind === "text")
+    if (it.kind === "text") {
+      const message = msgs[it.messageIndex];
       return (
         <div class="proc-text" key={it.key}>
           <Markdown text={it.part.text} live={it.live} />
+          {message && lastText.get(it.messageIndex) === it && <MessageActions message={message} />}
         </div>
       );
+    }
     const c = it.part;
     return (
       <ToolCallView
