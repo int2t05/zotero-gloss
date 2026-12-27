@@ -16,7 +16,7 @@ import { composeQuestion } from "../shared/question";
 import { errorMessage } from "../shared/error-message";
 import { Reading } from "./reading";
 import { render } from "preact";
-import { useCallback, useEffect, useRef, useState } from "preact/hooks";
+import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { clone, getApi, subscribe } from "./api";
 import { ActivityBar, AutoScroll, Composer, MessageList, textOf } from "./components";
 import {
@@ -110,12 +110,6 @@ function ModelPicker({
   );
 }
 
-const SUGGESTIONS: ReadonlyArray<readonly [string, string]> = [
-  ["概括全文", "按研究问题、方法、主要结论和局限简要概括全文，附页码。"],
-  ["解释当前页", "读取我正在看的这一页，结合上下文解释核心概念和公式。"],
-  ["梳理批注", "读取全部批注，按主题归纳要点，区分原文和我的评论，附页码。"],
-];
-
 // ---------------------------------------------------------------- panel
 
 function PanelApp() {
@@ -125,6 +119,7 @@ function PanelApp() {
 
 function PanelAppInner() {
   const [ctx, setCtx] = useState<PaperContext | null>(() => clone(api.context.get()));
+  const suggestions = useMemo(() => (ctx ? clone(api.context.suggestions(ctx)) : []), [ctx]);
   const [sessions, setSessions] = useState<SessionMeta[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [quote, setQuote] = useState<{ text: string; pageLabel: string } | null>(null);
@@ -328,7 +323,7 @@ function PanelAppInner() {
     <div class="empty small">
       <div class="paper-title">{ctx.title}</div>
       <div class="suggestions">
-        {SUGGESTIONS.map(([label, prompt]) => (
+        {suggestions.map(([label, prompt]) => (
           <Chip onClick={() => send(prompt)}>{label}</Chip>
         ))}
       </div>

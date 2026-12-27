@@ -538,6 +538,7 @@ async function main() {
         `
         const parent = new Zotero.Item("journalArticle");
         parent.setField("title", "Gloss Smoke Test Paper");
+        parent.setField("abstractNote", "This survey compares scheduling algorithms.");
         const parentID = await parent.saveTx();
         const att = await Zotero.Attachments.importFromFile({
           file: ${JSON.stringify(samplePdfPath)},
@@ -609,6 +610,11 @@ async function main() {
             if (!panel || panel.hidden || !frame) return null;
             const app = frame.contentDocument?.getElementById("app");
             if (!app || app.children.length === 0) return null;
+            const chips = [...app.querySelectorAll(".suggestions .gl-chip")];
+            if (chips.length !== 3 || chips[0].textContent.trim() !== "梳理流派") return null;
+            const boxes = chips.map(chip => chip.getBoundingClientRect());
+            if (boxes.some((box, i) => !box.width || box.left < 0 || box.right > frame.clientWidth ||
+              boxes.slice(i + 1).some(other => box.right > other.left && box.bottom > other.top))) return null;
             return { children: app.children.length, mode: panel.getAttribute("data-mode") };
           `,
           ),
@@ -616,6 +622,22 @@ async function main() {
       );
 
       await sleep(600);
+      const toolbar = await zoteroEval(
+        port,
+        `
+        const win = Zotero.getMainWindow();
+        const doc = Zotero.Reader.getByTabID(win.Zotero_Tabs.selectedID)._iframeWindow.document;
+        const pages = doc.querySelector("#numPages > div") || doc.getElementById("numPages");
+        const button = doc.querySelector(".toolbar .center.tools .toolbar-button");
+        const label = pages?.getBoundingClientRect();
+        const tool = button?.getBoundingClientRect();
+        if (!label?.width || !tool?.width) return null;
+        return { pageRight: label.right, buttonLeft: tool.left };
+      `,
+      );
+      if (!toolbar || toolbar.pageRight > toolbar.buttonLeft) {
+        throw new Error(`PDF 总页数与批注按钮重叠或不可测量：${JSON.stringify(toolbar)}`);
+      }
       const file = "04-chat-panel.png";
       const stats = captureWindow({
         captureScript,
@@ -1093,6 +1115,40 @@ async function main() {
           [...all("input"), ...saves].forEach(checkBounds);
           return doc.querySelector(".gl-sel-editor input").value;
         `);
+      const waitForEditor = async () => {
+        let previous;
+        await waitFor(
+          async () => {
+            const bounds = await inReader(`
+            const popup = doc.querySelector(".selection-popup").getBoundingClientRect();
+            const frame = reader._iframe.getBoundingClientRect();
+            const left = popup.left + frame.left;
+            const top = popup.top + frame.top;
+            const holes = win.document.querySelectorAll('.glo-marks mask rect[fill="black"]');
+            const covered = Array.from(holes).some(el => {
+              const [x, y, width, height] = ["x", "y", "width", "height"].map(name => Number(el.getAttribute(name)));
+              return x <= left && y <= top && x + width >= left + popup.width && y + height >= top + popup.height;
+            });
+            const input = doc.querySelector(".gl-sel-editor input");
+            const r = input.getBoundingClientRect();
+            if (!covered) throw new Error("重点线遮罩未覆盖批注弹窗");
+            if (!visibleLine(".glo-mark-line")) throw new Error("未显示重点线");
+            if (doc.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) !== input)
+              throw new Error("输入框被遮挡");
+            return [left, top, popup.width, popup.height].join(",");
+          `);
+            const stable = bounds && previous === bounds;
+            previous = bounds;
+            return stable;
+          },
+          {
+            label: "批注弹窗位置稳定、输入框可点击且重点线遮罩覆盖弹窗",
+            intervalMs: 50,
+            timeoutMs: 5000,
+          },
+        );
+      };
+      await waitForEditor();
       const tag = await checkEditor();
       if (tag !== "作者原文") throw new Error("点选标签建议未写入标签框：" + tag);
       const shot = readerShot("05a-annotate.png");
@@ -1102,7 +1158,7 @@ async function main() {
         return before;
       `);
       try {
-        await sleep(300);
+        await waitForEditor();
         await checkEditor();
         readerShot("05a-annotate-dark.png");
       } finally {

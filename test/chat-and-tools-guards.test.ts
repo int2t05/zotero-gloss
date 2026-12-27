@@ -47,6 +47,7 @@ describe("Ticket #119 空保护与已删除批注过滤", () => {
         const fail = () => { throw new Error("hook should not run when api is missing"); };
         export const useCallback = fail;
         export const useEffect = fail;
+        export const useMemo = fail;
         export const useRef = fail;
         export const useState = fail;
         `,
