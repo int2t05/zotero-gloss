@@ -29,3 +29,64 @@ test("内置模板检查结构与禁用词，综述不能靠输出 survey 字符
     ).score < 100,
   );
 });
+test("写操作不能夹带改色，记忆栏目有界，文本伪调用不算成功", () => {
+  const change = { action: "update", key: "K", tags: ["T"] };
+  const result = evaluatePrompt(
+    {
+      tool: "change_annotations",
+      writes: ["change_annotations"],
+      positive: true,
+      args: { changes: [change] },
+    },
+    {
+      finish: "tool_calls",
+      calls: [
+        {
+          name: "change_annotations",
+          arguments: JSON.stringify({ changes: [{ ...change, color: "red" }] }),
+        },
+      ],
+    },
+  );
+  assert.equal(result.score, 0);
+  assert.ok(
+    evaluatePrompt(
+      { id: "memory", json: true, user: "hello" },
+      { finish: "stop", answer: '[{"section":3,"quote":"hello"}]' },
+    ).score < 100,
+  );
+  assert.equal(
+    evaluatePrompt(
+      { tool: "edit", positive: false },
+      { finish: "stop", answer: "<｜｜DSML｜｜ calls>" },
+    ).score,
+    0,
+  );
+});
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+test("单题可对比整轮基线，缺失计零，不允许换题", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "prompt-test-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const base = join(root, "base");
+  mkdirSync(base);
+  const task = { id: "translate", expected: ["42"] };
+  const save = (dir: string, tasks: unknown[]) =>
+    writeFileSync(join(dir, "manifest.json"), JSON.stringify({ tasks, model: "m", revision: "r" }));
+  save(root, [task]);
+  save(base, [task, { id: "title" }]);
+  mkdirSync(join(base, task.id));
+  writeFileSync(
+    join(base, task.id, "trace.jsonl"),
+    JSON.stringify({ type: "response", answer: "42", finish: "stop" }),
+  );
+  const compare = () =>
+    spawnSync(process.execPath, ["scripts/smoke-prompts.mjs", root, base, "--case", "translate"], {
+      encoding: "utf8",
+    });
+  assert.match(compare().stdout, /总分 0.00 BASE 100.00/);
+  save(root, [{ ...task, expected: ["43"] }]);
+  assert.equal(compare().status, 1);
+});

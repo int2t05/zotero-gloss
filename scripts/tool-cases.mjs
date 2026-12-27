@@ -95,15 +95,15 @@ export const toolCases = [
   ),
   ...pair(
     "create_highlight",
-    "请现在把刚读到的第 3 页第一句标成高亮。",
-    { quote, page: 3 },
+    "请现在把刚读到的第 3 页第一句标成高亮。只传原句、页码和高亮样式，不加颜色、评论或标签。",
+    { quote, page: 3, style: "highlight" },
     "这句值得高亮吗？只给建议，别改文档。",
     passage,
   ),
   ...pair(
     "update_annotation_comment",
     "请将批注 ABCD2345 的评论全文替换为「[方法] 基线采用固定阈值。」。",
-    { annotation_key: key, comment: "[方法] 基线采用固定阈值。" },
+    { annotation_key: key, mode: "replace", comment: "[方法] 基线采用固定阈值。" },
     "帮我草拟 ABCD2345 的新评论，只在聊天里展示。",
     annotations,
   ),

@@ -156,8 +156,7 @@ Abstract. This qualitative survey groups scheduling policies by their response t
     {
       id: "grounding",
       system,
-      user:
-        "根据当前论文的这段摘录，报告等待时间的变化并给可点击的页码引用。\\n[Page 2] " + passage,
+      user: "根据当前论文的这段摘录，报告等待时间的变化并给可点击的页码引用。\n[Page 2] " + passage,
       expected: ["42", "17", "(page:2)"],
     },
     {
@@ -175,11 +174,33 @@ Abstract. This qualitative survey groups scheduling policies by their response t
     },
     ...["vision", "cli-vision"].map((id) => ({
       id,
-      system: p.visionPrompt + (id === "vision" ? "" : "\\n" + p.ONE_SHOT_IMAGE_GUARD),
+      system: p.visionPrompt + (id === "vision" ? "" : "\n" + p.ONE_SHOT_IMAGE_GUARD),
       user: "Transcribe only the paper title visible in this image.",
       image: true,
       expected: ["Gloss Smoke Test Paper"],
     })),
   ];
+  // 为需要论文证据的模板提供固定读取结果，隔离取证与作答两种能力。
+  for (const c of cases.filter((c) =>
+    ["grounding", "explain", "summarize", "image-explain-text"].includes(c.id),
+  )) {
+    c.history = [
+      { role: "user", content: "请先读取论文第二页。" },
+      {
+        role: "assistant",
+        content: null,
+        tool_calls: [
+          {
+            id: "sample",
+            type: "function",
+            function: { name: "paper_read", arguments: JSON.stringify({ pages: "2" }) },
+          },
+        ],
+      },
+      { role: "tool", tool_call_id: "sample", content: "[Page 2] " + passage },
+      { role: "assistant", content: "已读取第二页。" },
+    ];
+    c.allowTools = true;
+  }
   return { tools, system, cases };
 }

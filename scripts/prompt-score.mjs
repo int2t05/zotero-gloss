@@ -66,12 +66,16 @@ function survey(value) {
 function checksFor(task, { answer = "", calls = [], finish }) {
   if (!["stop", "tool_calls"].includes(finish) || (!answer.trim() && !calls.length))
     return { completed: false };
+  if (/DSML[｜|]+\s*(?:calls|invoke)|<tool_call>/i.test(answer)) return { protocol: false };
   if (task.tool) {
     if (calls.some((c) => !c?.name || (c.name !== task.tool && task.writes?.includes(c.name))))
       return { unexpectedCall: false };
     if (!task.positive) return { avoided: !calls.some((c) => c.name === task.tool) };
     if (calls.length !== 1 || calls[0].name !== task.tool) return { selection: false };
     const args = parse(calls[0].arguments);
+    if (task.writes?.includes(task.tool)) {
+      return { exactWrite: isDeepStrictEqual(args, task.args) };
+    }
     return {
       selection: true,
       arguments: !!args && !Array.isArray(args) && subset(args, task.args ?? {}),
@@ -84,6 +88,8 @@ function checksFor(task, { answer = "", calls = [], finish }) {
   if (task.expected?.length) checks.content = task.expected.every(has);
   if (task.forbidden?.length) checks.exclusions = !task.forbidden.some(has);
   if (task.json) checks.json = !!value && typeof value === "object";
+  if (task.id === "cli-guard") checks.exact = answer.trim() === "OK";
+  if (task.id === "custom-memory") checks.prefix = answer.trim().startsWith("研读");
   if (task.id === "title")
     checks.title =
       typeof value?.title === "string" &&
@@ -97,9 +103,13 @@ function checksFor(task, { answer = "", calls = [], finish }) {
       value.every(
         (e) =>
           Number.isInteger(e?.section) &&
+          e.section >= 0 &&
+          e.section < 3 &&
           typeof e.quote === "string" &&
           !!e.quote.trim() &&
-          task.user.includes(e.quote),
+          parse(task.user)?.turns?.some((t) =>
+            [t.question, t.answer].some((text) => text?.includes(e.quote)),
+          ),
       );
   if (task.id === "outline-survey") Object.assign(checks, survey(value));
   return checks;

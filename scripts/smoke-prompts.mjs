@@ -19,6 +19,7 @@ function readRun(path) {
   const { model, revision, tasks } = JSON.parse(readFileSync(join(path, "manifest.json"), "utf8"));
   if (!tasks?.length) throw Error("缺少任务清单");
   console.log(model, revision);
+  if (new Set(tasks.map((t) => t.id)).size !== tasks.length) throw Error("重复任务");
   return tasks.map(({ id, ...task }) => {
     if (!/^[a-z0-9_-]+$/.test(id)) throw Error("任务编号无效");
     let events = [];
@@ -44,14 +45,21 @@ function readRun(path) {
       hash: request?.hash,
       tokens: response?.usage?.total_tokens,
       ms: response?.elapsedMs,
-      choice: response?.calls?.map((c) => c?.name).join(",") || response?.finish || "missing",
+      choice:
+        response?.calls?.map((c) => c?.name).join(",") ||
+        response?.finish ||
+        events.at(-1)?.code ||
+        "missing",
     };
   });
 }
 
-function report(dir, base) {
-  const rows = readRun(dir);
-  const previous = base && readRun(base);
+function report(dir, base, id) {
+  const select = (path) =>
+    readRun(path).filter(({ task }) => !id || task.id === id || task.tool === id);
+  const rows = select(dir);
+  if (!rows.length) throw Error("未找到匹配任务");
+  const previous = base && select(base);
   if (
     previous &&
     !isDeepStrictEqual(
@@ -90,6 +98,7 @@ function report(dir, base) {
       );
   }
   console.log("总分", avg(rows), previous ? "BASE " + avg(previous) : "");
+  return rows;
 }
 
 // 绕过工具执行层，仅观察模型的第一次决策。请求内容只来自版本库内的合成样例。
@@ -144,28 +153,33 @@ async function run(filter) {
       stream: true,
       stream_options: { include_usage: true },
       temperature: 0,
-      max_tokens: c.id === "outline-survey" ? 8192 : 1024,
+      max_tokens: c.id === "outline-survey" ? 16000 : 2048,
     };
-    record({
-      type: "request",
-      ...body,
-      image: c.image ? "sample-pdf-page-1" : undefined,
-      hash: fingerprint(body),
-    });
-    if (c.image) {
-      const png = execFileSync("pdftoppm", ["-png", "-singlefile", "-r", "100", "-"], {
-        input: generateSamplePdf(),
-      });
-      messages.at(-1).content = [
-        { type: "text", text: c.user },
-        {
-          type: "image_url",
-          image_url: { url: "data:image/png;base64," + png.toString("base64") },
-        },
-      ];
-    }
     const start = Date.now();
     try {
+      if (c.image) {
+        const png = execFileSync("pdftoppm", ["-png", "-singlefile", "-r", "100", "-"], {
+          input: generateSamplePdf(),
+        });
+        messages.at(-1).content = [
+          { type: "text", text: c.user },
+          {
+            type: "image_url",
+            image_url: { url: "data:image/png;base64," + png.toString("base64") },
+          },
+        ];
+      }
+      record({
+        type: "request",
+        ...body,
+        messages: c.image
+          ? [
+              ...messages.slice(0, -1),
+              { role: "user", content: c.user, image: "sample-pdf-page-1" },
+            ]
+          : messages,
+        hash: fingerprint(body),
+      });
       const upstream = await fetch(baseUrl + "/chat/completions", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: "Bearer " + apiKey },
@@ -185,18 +199,24 @@ async function run(filter) {
       if (["LIVE_AUTH", "LIVE_RATE_LIMIT"].includes(code)) break;
     }
   }
-  report(dir);
+  const rows = report(dir);
+  writeFileSync(join(dir, "scores.json"), save(rows), { mode: 0o600 });
 }
 try {
   const { values, positionals } = parseArgs({
     options: { live: { type: "boolean" }, case: { type: "string" } },
     allowPositionals: true,
   });
+  if (values.case !== undefined && !values.case.trim()) throw Error("空任务编号");
   if (values.live && !positionals.length) await run(values.case);
-  else if (!values.live && !values.case && positionals.length >= 1 && positionals.length <= 2)
-    report(...positionals);
+  else if (!values.live && positionals.length >= 1 && positionals.length <= 2)
+    report(positionals[0], positionals[1], values.case);
   else throw Error("node scripts/smoke-prompts.mjs --live [--case ID] 或 RUN [BASE]");
 } catch (e) {
-  console.error(e.message?.length < 150 ? e.message : "提示词评测失败");
+  console.error(
+    e.message?.length < 150 && !process.argv.includes("--live")
+      ? e.message
+      : "提示词评测失败，请检查平台、配置和任务编号",
+  );
   process.exitCode = 1;
 }
