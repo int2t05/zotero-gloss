@@ -1975,7 +1975,19 @@ async function main() {
               port,
               setup +
                 `
-          return doc.querySelectorAll(".queued-message").length===2 && !!doc.querySelector('[aria-label="停止"]');
+          // DOM 已更新时窗口可能仍显示上一帧，等两行完成布局并跨过绘制帧。
+          const visible = () => {
+            const rows = [...doc.querySelectorAll(".queued-message")];
+            return rows.length === 2 && rows.every(row => {
+              const box = row.getBoundingClientRect();
+              return box.width > 0 && box.height > 0 && box.top >= 0 && box.bottom <= doc.defaultView.innerHeight;
+            }) && !!doc.querySelector('[aria-label="停止"]');
+          };
+          if (!visible()) return false;
+          const frame = () => new Promise(resolve => doc.defaultView.requestAnimationFrame(resolve));
+          await frame();
+          await frame();
+          return visible();
         `,
             ),
           { timeoutMs: 5000, intervalMs: 150, label: "待发消息" },
