@@ -42,7 +42,7 @@ const MIN_H = 280;
 
 export class ChatPanel {
   private win: ZoteroMainWindow;
-  private doc: Document;
+  readonly doc: Document;
   private root!: HTMLElement;
   private panel!: HTMLElement;
   private titleEl!: HTMLElement;
@@ -59,7 +59,14 @@ export class ChatPanel {
     }
   };
 
-  constructor(win: ZoteroMainWindow) {
+  private dockedOpen = false;
+  private onDockChange: (docked: boolean) => void;
+  get isDockedOpen(): boolean {
+    return this.dockedOpen;
+  }
+
+  constructor(win: ZoteroMainWindow, onDockChange: (docked: boolean) => void) {
+    this.onDockChange = onDockChange;
     this.win = win;
     this.doc = win.document;
     this.state = this.loadState();
@@ -154,6 +161,11 @@ export class ChatPanel {
 
   private setBrowserMargin(side: "left" | "right" | null, px: number): void {
     const browser = this.doc.getElementById("browser") as HTMLElement | null;
+    const docked = !!browser && !!side;
+    if (this.dockedOpen !== docked) {
+      this.dockedOpen = docked;
+      this.onDockChange(this.dockedOpen);
+    }
     if (!browser) return;
     browser.style.marginLeft = side === "left" ? `${px}px` : "";
     browser.style.marginRight = side === "right" ? `${px}px` : "";

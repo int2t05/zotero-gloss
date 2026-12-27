@@ -616,6 +616,22 @@ async function main() {
       );
 
       await sleep(600);
+      const toolbar = await zoteroEval(
+        port,
+        `
+        const win = Zotero.getMainWindow();
+        const doc = Zotero.Reader.getByTabID(win.Zotero_Tabs.selectedID)._iframeWindow.document;
+        const pages = doc.querySelector("#numPages > div") || doc.getElementById("numPages");
+        const button = doc.querySelector(".toolbar .center.tools .toolbar-button");
+        const label = pages?.getBoundingClientRect();
+        const tool = button?.getBoundingClientRect();
+        if (!label?.width || !tool?.width) return null;
+        return { pageRight: label.right, buttonLeft: tool.left };
+      `,
+      );
+      if (!toolbar || toolbar.pageRight > toolbar.buttonLeft) {
+        throw new Error(`PDF 总页数与批注按钮重叠或不可测量：${JSON.stringify(toolbar)}`);
+      }
       const file = "04-chat-panel.png";
       const stats = captureWindow({
         captureScript,
