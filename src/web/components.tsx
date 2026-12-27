@@ -171,7 +171,27 @@ function Thinking({ text, live }: { text: string; live: boolean }) {
   );
 }
 
-function MessageActions({ message }: { message: TranscriptMessage }) {
+type MessageProps = {
+  message: TranscriptMessage;
+  onUndo?: ((message: TranscriptMessage) => Promise<void>) | undefined;
+};
+function MessageActions({ message, onUndo }: MessageProps) {
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function undo() {
+    if (!onUndo || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      await onUndo(message);
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setBusy(false);
+      setConfirm(false);
+    }
+  }
   const [status, setStatus] = useState("复制");
   const timer = useRef<ReturnType<typeof setTimeout>>();
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -192,11 +212,28 @@ function MessageActions({ message }: { message: TranscriptMessage }) {
           <span aria-live="polite">{status}</span>
         </Button>
       )}
+      {onUndo &&
+        (confirm ? (
+          <>
+            <span>停止回答并删除此条及后续消息？原文将追加到草稿，图片不回填。</span>
+            <Button variant="ghost" size="sm" disabled={busy} onClick={undo}>
+              确认撤销
+            </Button>
+            <Button variant="ghost" size="sm" disabled={busy} onClick={() => setConfirm(false)}>
+              取消
+            </Button>
+          </>
+        ) : (
+          <Button variant="ghost" size="sm" onClick={() => setConfirm(true)}>
+            撤销
+          </Button>
+        ))}
+      {error && <Notice tone="error">{error}</Notice>}
     </div>
   );
 }
 
-export function UserMessage({ message }: { message: TranscriptMessage }) {
+export function UserMessage({ message, onUndo }: MessageProps) {
   return (
     <div class="msg user">
       <div class="bubble">
@@ -208,7 +245,7 @@ export function UserMessage({ message }: { message: TranscriptMessage }) {
           </div>
         )}
         <Markdown text={textOf(message)} />
-        <MessageActions message={message} />
+        <MessageActions message={message} onUndo={onUndo} />
       </div>
     </div>
   );
@@ -455,6 +492,7 @@ function AssistantTurn({
 /** Render a transcript slice (committed + streaming), grouped by turn. */
 export function MessageList({
   messages,
+  onUndo,
   streaming,
   pendingTools,
   isStreaming,
@@ -463,6 +501,7 @@ export function MessageList({
   activeTools = [],
 }: {
   messages: TranscriptMessage[];
+  onUndo?: MessageProps["onUndo"];
   streaming: TranscriptMessage | null;
   pendingTools: string[];
   isStreaming: boolean;
@@ -487,7 +526,7 @@ export function MessageList({
     <div class="messages">
       {turns.map((t, ti) => (
         <div class="turn" key={ti}>
-          {t.user && <UserMessage message={t.user} />}
+          {t.user && <UserMessage message={t.user} onUndo={onUndo} />}
           {t.assistants.length > 0 && (
             <div class="msg assistant">
               <AssistantTurn

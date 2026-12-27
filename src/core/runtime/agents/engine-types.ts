@@ -25,6 +25,8 @@ export interface AgentEngine {
   followUp(msg: AgentMessage): void;
   continue(): Promise<void>;
   abort(): void;
+  waitForIdle(): Promise<void>;
+  clearAllQueues?(): void;
 }
 
 /** 从引擎实时状态提取可序列化的运行时字段（纯函数，便于单测）。 */

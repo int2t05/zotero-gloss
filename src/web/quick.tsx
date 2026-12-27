@@ -13,7 +13,7 @@ const api = getApi();
 export function QuickApp() {
   const [job, setJob] = useState<QuickJob | null>(() => clone(api.quick.job));
   useEffect(() => subscribe(api.quick.changes, (j) => setJob(clone(j))), []);
-  const { snap, runtime } = useSession(job?.sessionId || null);
+  const { snap, runtime, restoreRef, undo } = useSession(job?.sessionId || null);
   const jobRef = useRef(job);
   jobRef.current = job;
   const appRef = useRef<HTMLDivElement>(null);
@@ -176,6 +176,8 @@ export function QuickApp() {
           <Notice tone="error">{job.error}</Notice>
         ) : snap ? (
           <MessageList
+            key={snap.meta.id}
+            onUndo={undo}
             messages={slice.filter((m, i) => !(i === 0 && m.role === "user"))}
             streaming={snap.streaming}
             pendingTools={snap.pendingTools}
@@ -323,6 +325,7 @@ export function QuickApp() {
       {job.kind !== "translate" && <ActivityBar snap={snap} />}
       {(job.kind !== "translate" || followUp) && (
         <Composer
+          restoreRef={restoreRef}
           busy={busy}
           onSend={async (t) => {
             await api.quick.submitAsk(t);

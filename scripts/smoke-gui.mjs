@@ -1864,6 +1864,49 @@ async function main() {
       };
     });
 
+    await runScenario("08-message-undo", "撤销多轮并保留输入草稿", async () => {
+      const chat = `
+        const ref={libraryID:${JSON.stringify(createdItem.libraryID)},itemKey:${JSON.stringify(createdItem.itemKey)}};
+        const rt=await addon.sessions.open(await addon.sessions.activeSessionId(ref,false));
+        const doc=Zotero.getMainWindow().document.querySelector("#gloss-root iframe.gl-frame").contentDocument;
+        const input=doc.querySelector(".composer textarea");
+        const action=label=>[...doc.querySelectorAll(".message-actions button")].find(b=>b.textContent===label);
+      `;
+      await zoteroEval(
+        port,
+        chat +
+          `
+        if(rt.snapshot().messages.length || input.value)throw new Error("样例会话应为空");
+        rt.agent.state.messages=[
+          {role:"user",content:"**样例问题**",timestamp:1},
+          {role:"assistant",content:[{type:"text",text:"样例回答"}],timestamp:2},
+          {role:"user",content:"追问",timestamp:3}
+        ];
+        rt.onEvent({type:"turn_end"});
+        input.value="已有草稿";
+        input.dispatchEvent(new doc.defaultView.Event("input",{bubbles:true}));
+        return true;
+      `,
+      );
+      const until = (check, label) =>
+        waitFor(() => zoteroEval(port, chat + check), { timeoutMs: 10000, intervalMs: 200, label });
+      await until('return doc.querySelectorAll(".message-actions").length===3;', "消息操作栏");
+      await zoteroEval(port, chat + 'action("撤销").click();return true;');
+      await until('return Boolean(action("确认撤销"));', "撤销确认");
+      const shot = readerShot("08-message-undo.png");
+      await zoteroEval(port, chat + 'action("确认撤销").click();return true;');
+      await until(
+        'return !rt.snapshot().messages.length && input.value==="已有草稿\\n\\n**样例问题**";',
+        "撤销后保留草稿",
+      );
+      await zoteroEval(
+        port,
+        chat +
+          'input.value="";input.dispatchEvent(new doc.defaultView.Event("input",{bubbles:true}));return true;',
+      );
+      return shot;
+    });
+
     await runScenario("08-api-model", "聊天菜单同步自定义网关模型和思考强度", async () => {
       const before = await zoteroEval(
         port,
