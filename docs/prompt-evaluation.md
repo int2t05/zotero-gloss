@@ -26,6 +26,49 @@ node scripts/smoke-trace.mjs --file "$RUN/change_annotations-yes/trace.jsonl" --
 
 manifest.json 记录模型、提交、题号和判据。scores.json 保存当次检查和得分。离线命令对双方采用当前评分器。第 1 步查看指令、历史、参数定义和请求摘要哈希，第 2 步查看可见回答、调用、耗时和用量。图片只保留样例标识，哈希包含图片。错误仅记错误码。缺失、截断和文本伪调用计零。记录留在用户目录，按需自行清理。
 
+## 单次实验接口
+
+`node scripts/prompt.mjs get ID` 可在本地离线运行，只向标准输出写入当前任务的提示词。它不会读取模型配置。新进程始终从当前源码构建默认模板。任务 ID 见下方两表。
+
+| ID | 提取和替换的范围 | 固定部分 |
+| --- | --- | --- |
+| `outline` 或 `outline-survey` | 定性综述的脉络指令 | 三页合成论文原文由脚本追加 |
+| `explain`、`summarize`、`ask` | 选区操作或默认提问指令 | 原文、页码和模拟的读取记录 |
+| `image-explain`、`image-transcribe` 及对应的 `-text` 题 | 图片操作指令 | 页面图片或文字材料 |
+| 工具名或带 `-yes`、`-no` 的题号 | 该工具的 description | 名称、参数结构、其他工具、题目和历史 |
+| 其余内置题 | 该题的完整 system 消息 | 用户输入与评分条件 |
+
+保留模板中的 `{text}` 和 `{page}` 占位符。候选使用非空 UTF-8 普通文本文件（最多 64 KiB，不接受符号链接）。文件内容会作为模型输入并在私有 trace 留档，勿放入凭据、个人信息或私有论文。候选只在 `--live --case ID` 时生效，不能用于整体评测或离线回放。工具名选中正反两题，单个题号只发一次请求。这里的 `outline` 不改变 Zotero 真实论文基准。
+
+### 例子：比较一次候选和基线
+
+以下命令使用 Linux、Node 24 和已配置的真实模型，会产生两次请求。导出后可让外部 LLM 代替示例中的追加指令。运行目录和 trace 路径直接从 JSON 读取。
+
+~~~sh
+set -e
+D=$(mktemp -d)
+node scripts/smoke-prompts.mjs --live --case translate --json > "$D/base.json"
+node scripts/prompt.mjs get translate > "$D/candidate.md"
+printf '\nKeep numeric values unchanged.\n' >> "$D/candidate.md"
+node scripts/smoke-prompts.mjs --live --case translate --prompt-file "$D/candidate.md" --json > "$D/run.json"
+BASE=$(node -p 'require(process.argv[1]).runDir' "$D/base.json")
+RUN=$(node -p 'require(process.argv[1]).runDir' "$D/run.json")
+TRACE=$(node -p 'require(process.argv[1]).results[0].trace' "$D/run.json")
+node scripts/smoke-prompts.mjs "$RUN" "$BASE" --case translate --json
+node scripts/smoke-trace.mjs --file "$TRACE" --step 2
+~~~
+
+### JSON 与退出码
+
+加 `--json` 后标准输出只有一个 JSON 对象，诊断信息在标准错误流。原有文本输出仍是默认行为。
+
+- `runDir`、`model`、`revision` 标识运行目录、模型和源码提交。候选不改源码，使用每题的 `hash` 判断请求是否发生变化。
+- `score` 为 0–100 均分。`results` 每项含 `id`、`score`、`checks`、`missed`、`choice`、`trace`（绝对路径，缺失为 null）。有记录时另含请求 `hash`、总 `tokens` 和耗时 `ms`。
+- 比较顺序为新运行、基线。顶层和每题都有 `baseScore` 与 `delta`（新分减基线分），顶层另含 `baseDir`、`baseModel`、`baseRevision`。
+- 退出 0 代表命令执行成功，低分也可退出 0。退出 1 时先检查 `error`。若已开始推理，可能返回部分成绩和失败码，缺题计零。外部调用方应保留记录并排查失败，避免把请求错误当成提示词退化。
+
+脚本一次只评测指定任务。外部 LLM 决定是否继续、预算上限、候选文件管理和是否采用改动。评测脚本不会自动修改生产提示词、工具授权或评分规则。
+
 ## 内置任务
 
 | 任务编号 | 可复现输入与判据 | 失分后先检查 |

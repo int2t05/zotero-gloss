@@ -1,4 +1,5 @@
 export function fixtures(): Promise<{
+  taskPrompt(id: string, replacement?: string): string;
   system: string;
   tools: {
     type: "function";

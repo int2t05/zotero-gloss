@@ -87,6 +87,30 @@ Abstract. This qualitative survey groups scheduling policies by their response t
 <<<PAGE 3>>>
 4 Discussion. The surveyed studies use incompatible workloads and cannot establish a universal performance ranking. Our taxonomy emphasizes response time and may overlook fairness in shared queues.
 5 Conclusion. Future comparisons should measure both decision latency and fairness on shared workloads.`;
+  // 保存指令与材料的组合方式，候选词与原模板共用生产渲染路径。
+  const instructions = new Map();
+  function instruction(id, prompt, render) {
+    instructions.set(id, { prompt, render });
+    return render(prompt);
+  }
+  function imageInstruction(a, textOnly) {
+    const id = "image-" + a.id + (textOnly ? "-text" : "");
+    return {
+      id,
+      user: instruction(
+        id,
+        a.prompt,
+        (prompt) => prompt.replace("{page}", textOnly ? "2" : "1") + (textOnly ? "\n" + chart : ""),
+      ),
+    };
+  }
+  const outline = p
+    .buildOutlinePrompt({
+      title: "A qualitative survey of scheduling policies",
+      language: "简体中文",
+      text: "",
+    })
+    .trimEnd();
   const cases = [
     {
       id: "translate",
@@ -97,9 +121,8 @@ Abstract. This qualitative survey groups scheduling policies by their response t
     ...["explain", "summarize"].map((id) => ({
       id,
       system,
-      user: p.quotePrompt(
-        { text: passage, position: { pageIndex: 1 } },
-        p.DEFAULT_QUICK_ACTIONS.find((a) => a.id === id).prompt,
+      user: instruction(id, p.DEFAULT_QUICK_ACTIONS.find((a) => a.id === id).prompt, (prompt) =>
+        p.quotePrompt({ text: passage, position: { pageIndex: 1 } }, prompt),
       ),
       expected: ["42", "17", "等待"],
     })),
@@ -123,19 +146,14 @@ Abstract. This qualitative survey groups scheduling policies by their response t
       json: true,
     },
     ...p.IMAGE_ACTIONS.map((a) => ({
-      id: "image-" + a.id + "-text",
+      ...imageInstruction(a, true),
       system,
-      user: a.prompt.replace("{page}", "2") + "\n" + chart,
       expected: ["42", "17"],
     })),
     {
       id: "outline-survey",
       system: "",
-      user: p.buildOutlinePrompt({
-        title: "A qualitative survey of scheduling policies",
-        language: "简体中文",
-        text: survey,
-      }),
+      user: instruction("outline-survey", outline, (prompt) => prompt + "\n" + survey),
       expected: ["survey", "relations", "anchors"],
       json: true,
     },
@@ -184,7 +202,9 @@ Abstract. This qualitative survey groups scheduling policies by their response t
     {
       id: "ask",
       system,
-      user: p.composeQuestion("", { text: passage, pageLabel: "2" }, []),
+      user: instruction("ask", p.composeQuestion("", null, []), (prompt) =>
+        p.composeQuestion(prompt, { text: passage, pageLabel: "2" }, []),
+      ),
       expected: ["42", "17"],
     },
     {
@@ -200,9 +220,8 @@ Abstract. This qualitative survey groups scheduling policies by their response t
       expected: ["$", "x^", "```mermaid"],
     },
     ...p.IMAGE_ACTIONS.map((a) => ({
-      id: "image-" + a.id,
+      ...imageInstruction(a, false),
       system,
-      user: a.prompt.replace("{page}", "1"),
       image: true,
       expected: a.id === "explain" ? ["Zotero"] : ["Gloss Smoke Test Paper", "$$"],
     })),
@@ -229,5 +248,26 @@ Abstract. This qualitative survey groups scheduling policies by their response t
     ];
     c.allowTools = true;
   }
-  return { tools, system, cases };
+  function taskPrompt(id, replacement) {
+    if (replacement !== undefined && !replacement.trim()) throw Error("候选提示词不能为空");
+    const key = id === "outline" ? "outline-survey" : id;
+    const item = cases.find((c) => c.id === key);
+    if (!item) {
+      const tool = tools.find((t) => t.function.name === key.replace(/-(yes|no)$/, ""));
+      if (!tool) throw Error("未知任务：" + id);
+      if (replacement !== undefined) tool.function.description = replacement;
+      return tool.function.description;
+    }
+    const entry = instructions.get(key);
+    if (!entry) {
+      if (replacement !== undefined) item.system = replacement;
+      return item.system;
+    }
+    if (replacement !== undefined) {
+      item.user = entry.render(replacement);
+      entry.prompt = replacement;
+    }
+    return entry.prompt;
+  }
+  return { tools, system, cases, taskPrompt };
 }

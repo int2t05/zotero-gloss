@@ -87,6 +87,40 @@ test("单题可对比整轮基线，缺失计零，不允许换题", (t) => {
       encoding: "utf8",
     });
   assert.match(compare().stdout, /总分 0.00 BASE 100.00/);
+  const json = spawnSync(
+    process.execPath,
+    ["scripts/smoke-prompts.mjs", root, base, "--case", "translate", "--json"],
+    { encoding: "utf8" },
+  );
+  assert.equal(json.status, 0, json.stderr);
+  const report = JSON.parse(json.stdout);
+  assert.equal(report.runDir, root);
+  assert.equal(report.model, "m");
+  assert.equal(report.score, 0);
+  assert.equal(report.delta, -100);
+  assert.equal(report.results[0].trace, null);
+  assert.equal(report.results[0].id, "translate");
+  const replay = spawnSync(
+    process.execPath,
+    ["scripts/smoke-prompts.mjs", base, "--case", "translate", "--json"],
+    { encoding: "utf8" },
+  );
+  const result = JSON.parse(replay.stdout);
+  assert.equal(result.results[0].trace, join(base, task.id, "trace.jsonl"));
+  assert.equal(result.score, 100);
   save(root, [{ ...task, expected: ["43"] }]);
   assert.equal(compare().status, 1);
+});
+test("覆盖候选必须显式指定真实任务，参数错误以 JSON 返回", () => {
+  for (const args of [
+    ["--live", "--prompt-file", "candidate.md"],
+    ["RUN", "--case", "translate", "--prompt-file", "candidate.md"],
+  ]) {
+    const result = spawnSync(process.execPath, ["scripts/smoke-prompts.mjs", ...args, "--json"], {
+      encoding: "utf8",
+      env: { ...process.env, CI: "1" },
+    });
+    assert.equal(result.status, 1);
+    assert.match(JSON.parse(result.stdout).error, /--case/);
+  }
 });
