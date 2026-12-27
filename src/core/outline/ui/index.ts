@@ -968,7 +968,7 @@ export class OutlineGutter {
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ["class", "style"],
+      attributeFilter: ["class", "style", "hidden"],
     });
     doc.addEventListener("pointerdown", this.onDocDown, true);
     doc.addEventListener("keydown", this.onMenuKey, true);

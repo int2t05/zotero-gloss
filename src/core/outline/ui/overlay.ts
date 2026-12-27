@@ -99,7 +99,9 @@ export class OutlineOverlay {
       if (readerDoc && frame && mode !== "none") {
         const R = frame.getBoundingClientRect();
         for (const p of Array.from(
-          readerDoc.querySelectorAll(".view-popup, .dialog-popup-overlay, .appearance-popup"),
+          readerDoc.querySelectorAll(
+            ".view-popup, .selection-popup, .dialog-popup-overlay, .appearance-popup",
+          ),
         )) {
           const r = p.getBoundingClientRect();
           if (r.width < 4 || r.height < 4) continue;
