@@ -1093,6 +1093,40 @@ async function main() {
           [...all("input"), ...saves].forEach(checkBounds);
           return doc.querySelector(".gl-sel-editor input").value;
         `);
+      const waitForEditor = async () => {
+        let previous;
+        await waitFor(
+          async () => {
+            const bounds = await inReader(`
+            const popup = doc.querySelector(".selection-popup").getBoundingClientRect();
+            const frame = reader._iframe.getBoundingClientRect();
+            const left = popup.left + frame.left;
+            const top = popup.top + frame.top;
+            const holes = win.document.querySelectorAll('.glo-marks mask rect[fill="black"]');
+            const covered = Array.from(holes).some(el => {
+              const [x, y, width, height] = ["x", "y", "width", "height"].map(name => Number(el.getAttribute(name)));
+              return x <= left && y <= top && x + width >= left + popup.width && y + height >= top + popup.height;
+            });
+            const input = doc.querySelector(".gl-sel-editor input");
+            const r = input.getBoundingClientRect();
+            if (!covered) throw new Error("重点线遮罩未覆盖批注弹窗");
+            if (!visibleLine(".glo-mark-line")) throw new Error("未显示重点线");
+            if (doc.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) !== input)
+              throw new Error("输入框被遮挡");
+            return [left, top, popup.width, popup.height].join(",");
+          `);
+            const stable = bounds && previous === bounds;
+            previous = bounds;
+            return stable;
+          },
+          {
+            label: "批注弹窗位置稳定、输入框可点击且重点线遮罩覆盖弹窗",
+            intervalMs: 50,
+            timeoutMs: 5000,
+          },
+        );
+      };
+      await waitForEditor();
       const tag = await checkEditor();
       if (tag !== "作者原文") throw new Error("点选标签建议未写入标签框：" + tag);
       const shot = readerShot("05a-annotate.png");
@@ -1102,7 +1136,7 @@ async function main() {
         return before;
       `);
       try {
-        await sleep(300);
+        await waitForEditor();
         await checkEditor();
         readerShot("05a-annotate-dark.png");
       } finally {

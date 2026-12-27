@@ -424,7 +424,7 @@ function setupOverlay() {
       box,
       focus: region.focus.map(() => box),
     }),
-    viewSignature: (_reader: unknown, popupSig: string) => "page" + popupSig,
+    viewSignature: () => "page",
   };
   const { reader, quote, hold } = fakePdfReader();
   const overlay = new OutlineOverlay(win, doc, root, view, {
@@ -467,10 +467,9 @@ test("划词弹窗展开和关闭时，重点句遮罩随弹窗范围同步", as
     };
     const doc = {
       querySelectorAll: (selector: string) =>
-        height && selector.split(/,\s*/).includes(".selection-popup") ? [popup] : [],
+        height && selector.split(/,\s*/).includes(".view-popup") ? [popup] : [],
     };
     overlay.updatePopups({ ...reader, _iframe: frame }, doc, "sidebar", []);
-    tick(100);
   };
   update(10);
   assert.equal(mask.children[0]?.getAttribute("fill"), "white");

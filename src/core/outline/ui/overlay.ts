@@ -30,6 +30,7 @@ interface MarksLayer {
   /** 节点 ID → 各锚点（按序）的定位状态。 */
   statuses: Map<string, string[]>;
   svg: SVGSVGElement;
+  holes: SVGElement;
   raf: number;
   sig: string;
 }
@@ -99,9 +100,7 @@ export class OutlineOverlay {
       if (readerDoc && frame && mode !== "none") {
         const R = frame.getBoundingClientRect();
         for (const p of Array.from(
-          readerDoc.querySelectorAll(
-            ".view-popup, .selection-popup, .dialog-popup-overlay, .appearance-popup",
-          ),
+          readerDoc.querySelectorAll(".view-popup, .dialog-popup-overlay, .appearance-popup"),
         )) {
           const r = p.getBoundingClientRect();
           if (r.width < 4 || r.height < 4) continue;
@@ -129,6 +128,7 @@ export class OutlineOverlay {
     this.popupSig = sig;
     this.holeSig = elSig;
     this.popupBoxes = boxes;
+    if (this.marks) this.fillHoles(this.marks.holes);
     for (const el of holeEls) cutHoles(el, el.hidden ? [] : boxes);
   }
 
@@ -170,7 +170,16 @@ export class OutlineOverlay {
     // 插入在 guideSvg 下方，确保新触发的跳转引导始终置顶。
     this.root.insertBefore(svg, this.guideSvg);
     const statuses = new Map<string, string[]>();
-    const marksLayer: MarksLayer = { key, summary, items: [], statuses, svg, raf: 0, sig: "" };
+    const marksLayer: MarksLayer = {
+      key,
+      summary,
+      items: [],
+      statuses,
+      svg,
+      holes,
+      raf: 0,
+      sig: "",
+    };
     this.marks = marksLayer;
 
     const frame = () => {
