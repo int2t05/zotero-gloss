@@ -1,0 +1,18 @@
+export function fixtures(): Promise<{
+  system: string;
+  tools: {
+    type: "function";
+    function: { name: string; description: string; parameters: { type: "object" } };
+  }[];
+  cases: {
+    id: string;
+    system: string;
+    user: string;
+    expected: string[];
+    forbidden?: string[];
+    image?: boolean;
+    json?: boolean;
+    allowTools?: boolean;
+    history?: unknown[];
+  }[];
+}>;

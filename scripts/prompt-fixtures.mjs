@@ -53,6 +53,7 @@ async function templates() {
                 : path.endsWith("memory.ts")
                   ? source + "\nexport {distillPrompt};"
                   : source.replace("const allowed = roots();", 'const allowed = ["/fixture"];');
+              if (contents === source) throw Error("未能替换本机目录探测，停止评测");
               return { contents, loader: "ts" };
             },
           );

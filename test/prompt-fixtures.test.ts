@@ -1,15 +1,12 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-const path = "../scripts/prompt-fixtures.mjs";
+import { fixtures } from "../scripts/prompt-fixtures.mjs";
 it("生产提示词夹具仅导出工具契约及可评分任务", async () => {
-  const { fixtures } = await import(path);
   const { tools, system, cases } = await fixtures();
-  assert.equal(new Set(tools.map((t: { function: { name: string } }) => t.function.name)).size, 22);
+  assert.equal(new Set(tools.map((t) => t.function.name)).size, 22);
   assert.match(system, /Zotero item_key: DEMO1234/);
   assert.equal(
-    tools
-      .find((t: { function: { name: string } }) => t.function.name === "read")
-      .function.description.includes("/fixture"),
+    tools.find((t) => t.function.name === "read")?.function.description.includes("/fixture"),
     true,
   );
   for (const t of tools) {
@@ -18,7 +15,7 @@ it("生产提示词夹具仅导出工具契约及可评分任务", async () => {
     assert.ok(!("execute" in t.function));
   }
   assert.deepEqual(
-    cases.map((c: { id: string }) => c.id),
+    cases.map((c) => c.id),
     [
       "translate",
       "explain",

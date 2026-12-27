@@ -54,11 +54,12 @@ function readRun(path) {
   });
 }
 
-function report(dir, base, id) {
+function report(dir, base, id, persist) {
   const select = (path) =>
     readRun(path).filter(({ task }) => !id || task.id === id || task.tool === id);
   const rows = select(dir);
   if (!rows.length) throw Error("未找到匹配任务");
+  persist?.(rows);
   const previous = base && select(base);
   if (
     previous &&
@@ -98,7 +99,6 @@ function report(dir, base, id) {
       );
   }
   console.log("总分", avg(rows), previous ? "BASE " + avg(previous) : "");
-  return rows;
 }
 
 // 绕过工具执行层，仅观察模型的第一次决策。请求内容只来自版本库内的合成样例。
@@ -199,8 +199,9 @@ async function run(filter) {
       if (["LIVE_AUTH", "LIVE_RATE_LIMIT"].includes(code)) break;
     }
   }
-  const rows = report(dir);
-  writeFileSync(join(dir, "scores.json"), save(rows), { mode: 0o600 });
+  report(dir, undefined, undefined, (rows) =>
+    writeFileSync(join(dir, "scores.json"), save(rows), { mode: 0o600 }),
+  );
 }
 try {
   const { values, positionals } = parseArgs({
