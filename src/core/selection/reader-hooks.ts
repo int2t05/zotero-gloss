@@ -1,3 +1,4 @@
+import { syncDockedToolbar } from "./docked-toolbar";
 import { errorMessage } from "../../shared/error-message";
 import { selectionToolbar, TOOLBAR_STYLE } from "../../shared/selection-toolbar";
 import { SIDEBAR_ICON_SVG } from "../platform/ui/icons";
@@ -159,6 +160,7 @@ function ensureSelectionPopupStyle(doc: Document): void {
 }
 
 export interface ReaderHookHost {
+  panel: { readonly isDockedOpen: boolean } | null;
   pluginID: string;
   runQuickAction(
     reader: ZoteroReader,
@@ -413,6 +415,7 @@ export function registerReaderHooks(host: ReaderHookHost): void {
   Zotero.Reader.registerEventListener(
     "renderToolbar",
     (event: ZoteroReaderEventParams) => {
+      if (event.reader.tabID) syncDockedToolbar(event.doc, !!host.panel?.isDockedOpen);
       event.append?.(buildToolbarButtons(event.doc, host, event.reader));
     },
     host.pluginID,
@@ -497,9 +500,16 @@ export function injectToolbarIntoOpenReaders(host: ReaderHookHost): void {
   }
 }
 
+export function syncReaderToolbars(docked: boolean): void {
+  for (const { reader, doc } of readerDocs()) {
+    if (reader.tabID) syncDockedToolbar(doc, docked);
+  }
+}
+
 /** Remove our buttons from open readers (on shutdown, so no dead buttons remain). */
 export function removeToolbarFromReaders(): void {
   for (const { doc } of readerDocs()) {
+    syncDockedToolbar(doc, false);
     doc.getElementById(SEL_POPUP_STYLE_ID)?.remove();
     for (const popup of doc.querySelectorAll(".gl-sel-wrap")) popup.remove();
     for (const el of Array.from(doc.querySelectorAll(`.${TOOLBAR_CLASS}`))) {
