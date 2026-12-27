@@ -2031,12 +2031,12 @@ async function main() {
           `
         if(rt.snapshot().messages.length || Object.hasOwn(nav,"clipboard")) throw new Error("样例环境未清空");
         Object.defineProperty(nav,"clipboard",{configurable:true,value:{async writeText(text){this.copied=text;}}});
-        rt.agent.state.messages=[{role:"assistant",timestamp:1,content:[
+        const messages=[{role:"assistant",timestamp:1,content:[
           {type:"text",text:"**检索**"},
           {type:"toolCall",id:"search",name:"search",arguments:{}},
           {type:"text",text:"完成"}
         ]}];
-        rt.changes.emit(rt.snapshot());
+        rt.changes.emit({...rt.snapshot(),messages,version:-2});
         return true;
       `,
       );
@@ -2072,7 +2072,6 @@ async function main() {
           setup +
             `
           delete nav.clipboard;
-          rt.agent.state.messages=[];
           rt.changes.emit(rt.snapshot());
           return true;
         `,
