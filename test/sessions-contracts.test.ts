@@ -317,6 +317,42 @@ describe("SessionManager / SessionRuntime 外部契约", () => {
     }
   });
 
+  it("立即发送优先于被中断后恢复的未接收消息", async () => {
+    const h = createSessionHarness();
+    try {
+      const { SessionManager } = await bundleAndImport("src/core/sessions/sessions.ts", h.stubs);
+      const mgr = new SessionManager(() => null);
+      const rt = await mgr.open((await mgr.create({ libraryID: 1, itemKey: "PAPER1" })).id);
+      const attempts: string[] = [];
+      rt.agent.prompt = async (text: string) => {
+        attempts.push(text);
+        if (text === "甲") {
+          rt.agent.state.isStreaming = true;
+          return new Promise<void>((_, reject) => {
+            rt.agent.abort = () => {
+              rt.agent.state.isStreaming = false;
+              reject(new Error("已中断"));
+            };
+          });
+        }
+      };
+      await Promise.all(["当前", "甲", "乙", "丙"].map((text) => rt.send(text)));
+      assert.deepEqual(attempts, ["当前", "甲"]);
+      rt.sendNow(rt.snapshot().queued[1].id);
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      assert.deepEqual(attempts, ["当前", "甲", "丙"]);
+      const remaining = rt.snapshot().queued;
+      assert.deepEqual(
+        remaining.map((m: { text: string }) => m.text),
+        ["甲", "乙"],
+      );
+      assert.match(remaining[0].error, /已中断/);
+      await mgr.dispose();
+    } finally {
+      h.cleanup();
+    }
+  });
+
   it("撤销指定用户消息后重载仅保留此前轮次，拒绝非用户和旧快照", async () => {
     const h = createSessionHarness();
     try {
