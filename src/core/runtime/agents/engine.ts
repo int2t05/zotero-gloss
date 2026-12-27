@@ -1,7 +1,7 @@
 /**
  * CliAgentEngine: drives a chat session with a CLI agent (Claude Code, Codex,
  * Antigravity) behind the same surface SessionRuntime uses on pi's Agent —
- * `state`, `subscribe()` with pi-style events, `prompt()`, `followUp()`,
+ * `state`, `subscribe()` with pi-style events, `prompt()`,
  * `continue()`, `abort()` — and produces pi-format messages, so the chat UI,
  * persistence and session titling work unchanged.
  *
@@ -72,7 +72,6 @@ function transcriptForContext(messages: AgentMessage[], maxChars = 16000): strin
 export class CliAgentEngine implements AgentEngine {
   readonly state: AgentEngineState & { pendingToolCalls: Set<string> };
   private listeners = new Set<Listener>();
-  private queue: AgentMessage[] = [];
   private ctrl: AbortController | null = null;
   private running: Promise<void> | null = null;
 
@@ -116,16 +115,8 @@ export class CliAgentEngine implements AgentEngine {
       content: images.length ? [{ type: "text", text }, ...images] : text,
       timestamp: Date.now(),
     };
-    if (this.state.isStreaming) {
-      this.queue.push(msg);
-      return;
-    }
+    if (this.state.isStreaming) throw new Error("当前回答尚未结束");
     await this.start(msg, true);
-  }
-
-  followUp(msg: AgentMessage): void {
-    if (this.state.isStreaming) this.queue.push(msg);
-    else void this.start(msg, true);
   }
 
   /** Re-run the last user message (after a failed / aborted reply was dropped). */
@@ -137,16 +128,16 @@ export class CliAgentEngine implements AgentEngine {
   }
 
   abort(): void {
-    this.queue = [];
     this.ctrl?.abort();
   }
 
   private async start(userMsg: AgentMessage, append: boolean): Promise<void> {
     this.running = this.turn(userMsg, append);
-    await this.running;
-    this.running = null;
-    const next = this.queue.shift();
-    if (next) await this.start(next, true);
+    try {
+      await this.running;
+    } finally {
+      this.running = null;
+    }
   }
 
   private async turn(userMsg: AgentMessage, append: boolean): Promise<void> {

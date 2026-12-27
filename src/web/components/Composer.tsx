@@ -123,7 +123,7 @@ export function Composer({
         />
         {busy && onStop ? (
           <>
-            {text.trim() && (
+            {(text.trim() || quote || hasAttach) && (
               <IconButton
                 size="lg"
                 variant="primary"

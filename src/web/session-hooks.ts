@@ -13,6 +13,7 @@ const api = getApi();
 // ---------------------------------------------------------------- hooks
 
 export interface Snap {
+  queued: SessionSnapshot["queued"];
   meta: SessionMeta;
   messages: TranscriptMessage[];
   streaming: TranscriptMessage | null;
@@ -50,6 +51,7 @@ export function useSession(sessionId: string | null): {
         lastMessages = clone(s.messages);
       }
       setSnap({
+        queued: clone(s.queued),
         meta: clone(s.meta),
         messages: lastMessages,
         streaming: clone(s.streaming),

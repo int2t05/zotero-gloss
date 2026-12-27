@@ -1920,6 +1920,115 @@ async function main() {
       };
     });
 
+    await runScenario("08-queue", "流式期间排队与删除消息", async () => {
+      if (!createdItem) throw new Error("前置样例 PDF 未创建");
+      const setup = `
+        const ref={libraryID:${JSON.stringify(createdItem.libraryID)},itemKey:${JSON.stringify(createdItem.itemKey)}};
+        const rt=await addon.sessions.open(await addon.sessions.activeSessionId(ref,false));
+        const doc=Zotero.getMainWindow().document.querySelector("#gloss-root iframe.gl-frame").contentDocument;
+      `;
+      await zoteroEval(
+        port,
+        setup +
+          `
+        if(rt.isStreaming || rt.snapshot().queued.length)throw new Error("样例会话未空闲");
+        rt.agent.state.isStreaming=true;
+        rt.changes.emit(rt.snapshot());
+      `,
+      );
+      try {
+        const input =
+          setup +
+          `
+          const field=doc.querySelector(".composer textarea");
+          const w=doc.defaultView;
+        `;
+        for (const [index, text] of ["请比较两组实验的结果", "补充说明样本量"].entries()) {
+          await zoteroEval(
+            port,
+            input +
+              `
+            field.value=${JSON.stringify(text)};
+            field.dispatchEvent(new w.Event("input",{bubbles:true}));
+          `,
+          );
+          await waitFor(
+            () =>
+              zoteroEval(
+                port,
+                input +
+                  `
+            return !!doc.querySelector('[aria-label="排队发送"]');
+          `,
+              ),
+            { timeoutMs: 5000, intervalMs: 150, label: "排队按钮" },
+          );
+          await zoteroEval(
+            port,
+            input +
+              (index === 0
+                ? `field.dispatchEvent(new w.KeyboardEvent("keydown",{key:"Enter",bubbles:true,cancelable:true}));`
+                : `doc.querySelector('[aria-label="排队发送"]').click();`),
+          );
+          await waitFor(
+            () =>
+              zoteroEval(
+                port,
+                input +
+                  `
+            return !field.value && rt.snapshot().queued[${index}]?.text===${JSON.stringify(text)};
+          `,
+              ),
+            { timeoutMs: 5000, intervalMs: 150, label: "输入入队" },
+          );
+        }
+        await waitFor(
+          () =>
+            zoteroEval(
+              port,
+              setup +
+                `
+          // DOM 已更新时窗口可能仍显示上一帧，等两行完成布局并跨过绘制帧。
+          const visible = () => {
+            const rows = [...doc.querySelectorAll(".queued-message")];
+            return rows.length === 2 && rows.every(row => {
+              const box = row.getBoundingClientRect();
+              return box.width > 0 && box.height > 0 && box.top >= 0 && box.bottom <= doc.defaultView.innerHeight;
+            }) && !!doc.querySelector('[aria-label="停止"]');
+          };
+          if (!visible()) return false;
+          const frame = () => new Promise(resolve => doc.defaultView.requestAnimationFrame(resolve));
+          await frame();
+          await frame();
+          return visible();
+        `,
+            ),
+          { timeoutMs: 5000, intervalMs: 150, label: "待发消息" },
+        );
+        const shot = readerShot("08-queue.png");
+        await zoteroEval(
+          port,
+          setup +
+            `
+          doc.querySelector('[aria-label="删除待发消息"]').click();
+          const pending=rt.snapshot().queued;
+          if(pending.length!==1 || pending[0].text!=="补充说明样本量")throw new Error("删除待发消息失败");
+        `,
+        );
+        return { detail: "两条待发消息与停止按钮可见，删除首条后保留第二条", ...shot };
+      } finally {
+        await zoteroEval(
+          port,
+          setup +
+            `
+          for(const item of rt.snapshot().queued)rt.removeQueued(item.id);
+          rt.agent.state.isStreaming=false;
+          rt.changes.emit(rt.snapshot());
+        `,
+        );
+      }
+    });
+
     await runScenario("08-api-model", "聊天菜单同步自定义网关模型和思考强度", async () => {
       const before = await zoteroEval(
         port,
@@ -1970,6 +2079,69 @@ async function main() {
             `
           if(effort?.getAttribute("aria-expanded")==="true")effort.click();
           addon.saveSettings(${JSON.stringify(before)});
+        `,
+        );
+      }
+    });
+
+    await runScenario("08-message-copy", "复制工具调用过程中的 Markdown 原文", async () => {
+      if (!createdItem) throw new Error("前置样例 PDF 未创建");
+      const setup = `
+        const ref={libraryID:${JSON.stringify(createdItem.libraryID)},itemKey:${JSON.stringify(createdItem.itemKey)}};
+        const rt=await addon.sessions.open(await addon.sessions.activeSessionId(ref,false));
+        const doc=Zotero.getMainWindow().document.querySelector("#gloss-root iframe.gl-frame").contentDocument;
+        const nav=doc.defaultView.navigator;
+        const button=doc.querySelector(".proc-text .message-actions button");
+      `;
+      await zoteroEval(
+        port,
+        setup +
+          `
+        if(rt.snapshot().messages.length || Object.hasOwn(nav,"clipboard")) throw new Error("样例环境未清空");
+        Object.defineProperty(nav,"clipboard",{configurable:true,value:{async writeText(text){this.copied=text;}}});
+        const messages=[{role:"assistant",timestamp:1,content:[
+          {type:"text",text:"**检索**"},
+          {type:"toolCall",id:"search",name:"search",arguments:{}},
+          {type:"text",text:"完成"}
+        ]}];
+        rt.changes.emit({...rt.snapshot(),messages,version:-2});
+        return true;
+      `,
+      );
+      try {
+        await waitFor(
+          () =>
+            zoteroEval(
+              port,
+              setup +
+                `
+          if(!button)return false;
+          button.click();
+          return true;
+        `,
+            ),
+          { timeoutMs: 10000, intervalMs: 200, label: "过程复制按钮" },
+        );
+        await waitFor(
+          () =>
+            zoteroEval(
+              port,
+              setup +
+                `
+          return button?.textContent==="已复制" && nav.clipboard.copied==="**检索**完成";
+        `,
+            ),
+          { timeoutMs: 3000, intervalMs: 100, label: "复制完整 Markdown" },
+        );
+        return readerShot("08-message-copy.png");
+      } finally {
+        await zoteroEval(
+          port,
+          setup +
+            `
+          delete nav.clipboard;
+          rt.changes.emit(rt.snapshot());
+          return true;
         `,
         );
       }

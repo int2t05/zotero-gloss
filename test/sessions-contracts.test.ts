@@ -96,14 +96,13 @@ function createSessionHarness() {
         subscribe(fn) { return globalThis.__glossSessionHarness.registerAgentListener(fn); }
         abort() { this.state.isStreaming = false; }
         async prompt() {}
-        followUp() {}
         async continue() {}
       }
       `,
     ],
     [
       "./engine",
-      `export class CliAgentEngine { constructor() { this.state = { model: { id: "m" }, thinkingLevel: "low", messages: [], isStreaming: false }; } subscribe() { return () => {}; } abort() {} async prompt() {} followUp() {} async continue() {} }`,
+      `export class CliAgentEngine { constructor() { this.state = { model: { id: "m" }, thinkingLevel: "low", messages: [], isStreaming: false }; } subscribe() { return () => {}; } abort() {} async prompt() {} async continue() {} }`,
     ],
     [
       "../runtime/agents/engine-types",
@@ -233,6 +232,126 @@ function makeTranscript(): FakeMessage[] {
 }
 
 describe("SessionManager / SessionRuntime 外部契约", () => {
+  it("排队按会话隔离，删除和立即发送保留其余消息顺序", async () => {
+    const h = createSessionHarness();
+    try {
+      const { SessionManager } = await bundleAndImport("src/core/sessions/sessions.ts", h.stubs);
+      const mgr = new SessionManager(() => null);
+      const ref = { libraryID: 1, itemKey: "PAPER1" };
+      const rt = await mgr.open((await mgr.create(ref)).id);
+      const sent: string[] = [];
+      let finish = () => {};
+      rt.agent.prompt = (text: string) =>
+        new Promise<void>((resolve) => {
+          sent.push(text);
+          rt.agent.state.isStreaming = true;
+          finish = () => {
+            rt.agent.state.isStreaming = false;
+            resolve();
+          };
+        });
+      await rt.send("当前");
+      for (const text of ["甲", "乙", "丙", "丁"]) await rt.send(text);
+      const other = await mgr.open((await mgr.create(ref)).id);
+      assert.deepEqual(other.snapshot().queued, []);
+      const queued = rt.snapshot().queued;
+      assert.deepEqual(
+        queued.map((m: { text: string }) => m.text),
+        ["甲", "乙", "丙", "丁"],
+      );
+      rt.removeQueued(queued[1].id);
+      rt.sendNow(queued[3].id);
+      assert.equal(rt.agent.state.isStreaming, false);
+      assert.deepEqual(sent, ["当前"]);
+      for (const next of ["丁", "甲", "丙"]) {
+        finish();
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        assert.equal(sent.at(-1), next);
+      }
+      assert.deepEqual(sent, ["当前", "丁", "甲", "丙"]);
+      assert.deepEqual(rt.snapshot().queued, []);
+      await rt.send("关闭后不再发送");
+      await mgr.dispose();
+      finish();
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      assert.equal(sent.length, 4);
+    } finally {
+      h.cleanup();
+    }
+  });
+
+  it("引擎异步拒绝时仅恢复未接收的待发消息", async () => {
+    const h = createSessionHarness();
+    try {
+      const { SessionManager } = await bundleAndImport("src/core/sessions/sessions.ts", h.stubs);
+      const mgr = new SessionManager(() => null);
+      const rt = await mgr.open((await mgr.create({ libraryID: 1, itemKey: "PAPER1" })).id);
+      let finish = () => {};
+      const attempts: string[] = [];
+      rt.agent.prompt = async (text: string) => {
+        attempts.push(text);
+        if (text === "当前")
+          return new Promise<void>((resolve) => {
+            finish = resolve;
+          });
+        if (attempts.length === 2) throw new Error("接收失败");
+        rt.agent.state.messages.push({ role: "user", content: text });
+        throw new Error("生成失败");
+      };
+      await rt.send("当前");
+      await rt.send("甲");
+      await rt.send("乙");
+      finish();
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      assert.deepEqual(attempts, ["当前", "甲"]);
+      const first = rt.snapshot().queued[0];
+      assert.match(first.error, /接收失败/);
+      rt.sendNow(first.id);
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      assert.deepEqual(attempts, ["当前", "甲", "甲", "乙"]);
+      assert.deepEqual(rt.snapshot().queued, []);
+      await mgr.dispose();
+    } finally {
+      h.cleanup();
+    }
+  });
+
+  it("立即发送优先于被中断后恢复的未接收消息", async () => {
+    const h = createSessionHarness();
+    try {
+      const { SessionManager } = await bundleAndImport("src/core/sessions/sessions.ts", h.stubs);
+      const mgr = new SessionManager(() => null);
+      const rt = await mgr.open((await mgr.create({ libraryID: 1, itemKey: "PAPER1" })).id);
+      const attempts: string[] = [];
+      rt.agent.prompt = async (text: string) => {
+        attempts.push(text);
+        if (text === "甲") {
+          rt.agent.state.isStreaming = true;
+          return new Promise<void>((_, reject) => {
+            rt.agent.abort = () => {
+              rt.agent.state.isStreaming = false;
+              reject(new Error("已中断"));
+            };
+          });
+        }
+      };
+      await Promise.all(["当前", "甲", "乙", "丙"].map((text) => rt.send(text)));
+      assert.deepEqual(attempts, ["当前", "甲"]);
+      rt.sendNow(rt.snapshot().queued[1].id);
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      assert.deepEqual(attempts, ["当前", "甲", "丙"]);
+      const remaining = rt.snapshot().queued;
+      assert.deepEqual(
+        remaining.map((m: { text: string }) => m.text),
+        ["甲", "乙"],
+      );
+      assert.match(remaining[0].error, /已中断/);
+      await mgr.dispose();
+    } finally {
+      h.cleanup();
+    }
+  });
+
   it("多会话切换保持活跃指针、列表与跨论文隔离一致", async () => {
     const h = createSessionHarness();
     try {

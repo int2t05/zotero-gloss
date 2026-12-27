@@ -22,7 +22,6 @@ export interface AgentEngine {
   readonly state: AgentEngineState;
   subscribe(fn: (e: AgentEvent) => void): () => void;
   prompt(text: string, images?: ImageContent[]): Promise<void>;
-  followUp(msg: AgentMessage): void;
   continue(): Promise<void>;
   abort(): void;
 }
