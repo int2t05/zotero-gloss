@@ -378,7 +378,7 @@ export class SessionRuntime {
     const item = this.queue[0];
     if (this.disposed || this.running || this.isStreaming || !item || item.error) return;
     try {
-      this.start(item.text, item.images, item.target);
+      this.start(item.text, item.images, item.target, item);
       this.queue.shift();
     } catch (err) {
       item.error = String(err);
@@ -386,11 +386,25 @@ export class SessionRuntime {
   }
 
   // agent_end 可能早于引擎清理完成，等本轮 Promise 结束再启动下一轮。
-  private async track(run: Promise<void>): Promise<void> {
+  private async track(
+    run: Promise<void>,
+    pending?: { item: QueuedMessage; index: number },
+  ): Promise<void> {
     this.running = true;
     try {
       await run;
     } catch (err) {
+      // 已写入用户消息时由对话的重试入口处理，避免重复提交。
+      if (
+        !this.disposed &&
+        pending &&
+        !this.visibleMessages()
+          .slice(pending.index)
+          .some((m) => m.role === "user")
+      ) {
+        pending.item.error = String(err);
+        this.queue.unshift(pending.item);
+      }
       Zotero.logError(err);
     } finally {
       this.running = false;
@@ -399,7 +413,12 @@ export class SessionRuntime {
     }
   }
 
-  private start(content: string, images: ImageContent[], target: number | null): number {
+  private start(
+    content: string,
+    images: ImageContent[],
+    target: number | null,
+    item?: QueuedMessage,
+  ): number {
     this.attachment(target);
     this.attachmentID = target;
     if (this.promptChanged && !this.isStreaming) {
@@ -446,7 +465,7 @@ export class SessionRuntime {
       ? this.agent.prompt(content || "请看这张图。", images)
       : this.agent.prompt(content);
     this.scheduleEmit();
-    void this.track(run);
+    void this.track(run, item ? { item, index } : undefined);
     return index;
   }
 

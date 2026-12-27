@@ -1881,14 +1881,51 @@ async function main() {
       `,
       );
       try {
-        await zoteroEval(
-          port,
+        const input =
           setup +
-            `
-          await rt.send("请比较两组实验的结果");
-          await rt.send("补充说明样本量");
-        `,
-        );
+          `
+          const field=doc.querySelector(".composer textarea");
+          const w=doc.defaultView;
+        `;
+        for (const [index, text] of ["请比较两组实验的结果", "补充说明样本量"].entries()) {
+          await zoteroEval(
+            port,
+            input +
+              `
+            field.value=${JSON.stringify(text)};
+            field.dispatchEvent(new w.Event("input",{bubbles:true}));
+          `,
+          );
+          await waitFor(
+            () =>
+              zoteroEval(
+                port,
+                input +
+                  `
+            return !!doc.querySelector('[aria-label="排队发送"]');
+          `,
+              ),
+            { timeoutMs: 5000, intervalMs: 150, label: "排队按钮" },
+          );
+          await zoteroEval(
+            port,
+            input +
+              (index === 0
+                ? `field.dispatchEvent(new w.KeyboardEvent("keydown",{key:"Enter",bubbles:true,cancelable:true}));`
+                : `doc.querySelector('[aria-label="排队发送"]').click();`),
+          );
+          await waitFor(
+            () =>
+              zoteroEval(
+                port,
+                input +
+                  `
+            return !field.value && rt.snapshot().queued[${index}]?.text===${JSON.stringify(text)};
+          `,
+              ),
+            { timeoutMs: 5000, intervalMs: 150, label: "输入入队" },
+          );
+        }
         await waitFor(
           () =>
             zoteroEval(

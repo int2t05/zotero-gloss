@@ -96,14 +96,13 @@ function createSessionHarness() {
         subscribe(fn) { return globalThis.__glossSessionHarness.registerAgentListener(fn); }
         abort() { this.state.isStreaming = false; }
         async prompt() {}
-        followUp() {}
         async continue() {}
       }
       `,
     ],
     [
       "./engine",
-      `export class CliAgentEngine { constructor() { this.state = { model: { id: "m" }, thinkingLevel: "low", messages: [], isStreaming: false }; } subscribe() { return () => {}; } abort() {} async prompt() {} followUp() {} async continue() {} }`,
+      `export class CliAgentEngine { constructor() { this.state = { model: { id: "m" }, thinkingLevel: "low", messages: [], isStreaming: false }; } subscribe() { return () => {}; } abort() {} async prompt() {} async continue() {} }`,
     ],
     [
       "../runtime/agents/engine-types",
@@ -276,6 +275,42 @@ describe("SessionManager / SessionRuntime 外部契约", () => {
       finish();
       await new Promise<void>((resolve) => setImmediate(resolve));
       assert.equal(sent.length, 4);
+    } finally {
+      h.cleanup();
+    }
+  });
+
+  it("引擎异步拒绝时仅恢复未接收的待发消息", async () => {
+    const h = createSessionHarness();
+    try {
+      const { SessionManager } = await bundleAndImport("src/core/sessions/sessions.ts", h.stubs);
+      const mgr = new SessionManager(() => null);
+      const rt = await mgr.open((await mgr.create({ libraryID: 1, itemKey: "PAPER1" })).id);
+      let finish = () => {};
+      const attempts: string[] = [];
+      rt.agent.prompt = async (text: string) => {
+        attempts.push(text);
+        if (text === "当前")
+          return new Promise<void>((resolve) => {
+            finish = resolve;
+          });
+        if (attempts.length === 2) throw new Error("接收失败");
+        rt.agent.state.messages.push({ role: "user", content: text });
+        throw new Error("生成失败");
+      };
+      await rt.send("当前");
+      await rt.send("甲");
+      await rt.send("乙");
+      finish();
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      assert.deepEqual(attempts, ["当前", "甲"]);
+      const first = rt.snapshot().queued[0];
+      assert.match(first.error, /接收失败/);
+      rt.sendNow(first.id);
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      assert.deepEqual(attempts, ["当前", "甲", "甲", "乙"]);
+      assert.deepEqual(rt.snapshot().queued, []);
+      await mgr.dispose();
     } finally {
       h.cleanup();
     }
