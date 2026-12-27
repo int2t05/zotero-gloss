@@ -110,6 +110,13 @@ export function imagesOf(m: MessageContentLike | null | undefined): ImagePart[] 
     : [];
 }
 
+export async function copyMessage(
+  message: MessageContentLike,
+  clipboard: Pick<Clipboard, "writeText"> = navigator.clipboard,
+): Promise<void> {
+  await clipboard.writeText(textOf(message));
+}
+
 export function textOf(m: MessageContentLike | null | undefined): string {
   if (!m) return "";
   if (typeof m.content === "string") return m.content;

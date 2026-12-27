@@ -5,6 +5,7 @@ import {
   TOOL_LABELS,
   TOOL_ICONS,
   argSummary,
+  copyMessage,
   imagesOf,
   textOf,
   fmtSecs,
@@ -170,6 +171,31 @@ function Thinking({ text, live }: { text: string; live: boolean }) {
   );
 }
 
+function MessageActions({ message }: { message: TranscriptMessage }) {
+  const [status, setStatus] = useState("复制");
+  const timer = useRef<ReturnType<typeof setTimeout>>();
+  useEffect(() => () => clearTimeout(timer.current), []);
+  async function copy() {
+    try {
+      await copyMessage(message);
+      setStatus("已复制");
+    } catch {
+      setStatus("复制失败，请手动复制");
+    }
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setStatus("复制"), 2000);
+  }
+  return (
+    <div class="message-actions">
+      {textOf(message) && (
+        <Button variant="ghost" size="sm" onClick={copy}>
+          <span aria-live="polite">{status}</span>
+        </Button>
+      )}
+    </div>
+  );
+}
+
 export function UserMessage({ message }: { message: TranscriptMessage }) {
   return (
     <div class="msg user">
@@ -182,6 +208,7 @@ export function UserMessage({ message }: { message: TranscriptMessage }) {
           </div>
         )}
         <Markdown text={textOf(message)} />
+        <MessageActions message={message} />
       </div>
     </div>
   );
@@ -239,6 +266,7 @@ export function AssistantMessage({
           <span class="spinner" /> 正在思考…
         </div>
       )}
+      {hasText && <MessageActions message={message} />}
       <ErrorBox message={message} onRetry={onRetry} />
     </div>
   );
