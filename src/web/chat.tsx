@@ -463,6 +463,30 @@ function PanelAppInner() {
       </AutoScroll>
       <Toast notice={toast.notice} onClose={toast.clear} />
       <ActivityBar snap={snap} />
+      {!!snap?.queued.length && (
+        <div class="message-queue">
+          待发 {snap.queued.length} · 切换会话或关闭面板后继续发送
+          {snap.queued.map((item) => (
+            <div class="queued-message" key={item.id}>
+              <span>
+                {item.text}
+                {item.imageCount > 0 && `（含 ${item.imageCount} 张图片）`}
+                {item.error && <strong>{item.error}</strong>}
+              </span>
+              <Button variant="ghost" size="sm" onClick={() => runtime?.sendNow(item.id)}>
+                立即发送
+              </Button>
+              <IconButton
+                title="删除待发消息"
+                aria-label="删除待发消息"
+                onClick={() => runtime?.removeQueued(item.id)}
+              >
+                <Icon name="x" size={12} />
+              </IconButton>
+            </div>
+          ))}
+        </div>
+      )}
       <Composer
         restoreRef={restoreRef}
         key={[ctx.ref.libraryID, ctx.ref.itemKey, ctx.attachmentID].join("/")}
