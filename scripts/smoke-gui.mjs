@@ -538,6 +538,7 @@ async function main() {
         `
         const parent = new Zotero.Item("journalArticle");
         parent.setField("title", "Gloss Smoke Test Paper");
+        parent.setField("abstractNote", "This survey compares scheduling algorithms.");
         const parentID = await parent.saveTx();
         const att = await Zotero.Attachments.importFromFile({
           file: ${JSON.stringify(samplePdfPath)},
@@ -609,6 +610,11 @@ async function main() {
             if (!panel || panel.hidden || !frame) return null;
             const app = frame.contentDocument?.getElementById("app");
             if (!app || app.children.length === 0) return null;
+            const chips = [...app.querySelectorAll(".suggestions .gl-chip")];
+            if (chips.length !== 3 || chips[0].textContent.trim() !== "梳理流派") return null;
+            const boxes = chips.map(chip => chip.getBoundingClientRect());
+            if (boxes.some((box, i) => !box.width || box.left < 0 || box.right > frame.clientWidth ||
+              boxes.slice(i + 1).some(other => box.right > other.left && box.bottom > other.top))) return null;
             return { children: app.children.length, mode: panel.getAttribute("data-mode") };
           `,
           ),
