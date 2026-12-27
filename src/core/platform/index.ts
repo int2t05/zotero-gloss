@@ -196,7 +196,7 @@ class GlossAddon implements GlossApi {
     if (this.win) this.onMainWindowUnload(this.win);
     this.win = win;
     installPolyfills(win); // fills anything still missing if no other source window existed
-    this.panel = new ChatPanel(win, syncReaderToolbars);
+    this.panel = new ChatPanel(win, (docked) => syncReaderToolbars(win.document, docked));
     this.panel.setTitle(this.context.get()?.title || BRAND);
     this.card = new QuickCard(
       win,
