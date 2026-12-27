@@ -1864,6 +1864,66 @@ async function main() {
       };
     });
 
+    await runScenario("08-queue", "流式期间排队与删除消息", async () => {
+      if (!createdItem) throw new Error("前置样例 PDF 未创建");
+      const setup = `
+        const ref={libraryID:${JSON.stringify(createdItem.libraryID)},itemKey:${JSON.stringify(createdItem.itemKey)}};
+        const rt=await addon.sessions.open(await addon.sessions.activeSessionId(ref,false));
+        const doc=Zotero.getMainWindow().document.querySelector("#gloss-root iframe.gl-frame").contentDocument;
+      `;
+      await zoteroEval(
+        port,
+        setup +
+          `
+        if(rt.isStreaming || rt.snapshot().queued.length)throw new Error("样例会话未空闲");
+        rt.agent.state.isStreaming=true;
+        rt.changes.emit(rt.snapshot());
+      `,
+      );
+      try {
+        await zoteroEval(
+          port,
+          setup +
+            `
+          await rt.send("请比较两组实验的结果");
+          await rt.send("补充说明样本量");
+        `,
+        );
+        await waitFor(
+          () =>
+            zoteroEval(
+              port,
+              setup +
+                `
+          return doc.querySelectorAll(".queued-message").length===2 && !!doc.querySelector('[aria-label="停止"]');
+        `,
+            ),
+          { timeoutMs: 5000, intervalMs: 150, label: "待发消息" },
+        );
+        const shot = readerShot("08-queue.png");
+        await zoteroEval(
+          port,
+          setup +
+            `
+          doc.querySelector('[aria-label="删除待发消息"]').click();
+          const pending=rt.snapshot().queued;
+          if(pending.length!==1 || pending[0].text!=="补充说明样本量")throw new Error("删除待发消息失败");
+        `,
+        );
+        return { detail: "两条待发消息与停止按钮可见，删除首条后保留第二条", ...shot };
+      } finally {
+        await zoteroEval(
+          port,
+          setup +
+            `
+          for(const item of rt.snapshot().queued)rt.removeQueued(item.id);
+          rt.agent.state.isStreaming=false;
+          rt.changes.emit(rt.snapshot());
+        `,
+        );
+      }
+    });
+
     await runScenario("08-api-model", "聊天菜单同步自定义网关模型和思考强度", async () => {
       const before = await zoteroEval(
         port,

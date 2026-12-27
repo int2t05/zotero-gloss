@@ -233,6 +233,54 @@ function makeTranscript(): FakeMessage[] {
 }
 
 describe("SessionManager / SessionRuntime 外部契约", () => {
+  it("排队按会话隔离，删除和立即发送保留其余消息顺序", async () => {
+    const h = createSessionHarness();
+    try {
+      const { SessionManager } = await bundleAndImport("src/core/sessions/sessions.ts", h.stubs);
+      const mgr = new SessionManager(() => null);
+      const ref = { libraryID: 1, itemKey: "PAPER1" };
+      const rt = await mgr.open((await mgr.create(ref)).id);
+      const sent: string[] = [];
+      let finish = () => {};
+      rt.agent.prompt = (text: string) =>
+        new Promise<void>((resolve) => {
+          sent.push(text);
+          rt.agent.state.isStreaming = true;
+          finish = () => {
+            rt.agent.state.isStreaming = false;
+            resolve();
+          };
+        });
+      await rt.send("当前");
+      for (const text of ["甲", "乙", "丙", "丁"]) await rt.send(text);
+      const other = await mgr.open((await mgr.create(ref)).id);
+      assert.deepEqual(other.snapshot().queued, []);
+      const queued = rt.snapshot().queued;
+      assert.deepEqual(
+        queued.map((m: { text: string }) => m.text),
+        ["甲", "乙", "丙", "丁"],
+      );
+      rt.removeQueued(queued[1].id);
+      rt.sendNow(queued[3].id);
+      assert.equal(rt.agent.state.isStreaming, false);
+      assert.deepEqual(sent, ["当前"]);
+      for (const next of ["丁", "甲", "丙"]) {
+        finish();
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        assert.equal(sent.at(-1), next);
+      }
+      assert.deepEqual(sent, ["当前", "丁", "甲", "丙"]);
+      assert.deepEqual(rt.snapshot().queued, []);
+      await rt.send("关闭后不再发送");
+      await mgr.dispose();
+      finish();
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      assert.equal(sent.length, 4);
+    } finally {
+      h.cleanup();
+    }
+  });
+
   it("多会话切换保持活跃指针、列表与跨论文隔离一致", async () => {
     const h = createSessionHarness();
     try {

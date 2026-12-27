@@ -504,3 +504,18 @@ button { font: inherit; color: inherit; }
   font-size: 12px;
   color: var(--muted);
 }
+
+.message-queue {
+  flex: none;
+  max-height: 22vh;
+  overflow: auto;
+  margin: 0 10px;
+  padding: 6px 8px;
+  background: var(--bg2);
+  color: var(--muted);
+  font-size: 12px;
+  border-radius: var(--gl-r-sm);
+}
+.queued-message { display: flex; align-items: center; gap: 4px; color: var(--fg); }
+.queued-message > span { flex: 1; white-space: pre-wrap; overflow-wrap: anywhere; }
+.queued-message strong { display: block; color: var(--error); }
