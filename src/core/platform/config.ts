@@ -21,6 +21,7 @@ export interface Settings {
   quickModel: string;
   extraModels: string;
   targetLanguage: string;
+  inputPrediction: boolean;
   replyLanguage: string;
   customSystemPrompt: string;
   maxReadChars: number;
@@ -80,6 +81,7 @@ const DEFAULTS: Omit<Settings, "quickActions"> = {
   quickModel: "deepseek-flash",
   extraModels: "",
   targetLanguage: "简体中文",
+  inputPrediction: true,
   replyLanguage: "简体中文",
   customSystemPrompt: "",
   maxReadChars: 8000,

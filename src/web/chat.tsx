@@ -310,6 +310,14 @@ function PanelAppInner() {
     }
   };
 
+  const modelId = snap?.modelId ?? settings.model;
+  const predict = useCallback(
+    (prefix: string) => {
+      if (!ctx) return null;
+      return api.sessions.predict(ctx.ref, activeId, modelId, prefix);
+    },
+    [ctx, activeId, modelId, settings, snap?.version],
+  );
   if (!ctx) {
     return (
       <div class="app">
@@ -463,6 +471,11 @@ function PanelAppInner() {
       <ActivityBar snap={snap} />
       <Composer
         key={[ctx.ref.libraryID, ctx.ref.itemKey, ctx.attachmentID].join("/")}
+        predict={
+          !loading && settings.inputPrediction && (!activeId || snap?.meta.id === activeId)
+            ? predict
+            : undefined
+        }
         busy={!!snap?.isStreaming}
         onSend={send}
         onStop={() => runtime?.abort()}

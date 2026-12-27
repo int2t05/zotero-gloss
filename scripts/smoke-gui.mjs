@@ -2094,6 +2094,52 @@ async function main() {
         await inReader("toggle.click();");
         await sleep(300);
         readerShot("09-theme-dark-marks-off.png");
+        const composer = `
+          const doc=Zotero.getMainWindow().document.querySelector("#gloss-root iframe.gl-frame").contentDocument;
+          const ta=doc.querySelector(".composer textarea");
+          const W=doc.defaultView;
+          const input=value=>{ta.value=value;ta.dispatchEvent(new W.Event("input",{bubbles:true}));};
+        `;
+        await zoteroEval(
+          port,
+          composer +
+            `
+          const original=addon.sessions.predict;
+          const box=ta.closest(".composer");
+          const width=box.style.maxWidth;
+          addon.sessions.predict=()=>({result:Promise.resolve("实验结果如何验证？"),abort(){}});
+          try {
+            box.style.maxWidth="290px";
+            ta.focus();
+            ta.dispatchEvent(new W.CompositionEvent("compositionstart",{bubbles:true}));
+            input("shi");
+            await Zotero.Promise.delay(750);
+            if(doc.querySelector(".prediction")) throw Error("组合输入触发预测");
+            ta.dispatchEvent(new W.CompositionEvent("compositionend",{bubbles:true}));
+            input("本文的");
+            await Zotero.Promise.delay(900);
+            if(!doc.querySelector(".prediction")?.textContent.includes("实验结果")) throw Error("缺少输入补全");
+          } finally {
+            addon.sessions.predict=original;
+            box.dataset.originalWidth=width;
+          }
+        `,
+        );
+        readerShot("09-theme-dark-prediction.png");
+        await zoteroEval(
+          port,
+          composer +
+            `
+          const box=ta.closest(".composer");
+          box.style.maxWidth=box.dataset.originalWidth;
+          delete box.dataset.originalWidth;
+          ta.dispatchEvent(new W.KeyboardEvent("keydown",{key:"Tab",bubbles:true,cancelable:true}));
+          await Zotero.Promise.delay(100);
+          const accepted=ta.value;
+          input("");
+          if(accepted!=="本文的实验结果如何验证？") throw Error("Tab 采纳失败");
+        `,
+        );
         await inReader("toggle.click();");
         return {
           detail: `chat bg=${themeInfo.chatBg} fg=${themeInfo.chatFg} · 对比度=${themeInfo.contrast}:1 · media=${themeInfo.darkMedia} · gutter=${themeInfo.gutterBg || "inherit"}`,

@@ -3,9 +3,11 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { ComponentChildren } from "preact";
+import { schedulePrediction, type Predict } from "../prediction";
 import { Icon, IconButton } from "../ui";
 
 export function Composer({
+  predict,
   onSend,
   onStop,
   busy,
@@ -19,6 +21,7 @@ export function Composer({
   onRemoveAttachment,
   onCapture,
 }: {
+  predict?: Predict | undefined;
   onSend: (text: string) => Promise<boolean>;
   onStop?: () => void;
   busy: boolean;
@@ -49,8 +52,30 @@ export function Composer({
     el.style.height = `${Math.max(34, Math.min(el.scrollHeight + 2, 180))}px`;
   }, [text]);
   const sending = useRef(false);
+  const composing = useRef(false);
+  const [suffix, setSuffix] = useState("");
+  const cancel = useRef<(() => void) | null>(null);
+  const dismiss = () => {
+    cancel.current?.();
+    cancel.current = null;
+    setSuffix("");
+  };
+  useLayoutEffect(() => {
+    window.addEventListener("unload", dismiss);
+    return () => {
+      window.removeEventListener("unload", dismiss);
+      dismiss();
+    };
+  }, [predict, busy]);
+  const input = (el: HTMLTextAreaElement) => {
+    dismiss();
+    setText(el.value);
+    if (!predict || busy || composing.current || el.selectionStart !== el.value.length) return;
+    cancel.current = schedulePrediction(el.value, predict, setSuffix);
+  };
   const send = async () => {
     if (sending.current || (!text.trim() && !quote && !hasAttach)) return;
+    dismiss();
     sending.current = true;
     try {
       if ((await onSend(text)) !== false) setText((current) => (current === text ? "" : current));
@@ -95,6 +120,11 @@ export function Composer({
           ))}
         </div>
       )}
+      {suffix && (
+        <div class="prediction" role="status">
+          Tab 采纳 · Esc 忽略　{suffix}
+        </div>
+      )}
       <div class="input-row">
         {onCapture && (
           <IconButton
@@ -113,9 +143,39 @@ export function Composer({
           value={text}
           placeholder={placeholder || "输入问题… (Enter 发送)"}
           title="Enter 发送 · Shift+Enter 换行"
-          onInput={(e) => setText((e.target as HTMLTextAreaElement).value)}
+          onCompositionStart={() => {
+            composing.current = true;
+            dismiss();
+          }}
+          onCompositionEnd={(e) => {
+            composing.current = false;
+            input(e.currentTarget);
+          }}
+          onBlur={dismiss}
+          onInput={(e) => input(e.currentTarget)}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+            if (e.isComposing || composing.current || e.keyCode === 229) return;
+            if (e.key === "Escape" && cancel.current) {
+              if (suffix) e.preventDefault();
+              dismiss();
+              return;
+            }
+            if (
+              e.key === "Tab" &&
+              suffix &&
+              !e.shiftKey &&
+              !e.altKey &&
+              !e.ctrlKey &&
+              !e.metaKey &&
+              e.currentTarget.selectionStart === text.length &&
+              e.currentTarget.value === text
+            ) {
+              e.preventDefault();
+              dismiss();
+              setText(text + suffix);
+              return;
+            }
+            if (e.key === "Enter" && !e.shiftKey) {
               e.preventDefault();
               send();
             }
