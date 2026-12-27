@@ -91,6 +91,16 @@ Linux 上运行 `xvfb-run -a npm run smoke:gui` 时，若已配置 `~/.config/zo
 
 [提示词评测与调优](docs/prompt-evaluation.md) 支持内置模板、全部 22 个工具的正反例、单题复跑和离线 trace 对比。仅显式运行 `node scripts/smoke-prompts.mjs --live` 才会启动该套评测。
 
+**单次提示词实验**（在仓库根目录运行）。第一条离线导出模板。外部 LLM 编辑临时文件后，第二条用配置好的 Linux 账户发出一次计费请求。原样运行可检查导出和回填。请在空目录中保存候选，避免覆盖已有文件。
+
+~~~sh
+DIR=$(mktemp -d)
+node scripts/prompt.mjs get translate > "$DIR/candidate.md"
+node scripts/smoke-prompts.mjs --live --case translate --prompt-file "$DIR/candidate.md" --json
+~~~
+
+返回的 `score` 是本次均分，`results[0].trace` 指向可回放的记录。候选会发送给模型并留在脱敏记录中，请勿写入敏感内容。外部调用方负责迭代、预算和选择版本。详见[接口及退出码](docs/prompt-evaluation.md#单次实验接口)。
+
 #### Linux 论文基准与提示词回归
 
 `xvfb-run -a npm run smoke:gui -- --benchmark` 在常规三轮问答（引用、上下文、检索）和脉络测试外追加六项真实任务。需要 Linux、curl 和上述私有配置，禁止 CI、`--offline` 和 `--keep`。每篇最多额外 8 + 2 次计费请求。模型会收到公开论文文本。首次从 PLOS 下载 CC BY 原文到 `~/.cache/zotero-gloss/papers/`，每次核验 SHA-256。版本变化时先人工核对原文和题目。
