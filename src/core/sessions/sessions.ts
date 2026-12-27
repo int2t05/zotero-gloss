@@ -113,6 +113,7 @@ export class SessionRuntime {
   private queue: QueuedMessage[] = [];
   private sequence = 0;
   private running = false;
+  private priorityId: number | null = null;
   private disposed = false;
   private titleAbort?: AbortController;
   private promptChanged = false;
@@ -365,6 +366,7 @@ export class SessionRuntime {
     if (!item || this.disposed) return;
     delete item.error;
     this.queue = [item, ...this.queue.filter((m) => m !== item)];
+    if (this.running) this.priorityId = id;
     if (this.isStreaming) this.abort();
     this.drain();
     this.scheduleEmit();
@@ -400,10 +402,13 @@ export class SessionRuntime {
           .some((m) => m.role === "user")
       ) {
         pending.item.error = String(err);
-        this.queue.unshift(pending.item);
+        // 用户指定的立即发送项仍在队首时，恢复的失败项排在它后面。
+        const position = this.queue[0]?.id === this.priorityId ? 1 : 0;
+        this.queue.splice(position, 0, pending.item);
       }
       Zotero.logError(err);
     } finally {
+      this.priorityId = null;
       this.running = false;
       this.drain();
       this.scheduleEmit();
