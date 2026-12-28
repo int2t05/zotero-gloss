@@ -1,35 +1,78 @@
+import type { OutlineState, OutlineChange } from "../src/core/outline/outline";
+import type { PaperOutline } from "../src/core/outline/outline-schema";
+import type { PaperRef } from "../src/core/pdf/paper";
 import type { withLiveRelay } from "./smoke-live-relay.mjs";
 
 type Paper = { id: string; title: string; pages: number; question: string };
 type Item = {
-  attachmentID?: number;
-  parentID?: number;
-  itemKey?: string;
-  attachmentKey?: string;
-  libraryID?: number;
+  attachmentID: number;
+  parentID: number;
+  itemKey: string;
+  attachmentKey: string;
+  libraryID: number;
 };
 type Settings = { getSettings(mode: "draft"): object; saveSettings(patch: object): unknown };
 type Host = {
-  Items: { get(id: number | undefined): { getField(name: string): string } | undefined };
+  Promise: { delay(ms: number): Promise<void> };
+  Items: {
+    get(
+      id: number,
+    ):
+      | {
+          key: string;
+          libraryID: number;
+          parentID?: number;
+          getField(name: string): string;
+          getNotes(): number[];
+          getAnnotations(): { key: string }[];
+        }
+      | undefined;
+  };
+};
+type TextBlock = { type: "text"; text: string };
+export type SmokeMessage =
+  | {
+      role: "assistant";
+      stopReason?: string;
+      content: (TextBlock | { type: "toolCall"; id: string; name: string })[];
+    }
+  | { role: "toolResult"; toolCallId: string; isError?: boolean; content: TextBlock[] };
+type Runtime = {
+  agent: {
+    state: {
+      messages: SmokeMessage[];
+      tools: {
+        name: string;
+        execute(call: string, args: { item_key?: string }, ...rest: unknown[]): unknown;
+      }[];
+    };
+  };
+  memory: { add(): void };
+  send(question: string, attachments: never[], attachmentID: number): unknown;
+  isStreaming: boolean;
+  abort(): void;
+  persistChain: Promise<void>;
 };
 type Agent = Settings & {
   sessions: {
-    create(ref: object, options: { activate: false }): { id: string } | Promise<{ id: string }>;
+    create(ref: PaperRef, options: { activate: false }): { id: string } | Promise<{ id: string }>;
     rename(id: string, name: string): unknown;
-    open(id: string): object;
+    open(id: string): Runtime | Promise<Runtime>;
     remove(id: string): unknown;
   };
 };
 type Outline = Settings & {
   outline: {
-    states: Map<unknown, unknown>;
-    state(ref: object): object;
-    generate(ref: object, force: boolean): unknown;
-    clear(ref: object): unknown;
-    load?(ref: object): unknown;
+    states: Map<string, OutlineState>;
+    changes: { emit(change: OutlineChange): void };
+    state(ref: PaperRef): OutlineState;
+    generate(ref: PaperRef, force: boolean): void;
+    cancel(ref: PaperRef): void;
+    clear(ref: PaperRef): unknown;
+    load(ref: PaperRef): OutlineState | Promise<OutlineState>;
   };
 };
-type Result = { events: Array<{ type: "outline"; outline: object }>; code: string | null };
+type Result = { events: Array<{ type: "outline"; outline: PaperOutline }>; code: string | null };
 
 export function hasPageTwo(answer: string): boolean;
 export function runInZotero(
@@ -44,7 +87,7 @@ export function runInZotero(
 ): Promise<Result>;
 
 type Context = Parameters<typeof withLiveRelay>[0] & {
-  createdItem: Required<Item>;
+  createdItem: Item;
   paper?: Paper;
   zoteroEval(script: string, timeout: number): Promise<Result>;
 };

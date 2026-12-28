@@ -49,7 +49,7 @@ Spec 冻结后执行 `/compact`。每张 Ticket 使用全新 agent 上下文和�
 
 ## 硬边界与索引
 
-机械守卫见 [check-standards.mjs](./scripts/check-standards.mjs)，运行 `npm run check`。
+机械守卫见 [check-standards.mjs](./scripts/check-standards.mjs)，正反例见 [check-standards.test.ts](./test/check-standards.test.ts)，运行 `npm run check`。
 
 - 保留 `LICENSE` 中 `int2t05` MIT 版权声明；保持 `main` 受保护且远程分支干净。
 - 索引：[GLOSSARY.md](./GLOSSARY.md) · [docs/adr/](./docs/adr/) · [docs/architecture.md](./docs/architecture.md) · [CODING_STANDARDS.md](./CODING_STANDARDS.md) · [PR 模板](./.github/pull_request_template.md)
