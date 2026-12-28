@@ -61,7 +61,7 @@ export interface QuickJob {
   selection: Selection;
   attachmentID: number;
   paper: PaperRef;
-  status: "input" | "running" | "done" | "error";
+  status: "input" | "running" | "done" | "aborted" | "error";
   output: string;
   preference?: string;
   language?: string;
@@ -257,7 +257,16 @@ export class QuickService {
     return true;
   }
 
+  /** 中止进行中的翻译流但保留浮卡，让状态落回 aborted。 */
+  stopTranslation(): void {
+    const job = this.job;
+    if (job?.kind !== "translate" || job.status !== "running") return;
+    this.abortCurrent();
+    if (this.job?.id === job.id) this.patch({ status: "aborted" });
+  }
+
   private async translate(job: QuickJob): Promise<void> {
+    if (this.job?.id !== job.id || this.job.status !== "running") return;
     const s = getSettings();
     const ctrl = new AbortController();
     this.abortCtrl = ctrl;
@@ -273,7 +282,8 @@ export class QuickService {
         },
         { model: s.quickModel, signal: ctrl.signal },
         (ev) => {
-          if (this.job?.id === job.id && ev.type === "text") this.patch({ output: ev.text });
+          if (!ctrl.signal.aborted && this.job?.id === job.id && ev.type === "text")
+            this.patch({ output: ev.text });
         },
       );
       if (ctrl.signal.aborted || this.job?.id !== job.id) return;

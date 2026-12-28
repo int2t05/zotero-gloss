@@ -189,6 +189,8 @@ export function visionModelId(preferred?: string): string | null {
 export const VISION_SYSTEM_PROMPT =
   "You are a precise vision assistant for reading academic papers. Describe exactly what is visible (figures, axes, legends, trends, table cells, equations as LaTeX, text). Do not invent details that are not visible.";
 
+export const NO_VISION_MODEL_ERROR = "当前没有支持图片的模型，请配置视觉模型或启用支持图片的 CLI";
+
 /** Ask a vision model about an image and return its text answer (for text-only sessions). */
 export async function describeImage(
   img: { data: string; mimeType: string },
@@ -196,10 +198,7 @@ export async function describeImage(
   signal?: AbortSignal,
 ): Promise<string> {
   const id = visionModelId();
-  if (!id)
-    throw new Error(
-      "没有可用的视觉模型（需要 DeepSeek V4.1 Flash、Claude Code、Codex 或 Antigravity）",
-    );
+  if (!id) throw new Error(NO_VISION_MODEL_ERROR);
   return completeText(
     {
       systemPrompt: VISION_SYSTEM_PROMPT,

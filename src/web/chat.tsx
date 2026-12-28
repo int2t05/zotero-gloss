@@ -1,5 +1,5 @@
 import { resolveNextActive } from "./chat-sessions-sync";
-import { isCliId } from "../shared/api-models";
+import { isCliId, isDefaultApiUrl } from "../shared/api-models";
 import type { RenderedRegion } from "../core/pdf/vision";
 import type { PaperContext } from "../core/platform/context";
 import type { ModelInfo } from "../core/runtime/llm";
@@ -450,6 +450,7 @@ function PanelAppInner() {
         />
       )}
       {!settings.apiKey &&
+        isDefaultApiUrl(settings.baseUrl) &&
         (models.find((m) => m.id === (snap?.modelId || settings.model))?.source || "deepseek") ===
           "deepseek" && (
           <Notice tone="warn" class="banner">

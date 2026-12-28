@@ -1349,7 +1349,7 @@ async function main() {
 
         const expectedGroups = [
           "模型与引擎",
-          "对话与记忆",
+          "对话与回答",
           "文章脉络",
           "划词与批注",
           "外部增强",
@@ -1377,7 +1377,7 @@ async function main() {
           const tick = () => new Promise((r) => w.setTimeout(r, 40));
           const expected = {
             "模型与引擎": ["模型来源", "模型分配"],
-            "对话与记忆": ["对话与回答"],
+            "对话与回答": ["对话与回答"],
             "文章脉络": ["文章脉络"],
             "划词与批注": ["批注与颜色", "划词操作"],
             "外部增强": ["MinerU · PDF 解析增强", "联网增强 MCP", "网络搜索"],

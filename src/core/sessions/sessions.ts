@@ -30,7 +30,7 @@ import {
 } from "./export";
 import * as store from "./store";
 import { buildTools, localTools, type ToolContext } from "../integrations";
-import { visionModelId } from "../pdf/vision";
+import { NO_VISION_MODEL_ERROR, visionModelId } from "../pdf/vision";
 import type { ImageContent } from "@earendil-works/pi-ai";
 
 interface QueuedMessage {
@@ -454,7 +454,7 @@ export class SessionRuntime {
     if (images.length && !this.engineSession.supportsImages) {
       // e.g. DeepSeek V4 Pro is text-only: switch this session to a vision model.
       const vision = visionModelId(getSettings().quickModel);
-      if (!vision) throw new Error("当前没有支持图片的模型（需要 DeepSeek V4.1 Flash）");
+      if (!vision) throw new Error(NO_VISION_MODEL_ERROR);
       this.setModel(vision);
       globalEvents.emit({
         type: "model-switched",

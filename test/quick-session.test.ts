@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
 import * as esbuild from "esbuild";
+import { bundleAndImport } from "./helpers/stub-bundle.ts";
 
 const root = path.resolve(import.meta.dirname, "..");
 
@@ -28,6 +29,10 @@ interface QuickSessionsStub {
 }
 
 interface QuickJobSnapshot {
+  id?: number;
+  kind?: "translate" | "agent" | "ask" | "image";
+  status?: "input" | "running" | "done" | "aborted" | "error";
+  output?: string;
   sessionId?: string;
   savedAnnotationKey?: string;
   annotationKey?: string;
@@ -36,7 +41,7 @@ interface QuickJobSnapshot {
 interface QuickActionFixture {
   id: string;
   label: string;
-  mode: "agent";
+  mode: "agent" | "translate" | "ask";
   prompt: string;
 }
 
@@ -54,6 +59,7 @@ interface QuickImageFixture {
 }
 
 interface QuickServiceFixture {
+  readonly changes: { on: (fn: (job: QuickJobSnapshot | null) => void) => () => void };
   readonly job: QuickJobSnapshot | null;
   start: (
     action: QuickActionFixture,
@@ -62,6 +68,8 @@ interface QuickServiceFixture {
   ) => Promise<QuickJobSnapshot | null>;
   startImage: (attId: number, img: QuickImageFixture, annotationKey?: string) => void;
   submitAsk: (prompt: string) => Promise<void>;
+  retranslate: (id: number, language: string) => void;
+  stopTranslation: () => void;
   saveAsAnnotation: (markdown: string) => Promise<string>;
   cancel: () => void;
 }
@@ -103,7 +111,13 @@ async function loadQuickService(): Promise<QuickServiceModule> {
       `export const getSettings = () => ({ targetLanguage: "简体中文", quickModel: "m", annotationTag: "AI" });`,
     ],
     ["../platform/ui/save-file", `export const saveReadingFile = async () => {};`],
-    ["../runtime/llm", `export const streamText = async () => "translated";`],
+    [
+      "../runtime/llm",
+      `export const streamText = async (req, opts, onEvent) =>
+        globalThis.__testQuickStream
+          ? globalThis.__testQuickStream(req, opts, onEvent)
+          : "translated";`,
+    ],
     [
       "../pdf/paper",
       `export const refFromItem = (att) => att ? { libraryID: att.libraryID, itemKey: att.parentKey } : null;`,
@@ -190,7 +204,10 @@ async function loadSessionManager(): Promise<SessionManagerModule> {
     ],
     ["../prompts", `export const buildSystemPrompt = () => "";`],
     ["../integrations", `export const buildTools = () => []; export const localTools = () => [];`],
-    ["../pdf/vision", `export const visionModelId = () => "v";`],
+    [
+      "../pdf/vision",
+      `export const NO_VISION_MODEL_ERROR = "no vision"; export const visionModelId = () => "v";`,
+    ],
     ["../../pdf/vision", `export const modelSupportsImages = () => true;`],
     [
       "./store",
@@ -491,5 +508,419 @@ test("QuickService.saveAsAnnotation 图片批注经 appendPaperAnnotationComment
   } finally {
     g["Zotero"] = prevZotero;
     g["__testAnnotateCalls"] = prevCalls;
+  }
+});
+
+test("QuickService.stopTranslation 中止进行中的翻译流且不关闭浮卡，状态落回 aborted", async () => {
+  const g = globalThis as Record<string, unknown>;
+  const prevStream = g["__testQuickStream"];
+  const restoreZotero = setGlobalZotero({
+    Items: { get: (id: number) => (id === 10 ? { libraryID: 1, parentKey: "PAPER1" } : null) },
+  });
+  let capturedSignal: AbortSignal | undefined;
+  let capturedOnEvent: ((ev: { type: "text"; text: string }) => void) | undefined;
+  let resolveStream!: (text: string) => void;
+  g["__testQuickStream"] = (
+    _req: unknown,
+    opts: { signal?: AbortSignal },
+    onEvent: (ev: { type: "text"; text: string }) => void,
+  ) => {
+    capturedSignal = opts.signal;
+    capturedOnEvent = onEvent;
+    onEvent({ type: "text", text: "部分译文" });
+    return new Promise<string>((resolve) => {
+      resolveStream = resolve;
+    });
+  };
+  try {
+    const { QuickService } = await loadQuickService();
+    const sessions: QuickSessionsStub = {
+      create: async () => ({ id: "q1" }),
+      open: async () => ({ send: async () => 0 }),
+      remove: async () => {},
+    };
+    const quick = new QuickService(sessions);
+    const emitted: Array<QuickJobSnapshot | null> = [];
+    quick.changes.on((j) => emitted.push(j));
+
+    const job = await quick.start(
+      { id: "translate", label: "翻译", mode: "translate", prompt: "" },
+      10,
+      { text: "hello world", pageLabel: "1" },
+    );
+    assert.ok(job);
+    assert.equal(quick.job?.status, "running");
+    assert.equal(quick.job?.output, "部分译文");
+    assert.equal(capturedSignal?.aborted, false);
+
+    quick.stopTranslation();
+    assert.equal(capturedSignal?.aborted, true);
+    assert.equal(quick.job?.status, "aborted");
+    assert.equal(emitted.includes(null), false);
+
+    // 迟到的流回调与完成结果不得覆盖 aborted 状态或已停驻的译文
+    capturedOnEvent?.({ type: "text", text: "迟到片段" });
+    resolveStream("完整译文");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(quick.job?.status, "aborted");
+    assert.equal(quick.job?.output, "部分译文");
+
+    // 迟到的 reject 不得覆盖 aborted 状态或写入 error
+    let rejectStream!: (err: Error) => void;
+    let capturedRejectSignal: AbortSignal | undefined;
+    g["__testQuickStream"] = (
+      _req: unknown,
+      opts: { signal?: AbortSignal },
+      onEvent: (ev: { type: "text"; text: string }) => void,
+    ) => {
+      capturedRejectSignal = opts.signal;
+      onEvent({ type: "text", text: "部分译文2" });
+      return new Promise<string>((_resolve, reject) => {
+        rejectStream = reject;
+      });
+    };
+    assert.ok(job.id !== undefined);
+    quick.retranslate(job.id, "English");
+    assert.equal(quick.job?.status, "running");
+    assert.equal(quick.job?.output, "部分译文2");
+    quick.stopTranslation();
+    assert.equal(capturedRejectSignal?.aborted, true);
+    assert.equal(quick.job?.status, "aborted");
+    rejectStream(new Error("迟到的网络错误"));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(quick.job?.status, "aborted");
+    assert.equal(quick.job?.output, "部分译文2");
+    assert.equal((quick.job as { error?: string } | null)?.error, undefined);
+
+    // 再次调用为安全空操作，不发出 null
+    const countBefore = emitted.length;
+    quick.stopTranslation();
+    assert.equal(emitted.length, countBefore);
+    assert.equal(emitted.includes(null), false);
+
+    // 可通过 retranslate 重新发起翻译，且非翻译任务调用 stopTranslation 不产生影响
+    g["__testQuickStream"] = async () => "重新翻译完成";
+    const retryId = quick.job?.id;
+    assert.ok(retryId !== undefined);
+    quick.retranslate(retryId, "简体中文");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(quick.job?.status, "done");
+    assert.equal(quick.job?.output, "重新翻译完成");
+
+    const agentJob = await quick.start(
+      { id: "explain", label: "解释", mode: "agent", prompt: "{text}" },
+      10,
+      { text: "agent text", pageLabel: "2" },
+    );
+    assert.ok(agentJob);
+    const agentStatus = quick.job?.status;
+    quick.stopTranslation();
+    assert.equal(quick.job?.status, agentStatus);
+  } finally {
+    g["__testQuickStream"] = prevStream;
+    restoreZotero();
+  }
+});
+
+interface QuickVNode {
+  type: unknown;
+  props?: Record<string, unknown>;
+}
+
+function collectVNodeText(node: unknown): string {
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (!node || typeof node !== "object") return "";
+  if (Array.isArray(node)) return node.map(collectVNodeText).join("");
+  const v = node as QuickVNode;
+  return collectVNodeText(v.props?.["children"]);
+}
+
+function findVNodesByName(node: unknown, name: string, out: QuickVNode[] = []): QuickVNode[] {
+  if (!node || typeof node !== "object") return out;
+  if (Array.isArray(node)) {
+    for (const child of node) findVNodesByName(child, name, out);
+    return out;
+  }
+  const v = node as QuickVNode;
+  if (typeof v.type === "function" && v.type.name === name) out.push(v);
+  findVNodesByName(v.props?.["children"], name, out);
+  return out;
+}
+
+test("QuickApp 翻译运行态渲染停止按钮，Composer.onStop 读取最新 job 且 aborted 重置 followUp", async () => {
+  interface UiQuickJob {
+    id: number;
+    kind: "translate" | "agent" | "ask" | "image";
+    label: string;
+    selection: { text: string; position: null; pageLabel: string };
+    attachmentID: number;
+    paper: PaperRefFixture;
+    status: "input" | "running" | "done" | "aborted" | "error";
+    output: string;
+    language?: string;
+    sessionId?: string;
+  }
+
+  const calls = { stop: 0, cancel: 0, abort: 0 };
+  let jobListener: ((job: UiQuickJob | null) => void) | null = null;
+  let currentJob: UiQuickJob | null = {
+    id: 1,
+    kind: "translate",
+    label: "翻译",
+    selection: { text: "hello", position: null, pageLabel: "1" },
+    attachmentID: 10,
+    paper: { libraryID: 1, itemKey: "PAPER1" },
+    status: "done",
+    output: "你好",
+  };
+
+  const hooksKey = "__glossQuickUiHooks";
+  const apiKey = "__glossQuickUiApi";
+  const prevHooksHad = Object.hasOwn(globalThis, hooksKey);
+  const prevHooks: unknown = Reflect.get(globalThis, hooksKey);
+  const prevApiHad = Object.hasOwn(globalThis, apiKey);
+  const prevApi: unknown = Reflect.get(globalThis, apiKey);
+
+  Reflect.set(globalThis, apiKey, {
+    quick: {
+      get job() {
+        return currentJob;
+      },
+      changes: {
+        on(fn: (job: UiQuickJob | null) => void) {
+          jobListener = fn;
+          return () => {
+            if (jobListener === fn) jobListener = null;
+          };
+        },
+      },
+      stopTranslation() {
+        calls.stop++;
+      },
+      cancel() {
+        calls.cancel++;
+      },
+      retranslate() {},
+      copyText: () => true,
+      submitAsk: async () => {},
+      saveAsAnnotation: async () => "ANN",
+      saveImage: async () => {},
+      runImage: async () => {},
+    },
+    imageActions: () => [],
+    runtime: {
+      abort() {
+        calls.abort++;
+      },
+      retry: async () => {},
+    },
+  });
+
+  const stubs = new Map<string, string>([
+    [
+      "preact/jsx-runtime",
+      `export const jsx = (type, props) => ({ type, props }); export const jsxs = jsx; export const Fragment = Symbol("Fragment");`,
+    ],
+    [
+      "preact/hooks",
+      `
+      const stateSlots = [];
+      const refSlots = [];
+      const memoSlots = [];
+      const effectSlots = [];
+      let stateIdx = 0;
+      let refIdx = 0;
+      let memoIdx = 0;
+      let effectIdx = 0;
+      let pendingEffects = [];
+      globalThis.__glossQuickUiHooks = {
+        begin() {
+          stateIdx = 0;
+          refIdx = 0;
+          memoIdx = 0;
+          effectIdx = 0;
+          pendingEffects = [];
+        },
+        flush() {
+          const list = pendingEffects;
+          pendingEffects = [];
+          for (const run of list) run();
+        },
+      };
+      export function useState(init) {
+        const i = stateIdx++;
+        if (!(i in stateSlots)) stateSlots[i] = typeof init === "function" ? init() : init;
+        const setState = (next) => {
+          stateSlots[i] = typeof next === "function" ? next(stateSlots[i]) : next;
+        };
+        return [stateSlots[i], setState];
+      }
+      export function useRef(init) {
+        const i = refIdx++;
+        if (!(i in refSlots)) refSlots[i] = { current: init };
+        return refSlots[i];
+      }
+      export function useMemo(fn, deps) {
+        const i = memoIdx++;
+        const prev = memoSlots[i];
+        const same = prev && deps && prev.deps &&
+          deps.length === prev.deps.length &&
+          deps.every((d, k) => Object.is(d, prev.deps[k]));
+        if (same) return prev.value;
+        const value = fn();
+        memoSlots[i] = { deps, value };
+        return value;
+      }
+      export function useEffect(fn, deps) {
+        const i = effectIdx++;
+        const prev = effectSlots[i];
+        const same = prev && deps && prev.deps &&
+          deps.length === prev.deps.length &&
+          deps.every((d, k) => Object.is(d, prev.deps[k]));
+        if (same) return;
+        pendingEffects.push(() => {
+          if (prev?.cleanup) prev.cleanup();
+          const cleanup = fn();
+          effectSlots[i] = { deps, cleanup: typeof cleanup === "function" ? cleanup : undefined };
+        });
+      }
+      `,
+    ],
+    [
+      "./api",
+      `export const clone = (x) => (x == null ? x : JSON.parse(JSON.stringify(x))); export const getApi = () => globalThis.__glossQuickUiApi; export const subscribe = (e, fn) => e.on(fn);`,
+    ],
+    [
+      "./components",
+      `
+      export const ActivityBar = () => null;
+      export const AutoScroll = ({ children }) => ({ type: "AutoScroll", props: { children } });
+      export const Composer = () => null;
+      export const MessageList = () => null;
+      export const Thumb = () => null;
+      export const textOf = () => "";
+      `,
+    ],
+    ["./markdown", `export const Markdown = () => null;`],
+    [
+      "./session-hooks",
+      `
+      export const useBindLinkHandler = () => {};
+      export const useSession = () => ({
+        snap: null,
+        runtime: globalThis.__glossQuickUiApi.runtime,
+        restoreRef: { current: null },
+        undo: async () => {},
+      });
+      `,
+    ],
+    [
+      "./ui",
+      `
+      export const Button = () => null;
+      export const Chip = () => null;
+      export const Dropdown = () => null;
+      export const Notice = () => null;
+      export const Toast = () => null;
+      export const useNotice = () => ({ notice: null, error() {}, clear() {} });
+      `,
+    ],
+  ]);
+
+  try {
+    const mod = (await bundleAndImport("src/web/quick.tsx", stubs, {
+      jsx: true,
+      fresh: true,
+    })) as { QuickApp: () => QuickVNode | null };
+    const hooks = Reflect.get(globalThis, hooksKey) as {
+      begin: () => void;
+      flush: () => void;
+    };
+    const render = (): QuickVNode | null => {
+      hooks.begin();
+      const tree = mod.QuickApp();
+      hooks.flush();
+      return tree;
+    };
+    const pushJob = (next: UiQuickJob) => {
+      currentJob = next;
+      jobListener?.(next);
+      return render();
+    };
+
+    // 1. 翻译完成态打开「追问」，挂载 Composer
+    let tree = render();
+    assert.equal(findVNodesByName(tree, "Composer").length, 0);
+    const followUpChip = findVNodesByName(tree, "Chip").find(
+      (n) => collectVNodeText(n.props?.["children"]) === "追问",
+    );
+    assert.ok(followUpChip && typeof followUpChip.props?.["onClick"] === "function");
+    (followUpChip.props["onClick"] as () => void)();
+    tree = render();
+    assert.equal(findVNodesByName(tree, "Composer").length, 1);
+
+    // 2. 同一 job.id 处于翻译 running（followUp 打开瞬态）：
+    //    渲染「停止」按钮且触发 stopTranslation() 不调 cancel()；Composer.onStop 同样调 stopTranslation()
+    const runningJob: UiQuickJob = {
+      ...currentJob,
+      status: "running",
+      output: "部分译文",
+    };
+    tree = pushJob(runningJob);
+    const stopBtn = findVNodesByName(tree, "Button").find(
+      (n) => collectVNodeText(n.props?.["children"]) === "停止",
+    );
+    assert.ok(stopBtn && typeof stopBtn.props?.["onClick"] === "function");
+    (stopBtn.props["onClick"] as () => void)();
+    assert.equal(calls.stop, 1);
+    assert.equal(calls.cancel, 0);
+    assert.equal(calls.abort, 0);
+
+    const transientComposer = findVNodesByName(tree, "Composer")[0];
+    assert.ok(transientComposer && typeof transientComposer.props?.["onStop"] === "function");
+    const capturedOnStop = transientComposer.props["onStop"] as () => void;
+    capturedOnStop();
+    assert.equal(calls.stop, 2);
+    assert.equal(calls.cancel, 0);
+    assert.equal(calls.abort, 0);
+
+    // 3. 翻译落回 aborted 时隐藏 Composer，并重置 followUp（回到 done 也不会重新显示）
+    tree = pushJob({ ...runningJob, status: "aborted" });
+    assert.equal(findVNodesByName(tree, "Composer").length, 0);
+    tree = pushJob({ ...runningJob, status: "done", output: "完整译文" });
+    assert.equal(findVNodesByName(tree, "Composer").length, 0);
+
+    // 4. 切换到非翻译任务：验证此前捕获的旧 onStop 闭包读取 jobRef.current，调用 runtime.abort() 而非 stopTranslation()/cancel()
+    tree = pushJob({ ...runningJob, id: 2, kind: "agent", status: "running", sessionId: "s1" });
+    const agentComposer = findVNodesByName(tree, "Composer")[0];
+    assert.ok(agentComposer && typeof agentComposer.props?.["onStop"] === "function");
+    capturedOnStop();
+    assert.equal(calls.stop, 2);
+    assert.equal(calls.cancel, 0);
+    assert.equal(calls.abort, 1);
+    (agentComposer.props["onStop"] as () => void)();
+    assert.equal(calls.stop, 2);
+    assert.equal(calls.cancel, 0);
+    assert.equal(calls.abort, 2);
+
+    // 5. 翻译非运行态（done）下 Composer.onStop 调 runtime.abort()，不调 stopTranslation()/cancel()
+    tree = pushJob({ ...runningJob, id: 3, kind: "translate", status: "done", output: "译文" });
+    const doneFollowUpChip = findVNodesByName(tree, "Chip").find(
+      (n) => collectVNodeText(n.props?.["children"]) === "追问",
+    );
+    assert.ok(doneFollowUpChip && typeof doneFollowUpChip.props?.["onClick"] === "function");
+    (doneFollowUpChip.props["onClick"] as () => void)();
+    tree = render();
+    const doneComposer = findVNodesByName(tree, "Composer")[0];
+    assert.ok(doneComposer && typeof doneComposer.props?.["onStop"] === "function");
+    (doneComposer.props["onStop"] as () => void)();
+    assert.equal(calls.stop, 2);
+    assert.equal(calls.cancel, 0);
+    assert.equal(calls.abort, 3);
+  } finally {
+    if (prevHooksHad) Reflect.set(globalThis, hooksKey, prevHooks);
+    else Reflect.deleteProperty(globalThis, hooksKey);
+    if (prevApiHad) Reflect.set(globalThis, apiKey, prevApi);
+    else Reflect.deleteProperty(globalThis, apiKey);
   }
 });

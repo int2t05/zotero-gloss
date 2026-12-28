@@ -1,10 +1,16 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { Tool, ToolContext } from "../src/core/integrations/common.ts";
+import { TOOL_ICONS, TOOL_LABELS } from "../src/web/components/tool-meta.ts";
 import { bundleAndImport } from "./helpers/stub-bundle.ts";
 
 function mockHost(t: import("node:test").TestContext) {
-  const access = { writeTools: "", turbo: false };
+  const access: {
+    writeTools: string;
+    turbo: boolean;
+    localToolsEnabled?: boolean;
+    localToolRoots?: string;
+  } = { writeTools: "", turbo: false };
   const Endpoints: Record<
     string,
     new () => { init(req: unknown): Promise<[number, unknown, string]> }
@@ -24,13 +30,14 @@ function mockHost(t: import("node:test").TestContext) {
   return { host, access, Endpoints };
 }
 
-const { buildTools }: typeof import("../src/core/integrations/index.ts") = await bundleAndImport(
-  "src/core/integrations/index.ts",
-  new Map([
-    ["../runtime/llm", "module.exports = {};"],
-    ["@earendil-works/pi-ai", "export const Type = new Proxy({}, { get: () => () => ({}) });"],
-  ]),
-);
+const { buildTools, localTools }: typeof import("../src/core/integrations/index.ts") =
+  await bundleAndImport(
+    "src/core/integrations/index.ts",
+    new Map([
+      ["../runtime/llm", "module.exports = {};"],
+      ["@earendil-works/pi-ai", "export const Type = new Proxy({}, { get: () => () => ({}) });"],
+    ]),
+  );
 
 const defaults = [
   "paper_overview",
@@ -204,6 +211,51 @@ describe("buildTools", () => {
     mockHost(t);
     const extras = [sessionToolset("duplicate"), sessionToolset("duplicate")];
     assert.throws(() => buildTools(context("A"), extras));
+  });
+
+  it("TOOL_LABELS 与 TOOL_ICONS 覆盖 buildTools 全部 22 个工具（含本机工具）", (t) => {
+    const { access } = mockHost(t);
+    access.localToolsEnabled = true;
+    access.localToolRoots = "/work";
+    const fakeServices = { appinfo: { OS: "Linux" } };
+    const fakeComponents = {
+      classes: {
+        "@mozilla.org/file/local;1": {
+          createInstance: () => ({
+            initWithPath() {},
+            isExecutable: () => true,
+            isSymlink: () => false,
+            isDirectory: () => true,
+            isFile: () => false,
+            isSpecial: () => false,
+            exists: () => true,
+          }),
+        },
+      },
+      interfaces: { nsIFile: {} },
+      results: { NS_ERROR_FILE_NOT_FOUND: 1 },
+    };
+    for (const [key, value] of Object.entries({
+      Services: fakeServices,
+      Components: fakeComponents,
+    })) {
+      const previous = Object.getOwnPropertyDescriptor(globalThis, key);
+      Reflect.set(globalThis, key, value);
+      t.after(() => {
+        if (previous) Object.defineProperty(globalThis, key, previous);
+        else Reflect.deleteProperty(globalThis, key);
+      });
+    }
+    const tools = buildTools(context("A"), [localTools]);
+    assert.equal(tools.length, 22);
+    const missingLabels = tools
+      .filter((item) => !TOOL_LABELS[item.name]?.trim())
+      .map((item) => item.name);
+    const missingIcons = tools
+      .filter((item) => !TOOL_ICONS[item.name]?.trim())
+      .map((item) => item.name);
+    assert.deepEqual(missingLabels, []);
+    assert.deepEqual(missingIcons, []);
   });
 });
 it("安全变更默认拒写，单独授权不允许直接删除，撤权对已有实例立即生效", async (t) => {
