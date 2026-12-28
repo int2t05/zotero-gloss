@@ -112,8 +112,13 @@ export function imagesOf(m: MessageContentLike | null | undefined): ImagePart[] 
 
 export async function copyMessage(
   message: MessageContentLike,
-  clipboard: Pick<Clipboard, "writeText"> = navigator.clipboard,
+  clipboard: Pick<Clipboard, "writeText"> | null | undefined = typeof navigator !== "undefined"
+    ? navigator.clipboard
+    : undefined,
 ): Promise<void> {
+  if (typeof clipboard?.writeText !== "function") {
+    throw new Error("当前环境不支持剪贴板写入");
+  }
   await clipboard.writeText(textOf(message));
 }
 

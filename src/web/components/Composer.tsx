@@ -1,13 +1,14 @@
 /**
  * 聊天输入栏组件（支持引用片、图片附件、框图截图入口与发送/排队/停止）。
  */
-import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { ComponentChildren } from "preact";
 import { schedulePrediction, type Predict } from "../prediction";
 import { Icon, IconButton } from "../ui";
 
 export function Composer({
   predict,
+  predictResetKey,
   restoreRef,
   onSend,
   onStop,
@@ -23,6 +24,7 @@ export function Composer({
   onCapture,
 }: {
   predict?: Predict | undefined;
+  predictResetKey?: unknown;
   restoreRef?: { current: ((value: string) => void) | null };
   onSend: (text: string) => Promise<boolean>;
   onStop?: () => void;
@@ -57,11 +59,11 @@ export function Composer({
   const composing = useRef(false);
   const [suffix, setSuffix] = useState("");
   const cancel = useRef<(() => void) | null>(null);
-  const dismiss = () => {
+  const dismiss = useCallback(() => {
     cancel.current?.();
     cancel.current = null;
     setSuffix("");
-  };
+  }, []);
   useLayoutEffect(() => {
     if (!restoreRef) return;
     restoreRef.current = (value) => {
@@ -79,6 +81,8 @@ export function Composer({
     if (!predict || busy || composing.current || el.selectionStart !== el.value.length) return;
     cancel.current = schedulePrediction(el.value, predict, setSuffix);
   };
+  const inputRef = useRef(input);
+  inputRef.current = input;
   useLayoutEffect(() => {
     const el = ta.current;
     if (!el) return;
@@ -89,7 +93,7 @@ export function Composer({
     };
     const end = () => {
       composing.current = false;
-      input(el);
+      inputRef.current(el);
     };
     el.addEventListener("compositionstart", start);
     el.addEventListener("compositionend", end);
@@ -98,9 +102,10 @@ export function Composer({
       el.removeEventListener("compositionstart", start);
       el.removeEventListener("compositionend", end);
       window.removeEventListener("unload", dismiss);
-      dismiss();
     };
-  }, [predict, busy]);
+  }, [dismiss]);
+  // 预测参数、忙碌态或会话/配置重置键变化及卸载时取消挂起预测，避免重绑 IME 监听。
+  useLayoutEffect(() => dismiss, [predict, busy, predictResetKey, dismiss]);
   const send = async () => {
     if (sending.current || (!text.trim() && !quote && !hasAttach)) return;
     dismiss();

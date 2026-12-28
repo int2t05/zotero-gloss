@@ -205,29 +205,39 @@ function MessageActions({ message, onUndo }: MessageProps) {
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setStatus("复制"), 2000);
   }
+  const hasText = Boolean(textOf(message));
+  const showActionsRow = hasText || (Boolean(onUndo) && !confirm);
   return (
     <div class="message-actions">
-      {textOf(message) && (
-        <Button variant="ghost" size="sm" onClick={copy}>
-          <span aria-live="polite">{status}</span>
-        </Button>
-      )}
-      {onUndo &&
-        (confirm ? (
-          <>
-            <span>停止回答并删除此条及后续消息？原文将追加到草稿，图片不回填。</span>
-            <Button variant="ghost" size="sm" disabled={busy} onClick={undo}>
-              确认撤销
+      {showActionsRow && (
+        <div class="message-actions-row">
+          {hasText && (
+            <Button variant="ghost" size="sm" onClick={copy}>
+              <span aria-live="polite">{status}</span>
             </Button>
+          )}
+          {onUndo && !confirm && (
+            <Button variant="ghost" size="sm" onClick={() => setConfirm(true)}>
+              撤销
+            </Button>
+          )}
+        </div>
+      )}
+      {onUndo && confirm && (
+        <Notice tone="warn" class="message-undo-confirm">
+          <span class="message-undo-hint">
+            停止回答并删除此条及后续消息？原文将追加到草稿，图片不回填。
+          </span>
+          <div class="message-undo-buttons">
             <Button variant="ghost" size="sm" disabled={busy} onClick={() => setConfirm(false)}>
               取消
             </Button>
-          </>
-        ) : (
-          <Button variant="ghost" size="sm" onClick={() => setConfirm(true)}>
-            撤销
-          </Button>
-        ))}
+            <Button variant="danger" size="sm" disabled={busy} onClick={undo}>
+              确认撤销
+            </Button>
+          </div>
+        </Notice>
+      )}
       {error && <Notice tone="error">{error}</Notice>}
     </div>
   );

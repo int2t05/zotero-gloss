@@ -18,6 +18,7 @@ import type { AgyPluginStatus } from "../core/runtime/agents/agy";
 import type { CliProviderId, DiscoveredCliModel } from "../core/runtime/agents/providers";
 import type { CliStatus } from "../core/runtime/agents/runner";
 import type { WorkspaceInfo } from "../core/runtime/agents/workspace";
+import type { Suggestions } from "./chat-suggestions";
 
 export type { AnnotationInfo };
 
@@ -111,7 +112,7 @@ export interface GlossApi {
     readonly changes: Subscribable<PaperContext | null>;
     last(): PaperContext | null;
     get(): PaperContext | null;
-    suggestions(context: PaperContext): import("./chat-suggestions").Suggestions;
+    suggestions(context: PaperContext): Suggestions;
   };
   openSessions(): void;
   openSession(id: string): Promise<boolean>;

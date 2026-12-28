@@ -327,7 +327,12 @@ function PanelAppInner() {
       if (!ctx) return null;
       return api.sessions.predict(ctx.ref, activeId, modelId, prefix);
     },
-    [ctx, activeId, modelId, settings, snap?.version],
+    [ctx, activeId, modelId],
+  );
+  // 独立重置键用于在配置或会话消息提交时取消挂起预测，而不重建 predict 回调。
+  const predictResetKey = useMemo(
+    () => ({ settings, version: snap?.version }),
+    [settings, snap?.version],
   );
   if (!ctx) {
     return (
@@ -515,6 +520,7 @@ function PanelAppInner() {
             ? predict
             : undefined
         }
+        predictResetKey={predictResetKey}
         busy={!!snap?.isStreaming}
         onSend={send}
         onStop={() => runtime?.abort()}
