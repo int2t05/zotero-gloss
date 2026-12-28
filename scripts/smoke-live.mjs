@@ -78,7 +78,7 @@ export function createLiveConfigResolver(options, load = loadLiveConfig) {
   let pending;
   let failed = false;
   return async () => {
-    if (failed) return { skipped: true, detail: "真实推理配置加载失败，详见首项" };
+    if (failed) return { skipped: true, detail: "真实推理配置加载失败，详见首个真实推理场景" };
     pending ??= Promise.resolve().then(() => load(options));
     try {
       return await pending;

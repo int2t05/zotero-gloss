@@ -59,6 +59,7 @@ test("配置加载失败仅在首次抛出，后续场景跳过而不重复刷�
   assert.equal(calls, 1);
   assert.equal(second.skipped, true);
   assert.equal(third.skipped, true);
+  assert.equal(second.skipped ? second.detail : "", "真实推理配置加载失败，详见首个真实推理场景");
   assert.doesNotMatch(second.skipped ? second.detail : "", /缺少 smoke.env/);
 
   let syncCalls = 0;

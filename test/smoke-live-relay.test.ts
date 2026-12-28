@@ -203,6 +203,50 @@ test("宿主返回后仍有在途请求时按收尾超时终止并保留错误�
   assert.equal(last.code, "LIVE_DRAIN_TIMEOUT");
 });
 
+test("withLiveRelay 拒绝超限 drainTimeoutMs 且不响应 abort 时仍按收尾上限退出", async (t) => {
+  const outDir = mkdtempSync(join(tmpdir(), "relay-"));
+  t.after(() => rmSync(outDir, { recursive: true, force: true }));
+  await assert.rejects(
+    withLiveRelay({ config, outDir, drainTimeoutMs: 2_147_483_648 }, "agent", async () => "done"),
+    /LIVE_CONFIG/,
+  );
+
+  const send = globalThis.fetch;
+  let notifyStarted!: () => void;
+  const started = new Promise<void>((resolve) => {
+    notifyStarted = resolve;
+  });
+  // 模拟完全忽略 abort 信号的上游请求，验证 finally 不会无限挂起。
+  t.mock.method(globalThis, "fetch", () => {
+    notifyStarted();
+    return new Promise(() => {});
+  });
+  const t0 = Date.now();
+  await assert.rejects(
+    withLiveRelay({ config, outDir, drainTimeoutMs: 60 }, "agent", async ({ apiKey, baseUrl }) => {
+      void send(baseUrl + "/chat/completions", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + apiKey },
+        body: JSON.stringify({
+          model: "sample",
+          stream: true,
+          messages: [{ role: "user", content: "stuck" }],
+        }),
+      }).catch(() => {});
+      await started;
+      return "done";
+    }),
+    /LIVE_DRAIN_TIMEOUT/,
+  );
+  assert.ok(Date.now() - t0 < 2000);
+  const last = JSON.parse(
+    readFileSync(join(outDir, "trace.jsonl"), "utf8").trim().split("\n").at(-1) ?? "{}",
+  );
+  assert.equal(last.type, "acceptance");
+  assert.equal(last.ok, false);
+  assert.equal(last.code, "LIVE_DRAIN_TIMEOUT");
+});
+
 test("redact 保留非敏感诊断键并剔除凭据、思考过程与错误正文", () => {
   const parsed = JSON.parse(
     redact(
@@ -217,6 +261,14 @@ test("redact 保留非敏感诊断键并剔除凭据、思考过程与错误正�
         errorMessage: "boom",
         error_body: "secret trace",
         errorDetails: { x: 1 },
+        error_description: "oauth detail",
+        errorText: "text body",
+        error_text: "text body 2",
+        errorMsg: "msg body",
+        errorInfo: "info body",
+        errorStack: "stack trace",
+        lastError: "prev error",
+        upstreamError: "upstream detail",
         reasoning_content: "chain",
         thinking: "hidden",
         thought: "hidden",
@@ -246,6 +298,14 @@ test("redact 保留非敏感诊断键并剔除凭据、思考过程与错误正�
     "errorMessage",
     "error_body",
     "errorDetails",
+    "error_description",
+    "errorText",
+    "error_text",
+    "errorMsg",
+    "errorInfo",
+    "errorStack",
+    "lastError",
+    "upstreamError",
     "reasoning_content",
     "thinking",
     "thought",

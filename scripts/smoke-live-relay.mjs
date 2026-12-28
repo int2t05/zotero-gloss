@@ -6,6 +6,10 @@ import { once } from "node:events";
 
 export const readTools = ["paper_read", "paper_search", "paper_overview", "get_annotations"];
 const DRAIN_TIMEOUT_MS = 5000;
+// Node setTimeout 超过 32 位有符号整数上限会溢出退化为 1ms。
+const MAX_DRAIN_TIMEOUT_MS = 2_147_483_647;
+// 对 error 键维持 fail-closed 过滤，仅放行明确无敏感正文的诊断字段。
+const ALLOWED_DIAGNOSTIC_KEYS = new Set(["isError", "errorCode", "error_code", "errorCount"]);
 function failure(code) {
   return Object.assign(new Error(code), { code });
 }
@@ -17,9 +21,10 @@ export function redact(value, secrets) {
       .replace(/Bearer\s+\S+/gi, "[redacted]");
   const json = JSON.stringify(value, (key, item) => {
     if (
-      /reasoning|thinking|thought|signature|headers?|authorization|api[_-]?key|password|secret|^token$|^error(?:s|[_-]?(?:message|body|details?))?$/i.test(
+      /reasoning|thinking|thought|signature|headers?|authorization|api[_-]?key|password|secret|^token$|error/i.test(
         key,
-      )
+      ) &&
+      !ALLOWED_DIAGNOSTIC_KEYS.has(key)
     )
       return undefined;
     if (typeof item !== "string") return item;
@@ -110,6 +115,7 @@ export async function withLiveRelay(
     !config.apiKey ||
     !Number.isFinite(drainTimeoutMs) ||
     drainTimeoutMs <= 0 ||
+    drainTimeoutMs > MAX_DRAIN_TIMEOUT_MS ||
     url.protocol !== "https:" ||
     url.username ||
     url.password ||
@@ -212,19 +218,20 @@ export async function withLiveRelay(
       .finally(() => active.delete(task));
     active.add(task);
   });
-  async function waitForActive() {
+  let drainDeadline = null;
+  async function waitForActive(onTimeout) {
     if (!active.size) return;
+    drainDeadline ??= Date.now() + drainTimeoutMs;
+    const remaining = Math.max(0, drainDeadline - Date.now());
     let timer;
     try {
       await Promise.race([
         Promise.all(active),
-        new Promise((_, reject) => {
+        new Promise((resolve, reject) => {
           timer = setTimeout(() => {
-            // 先锁定超时错误码再 abort，避免 handle 捕获中止错误后覆盖根因。
-            failed ??= failure("LIVE_DRAIN_TIMEOUT");
-            controller.abort();
-            reject(failed);
-          }, drainTimeoutMs);
+            if (onTimeout) onTimeout(reject);
+            else resolve();
+          }, remaining);
         }),
       ]);
     } finally {
@@ -240,7 +247,13 @@ export async function withLiveRelay(
       apiKey,
       record,
     });
-    await waitForActive();
+    if (server.listening) server.close();
+    await waitForActive((reject) => {
+      // 先锁定超时错误码再 abort，避免 handle 捕获中止错误后覆盖根因。
+      failed ??= failure("LIVE_DRAIN_TIMEOUT");
+      controller.abort();
+      reject(failed);
+    });
     if (failed) throw failed;
     if (!completed || completed !== count) throw failure("LIVE_INCOMPLETE");
 
@@ -250,9 +263,9 @@ export async function withLiveRelay(
     throw failure(code);
   } finally {
     controller.abort();
-    server.close();
+    if (server.listening) server.close();
     server.closeAllConnections();
-    await Promise.all(active);
+    await waitForActive();
     record({
       type: "acceptance",
       ok: code === null,
