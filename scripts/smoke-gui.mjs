@@ -2037,9 +2037,14 @@ async function main() {
         Object.defineProperty(rt,"agent",{configurable:true,value:fake});
       `);
       try {
-        await submit("概述研究方法", false);
+        const initial = "概述研究方法";
+        const retry = "补充说明样本量";
+        const priority = "优先解释结论";
+        const stats = "说明统计方法";
+        const limits = "列举局限";
+        await submit(initial, false);
         await submit("请比较两组实验的结果", true, true);
-        await submit("补充说明样本量", true);
+        await submit(retry, true);
         await waitFor(
           () =>
             zoteroEval(
@@ -2070,23 +2075,23 @@ async function main() {
             `
           doc.querySelector('[aria-label="删除待发消息"]').click();
           const pending=rt.snapshot().queued;
-          if(pending.length!==1 || pending[0].text!=="补充说明样本量")throw new Error("删除待发消息失败");
+          if(pending.length!==1 || pending[0].text!==${JSON.stringify(retry)})throw new Error("删除待发消息失败");
         `,
         );
-        await submit("说明统计方法", true);
-        await submit("列举局限", true);
-        await submit("优先解释结论", true);
+        await submit(stats, true);
+        await submit(limits, true);
+        await submit(priority, true);
         await run("engine.finish();");
         await until(
-          'return rt.isStreaming && engine.attempts[1]==="补充说明样本量";',
+          `return rt.isStreaming && engine.attempts[1]===${JSON.stringify(retry)};`,
           "首条待发开始",
         );
-        await sendNow("优先解释结论");
+        await sendNow(priority);
         await until(
           `
           const pending=rt.snapshot().queued;
-          return rt.isStreaming && engine.attempts[2]==="优先解释结论"
-            && pending.map(m=>m.text).join("|")==="补充说明样本量|说明统计方法|列举局限"
+          return rt.isStreaming && engine.attempts[2]===${JSON.stringify(priority)}
+            && pending.map(m=>m.text).join("|")===${JSON.stringify([retry, stats, limits].join("|"))}
             && pending[0].error?.includes("未接收即中断")
             && rows.length===3 && !!rows[0].querySelector("strong");
         `,
@@ -2097,8 +2102,8 @@ async function main() {
           'return !rt.isStreaming && !!doc.querySelector("[aria-label=发送]") && rows.length===3;',
           "失败项等待重试",
         );
-        await sendNow("补充说明样本量");
-        for (const text of ["补充说明样本量", "说明统计方法", "列举局限"]) {
+        await sendNow(retry);
+        for (const text of [retry, stats, limits]) {
           await until(
             `return rt.isStreaming && engine.attempts.at(-1)===${JSON.stringify(text)};`,
             text,
@@ -2113,8 +2118,8 @@ async function main() {
           "队列清空且输入栏空闲",
         );
         await run(`
-          if(engine.interrupted.join("|")!=="补充说明样本量" ||
-            engine.attempts.join("|")!=="概述研究方法|补充说明样本量|优先解释结论|补充说明样本量|说明统计方法|列举局限")
+          if(engine.interrupted.join("|")!==${JSON.stringify(retry)} ||
+            engine.attempts.join("|")!==${JSON.stringify([initial, retry, priority, retry, stats, limits].join("|"))})
             throw new Error("发送顺序异常："+engine.attempts.join("|"));
         `);
         return { detail: "排队、删除、中断优先、恢复重试和余项顺序通过，已空闲", ...shot };

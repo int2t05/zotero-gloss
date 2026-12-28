@@ -25,6 +25,12 @@ it("停靠样式不重复注入，退出停靠时恢复原布局", () => {
   syncDockedToolbar(doc, reader, owner, true);
   const style = [...styles.values()][0];
   assert.ok(style);
+  const narrow =
+    style.textContent?.match(
+      /@media\s*\(max-width:\s*850px\)\s*\{((?:[^{}]|\{[^{}]*\})*)\}/,
+    )?.[1] ?? "";
+  assert.match(narrow, /#numPages\s*>\s*div\s*\{[^}]*position:\s*static\b/);
+  assert.match(narrow, /\.toolbar\s+\.start\s*\{[^}]*column-gap:\s*2px\b/);
   syncDockedToolbar(doc, reader, {} as Document, false);
   assert.equal(styles.size, 1);
   syncDockedToolbar(doc, reader, owner, true);
