@@ -34,6 +34,7 @@ flowchart LR
   sessions --> memory
   sessions --> integrations
   sessions --> prompts
+  sessions --> platform
   selection --> annotation
   selection --> sessions
   selection --> pdf
@@ -57,7 +58,7 @@ flowchart LR
   - `src/core/outline/`：只读 AI 文章脉络（`outline.ts`、`outline-schema.ts`、`outline-prompt.ts`、`outline-anchor.ts`、`outline-geometry.ts`、原生阅读模式跳转反查 `sdt-jump.ts`）及侧栏视图 `ui/`（10 个文件）。
   - `src/core/annotation/`：Zotero 批注读写与软删除唯一入口（`annotate.ts`、`annotation-guard.ts`、`annotation-tools.ts`，含划词浮卡图片批注追加评语 `appendPaperAnnotationComment`）。
   - `src/core/selection/`：阅读器侧交互编排（`quick.ts`、`quickcard.ts`、`reader-hooks.ts`、`region-select.ts`、`selection-prompt.ts`），仅支持 PDF 区域框选。
-  - `src/core/sessions/`：聊天会话持久化 `store.ts`（`gloss.sqlite` 的 `sessions` / `messages` 表，提供跨论文计数与检索 `countSessionsForPapers` / `searchSessions`）与流式运行时编排 `sessions.ts`（`SessionRuntime` / `SessionManager`，负责单空会话复用与自动生成标题；Markdown 导出 `outlineToMarkdown` 位于 `src/core/outline/outline-schema.ts`）。
+  - `src/core/sessions/`：聊天会话持久化 `store.ts`（`gloss.sqlite` 的 `sessions` / `messages` 表，提供跨论文计数与检索 `countSessionsForPapers` / `searchSessions`）与流式运行时编排 `sessions.ts`（`SessionRuntime` / `SessionManager`，负责单空会话复用与自动生成标题，提供 `listAll` / `removeMany` / `removeEmpty` / `exportMarkdown`，由 `export.ts` 序列化会话 Markdown；文章脉络导出 `outlineToMarkdown` 位于 `src/core/outline/outline-schema.ts`）。
   - `src/core/memory/`：按论文隔离的 Markdown 记忆读写与后台沉淀（`memory.ts`、`memory-tools.ts`）。
   - `src/core/integrations/`：薄工具注册表 `index.ts`（`buildTools()` 校验重名并在执行时检查[工具权限](./adr/0013-tool-access.md)）与共享类型 `common.ts`，下辖 `library/`（`library-tools.ts`）、`web/`（`web.ts`、`academic.ts`、出站 HTTP/SSE MCP 客户端 `web-client.ts`、`web-tools.ts`）与 `local/`（`local-tools.ts`、`local-process.ts`）。
   - `src/core/prompts/`：分层系统提示词装配（`index.ts`、`sections.ts`）。

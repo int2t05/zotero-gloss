@@ -499,6 +499,7 @@ interface ComponentsGlobal {
 
 interface GeckoFilePicker {
   modeSave: number;
+  modeGetFolder: number;
   returnCancel: number;
   defaultString: string;
   defaultExtension: string;

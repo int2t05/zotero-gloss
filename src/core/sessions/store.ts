@@ -3,6 +3,7 @@
  * Sessions belong to a paper (libraryID + item key of the parent item).
  */
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
+import { paperKey, type PaperRef } from "../pdf/paper";
 import { closeDb, kvGet, kvSet, openDb, requireDb } from "../platform/db";
 
 const activeSessionKey = (paperKey: string) => `active:${paperKey}`;
@@ -277,4 +278,73 @@ export async function applyAutoTitle(sessionId: string, title: string): Promise<
       "auto",
     ]);
   });
+}
+
+export type SessionFilter = "all" | "current" | "empty";
+export interface ListSessionsQuery {
+  filter?: SessionFilter;
+  currentPaper?: PaperRef | null;
+  query?: string;
+}
+
+export async function listAllSessions({
+  filter,
+  currentPaper,
+  query,
+}: ListSessionsQuery = {}): Promise<SessionMeta[]> {
+  const where: string[] = [];
+  const params: unknown[] = [];
+  if (filter === "current") {
+    if (!currentPaper) return [];
+    where.push("libraryID = ? AND itemKey = ?");
+    params.push(currentPaper.libraryID, currentPaper.itemKey);
+  } else if (filter === "empty") where.push("messageCount = 0");
+  const term = query?.trim();
+  if (term) {
+    const like = `%${term.replace(/[\\%_]/g, "\\$&")}%`;
+    where.push("(title LIKE ? ESCAPE '\\' OR paperTitle LIKE ? ESCAPE '\\')");
+    params.push(like, like);
+  }
+  let sql = `SELECT ${META_COLS} FROM sessions`;
+  if (where.length) sql += " WHERE " + where.join(" AND ");
+  sql += " ORDER BY updated DESC";
+  return (await requireDb().queryAsync(sql, params)).map(rowToMeta);
+}
+
+export async function listEmptySessionIds(): Promise<string[]> {
+  const rows = await requireDb().queryAsync("SELECT id FROM sessions WHERE messageCount = 0");
+  return rows.map((row) => String(row["id"]));
+}
+
+export async function deleteSessions(ids: readonly string[]): Promise<SessionMeta[]> {
+  const unique = [...new Set(ids.filter(Boolean))];
+  if (!unique.length) return [];
+  const conn = requireDb();
+  const deleted: SessionMeta[] = [];
+  await conn.executeTransaction(async () => {
+    // 限制每条语句的绑定参数数目，所有分块共享事务。
+    for (let i = 0; i < unique.length; i += 200) {
+      const chunk = unique.slice(i, i + 200);
+      const slots = chunk.map(() => "?").join(",");
+      const rows = await conn.queryAsync(
+        `SELECT ${META_COLS} FROM sessions WHERE id IN (${slots})`,
+        chunk,
+      );
+      const metas = rows.map(rowToMeta);
+      deleted.push(...metas);
+      await conn.queryAsync(`DELETE FROM messages WHERE sessionID IN (${slots})`, chunk);
+      await conn.queryAsync(`DELETE FROM kv WHERE key IN (${slots},${slots})`, [
+        ...chunk.map(titleLockedKey),
+        ...chunk.map(cliStateKey),
+      ]);
+      for (const meta of metas) {
+        await conn.queryAsync("DELETE FROM kv WHERE key = ? AND value = ?", [
+          activeSessionKey(paperKey(meta)),
+          meta.id,
+        ]);
+      }
+      await conn.queryAsync(`DELETE FROM sessions WHERE id IN (${slots})`, chunk);
+    }
+  });
+  return deleted;
 }

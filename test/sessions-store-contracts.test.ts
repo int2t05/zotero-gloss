@@ -357,3 +357,79 @@ test("libraryTools 仅暴露 library_search（search_annotations 已迁入 annot
   const names = tools.map((t: { name: string }) => t.name).sort();
   assert.deepEqual(names, ["library_search"]);
 });
+
+test("跨文献筛选和批删在 SQLite 中隔离论文与活动指针", async () => {
+  const { DatabaseSync } = await import("node:sqlite");
+  const db = new DatabaseSync(":memory:");
+  const store = await bundleAndImport("src/core/sessions/store.ts", new Map(), { fresh: true });
+  let transactions = 0;
+  const restore = setGlobalZotero({
+    addShutdownListener() {},
+    DBConnection: class {
+      async queryAsync(sql: string, params: (string | number)[] = []) {
+        assert.doesNotMatch(sql, /^SELECT .*conclusion/i);
+        return db.prepare(sql).all(...params);
+      }
+      async executeTransaction(fn: () => Promise<void>) {
+        transactions++;
+        db.exec("BEGIN");
+        await fn();
+        db.exec("COMMIT");
+      }
+      async closeDatabase() {}
+    },
+  });
+  try {
+    await store.openStore();
+    db.exec(`INSERT INTO sessions(id,libraryID,itemKey,title,paperTitle,created,updated,messageCount) VALUES
+ ('a',1,'P','%_\\','',1,2,0),('b',2,'P','XX\\','',1,3,1),('c',1,'Q','','%_\\',1,1,1)`);
+    const ids = async (opts = {}) =>
+      (await store.listAllSessions(opts)).map((m: { id: string }) => m.id);
+    assert.deepEqual(await ids(), ["b", "a", "c"]);
+    assert.deepEqual(await ids({ filter: "current", currentPaper: null }), []);
+    assert.deepEqual(
+      await ids({ filter: "current", currentPaper: { libraryID: 1, itemKey: "P" } }),
+      ["a"],
+    );
+    assert.deepEqual(await ids({ filter: "empty" }), ["a"]);
+    assert.deepEqual(await store.listEmptySessionIds(), ["a"]);
+    assert.deepEqual(await ids({ query: " %_\\ " }), ["a", "c"]);
+    assert.deepEqual(await ids({ query: "%" }), ["a", "c"]);
+    assert.deepEqual(await ids({ query: "_" }), ["a", "c"]);
+    // 真实 paperKey(ref) 使用斜杠格式 libraryID/itemKey，严禁用冒号假绿。
+    db.exec(`INSERT INTO kv VALUES ('titleLocked:a','1'),('cli:a','native'),('active:1/P','a'),('active:1/Q','b'),('cli:b','keep');
+ INSERT INTO messages VALUES ('c',0,'user','{}',1),('b',0,'user','{}',1)`);
+    assert.deepEqual(await store.deleteSessions([""]), []);
+    assert.equal(transactions, 0);
+    const removed = await store.deleteSessions([
+      "a",
+      "a",
+      ...Array.from({ length: 200 }, (_, i) => String(i)),
+      "c",
+    ]);
+    assert.deepEqual(
+      removed.map((m: { id: string }) => m.id),
+      ["a", "c"],
+    );
+    assert.equal(transactions, 1);
+    assert.deepEqual(await ids(), ["b"]);
+    assert.deepEqual(
+      db
+        .prepare("SELECT key FROM kv ORDER BY key")
+        .all()
+        .map((r) => r["key"]),
+      ["active:1/Q", "cli:b"],
+    );
+    assert.deepEqual(
+      db
+        .prepare("SELECT sessionID FROM messages")
+        .all()
+        .map((r) => r["sessionID"]),
+      ["b"],
+    );
+  } finally {
+    await store.closeStore();
+    restore();
+    db.close();
+  }
+});
