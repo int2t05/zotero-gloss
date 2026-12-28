@@ -291,3 +291,67 @@ test("真实 pi Agent 只在本次模型请求中附加最新记忆", async (t) 
   assert.doesNotMatch(JSON.stringify(session.current.state.messages), /样例记忆/);
   session.dispose();
 });
+
+test("systemPrompt 回调收到目标引擎的 cli 标记（切换引擎时不读旧模型）", async () => {
+  const seen: boolean[] = [];
+  const { EngineSession } = await bundleAndImport(
+    "src/core/runtime/agents/engine-session.ts",
+    new Map([
+      [
+        "@earendil-works/pi-agent-core",
+        `
+        export class Agent {
+          constructor({ initialState }) {
+            this.state = { ...initialState, isStreaming: false, pendingToolCalls: new Set() };
+          }
+          subscribe() { return () => {}; }
+          abort() {}
+        }`,
+      ],
+      [
+        "./engine",
+        `
+        export class CliAgentEngine {
+          constructor(_id, _paper, initialState) {
+            this.state = { ...initialState, isStreaming: false, pendingToolCalls: new Set() };
+          }
+          subscribe() { return () => {}; }
+          abort() {}
+        }`,
+      ],
+      [
+        "../llm",
+        `
+        export const isCliModel = (id) => id.includes(":");
+        export const streamFn = async () => {};
+        export const clampThinking = (_, level) => level;
+        `,
+      ],
+      ["../../memory/memory", `export const readPromptMemory = async () => "";`],
+      ["../../pdf/vision", `export const modelSupportsImages = () => false;`],
+    ]),
+    { fresh: true },
+  );
+
+  const session = new EngineSession({
+    sessionId: "s-cli-flag",
+    paper: { libraryID: 1, itemKey: "PAPER1" },
+    systemPrompt: (cli: boolean) => {
+      seen.push(cli);
+      return cli ? "cli" : "pi";
+    },
+    tools: { cli: () => [], pi: () => [] },
+    messages: [],
+    model: { id: "deepseek-flash" },
+    thinkingLevel: "low",
+    onEvent: () => {},
+  });
+
+  assert.equal(session.current.state.systemPrompt, "pi");
+  session.setModel({ id: "codex:gpt-5" }, "low");
+  assert.equal(session.current.state.systemPrompt, "cli");
+  session.setModel({ id: "deepseek-flash" }, "low");
+  assert.equal(session.current.state.systemPrompt, "pi");
+  assert.deepEqual(seen, [false, true, false]);
+  session.dispose();
+});

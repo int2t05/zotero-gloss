@@ -8,6 +8,17 @@ export const writeToolLabels = {
   bash: "执行本机预设命令",
 };
 
+/** 仅在本机工具挂载时才会暴露的写工具。 */
+export const LOCAL_WRITE_TOOLS: ReadonlySet<string> = new Set<keyof typeof writeToolLabels>([
+  "edit",
+  "bash",
+]);
+
+/** 按当前会话是否挂载本机工具返回可用写工具名列表。 */
+export function availableWriteToolNames(localTools = true): string[] {
+  return Object.keys(writeToolLabels).filter((name) => localTools || !LOCAL_WRITE_TOOLS.has(name));
+}
+
 export function selectedWriteTools(value: unknown): string[] {
   const names = typeof value === "string" ? value.split(",") : [];
   return Object.keys(writeToolLabels).filter((name) => names.includes(name));

@@ -16,7 +16,7 @@ import { filterVisibleMessages, type AgentEngine } from "./engine-types";
 interface EngineContext {
   sessionId: string;
   paper: PaperRef;
-  systemPrompt: string | (() => string);
+  systemPrompt: string | ((cli: boolean) => string);
   tools: Record<"pi" | "cli", () => Tool[]>;
   onEvent: (event: AgentEvent) => void;
 }
@@ -94,7 +94,7 @@ export class EngineSession {
     const { sessionId, paper, systemPrompt, tools } = this.context;
     const cli = isCliModel(model.id);
     const initialState = {
-      systemPrompt: typeof systemPrompt === "function" ? systemPrompt() : systemPrompt,
+      systemPrompt: typeof systemPrompt === "function" ? systemPrompt(cli) : systemPrompt,
       model,
       thinkingLevel: level as ThinkingLevel,
       tools: cli ? tools.cli() : tools.pi(),
