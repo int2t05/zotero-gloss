@@ -16,6 +16,7 @@ interface FakeSessionMeta {
 
 interface FakeMessage {
   role: string;
+  toolName?: string;
   content: string | Array<{ type: string; thinking?: string; text?: string }>;
   stopReason?: string;
 }
@@ -51,6 +52,10 @@ function createSessionHarness() {
   ) => Promise<string> = async () => JSON.stringify({ title: "自动标题" });
 
   const state = {
+    events: [] as unknown[],
+    files: [] as { name: string; extension: string; content: string }[],
+    listAllCalls: [] as unknown[],
+    cancel: false,
     sessions,
     activeByPaper,
     titleLocks,
@@ -151,10 +156,45 @@ function createSessionHarness() {
     ["../pdf/vision", `export const visionModelId = () => "v";`],
     ["../../pdf/vision", `export const modelSupportsImages = () => true;`],
     [
+      "../platform/events",
+      `
+ export class Emitter {
+ listeners=new Set();
+ on(fn){this.listeners.add(fn);return ()=>this.listeners.delete(fn)}
+ emit(event){for(const fn of this.listeners)fn(event)}
+ clear(){this.listeners.clear()}
+ }
+ export const globalEvents={emit:event=>globalThis.__glossSessionHarness.events.push(event)};
+ `,
+    ],
+    [
+      "../platform/ui/save-file",
+      `
+ export const saveReadingFile=async(name,extension,content)=>{
+ const h=globalThis.__glossSessionHarness;
+ if(h.cancel)return false;
+ h.files.push({name,extension,content});return true;
+ };
+ export const saveFilesToDirectory=async files=>{
+ globalThis.__glossSessionHarness.files.push(...files);return files.length;
+ };
+ `,
+    ],
+    [
       "./store",
       `
       const h = () => globalThis.__glossSessionHarness;
-      export const newSessionID = () => h().newId();
+      export const listAllSessions=async opts=>{
+        h().listAllCalls.push(opts);
+        return [...h().sessions.values()].filter(m=>!opts?.query||m.title.includes(opts.query));
+      };
+ export const listEmptySessionIds=async()=>[...h().sessions.values()].filter(m=>!m.messageCount).map(m=>m.id);
+ export const deleteSessions=async ids=>{
+ const rows=ids.map(id=>h().sessions.get(id)).filter(Boolean);
+ for(const id of ids)h().sessions.delete(id);
+ return rows;
+ };
+ export const newSessionID = () => h().newId();
       export const createSession = async (data) => {
         const now = Date.now();
         const meta = { ...data, created: now, updated: now, messageCount: 0 };
@@ -656,5 +696,80 @@ it("新建会话仅用当前记忆和新增的完整文本轮次沉淀", async (
     h.cleanup();
     Reflect.deleteProperty(globalThis, "PathUtils");
     Reflect.deleteProperty(globalThis, "IOUtils");
+  }
+});
+
+it("管理跨文献会话时按论文通知，保护忙碌会话并导出快照", async () => {
+  const h = createSessionHarness();
+  try {
+    const { SessionManager } = await bundleAndImport("src/core/sessions/sessions.ts", h.stubs);
+    const mgr = new SessionManager(() => null);
+    const ref = { libraryID: 1, itemKey: "P" };
+    const create = async (libraryID = 1) =>
+      (await mgr.create({ ...ref, libraryID }, { activate: false })).id;
+    const a = await create(),
+      b = await create(),
+      c = await create(2),
+      d = await create();
+    await mgr.rename(a, "测试");
+    const listQuery = { filter: "current", currentPaper: ref, query: "测试" };
+    assert.deepEqual(
+      (await mgr.listAll(listQuery)).map((m: FakeSessionMeta) => m.id),
+      [a],
+    );
+    assert.deepEqual(h.state.listAllCalls, [listQuery]);
+    h.state.messagesBySession.set(a, [
+      { role: "user", content: "快照" },
+      { role: "toolResult", toolName: "lookup", content: [{ type: "text", text: "工具细节" }] },
+    ]);
+    const rt = await mgr.open(a);
+    h.state.messagesBySession.delete(a);
+    const busy = await mgr.open(b);
+    busy.agent.state.isStreaming = true;
+    const pending = await mgr.open(c);
+    pending.agent.state.isStreaming = true;
+    await pending.send("排队");
+    pending.agent.state.isStreaming = false;
+    assert.equal(pending.snapshot().queued.length, 1);
+    // 内存已提交但 DB messageCount 仍为 0 的会话也不应被当成空会话清理。
+    const unflushed = await mgr.open(d);
+    unflushed.agent.state.messages.push({ role: "user", content: "未落盘" });
+    h.state.emitAgentEvent({ type: "message_end", message: { role: "user", content: "未落盘" } });
+    assert.equal(unflushed.snapshot().meta.messageCount, 0);
+    assert.equal(unflushed.snapshot().messages.length, 1);
+    await create();
+    assert.equal(await mgr.removeEmpty(), 1);
+    assert.deepEqual([...h.state.sessions.keys()], [a, b, c, d]);
+    assert.equal(await mgr.exportMarkdown(["missing"]), 0);
+    assert.equal(await mgr.exportMarkdown([a, a, ""]), 1);
+    assert.equal(h.state.files[0]?.name, "测试");
+    assert.equal(h.state.files[0]?.extension, "md");
+    assert.match(h.state.files[0]?.content ?? "", /快照/);
+    assert.doesNotMatch(h.state.files[0]?.content ?? "", /工具细节/);
+    assert.equal(await mgr.exportMarkdown([a], { includeTools: true }), 1);
+    assert.match(h.state.files[1]?.content ?? "", /工具细节/);
+    assert.equal(await mgr.exportMarkdown([a, b]), 1);
+    assert.match(h.state.files[2]?.content ?? "", /^# 会话导出（2 条）/);
+    assert.equal(await mgr.exportMarkdown([a, b], { mode: "separate" }), 2);
+    assert.equal(h.state.files.length, 5);
+    assert.equal(h.state.files[3]?.name, "测试");
+    assert.equal(h.state.files[3]?.extension, "md");
+    assert.match(h.state.files[3]?.content ?? "", /^# 测试\n/);
+    assert.equal(h.state.files[4]?.name, "新会话");
+    assert.equal(h.state.files[4]?.extension, "md");
+    assert.match(h.state.files[4]?.content ?? "", /^# 新会话\n/);
+    h.state.cancel = true;
+    assert.equal(await mgr.exportMarkdown([a]), 0);
+    h.state.events.length = 0;
+    assert.equal(await mgr.removeMany([a, a, b, c, d, ""]), 4);
+    assert.equal(await mgr.removeMany([a]), 0);
+    assert.deepEqual(h.state.events, [
+      { type: "sessions-changed", ...ref },
+      { type: "sessions-changed", ...ref, libraryID: 2 },
+    ]);
+    await assert.rejects(() => rt.send("关闭"));
+    await assert.rejects(() => mgr.open(a));
+  } finally {
+    h.cleanup();
   }
 });

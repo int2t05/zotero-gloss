@@ -19,6 +19,14 @@ import type { PredictionJob } from "./prediction";
 import { getItem, paperKey, paperTitle, type PaperRef } from "../pdf/paper";
 import { canDistillMemory, MemoryDistiller } from "../memory/memory";
 import { buildSystemPrompt } from "../prompts";
+import { saveFilesToDirectory, saveReadingFile } from "../platform/ui/save-file";
+import {
+  type ExportableSession,
+  type SessionExportOptions,
+  sessionExportFileName,
+  sessionToMarkdown,
+  sessionsToMarkdown,
+} from "./export";
 import * as store from "./store";
 import { buildTools, localTools, type ToolContext } from "../integrations";
 import { visionModelId } from "../pdf/vision";
@@ -288,6 +296,11 @@ export class SessionRuntime {
 
   get isStreaming(): boolean {
     return this.agent.state.isStreaming;
+  }
+
+  /** 是否存在进行中的请求、待发队列或尚未清空的可见消息。 */
+  get isBusy(): boolean {
+    return this.running || this.isStreaming || this.queue.length > 0 || this.committed.length > 0;
   }
 
   distillMemory(): void {
@@ -765,17 +778,83 @@ export class SessionManager {
       });
   }
 
-  async remove(id: string): Promise<void> {
-    const meta = await store.getSession(id);
-    await this.runtimes.get(id)?.dispose();
-    this.runtimes.delete(id);
-    if (!meta) return;
-    await store.deleteSession(id, paperKey(meta));
+  listAll(opts?: store.ListSessionsQuery): Promise<store.SessionMeta[]> {
+    return store.listAllSessions(opts);
+  }
+
+  async removeMany(ids: readonly string[]): Promise<number> {
+    const unique = [...new Set(ids.filter(Boolean))];
+    if (!unique.length) return 0;
+    let deleted: store.SessionMeta[] = [];
+    try {
+      // 先同步触发 dispose 置位 disposed，等删库完成后再从 map 移除，避免并发 open() 造出孤儿 runtime。
+      await Promise.all(unique.map((id) => this.runtimes.get(id)?.dispose()));
+      deleted = await store.deleteSessions(unique);
+    } finally {
+      for (const id of unique) this.runtimes.delete(id);
+    }
+    const notified = new Set<string>();
+    for (const meta of deleted) {
+      const key = paperKey(meta);
+      if (notified.has(key)) continue;
+      notified.add(key);
+      this.emitSessionsChanged(meta);
+    }
+    return deleted.length;
+  }
+
+  async removeEmpty(): Promise<number> {
+    const ids = await store.listEmptySessionIds();
+    return this.removeMany(ids.filter((id) => !this.runtimes.get(id)?.isBusy));
+  }
+
+  async exportMarkdown(ids: readonly string[], opts: SessionExportOptions = {}): Promise<number> {
+    const entries: ExportableSession[] = [];
+    for (const id of new Set(ids.filter(Boolean))) {
+      const snap = this.runtimes.get(id)?.snapshot();
+      if (snap) entries.push(snap);
+      else {
+        const meta = await store.getSession(id);
+        if (meta) entries.push({ meta, messages: await store.loadMessages(id) });
+      }
+    }
+    const first = entries[0];
+    if (!first) return 0;
+    if (entries.length > 1 && opts.mode === "separate") {
+      return saveFilesToDirectory(
+        entries.map((entry) => ({
+          name: sessionExportFileName(entry.meta),
+          extension: "md",
+          content: sessionToMarkdown(entry, opts),
+        })),
+      );
+    }
+    const name =
+      entries.length === 1
+        ? sessionExportFileName(first.meta)
+        : "sessions-export-" + new Date().toISOString().slice(0, 10);
+    const saved = await saveReadingFile(name, "md", sessionsToMarkdown(entries, opts));
+    return saved ? 1 : 0;
+  }
+
+  private emitSessionsChanged(meta: { libraryID: number; itemKey: string }): void {
     globalEvents.emit({
       type: "sessions-changed",
       libraryID: meta.libraryID,
       itemKey: meta.itemKey,
     });
+  }
+
+  async remove(id: string): Promise<void> {
+    let meta: store.SessionMeta | null = null;
+    try {
+      meta = await store.getSession(id);
+      await this.runtimes.get(id)?.dispose();
+      if (meta) await store.deleteSession(id, paperKey(meta));
+    } finally {
+      this.runtimes.delete(id);
+    }
+    if (meta) this.emitSessionsChanged(meta);
   }
 
   /** 设置变更在下一轮生效，不打断进行中的请求。 */
