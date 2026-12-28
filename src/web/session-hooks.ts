@@ -33,6 +33,8 @@ export interface Snap {
 export function useSession(sessionId: string | null): {
   snap: Snap | null;
   runtime: SessionRuntime | null;
+  restoreRef: { current: ((value: string) => void) | null };
+  undo: (message: TranscriptMessage) => Promise<void>;
 } {
   const [snap, setSnap] = useState<Snap | null>(null);
   const [runtime, setRuntime] = useState<SessionRuntime | null>(null);
@@ -81,7 +83,16 @@ export function useSession(sessionId: string | null): {
       off?.();
     };
   }, [sessionId]);
-  return snap?.meta.id === sessionId ? { snap, runtime } : { snap: null, runtime: null };
+  const restoreRef = useRef<((value: string) => void) | null>(null);
+  const currentSession = useRef(sessionId);
+  currentSession.current = sessionId;
+  async function undo(message: TranscriptMessage) {
+    if (!runtime || !snap || !restoreRef.current) throw new Error("当前会话不可用");
+    const text = await runtime.undo(snap.messages.indexOf(message), snap.version);
+    if (currentSession.current === sessionId) restoreRef.current?.(text);
+  }
+  const current = snap?.meta.id === sessionId;
+  return { snap: current ? snap : null, runtime: current ? runtime : null, restoreRef, undo };
 }
 
 export function useGlobalEvents(fn: (e: GlobalEvent) => void) {

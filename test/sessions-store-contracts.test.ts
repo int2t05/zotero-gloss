@@ -71,6 +71,12 @@ test("store 显式校验 db 已打开，且原子事务更新自动/手动标题
   try {
     await store.openStore();
 
+    kv.set("cli:s1", "native");
+    kv.set("cli:s2", "other");
+    await store.saveMessages("s1", [], 0, { resetCli: true });
+    assert.equal(kv.has("cli:s1"), false);
+    assert.equal(kv.get("cli:s2"), "other");
+    assert.ok(ops.includes("tx=1:DELETE FROM kv WHERE key = ?"));
     await store.setActiveSessionId("1:P1", "s1");
     assert.equal(await store.getActiveSessionId("1:P1"), "s1");
 

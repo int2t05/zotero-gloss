@@ -6,6 +6,7 @@ import type { ComponentChildren } from "preact";
 import { Icon, IconButton } from "../ui";
 
 export function Composer({
+  restoreRef,
   onSend,
   onStop,
   busy,
@@ -19,6 +20,7 @@ export function Composer({
   onRemoveAttachment,
   onCapture,
 }: {
+  restoreRef?: { current: ((value: string) => void) | null };
   onSend: (text: string) => Promise<boolean>;
   onStop?: () => void;
   busy: boolean;
@@ -48,6 +50,16 @@ export function Composer({
     el.style.height = "auto";
     el.style.height = `${Math.max(34, Math.min(el.scrollHeight + 2, 180))}px`;
   }, [text]);
+  useLayoutEffect(() => {
+    if (!restoreRef) return;
+    restoreRef.current = (value) => {
+      setText((current) => (current && value ? current + "\n\n" + value : current || value));
+      ta.current?.focus();
+    };
+    return () => {
+      restoreRef.current = null;
+    };
+  }, [restoreRef]);
   const sending = useRef(false);
   const send = async () => {
     if (sending.current || (!text.trim() && !quote && !hasAttach)) return;

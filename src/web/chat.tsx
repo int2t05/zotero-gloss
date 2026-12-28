@@ -134,7 +134,7 @@ function PanelAppInner() {
   const request = useRef(0);
   const toast = useNotice(5000);
   const { settings, models } = useSettings();
-  const { snap, runtime } = useSession(activeId);
+  const { snap, runtime, restoreRef, undo } = useSession(activeId);
   const ctxRef = useRef(ctx);
   ctxRef.current = ctx;
   useBindLinkHandler(appRef, () => ctxRef.current?.ref, ctx);
@@ -438,6 +438,8 @@ function PanelAppInner() {
       >
         {snap ? (
           <MessageList
+            key={snap.meta.id}
+            onUndo={undo}
             messages={snap.messages}
             streaming={snap.streaming}
             pendingTools={snap.pendingTools}
@@ -481,6 +483,7 @@ function PanelAppInner() {
         </div>
       )}
       <Composer
+        restoreRef={restoreRef}
         key={[ctx.ref.libraryID, ctx.ref.itemKey, ctx.attachmentID].join("/")}
         busy={!!snap?.isStreaming}
         onSend={send}

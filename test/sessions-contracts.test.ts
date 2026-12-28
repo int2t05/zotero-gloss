@@ -95,6 +95,7 @@ function createSessionHarness() {
         }
         subscribe(fn) { return globalThis.__glossSessionHarness.registerAgentListener(fn); }
         abort() { this.state.isStreaming = false; }
+        async waitForIdle() {}
         async prompt() {}
         async continue() {}
       }
@@ -347,6 +348,43 @@ describe("SessionManager / SessionRuntime 外部契约", () => {
       );
       assert.match(remaining[0].error, /已中断/);
       await mgr.dispose();
+    } finally {
+      h.cleanup();
+    }
+  });
+
+  it("撤销指定用户消息后重载仅保留此前轮次，拒绝非用户和旧快照", async () => {
+    const h = createSessionHarness();
+    try {
+      const { SessionManager } = await bundleAndImport("src/core/sessions/sessions.ts", h.stubs);
+      const mgr = new SessionManager(() => null);
+      const { id } = await mgr.create({ libraryID: 1, itemKey: "UNDO" });
+      h.state.messagesBySession.set(id, [
+        ...makeTranscript(),
+        { role: "user", content: "**撤销**" },
+        ...makeTranscript(),
+      ]);
+      const rt = await mgr.open(id);
+      const { version } = rt.snapshot();
+      await assert.rejects(rt.undo(1, version));
+      rt.agent.state.isStreaming = true;
+      await rt.send("暂存");
+      const before = rt.snapshot();
+      await assert.rejects(rt.undo(2, version), /请先处理待发消息/);
+      assert.deepEqual(rt.snapshot(), before);
+      rt.removeQueued(before.queued[0].id);
+      const pending = rt.undo(2, version);
+      await assert.rejects(rt.send("并发追问"), /正在撤销/);
+      assert.equal(await pending, "**撤销**");
+      assert.equal(rt.snapshot().isStreaming, false);
+      assert.deepEqual(rt.snapshot().messages, makeTranscript());
+      await assert.rejects(rt.undo(0, version));
+      await mgr.dispose();
+      const reopened = new SessionManager(() => null);
+      const snap = (await reopened.open(id)).snapshot();
+      assert.deepEqual(snap.messages, makeTranscript());
+      assert.equal(snap.meta.messageCount, 2);
+      await reopened.dispose();
     } finally {
       h.cleanup();
     }

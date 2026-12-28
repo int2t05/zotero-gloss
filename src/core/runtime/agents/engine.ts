@@ -253,7 +253,7 @@ export class CliAgentEngine implements AgentEngine {
   }
 
   /** Wait for the running turn (used before swapping engines). */
-  async idle(): Promise<void> {
+  async waitForIdle(): Promise<void> {
     await this.running;
   }
 }

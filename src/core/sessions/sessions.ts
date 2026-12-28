@@ -115,6 +115,7 @@ export class SessionRuntime {
   private flushOnEnd = false;
   private lastUser = "";
   private attachmentID: number | null = null;
+  private undoing = false;
   private queue: QueuedMessage[] = [];
   private sequence = 0;
   private running = false;
@@ -340,6 +341,7 @@ export class SessionRuntime {
     attachmentID?: number | null,
   ): Promise<number> {
     if (this.disposed) throw new Error("会话已关闭");
+    if (this.undoing) throw new Error("正在撤销，请稍后再试");
     const content = text.trim();
     if (!content && !images.length) return -1;
     // 每轮锁定附件，切换标签页不会改变正在执行的工具目标。
@@ -378,7 +380,8 @@ export class SessionRuntime {
 
   private drain(): void {
     const item = this.queue[0];
-    if (this.disposed || this.running || this.isStreaming || !item || item.error) return;
+    if (this.disposed || this.undoing || this.running || this.isStreaming || !item || item.error)
+      return;
     try {
       this.start(item.text, item.images, item.target, item);
       this.queue.shift();
@@ -478,9 +481,47 @@ export class SessionRuntime {
     this.agent.abort();
   }
 
+  async undo(index: number, version: number): Promise<string> {
+    const target = this.committed[index];
+    if (this.disposed || this.undoing || version !== this.version || target?.role !== "user")
+      throw new Error("会话已变化，请重新选择消息");
+    if (this.queue.length) throw new Error("请先处理待发消息，再撤销对话");
+    this.undoing = true;
+    try {
+      this.flushOnEnd = false;
+      if (this.isStreaming) this.agent.abort();
+      // CLI 在 agent_end 后仍可能写入原生会话绑定。
+      await this.agent.waitForIdle();
+      clearTimeout(this.titleTimer);
+      this.titleAbort?.abort();
+      await this.persistChain;
+      if (this.disposed) throw new Error("会话已关闭");
+      const kept = this.visibleMessages().slice(0, index);
+      const save = store.saveMessages(this.meta.id, kept, 0, { resetCli: true });
+      this.persistChain = save.catch((err) => Zotero.logError(err));
+      await save;
+      this.memory.cancel();
+      this.turnQuestion = "";
+      this.lastUser = userText([...kept].reverse().find((m) => m.role === "user"));
+      this.agent.state.messages = kept;
+      this.persisted = this.meta.messageCount = kept.length;
+      this.meta.updated = Date.now();
+      this.commit();
+      this.scheduleEmit();
+      globalEvents.emit({
+        type: "sessions-changed",
+        libraryID: this.meta.libraryID,
+        itemKey: this.meta.itemKey,
+      });
+      return userText(target);
+    } finally {
+      this.undoing = false;
+    }
+  }
+
   /** Retry after an error / abort: drop the failed assistant message and continue. */
   async retry(): Promise<void> {
-    if (this.disposed || this.running || this.isStreaming) return;
+    if (this.disposed || this.undoing || this.running || this.isStreaming) return;
     clearTimeout(this.titleTimer);
     this.titleAbort?.abort();
     const msgs = this.agent.state.messages;
