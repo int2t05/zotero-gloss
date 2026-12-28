@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-const modulePath = "../scripts/smoke-live-scenarios.mjs";
-const { runInZotero } = await import(modulePath);
+import { runInZotero, hasPageTwo } from "../scripts/smoke-live-scenarios.mjs";
 
 it("真实推理仅开放样例只读工具，异常时恢复设置、移除会话且不透传错误", async () => {
   const calls: string[] = [];
@@ -69,7 +68,6 @@ it("预置脉络不能代替真实刷新和缓存回读", async () => {
 });
 
 it("引用必须指向第 2 页，不能误收第 20 页", async () => {
-  const { hasPageTwo } = await import(modulePath);
   assert.ok(hasPageTwo("结论 [Page 2]"));
   assert.ok(hasPageTwo("第 2 页"));
   assert.equal(hasPageTwo("Page 20"), false);

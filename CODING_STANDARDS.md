@@ -1,6 +1,6 @@
 # CODING_STANDARDS.md
 
-供 `code-review` 的 Standards 轴读取。机械规则（旧命名空间/品牌色与已退役标识禁词、`docs/` 过程性文档拦截、Markdown 相对死链校验、ADR-0012 AST 架构边界与文件级零环校验、ADR-0005 `.saveTx(` / `.erase(` 单点写口校验（仅限 `src/core/annotation/annotate.ts`）、`test/` 禁 `skip` / `todo`（平台专属测试移至 `test/linux/` 并由 `npm run test:linux` 运行）、`src/` / `test/` / `typings/` 显式 `any` 零上限 AST 校验、`src/web/` + `src/core/outline/` + `src/core/selection/` 禁 `alert()`、`chat.tsx`/`quick.tsx` 禁原生 `<select>`/`<details>`）由 [scripts/check-standards.mjs](./scripts/check-standards.mjs)（`npm run check`，`SCAN_DIRS` 含 `typings/`）强制校验；代码格式与静态规则（含 `noExplicitAny: "error"`、LF 换行并纳入 `typings/`）由 `.gitattributes` 与 Biome 基线校验（`npm run lint` / `npm run format:check`）。
+审查聚焦以下判断项。机械规则见 [check-standards.mjs](./scripts/check-standards.mjs) 和 [Biome 配置](./biome.json)，由 `npm run verify` 执行。
 
 ## 1. 架构与宿主约束
 
@@ -12,8 +12,8 @@
 
 ## 2. 类型约束
 
-- 全仓启用 TypeScript 全量最严格模式：`strict: true`（含 `noImplicitAny: true`）、`noImplicitReturns`、`noFallthroughCasesInSwitch`、`noUnusedLocals`、`noUnusedParameters`、`noImplicitOverride`、`allowUnreachableCode: false`、`allowUnusedLabels: false`、`noPropertyAccessFromIndexSignature`、`exactOptionalPropertyTypes`、`noUncheckedIndexedAccess`、`verbatimModuleSyntax` 与 `noUncheckedSideEffectImports`。公共契约和模块边界须显式标注类型，简单局部辅助函数可依赖 TypeScript 推断。
-- `src/`、`test/` 与 `typings/` 保持 0 处显式 `any`：Biome（纳入 `typings/`）强制启用 `noExplicitAny: "error"`（`npm run lint`），[scripts/check-standards.mjs](./scripts/check-standards.mjs) 通过 TypeScript AST 校验 `src/`、`test/` 与 `typings/` 下全部 `.ts` / `.tsx` 文件上限为 0（`npm run check`）。
+- 公共契约和模块边界须显式标注类型，简单局部辅助函数可依赖类型推断。
+- 使用测试替身时，确认断言依赖被测操作产生的状态变化，预置结果不能让缺失的操作通过测试。
 
 ## 3. 注释与简洁性
 

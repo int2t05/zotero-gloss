@@ -132,41 +132,51 @@ function lineOfNode(source, node) {
   return source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
 }
 
-/** 解包括号表达式，便于识别 (alert)() 或 (window).alert() 等写法 */
-function unwrapParens(expr) {
-  let cur = expr;
-  while (ts.isParenthesizedExpression(cur)) cur = cur.expression;
-  return cur;
-}
-
-function staticStringLiteral(expr) {
-  const unwrapped = unwrapParens(expr);
+function staticString(expr) {
+  const unwrapped = unwrapExpr(expr);
   if (ts.isStringLiteral(unwrapped) || ts.isNoSubstitutionTemplateLiteral(unwrapped)) {
     return unwrapped.text;
+  }
+  if (
+    ts.isBinaryExpression(unwrapped) &&
+    unwrapped.operatorToken.kind === ts.SyntaxKind.PlusToken
+  ) {
+    const left = staticString(unwrapped.left);
+    const right = staticString(unwrapped.right);
+    return left === null || right === null ? null : left + right;
+  }
+  if (ts.isTemplateExpression(unwrapped)) {
+    let text = unwrapped.head.text;
+    for (const span of unwrapped.templateSpans) {
+      const value = staticString(span.expression);
+      if (value === null) return null;
+      text += value + span.literal.text;
+    }
+    return text;
   }
   return null;
 }
 
 /** 提取属性访问或静态字符串下标访问的成员名（如 a.saveTx、a?.["saveTx"]、a[`erase`]） */
 function getMemberAccess(node) {
-  const unwrapped = unwrapParens(node);
+  const unwrapped = unwrapExpr(node);
   if (ts.isPropertyAccessExpression(unwrapped)) {
     return { target: unwrapped.expression, name: unwrapped.name.text };
   }
   if (ts.isElementAccessExpression(unwrapped)) {
-    const name = staticStringLiteral(unwrapped.argumentExpression);
+    const name = staticString(unwrapped.argumentExpression);
     if (name !== null) return { target: unwrapped.expression, name };
   }
   return null;
 }
 
 function isAlertTarget(target) {
-  const unwrapped = unwrapParens(target);
+  const unwrapped = unwrapExpr(target);
   if (ts.isIdentifier(unwrapped) && GLOBAL_ALERT_OBJECTS.has(unwrapped.text)) return true;
   const member = getMemberAccess(unwrapped);
   return (
     member !== null &&
-    unwrapParens(member.target).kind === ts.SyntaxKind.ThisKeyword &&
+    unwrapExpr(member.target).kind === ts.SyntaxKind.ThisKeyword &&
     THIS_ALERT_OBJECTS.has(member.name)
   );
 }
@@ -183,7 +193,7 @@ export function checkUiPrimitives(file, code, checkNativeMenu = false) {
 
   function visit(node) {
     if (ts.isCallExpression(node)) {
-      const callee = unwrapParens(node.expression);
+      const callee = unwrapExpr(node.expression);
       const isBareAlert = ts.isIdentifier(callee) && callee.text === "alert";
       const member = getMemberAccess(callee);
       const isGlobalAlert =
@@ -213,7 +223,8 @@ export function checkUiPrimitives(file, code, checkNativeMenu = false) {
 const TEST_SKIP_RECEIVERS = new Set(["test", "it", "describe", "suite", "t"]);
 const TEST_OPTION_CALLEES = new Set(["test", "it", "describe", "suite"]);
 const TEST_SKIP_KEYS = new Set(["skip", "todo"]);
-const TEST_CHAIN_WRAPPERS = new Set(["call", "apply", "bind", "only"]);
+const CALL_WRAPPERS = new Set(["call", "apply", "bind"]);
+const TEST_CHAIN_WRAPPERS = new Set([...CALL_WRAPPERS, "only"]);
 const NO_TEST_SKIP_HINT = "平台专属测试请放到 test/linux/ 并由 npm run test:linux 执行";
 
 function unwrapExpr(expr) {
@@ -221,6 +232,7 @@ function unwrapExpr(expr) {
   while (
     ts.isParenthesizedExpression(cur) ||
     ts.isAsExpression(cur) ||
+    ts.isTypeAssertionExpression(cur) ||
     ts.isSatisfiesExpression(cur) ||
     ts.isNonNullExpression(cur)
   ) {
@@ -231,7 +243,7 @@ function unwrapExpr(expr) {
 
 function propNameText(name) {
   if (ts.isComputedPropertyName(name)) {
-    return staticStringLiteral(name.expression);
+    return staticString(name.expression);
   }
   if (
     ts.isIdentifier(name) ||
@@ -325,7 +337,8 @@ export function checkAnnotationMutations(file, code) {
 
   function visit(node) {
     if (ts.isCallExpression(node)) {
-      const member = getMemberAccess(node.expression);
+      let member = getMemberAccess(node.expression);
+      while (member && CALL_WRAPPERS.has(member.name)) member = getMemberAccess(member.target);
       if (member !== null && ANNOTATION_MUTATION_METHODS.has(member.name)) {
         violations.push(
           `[adr-0005] ${normFile}:${lineOfNode(source, node)} 禁止在 ${ANNOTATION_MUTATION_OWNER} 之外调用 .${member.name}()`,
@@ -339,10 +352,36 @@ export function checkAnnotationMutations(file, code) {
   return violations;
 }
 
+export function checkTestImports(file, code) {
+  const source = createTsSource(file, code);
+  const violations = [];
+  function visit(node) {
+    if (
+      ts.isCallExpression(node) &&
+      node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+      node.arguments[0] &&
+      !ts.isStringLiteralLike(node.arguments[0]) &&
+      // 测试替身由 esbuild 在内存中生成，没有对应的文件声明。
+      !(
+        ts.isTemplateExpression(node.arguments[0]) &&
+        node.arguments[0].head.text.startsWith("data:text/javascript;base64,")
+      )
+    ) {
+      violations.push(
+        `[test-import] ${file}:${lineOfNode(source, node)} 测试动态导入须直接使用字符串字面量以保留类型检查`,
+      );
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(source);
+  return violations;
+}
+
 function resolveRelativeImport(fromFile, specifier, fileSet) {
   if (!specifier.startsWith(".")) return null;
   const base = path.posix.normalize(path.posix.join(path.posix.dirname(fromFile), specifier));
   const candidates = [
+    ...(base.endsWith(".js") ? [base.slice(0, -3) + ".ts", base.slice(0, -3) + ".tsx"] : []),
     base,
     `${base}.ts`,
     `${base}.tsx`,
@@ -386,10 +425,10 @@ function extractRelativeImports(file, code, fileSet) {
       node.expression.kind === ts.SyntaxKind.ImportKeyword &&
       node.arguments.length >= 1
     ) {
-      const spec = staticStringLiteral(node.arguments[0]);
+      const spec = staticString(node.arguments[0]);
       if (spec !== null) record(spec, node);
     } else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) {
-      const spec = staticStringLiteral(node.argument.literal);
+      const spec = staticString(node.argument.literal);
       if (spec !== null) record(spec, node);
     }
     ts.forEachChild(node, visit);
@@ -608,7 +647,7 @@ function runCli() {
     if (!/\.tsx?$/.test(rel)) continue;
     const file = toPosix(rel);
     const code = readFileSync(path.join(ROOT, rel), "utf8");
-    errors.push(...checkNoTestSkips(file, code));
+    errors.push(...checkNoTestSkips(file, code), ...checkTestImports(file, code));
   }
 
   if (errors.length > 0) {

@@ -5,6 +5,7 @@ import {
   checkBoundaries,
   checkNoTestSkips,
   checkUiPrimitives,
+  checkTestImports,
 } from "../scripts/check-standards.mjs";
 
 describe("checkUiPrimitives (AST)", () => {
@@ -265,4 +266,41 @@ describe("checkNoTestSkips (AST)", () => {
     assert.match(errors[13] ?? "", /:15 /);
     assert.match(errors[14] ?? "", /:16 /);
   });
+});
+it("静态表达式穿过断言和调用链，动态属性不猜测", () => {
+  const file = "src/core/pdf/a.ts";
+  assert.equal(
+    checkUiPrimitives(file, `(window! as Window)[\`al\${"ert"}\`](); window[key]();`).length,
+    1,
+  );
+  assert.equal(
+    checkAnnotationMutations(
+      file,
+      '(<Fn>ann["save"+"Tx"]).call(ann); ann.erase!.bind(ann)(); (ann.erase satisfies Fn).apply(ann); ann[key].call(ann);',
+    ).length,
+    3,
+  );
+  assert.equal(
+    checkNoTestSkips(file, `it("a",{["sk"+"ip"]:true},fn); test[\`to\${"do"}\`](); test[key]();`)
+      .length,
+    2,
+  );
+});
+it("静态动态导入及 .js 映射参与禁边与环检查", () => {
+  const files = new Map([
+    ["src/core/pdf/a.ts", 'import(("../outline/"+"b.js") as string);'],
+    ["src/core/outline/b.tsx", `import(\`../pdf/\${"a"}.js\`);`],
+  ]);
+  assert.equal(checkBoundaries(files).length, 2);
+  files.set("src/core/pdf/a.ts", `import(\`../outline/\${key}.js\`);`);
+  assert.deepEqual(checkBoundaries(files), []);
+});
+
+it("测试动态导入必须保留类型检查", () => {
+  assert.deepEqual(
+    checkTestImports("a.ts", `import(\`data:text/javascript;base64,\${code}\`);`),
+    [],
+  );
+  assert.deepEqual(checkTestImports("a.ts", 'import("./a.mjs");'), []);
+  assert.equal(checkTestImports("a.ts", 'import(path); import("./"+name);').length, 2);
 });
