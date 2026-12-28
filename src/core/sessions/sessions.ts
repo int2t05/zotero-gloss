@@ -13,7 +13,8 @@ import { getSettings } from "../platform/config";
 import { Emitter, globalEvents } from "../platform/events";
 import { extractJson } from "../platform/json";
 import { clampThinking, completeText, getModel } from "../runtime/llm";
-import { predictionInput, userText } from "./prediction";
+import { predictionInput } from "./prediction";
+import { messageText } from "../../shared/message-text.ts";
 import { apiCatalog } from "../../shared/api-models";
 import type { PredictionJob } from "./prediction";
 import { getItem, paperKey, paperTitle, type PaperRef } from "../pdf/paper";
@@ -142,7 +143,7 @@ export class SessionRuntime {
     this.memory = new MemoryDistiller(ref, completeText);
     const settings = getSettings();
     const model = getModel(meta.model || settings.model);
-    this.lastUser = userText([...messages].reverse().find((m) => m.role === "user"));
+    this.lastUser = messageText([...messages].reverse().find((m) => m.role === "user"));
     const toolContext: ToolContext = {
       paper: ref,
       currentAttachment: () => this.attachment(this.attachmentID),
@@ -189,10 +190,10 @@ export class SessionRuntime {
       const msg = e.message;
       if (msg.role === "user") {
         this.turnModel = this.agent.state.model.id;
-        this.turnQuestion = this.lastUser = userText(msg);
+        this.turnQuestion = this.lastUser = messageText(msg);
       }
       if (msg.role === "assistant" && msg.stopReason === "stop" && this.turnQuestion) {
-        this.memory.add(this.turnModel, this.turnQuestion, userText(msg));
+        this.memory.add(this.turnModel, this.turnQuestion, messageText(msg));
         this.turnQuestion = "";
       }
     }
@@ -321,10 +322,17 @@ export class SessionRuntime {
     const current = this.agent.state.model;
     if (current.api === "cli") return;
     const model = getModel(this.meta.model || current.id);
-    if (model.id !== current.id || model.baseUrl !== current.baseUrl) {
-      this.engineSession.setModel(model);
-      this.scheduleEmit();
+    const engineChanged = model.id !== current.id || model.baseUrl !== current.baseUrl;
+    // 回退到有效模型时同步回写会话模型（空目录返回 "" 时保留原值），避免旧 ID 恢复后跳回。
+    const metaChanged = Boolean(model.id && model.id !== this.meta.model);
+    if (engineChanged) this.engineSession.setModel(model);
+    if (metaChanged) {
+      this.meta.model = model.id;
+      void store
+        .updateSession(this.meta.id, { model: model.id })
+        .catch((err) => Zotero.logError(err));
     }
+    if (engineChanged || metaChanged) this.scheduleEmit();
   }
 
   private attachment(id: number | null) {
@@ -509,7 +517,7 @@ export class SessionRuntime {
       await save;
       this.memory.cancel();
       this.turnQuestion = "";
-      this.lastUser = userText([...kept].reverse().find((m) => m.role === "user"));
+      this.lastUser = messageText([...kept].reverse().find((m) => m.role === "user"));
       this.agent.state.messages = kept;
       this.persisted = this.meta.messageCount = kept.length;
       this.meta.updated = Date.now();
@@ -520,7 +528,7 @@ export class SessionRuntime {
         libraryID: this.meta.libraryID,
         itemKey: this.meta.itemKey,
       });
-      return userText(target);
+      return messageText(target);
     } finally {
       this.undoing = false;
     }
@@ -533,7 +541,7 @@ export class SessionRuntime {
     this.titleAbort?.abort();
     const msgs = this.agent.state.messages;
     this.turnModel = this.agent.state.model.id;
-    this.turnQuestion = this.lastUser = userText(
+    this.turnQuestion = this.lastUser = messageText(
       [...msgs].reverse().find((m) => m.role === "user"),
     );
     const last = msgs[msgs.length - 1];
@@ -587,7 +595,7 @@ export class SessionRuntime {
         (m) => m.role === "user" || m.role === "assistant",
       );
       const transcript = msgs
-        .map((m) => `${m.role === "user" ? "User" : "Assistant"}: ${userText(m)}`)
+        .map((m) => `${m.role === "user" ? "User" : "Assistant"}: ${messageText(m)}`)
         .filter((s) => s.length > 12)
         .join("\n\n");
       if (transcript.length < 40) return;

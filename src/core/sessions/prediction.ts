@@ -9,10 +9,6 @@ interface Message extends MessageWithContent {
   role: string;
 }
 
-export function userText(m: Message | undefined): string {
-  return messageText(m);
-}
-
 export function predictionInput(
   paper: Record<string, string>,
   messages: readonly Message[],
@@ -21,7 +17,7 @@ export function predictionInput(
   const history = messages
     .filter((m) => m.role === "user" || m.role === "assistant")
     .slice(-4)
-    .map((m) => ({ role: m.role, text: userText(m).slice(-600) }))
+    .map((m) => ({ role: m.role, text: messageText(m).slice(-600) }))
     .filter((m) => m.text);
   return JSON.stringify({
     title: paper["title"]?.slice(0, 300),

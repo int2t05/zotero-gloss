@@ -1,3 +1,4 @@
+import { errorMessage } from "../../../shared/error-message.ts";
 import type { PaperRef } from "../../pdf/paper";
 import type { SessionMeta } from "../../sessions/store";
 import { isLibraryTabType } from "../context";
@@ -95,7 +96,15 @@ export async function openPaperSession(id: string, deps: OpenPaperSessionDeps): 
         reader = await deps.ensureReader(att.id);
       } catch (error) {
         Zotero.logError(error);
-        await deps.selectLibraryItem(item);
+        try {
+          await deps.selectLibraryItem(item);
+        } catch (fallbackError) {
+          // 选中失败时不调用“已在文库中选中”的成功提示，改由异常同时携带 PDF 打开与回退失败语义。
+          throw new Error(
+            `无法打开 PDF，且无法在文库中选中目标文献：${errorMessage(fallbackError)}`,
+            { cause: fallbackError },
+          );
+        }
         deps.notifyFallback();
       }
     } else await deps.selectLibraryItem(item);
