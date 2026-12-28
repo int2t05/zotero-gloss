@@ -338,6 +338,14 @@ function invokedMember(expr) {
   const callee = unwrapExpr(expr);
   if (ts.isCallExpression(callee)) {
     const binding = getMemberAccess(callee.expression);
+    // bind.call / bind.apply 的首参才是被绑定的函数。
+    if (
+      (binding?.name === "call" || binding?.name === "apply") &&
+      getMemberAccess(binding.target)?.name === "bind" &&
+      callee.arguments[0]
+    ) {
+      return invokedMember(callee.arguments[0]);
+    }
     return binding?.name === "bind" ? invokedMember(binding.target) : null;
   }
   const member = getMemberAccess(callee);

@@ -330,8 +330,14 @@ it("测试动态导入必须保留类型检查", () => {
   assert.match(errors[1] ?? "", /^\[test-import\] a\.ts:2 /);
 });
 it("模板插值按字面量解析，数字加法不拼接", () => {
-  for (const literal of ["2", "true", "false", "null"]) {
-    const target = `src/core/outline/b${literal}.ts`;
+  for (const [literal, suffix] of [
+    ["2", "2"],
+    ["true", "true"],
+    ["false", "false"],
+    ["null", "null"],
+    ["1+2", "3"],
+  ] as const) {
+    const target = `src/core/outline/b${suffix}.ts`;
     const files = new Map([
       ["src/core/pdf/a.ts", `import(\`../outline/b\${${literal}}.js\`);`],
       [target, 'import "../pdf/a.js";'],
@@ -356,4 +362,14 @@ it("单独绑定不写入，调用绑定函数才触发写口", () => {
   assert.deepEqual(check("const fn=ann.saveTx.bind(ann);"), []);
   assert.equal(check("ann.erase.bind(ann)();").length, 1);
   assert.equal(check("ann.erase.bind(ann).call(null);").length, 1);
+  for (const [method, args] of [
+    ["call", "ann"],
+    ["apply", "[ann]"],
+  ] as const) {
+    const bound = `ann.erase.bind.${method}(ann.erase, ${args})`;
+    assert.deepEqual(check(bound), []);
+    assert.equal(check(`${bound}()`).length, 1);
+    assert.deepEqual(check(`ann.erase.bind.${method}(ann.read, ${args})()`), []);
+    assert.match(check(`ann.read.bind.${method}(ann.saveTx, ${args})()`)[0] ?? "", /saveTx/);
+  }
 });
