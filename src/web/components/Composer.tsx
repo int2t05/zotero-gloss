@@ -3,9 +3,11 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { ComponentChildren } from "preact";
+import { schedulePrediction, type Predict } from "../prediction";
 import { Icon, IconButton } from "../ui";
 
 export function Composer({
+  predict,
   restoreRef,
   onSend,
   onStop,
@@ -20,6 +22,7 @@ export function Composer({
   onRemoveAttachment,
   onCapture,
 }: {
+  predict?: Predict | undefined;
   restoreRef?: { current: ((value: string) => void) | null };
   onSend: (text: string) => Promise<boolean>;
   onStop?: () => void;
@@ -50,9 +53,19 @@ export function Composer({
     el.style.height = "auto";
     el.style.height = `${Math.max(34, Math.min(el.scrollHeight + 2, 180))}px`;
   }, [text]);
+  const sending = useRef(false);
+  const composing = useRef(false);
+  const [suffix, setSuffix] = useState("");
+  const cancel = useRef<(() => void) | null>(null);
+  const dismiss = () => {
+    cancel.current?.();
+    cancel.current = null;
+    setSuffix("");
+  };
   useLayoutEffect(() => {
     if (!restoreRef) return;
     restoreRef.current = (value) => {
+      dismiss();
       setText((current) => (current && value ? current + "\n\n" + value : current || value));
       ta.current?.focus();
     };
@@ -60,9 +73,37 @@ export function Composer({
       restoreRef.current = null;
     };
   }, [restoreRef]);
-  const sending = useRef(false);
+  const input = (el: HTMLTextAreaElement) => {
+    dismiss();
+    setText(el.value);
+    if (!predict || busy || composing.current || el.selectionStart !== el.value.length) return;
+    cancel.current = schedulePrediction(el.value, predict, setSuffix);
+  };
+  useLayoutEffect(() => {
+    const el = ta.current;
+    if (!el) return;
+    // Gecko 未暴露 oncompositionstart 属性时，Preact 会保留 JSX 事件名的大小写。
+    const start = () => {
+      composing.current = true;
+      dismiss();
+    };
+    const end = () => {
+      composing.current = false;
+      input(el);
+    };
+    el.addEventListener("compositionstart", start);
+    el.addEventListener("compositionend", end);
+    window.addEventListener("unload", dismiss);
+    return () => {
+      el.removeEventListener("compositionstart", start);
+      el.removeEventListener("compositionend", end);
+      window.removeEventListener("unload", dismiss);
+      dismiss();
+    };
+  }, [predict, busy]);
   const send = async () => {
     if (sending.current || (!text.trim() && !quote && !hasAttach)) return;
+    dismiss();
     sending.current = true;
     try {
       if ((await onSend(text)) !== false) setText((current) => (current === text ? "" : current));
@@ -107,6 +148,11 @@ export function Composer({
           ))}
         </div>
       )}
+      {suffix && (
+        <div class="prediction" role="status">
+          Tab 采纳 · Esc 忽略　{suffix}
+        </div>
+      )}
       <div class="input-row">
         {onCapture && (
           <IconButton
@@ -125,9 +171,31 @@ export function Composer({
           value={text}
           placeholder={placeholder || "输入问题… (Enter 发送)"}
           title="Enter 发送 · Shift+Enter 换行"
-          onInput={(e) => setText((e.target as HTMLTextAreaElement).value)}
+          onBlur={dismiss}
+          onInput={(e) => input(e.currentTarget)}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+            if (e.isComposing || composing.current || e.keyCode === 229) return;
+            if (e.key === "Escape" && cancel.current) {
+              if (suffix) e.preventDefault();
+              dismiss();
+              return;
+            }
+            if (
+              e.key === "Tab" &&
+              suffix &&
+              !e.shiftKey &&
+              !e.altKey &&
+              !e.ctrlKey &&
+              !e.metaKey &&
+              e.currentTarget.selectionStart === text.length &&
+              e.currentTarget.value === text
+            ) {
+              e.preventDefault();
+              dismiss();
+              setText(text + suffix);
+              return;
+            }
+            if (e.key === "Enter" && !e.shiftKey) {
               e.preventDefault();
               send();
             }

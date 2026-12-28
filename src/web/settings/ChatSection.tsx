@@ -2,7 +2,7 @@
  * 设置页「对话与回答」区块。
  */
 import type { Settings } from "../../core/platform/config";
-import { Field, type SetSetting, type SettingsGroup } from "./controls";
+import { Field, Toggle, type SetSetting, type SettingsGroup } from "./controls";
 
 export interface ChatSectionProps {
   query: string;
@@ -15,6 +15,16 @@ export function ChatSection({ query, group, settings: s, set }: ChatSectionProps
   return (
     <section hidden={!query && group !== "chat"}>
       <h2>对话与回答</h2>
+      <Field
+        label="输入补全"
+        hint="停顿 600 毫秒后，将未发送草稿的末尾、文献标题与摘要、最近对话文本发给当前 API 模型，可能产生费用。CLI 模型不启用。"
+      >
+        <Toggle
+          checked={s.inputPrediction}
+          onChange={(v) => set("inputPrediction", v)}
+          label="预测聊天问题"
+        />
+      </Field>
       <Field label="回答语言">
         <input
           value={s.replyLanguage}

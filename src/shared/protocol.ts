@@ -9,6 +9,7 @@ import type { ModelInfo } from "../core/runtime/llm";
 import type { AnnotationInfo } from "../core/annotation/annotate";
 import type { PaperRef } from "../core/pdf/paper";
 import type { QuickJob, Selection } from "../core/selection/quick";
+import type { PredictionJob } from "../core/sessions/prediction";
 import type { SessionRuntime } from "../core/sessions/sessions";
 import type { SessionMeta } from "../core/sessions/store";
 import type { RenderedRegion } from "../core/pdf/vision";
@@ -34,6 +35,7 @@ export interface ReadingApi {
 
 /** 会话管理契约（替代直接暴露核心 `SessionManager` 类）。 */
 export interface SessionsApi {
+  predict(ref: PaperRef, id: string | null, model: string, prefix: string): PredictionJob | null;
   list(ref: PaperRef): Promise<SessionMeta[]>;
   create(ref: PaperRef, opts?: { activate?: boolean }): Promise<SessionMeta>;
   activeSessionId(ref: PaperRef, createIfMissing?: boolean): Promise<string | null>;

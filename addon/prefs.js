@@ -5,6 +5,7 @@ pref("extensions.gloss.thinkingLevel", "high");
 pref("extensions.gloss.quickModel", "deepseek-flash");
 pref("extensions.gloss.extraModels", "");
 pref("extensions.gloss.targetLanguage", "简体中文");
+pref("extensions.gloss.inputPrediction", true);
 pref("extensions.gloss.replyLanguage", "简体中文");
 pref("extensions.gloss.customSystemPrompt", "");
 pref("extensions.gloss.maxReadChars", 8000);
