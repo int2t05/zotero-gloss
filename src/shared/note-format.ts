@@ -419,7 +419,11 @@ export const COMMENT_PROCESS_LOG_WORDS = [
   "重述",
 ] as const;
 
-const PROCESS_LOG_RE = new RegExp(`(?:${COMMENT_PROCESS_LOG_WORDS.join("|")})`);
+function escapeRegExp(word: string): string {
+  return word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+const PROCESS_LOG_RE = new RegExp(`(?:${COMMENT_PROCESS_LOG_WORDS.map(escapeRegExp).join("|")})`);
 
 /** Visible length: CJK characters count double-ish relative to Latin words, so measure raw characters. */
 export function visibleLength(s: string): number {

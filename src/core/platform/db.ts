@@ -2,6 +2,10 @@
  * Plugin SQLite connection lifecycle and generic key-value store (<Zotero data dir>/gloss.sqlite).
  */
 
+export function likeContainsPattern(term: string): string {
+  return `%${term.replace(/[\\%_]/g, "\\$&")}%`;
+}
+
 export interface DbRow {
   [column: string]: unknown;
 }

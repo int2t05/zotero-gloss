@@ -2,12 +2,12 @@
  * 仓库机械规范检查脚本：
  * 1. 禁止旧命名空间与品牌硬编码紫色回流；
  * 2. 禁止过程性文档进入 docs/，拦截已退役标识与 Markdown 相对死链；
- * 3. 对 src/、test/ 与 typings/ 下的 TypeScript 文件执行显式 any 零上限校验；
+ * 3. 对 src/、test/、typings/ 与 scripts/ 下的 TypeScript 文件执行显式 any 零上限校验；
  * 4. 禁止 src/web/、src/core/outline/、src/core/selection/ 回流 alert() 系列调用，
  *    并禁止 src/web/ 回流原生 <select> / <details>；
  * 5. 基于 AST 校验 src/ 文件级零循环依赖与模块硬禁边；
  * 6. 基于 AST 校验 ADR-0005 单点写口：禁止在 src/core/annotation/annotate.ts 之外调用 .saveTx() / .erase()；
- * 7. 基于 AST 禁止 test/（含 test/linux/）使用 skip / todo 测试标记；
+ * 7. 基于 AST 禁止 test/（含 test/linux/）使用 skip / todo / only 测试标记；
  * 8. 基于 AST 校验 scripts/build.mjs 产出的 addon/content/*.js 同步写入 .gitignore、SKIP_REL_PATHS 与 EXCLUDED_EXACT_PATHS。
  */
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
@@ -265,11 +265,15 @@ function propNameText(name) {
   return null;
 }
 
-/** 剥离 .call / .apply / .bind / .only 包装，提取内层 test/it/describe/suite/t 的 skip/todo 成员访问 */
+/** 剥离 .call / .apply / .bind / .only 包装，提取内层 test/it/describe/suite/t 的 skip/todo 成员访问及测试入口的 only */
 function findTestSkipAccess(callee) {
   let cur = getMemberAccess(callee);
   while (cur !== null && TEST_CHAIN_WRAPPERS.has(cur.name)) {
-    cur = getMemberAccess(cur.target);
+    const target = unwrapExpr(cur.target);
+    if (cur.name === "only" && ts.isIdentifier(target) && TEST_OPTION_CALLEES.has(target.text)) {
+      return { receiver: target.text, key: cur.name };
+    }
+    cur = getMemberAccess(target);
   }
   if (cur === null || !TEST_SKIP_KEYS.has(cur.name)) return null;
   const receiver = unwrapExpr(cur.target);
@@ -280,9 +284,9 @@ function findTestSkipAccess(callee) {
 }
 
 /**
- * 基于 TypeScript AST 禁止测试代码出现 skip / todo：
+ * 基于 TypeScript AST 禁止测试代码出现 skip / todo / only：
  * - 拦截 test/it/describe/suite/t 的 .skip() / .todo()（含括号、可选链、静态下标及 .call/.apply/.bind/.only 链式调用）；
- * - 拦截 test/it/describe/suite 及其 .only 变体选项对象（含括号、as/satisfies 断言及计算属性键）中的 skip / todo 属性。
+ * - 拦截 test/it/describe/suite 及其 .only 变体选项对象（含括号、as/satisfies 断言及计算属性键）中的 skip / todo / only 属性。
  */
 export function checkNoTestSkips(file, code) {
   const normFile = toPosix(file);
@@ -293,7 +297,11 @@ export function checkNoTestSkips(file, code) {
     if (ts.isCallExpression(node)) {
       const callee = unwrapExpr(node.expression);
       const skipAccess = findTestSkipAccess(callee);
-      if (skipAccess !== null) {
+      if (skipAccess?.key === "only") {
+        violations.push(
+          `[no-test-only] ${normFile}:${lineOfNode(source, node)} 禁止聚焦测试 ${skipAccess.receiver}.only()`,
+        );
+      } else if (skipAccess !== null) {
         violations.push(
           `[no-test-skip] ${normFile}:${lineOfNode(source, node)} 禁止使用 ${skipAccess.receiver}.${skipAccess.key}()，${NO_TEST_SKIP_HINT}`,
         );
@@ -587,7 +595,6 @@ function collectEsbuildImports(source) {
     }
     const clause = stmt.importClause;
     if (!clause || clause.isTypeOnly) continue;
-    if (clause.name) esbuildNamespaces.add(clause.name.text);
     const bindings = clause.namedBindings;
     if (!bindings) continue;
     if (ts.isNamespaceImport(bindings)) {
@@ -724,6 +731,17 @@ function walk(relDir, out = []) {
   return out;
 }
 
+export function checkExplicitAny(file, code) {
+  const source = createTsSource(file, code);
+  let count = 0;
+  function visit(node) {
+    if (node.kind === ts.SyntaxKind.AnyKeyword) count++;
+    ts.forEachChild(node, visit);
+  }
+  visit(source);
+  return count ? [`[explicit-any] ${file} 存在 ${count} 处显式 any（上限为 0）`] : [];
+}
+
 function runCli() {
   const errors = [];
 
@@ -791,25 +809,11 @@ function runCli() {
     }
   }
 
-  // 3. 显式 any 零上限校验（覆盖 src/、test/ 与 typings/）
-  for (const dir of ["src", "test", "typings"]) {
+  // 3. 显式 any 零上限校验（覆盖 src/、test/、typings/ 与 scripts/）
+  for (const dir of ["src", "test", "typings", "scripts"]) {
     for (const rel of walk(dir)) {
-      if (!/\.tsx?$/.test(rel)) continue;
-      const file = toPosix(rel);
-      const source = ts.createSourceFile(
-        file,
-        readFileSync(path.join(ROOT, rel), "utf8"),
-        ts.ScriptTarget.Latest,
-      );
-      let count = 0;
-      function visit(node) {
-        if (node.kind === ts.SyntaxKind.AnyKeyword) count++;
-        ts.forEachChild(node, visit);
-      }
-      visit(source);
-      if (count > 0) {
-        errors.push(`[explicit-any] ${file} 存在 ${count} 处显式 any（上限为 0）`);
-      }
+      if (!/\.(?:tsx?|d\.mts)$/.test(rel)) continue;
+      errors.push(...checkExplicitAny(toPosix(rel), readFileSync(path.join(ROOT, rel), "utf8")));
     }
   }
 
@@ -836,7 +840,7 @@ function runCli() {
   }
   errors.push(...checkBoundaries(srcFiles));
 
-  // 7. 禁止测试代码使用 skip / todo（覆盖 test/ 及其子目录 test/linux/）
+  // 7. 禁止测试代码使用 skip / todo / only（覆盖 test/ 及其子目录 test/linux/）
   for (const rel of walk("test")) {
     if (!/\.tsx?$/.test(rel)) continue;
     const file = toPosix(rel);

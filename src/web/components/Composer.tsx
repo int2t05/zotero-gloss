@@ -3,6 +3,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { ComponentChildren } from "preact";
+import type { Settings } from "../../core/platform/config";
 import { schedulePrediction, type Predict } from "../prediction";
 import { Icon, IconButton } from "../ui";
 
@@ -24,7 +25,7 @@ export function Composer({
   onCapture,
 }: {
   predict?: Predict | undefined;
-  predictResetKey?: unknown;
+  predictResetKey?: { settings: Settings; version: number | undefined };
   restoreRef?: { current: ((value: string) => void) | null };
   onSend: (text: string) => Promise<boolean>;
   onStop?: () => void;

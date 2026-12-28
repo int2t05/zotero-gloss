@@ -3,6 +3,7 @@
  */
 import { render } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { SETTINGS_GROUPS } from "../shared/settings-groups";
 import type { QuickAction, Settings, WebMcpConfig } from "../core/platform/config";
 import type { ModelInfo } from "../core/runtime/llm";
 import { readingColors } from "../shared/reading-colors";
@@ -22,15 +23,6 @@ import { WebSearchSection } from "./settings/WebSearchSection";
 import { WorkspaceSection } from "./settings/WorkspaceSection";
 
 const api = getApi();
-
-const SETTINGS_GROUPS: readonly { id: SettingsGroup; label: string }[] = [
-  { id: "models", label: "模型与引擎" },
-  { id: "chat", label: "对话与回答" },
-  { id: "outline", label: "文章脉络" },
-  { id: "annotation", label: "划词与批注" },
-  { id: "external", label: "外部增强" },
-  { id: "local", label: "工具权限与工作区" },
-];
 
 /** next 中与基线不同的设置项；基线缺失的项视为已改动。 */
 function changedSettings(baseline: string, next: Settings): Partial<Settings> {

@@ -104,7 +104,7 @@ describe("Ticket #119 空保护与已删除批注过滤", () => {
     }
   });
 
-  it("search_annotations SQL 排除 deletedItems 中的已删除批注、父附件及顶层父论文", async () => {
+  it("search_annotations SQL 转义查询词并排除 deletedItems 中的已删除批注、父附件及顶层父论文", async () => {
     const queries: Array<{ sql: string; params: unknown[] }> = [];
     const restoreZotero = setTempGlobal("Zotero", {
       DB: {
@@ -139,11 +139,13 @@ describe("Ticket #119 空保护与已删除批注过滤", () => {
       assert.ok(searchAnn);
       assert.equal(searchAnn.label, "搜索当前文库批注");
       assert.match(searchAnn.description ?? "", /current library/);
-      await searchAnn.execute("tc1", { query: "attention", limit: 10 });
+      await searchAnn.execute("tc1", { query: "a_b%c\\d", limit: 10 });
       assert.equal(queries.length, 1);
       const first = queries[0];
       assert.ok(first !== undefined);
-      assert.equal(first.params[0], 7);
+      const pattern = "%a\\_b\\%c\\\\d%";
+      assert.deepEqual(first.params, [7, pattern, pattern, 10]);
+      assert.ok(first.sql.includes("IA.text LIKE ? ESCAPE '\\' OR IA.comment LIKE ? ESCAPE '\\'"));
       assert.match(first.sql, /WHERE\s+I\.libraryID\s*=\s*\?/i);
       assert.match(
         first.sql,

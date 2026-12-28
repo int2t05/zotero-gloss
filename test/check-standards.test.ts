@@ -4,6 +4,7 @@ import {
   checkAnnotationMutations,
   checkBoundaries,
   checkBundleExclusions,
+  checkExplicitAny,
   checkNoTestSkips,
   checkTestImports,
   checkUiPrimitives,
@@ -228,7 +229,29 @@ describe("checkBoundaries (AST)", () => {
   });
 });
 
+it("checks explicit any in script declarations", () => {
+  const file = "scripts/sample.d.mts";
+  assert.match(checkExplicitAny(file, "export type T = any;")[0] ?? "", /explicit-any/);
+  assert.deepEqual(checkExplicitAny(file, "export type T = unknown;"), []);
+});
+
 describe("checkNoTestSkips (AST)", () => {
+  it("rejects focused tests through static member access and call wrappers", () => {
+    for (const code of [
+      "test.only()",
+      "(it?.only)?.()",
+      'describe["only"].call(null)',
+      'suite["on" + "ly"].apply(null, [])',
+      `test[\`on\${"ly"}\`].bind(null)()`,
+    ]) {
+      const errors = checkNoTestSkips("test/sample.test.ts", code);
+      assert.equal(errors.length, 1, code);
+      assert.match(errors[0] ?? "", /聚焦测试.*\.only\(\)/);
+    }
+    const safe = 'obj.only(); "test.only()"; // it.only()';
+    assert.deepEqual(checkNoTestSkips("test/sample.test.ts", safe), []);
+  });
+
   it("allows normal tests, CLI flags, and non-test skip properties", () => {
     const code = [
       'it("runs", () => {',
@@ -260,7 +283,9 @@ describe("checkNoTestSkips (AST)", () => {
       'test("n", ({ skip: true }), () => {});',
       'test("o", { skip: true } as const, () => {});',
     ].join("\n");
-    const errors = checkNoTestSkips("test/sample.test.ts", code);
+    const errors = checkNoTestSkips("test/sample.test.ts", code).filter((error) =>
+      error.startsWith("[no-test-skip]"),
+    );
     assert.equal(errors.length, 15);
     assert.match(errors[0] ?? "", /:1 /);
     assert.match(errors[1] ?? "", /:2 /);
