@@ -153,11 +153,36 @@ describe("config.ts 默认值与无效值回退契约", () => {
     }
   });
 
+  const readPrefsFile = () =>
+    readFileSync(path.resolve(import.meta.dirname, "../addon/prefs.js"), "utf8");
+
   it("addon/prefs.js 中 annotationTag 默认值与 AI_ASSIST_TAG 保持一致", () => {
-    const prefsText = readFileSync(path.resolve(import.meta.dirname, "../addon/prefs.js"), "utf8");
+    const prefsText = readPrefsFile();
     const match = prefsText.match(/pref\("extensions\.gloss\.annotationTag",\s*"([^"]*)"\);/);
     assert.ok(match, "未在 addon/prefs.js 中找到 extensions.gloss.annotationTag");
     assert.equal(match[1], AI_ASSIST_TAG);
+  });
+
+  it("config.ts#DEFAULTS 的每个键都在 addon/prefs.js 中存在默认声明且默认值一致", async () => {
+    const fake = withFakePrefs();
+    try {
+      const cfg = await bundleConfigModule("src/core/platform/config.ts", new Map());
+      const declared = new Map<string, unknown>();
+      for (const line of readPrefsFile().split(/\r?\n/)) {
+        const match = line.match(/^\s*pref\("extensions\.gloss\.([^"]+)",\s*(.+)\);$/);
+        if (match?.[1] && match[2] !== undefined) declared.set(match[1], JSON.parse(match[2]));
+      }
+      assert.ok(declared.has("quickActions"), "addon/prefs.js 缺失 quickActions 声明");
+      const draft = cfg.getSettings("draft") as Record<string, unknown>;
+      const defaultKeys = Object.keys(draft).filter((k) => k !== "quickActions");
+      const missing = defaultKeys.filter((k) => !declared.has(k));
+      assert.deepEqual(missing, [], `addon/prefs.js 缺失以下默认声明: ${missing.join(", ")}`);
+      for (const key of defaultKeys) {
+        assert.strictEqual(declared.get(key), draft[key], `addon/prefs.js 中 ${key} 默认值不一致`);
+      }
+    } finally {
+      fake.restore();
+    }
   });
 });
 

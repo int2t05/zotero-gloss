@@ -241,9 +241,6 @@ function PanelAppInner() {
     if (e.type === "model-switched") {
       toast.show(`当前模型不能看图，已切换到 ${String(e["model"] ?? "")}`);
     }
-    if (e.type === "note-created") {
-      toast.success("已创建 Zotero 笔记");
-    }
   });
 
   const selectSession = async (id: string) => {

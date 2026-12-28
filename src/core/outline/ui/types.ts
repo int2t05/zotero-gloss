@@ -43,7 +43,6 @@ export interface SdtTarget {
 
 export interface OutlinePdfPageView extends ZoteroPdfPageView {
   width?: number;
-  pageLabel?: string;
 }
 
 export interface OutlinePdfViewer {

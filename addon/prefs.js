@@ -1,3 +1,7 @@
+pref("extensions.gloss.minerEnabled", false);
+pref("extensions.gloss.minerAuto", false);
+pref("extensions.gloss.minerBaseUrl", "");
+pref("extensions.gloss.minerKey", "");
 pref("extensions.gloss.apiKey", "");
 pref("extensions.gloss.baseUrl", "https://api.deepseek.com");
 pref("extensions.gloss.model", "deepseek-flash");
@@ -38,6 +42,8 @@ pref("extensions.gloss.cliAgyCatalog", "");
 pref("extensions.gloss.cliIsolateConfig", true);
 pref("extensions.gloss.cliAgyMode", "auto");
 pref("extensions.gloss.localToolRoots", "");
+pref("extensions.gloss.writeTools", "");
+pref("extensions.gloss.turbo", false);
 pref("extensions.gloss.localToolsEnabled", false);
 pref("extensions.gloss.cliWorkspaceRoot", "");
 pref("extensions.gloss.quickActions", "");

@@ -53,14 +53,6 @@ export class ReaderViewAdapter {
     return this._viewMode;
   }
 
-  get activeSdt(): OutlineSdtView | null {
-    return this._activeSdt;
-  }
-
-  get modeRev(): number {
-    return this._modeRev;
-  }
-
   get vo(): ViewerOffset {
     return this._vo;
   }
@@ -675,22 +667,6 @@ export class ReaderViewAdapter {
     } catch {
       return -1;
     }
-  }
-
-  /** 同步读取指定页码的显示标签，失败时回退到 1-indexed 页码字符串。 */
-  pageLabel(reader: OutlineReader | null, pageIndex: number): string {
-    try {
-      const viewer = waive<OutlinePdfViewer | null | undefined>(
-        this.getPdfApp(this.getPrimaryView(reader))?.pdfViewer,
-      );
-      const label = waive<OutlinePdfPageView | null | undefined>(
-        viewer?._pages?.[pageIndex] ?? viewer?.getPageView?.(pageIndex),
-      )?.pageLabel;
-      if (label) return String(label);
-    } catch {
-      // fall back to 1-based page number
-    }
-    return String(pageIndex + 1);
   }
 
   /** 将脉络栏无法继续滚动时的滚轮事件透传给当前活跃查看器。 */
