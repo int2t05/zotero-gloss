@@ -8,6 +8,7 @@
  * points at one stable token that resolves to whichever agy run is active
  * (agy runs are serialized by the CLI engine).
  */
+import { registerEndpoint, unregisterEndpoint } from "../../platform/endpoint";
 import type { AgentToolResult } from "@earendil-works/pi-agent-core";
 import type { JsonObject } from "@earendil-works/pi-ai";
 import { validateToolArguments } from "@earendil-works/pi-ai/utils/validation";
@@ -161,9 +162,7 @@ function serverFor(run: RunState | null): McpServerImpl {
 }
 
 export function registerMcpEndpoint(): void {
-  // 保持属性挂在 prototype 上，兼容 Zotero.Server.Endpoints 反射与实例化调用。
-  class Endpoint {}
-  const proto: ZoteroServerEndpointInstance = {
+  registerEndpoint(PATH, {
     supportedMethods: ["GET", "POST", "DELETE"],
     supportedDataTypes: "*",
     permitBookmarklet: false,
@@ -185,13 +184,11 @@ export function registerMcpEndpoint(): void {
       if (res.body === null) return [202, "text/plain", ""];
       return [res.status, "application/json", JSON.stringify(res.body)];
     },
-  };
-  Object.assign(Endpoint.prototype, proto);
-  Zotero.Server.Endpoints[PATH] = Endpoint;
+  });
 }
 
 export function unregisterMcpEndpoint(): void {
-  delete Zotero.Server.Endpoints[PATH];
+  unregisterEndpoint(PATH);
   runs.clear();
   agyRun = null;
 }

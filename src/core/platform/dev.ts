@@ -3,6 +3,7 @@
  * connector server) used for automated integration testing. Only compiled into
  * `npm run build:dev` builds; release builds drop this module entirely.
  */
+import { registerEndpoint, unregisterEndpoint } from "./endpoint";
 import type { GlossApi } from "../../shared/protocol";
 
 const PATH = "/gloss/eval";
@@ -11,9 +12,7 @@ export function registerDevEndpoint(addon: GlossApi): void {
   const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor as new (
     ...args: string[]
   ) => (zotero: ZoteroGlobal, gloss: GlossApi) => Promise<unknown>;
-  // 保持属性挂在 prototype 上，兼容 Zotero.Server.Endpoints 反射与实例化调用。
-  class Endpoint {}
-  Object.assign(Endpoint.prototype, {
+  registerEndpoint(PATH, {
     supportedMethods: ["POST"],
     supportedDataTypes: ["text/plain", "application/json"],
     permitBookmarklet: false,
@@ -29,9 +28,8 @@ export function registerDevEndpoint(addon: GlossApi): void {
       }
     },
   });
-  Zotero.Server.Endpoints[PATH] = Endpoint;
 }
 
 export function unregisterDevEndpoint(): void {
-  delete Zotero.Server.Endpoints[PATH];
+  unregisterEndpoint(PATH);
 }
