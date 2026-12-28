@@ -25,7 +25,7 @@ Zotero 论文精读辅助插件（TypeScript + Preact + esbuild，Zotero 7–10�
 | **E. 验证与 PR 交付** | 主 agent / 测试代理 | `pr` | `npm run verify` + CI 全绿；UI/阅读器改动完成 Linux `Xvfb` 冒烟并逐图验收；回写 PR `Code Review`、`ADR/文档同步` 与 `Closes #<id>`。 |
 | **F. 复盘** | 主 agent | `retro` | 重复犯错、CI 失败、人工纠正或高成本任务触发；将教训转为确定性检查或删减冗余规则。 |
 
-**Smart Zone**：Spec 冻结后执行 `/compact`。每张 Ticket 使用全新 agent 上下文和独立 worktree，通过 Issue、commit 和文件路径交接。开发子代理单 PR 内可持久复用（大返工 >3 轮或换票重开）；审查子代理首轮必全新只读上下文，仅小修可复用核销，交接以 diff/commit 为准。
+Spec 冻结后执行 `/compact`。每张 Ticket 使用全新 agent 上下文和独立 worktree，通过 Issue、commit 和文件路径交接。开发子代理单 PR 内可持久复用（大返工 >3 轮或换票重开）；审查子代理首轮必全新只读上下文，仅小修可复用核销，交接以 diff/commit 为准。
 
 > 技能目录：`~/.gemini/config/plugins/mattpocock-skills/skills/<skill>/SKILL.md`（注：`grill-with-docs`、`grill-me`、`to-spec`、`to-tickets`、`triage`、`implement-spec`、`retro` 等设了 `disable-model-invocation: true`，不会自动注入 `<skills>`，**必须手动 `read_file` 读取后再执行**；派 `Codex CLI` 时把对应步骤与 `CODING_STANDARDS.md` 路径写入 prompt）。
 
@@ -48,6 +48,8 @@ Zotero 论文精读辅助插件（TypeScript + Preact + esbuild，Zotero 7–10�
 - **合入后清理**：若分支挂在 worktree 中，先断 `node_modules` 联接 → `git worktree remove` → `git branch -D`（再 `gh pr merge --squash`）；否则直接 `gh pr merge --squash --delete-branch` → `git worktree prune` → `git fetch --prune origin` → `git pull --ff-only origin main` → 删 `build/smoke*`（保留最新 `build/zotero-gloss-<version>.xpi`）。
 
 ## 硬边界与索引
+
+机械守卫见 [check-standards.mjs](./scripts/check-standards.mjs)，正反例见 [check-standards.test.ts](./test/check-standards.test.ts)，运行 `npm run check`。
 
 - 保留 `LICENSE` 中 `int2t05` MIT 版权声明；保持 `main` 受保护且远程分支干净。
 - 索引：[GLOSSARY.md](./GLOSSARY.md) · [docs/adr/](./docs/adr/) · [docs/architecture.md](./docs/architecture.md) · [CODING_STANDARDS.md](./CODING_STANDARDS.md) · [PR 模板](./.github/pull_request_template.md)

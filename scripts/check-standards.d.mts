@@ -2,3 +2,4 @@ export function checkUiPrimitives(file: string, code: string, checkNativeMenu?: 
 export function checkAnnotationMutations(file: string, code: string): string[];
 export function checkNoTestSkips(file: string, code: string): string[];
 export function checkBoundaries(files: Map<string, string>): string[];
+export function checkTestImports(file: string, code: string): string[];

@@ -132,41 +132,60 @@ function lineOfNode(source, node) {
   return source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
 }
 
-/** 解包括号表达式，便于识别 (alert)() 或 (window).alert() 等写法 */
-function unwrapParens(expr) {
-  let cur = expr;
-  while (ts.isParenthesizedExpression(cur)) cur = cur.expression;
-  return cur;
-}
-
-function staticStringLiteral(expr) {
-  const unwrapped = unwrapParens(expr);
+function staticValue(expr) {
+  const unwrapped = unwrapExpr(expr);
+  if (ts.isNumericLiteral(unwrapped)) return Number(unwrapped.text);
+  if (unwrapped.kind === ts.SyntaxKind.TrueKeyword) return true;
+  if (unwrapped.kind === ts.SyntaxKind.FalseKeyword) return false;
+  if (unwrapped.kind === ts.SyntaxKind.NullKeyword) return null;
   if (ts.isStringLiteral(unwrapped) || ts.isNoSubstitutionTemplateLiteral(unwrapped)) {
     return unwrapped.text;
   }
-  return null;
+  if (
+    ts.isBinaryExpression(unwrapped) &&
+    unwrapped.operatorToken.kind === ts.SyntaxKind.PlusToken
+  ) {
+    const left = staticValue(unwrapped.left);
+    const right = staticValue(unwrapped.right);
+    return left === undefined || right === undefined ? undefined : left + right;
+  }
+  if (ts.isTemplateExpression(unwrapped)) {
+    let text = unwrapped.head.text;
+    for (const span of unwrapped.templateSpans) {
+      const value = staticValue(span.expression);
+      if (value === undefined) return undefined;
+      text += value + span.literal.text;
+    }
+    return text;
+  }
+  return undefined;
+}
+
+function staticString(expr) {
+  const value = staticValue(expr);
+  return typeof value === "string" ? value : null;
 }
 
 /** 提取属性访问或静态字符串下标访问的成员名（如 a.saveTx、a?.["saveTx"]、a[`erase`]） */
 function getMemberAccess(node) {
-  const unwrapped = unwrapParens(node);
+  const unwrapped = unwrapExpr(node);
   if (ts.isPropertyAccessExpression(unwrapped)) {
     return { target: unwrapped.expression, name: unwrapped.name.text };
   }
   if (ts.isElementAccessExpression(unwrapped)) {
-    const name = staticStringLiteral(unwrapped.argumentExpression);
+    const name = staticString(unwrapped.argumentExpression);
     if (name !== null) return { target: unwrapped.expression, name };
   }
   return null;
 }
 
 function isAlertTarget(target) {
-  const unwrapped = unwrapParens(target);
+  const unwrapped = unwrapExpr(target);
   if (ts.isIdentifier(unwrapped) && GLOBAL_ALERT_OBJECTS.has(unwrapped.text)) return true;
   const member = getMemberAccess(unwrapped);
   return (
     member !== null &&
-    unwrapParens(member.target).kind === ts.SyntaxKind.ThisKeyword &&
+    unwrapExpr(member.target).kind === ts.SyntaxKind.ThisKeyword &&
     THIS_ALERT_OBJECTS.has(member.name)
   );
 }
@@ -183,7 +202,7 @@ export function checkUiPrimitives(file, code, checkNativeMenu = false) {
 
   function visit(node) {
     if (ts.isCallExpression(node)) {
-      const callee = unwrapParens(node.expression);
+      const callee = unwrapExpr(node.expression);
       const isBareAlert = ts.isIdentifier(callee) && callee.text === "alert";
       const member = getMemberAccess(callee);
       const isGlobalAlert =
@@ -221,6 +240,7 @@ function unwrapExpr(expr) {
   while (
     ts.isParenthesizedExpression(cur) ||
     ts.isAsExpression(cur) ||
+    ts.isTypeAssertionExpression(cur) ||
     ts.isSatisfiesExpression(cur) ||
     ts.isNonNullExpression(cur)
   ) {
@@ -231,7 +251,7 @@ function unwrapExpr(expr) {
 
 function propNameText(name) {
   if (ts.isComputedPropertyName(name)) {
-    return staticStringLiteral(name.expression);
+    return staticString(name.expression);
   }
   if (
     ts.isIdentifier(name) ||
@@ -313,6 +333,26 @@ export function checkNoTestSkips(file, code) {
   return violations;
 }
 
+// bind 只返回函数。仅当其结果被调用时才继续追溯写口。
+function invokedMember(expr) {
+  const callee = unwrapExpr(expr);
+  if (ts.isCallExpression(callee)) {
+    const binding = getMemberAccess(callee.expression);
+    // bind.call / bind.apply 的首参才是被绑定的函数。
+    if (
+      (binding?.name === "call" || binding?.name === "apply") &&
+      getMemberAccess(binding.target)?.name === "bind" &&
+      callee.arguments[0]
+    ) {
+      return invokedMember(callee.arguments[0]);
+    }
+    return binding?.name === "bind" ? invokedMember(binding.target) : null;
+  }
+  const member = getMemberAccess(callee);
+  if (member?.name === "call" || member?.name === "apply") return invokedMember(member.target);
+  return member;
+}
+
 /**
  * 基于 TypeScript AST 检查 ADR-0005 单点写口：
  * 禁止在 src/core/annotation/annotate.ts 之外调用 .saveTx() / .erase()（含括号、可选链与静态下标变体）。
@@ -325,7 +365,7 @@ export function checkAnnotationMutations(file, code) {
 
   function visit(node) {
     if (ts.isCallExpression(node)) {
-      const member = getMemberAccess(node.expression);
+      const member = invokedMember(node.expression);
       if (member !== null && ANNOTATION_MUTATION_METHODS.has(member.name)) {
         violations.push(
           `[adr-0005] ${normFile}:${lineOfNode(source, node)} 禁止在 ${ANNOTATION_MUTATION_OWNER} 之外调用 .${member.name}()`,
@@ -339,10 +379,36 @@ export function checkAnnotationMutations(file, code) {
   return violations;
 }
 
+export function checkTestImports(file, code) {
+  const source = createTsSource(file, code);
+  const violations = [];
+  function visit(node) {
+    if (
+      ts.isCallExpression(node) &&
+      node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+      node.arguments[0] &&
+      !ts.isStringLiteralLike(node.arguments[0]) &&
+      // 测试替身由 esbuild 在内存中生成，没有对应的文件声明。
+      !(
+        ts.isTemplateExpression(node.arguments[0]) &&
+        node.arguments[0].head.text.startsWith("data:text/javascript;base64,")
+      )
+    ) {
+      violations.push(
+        `[test-import] ${file}:${lineOfNode(source, node)} 测试动态导入须直接使用字符串字面量以保留类型检查`,
+      );
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(source);
+  return violations;
+}
+
 function resolveRelativeImport(fromFile, specifier, fileSet) {
   if (!specifier.startsWith(".")) return null;
   const base = path.posix.normalize(path.posix.join(path.posix.dirname(fromFile), specifier));
   const candidates = [
+    ...(base.endsWith(".js") ? [base.slice(0, -3) + ".ts", base.slice(0, -3) + ".tsx"] : []),
     base,
     `${base}.ts`,
     `${base}.tsx`,
@@ -386,10 +452,10 @@ function extractRelativeImports(file, code, fileSet) {
       node.expression.kind === ts.SyntaxKind.ImportKeyword &&
       node.arguments.length >= 1
     ) {
-      const spec = staticStringLiteral(node.arguments[0]);
+      const spec = staticString(node.arguments[0]);
       if (spec !== null) record(spec, node);
     } else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) {
-      const spec = staticStringLiteral(node.argument.literal);
+      const spec = staticString(node.argument.literal);
       if (spec !== null) record(spec, node);
     }
     ts.forEachChild(node, visit);
@@ -608,7 +674,7 @@ function runCli() {
     if (!/\.tsx?$/.test(rel)) continue;
     const file = toPosix(rel);
     const code = readFileSync(path.join(ROOT, rel), "utf8");
-    errors.push(...checkNoTestSkips(file, code));
+    errors.push(...checkNoTestSkips(file, code), ...checkTestImports(file, code));
   }
 
   if (errors.length > 0) {

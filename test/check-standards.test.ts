@@ -5,6 +5,7 @@ import {
   checkBoundaries,
   checkNoTestSkips,
   checkUiPrimitives,
+  checkTestImports,
 } from "../scripts/check-standards.mjs";
 
 describe("checkUiPrimitives (AST)", () => {
@@ -265,4 +266,110 @@ describe("checkNoTestSkips (AST)", () => {
     assert.match(errors[13] ?? "", /:15 /);
     assert.match(errors[14] ?? "", /:16 /);
   });
+});
+it("静态表达式穿过断言和调用链，动态属性不猜测", () => {
+  const file = "src/core/pdf/a.ts";
+  const alerts = checkUiPrimitives(
+    file,
+    `(window! as Window)[\`al\${"ert"}\`]();
+window[key]();`,
+  );
+  assert.equal(alerts.length, 1);
+  assert.match(alerts[0] ?? "", /^\[ui-primitive\] .*a\.ts:1 .*alert/);
+  const mutations = checkAnnotationMutations(
+    file,
+    `(<Fn>ann["save"+"Tx"]).call(ann);
+ann.erase!.bind(ann)();
+(ann.erase satisfies Fn).apply(ann);
+ann[key].call(ann);`,
+  );
+  assert.equal(mutations.length, 3);
+  assert.match(mutations[0] ?? "", /^\[adr-0005\] .*a\.ts:1 .*saveTx/);
+  assert.match(mutations[1] ?? "", /^\[adr-0005\] .*a\.ts:2 .*erase/);
+  assert.match(mutations[2] ?? "", /^\[adr-0005\] .*a\.ts:3 .*erase/);
+  const skips = checkNoTestSkips(
+    file,
+    `it("a",{["sk"+"ip"]:true},fn);
+test[\`to\${"do"}\`]();
+test[key]();`,
+  );
+  assert.equal(skips.length, 2);
+  assert.match(skips[0] ?? "", /^\[no-test-skip\] .*a\.ts:1 .* skip/);
+  assert.match(skips[1] ?? "", /^\[no-test-skip\] .*a\.ts:2 .*test\.todo/);
+});
+it("静态动态导入及 .js 映射参与禁边与环检查", () => {
+  const files = new Map([
+    ["src/core/pdf/a.ts", 'import(("../outline/"+"b.js") as string);'],
+    ["src/core/outline/b.tsx", `import(\`../pdf/\${"a"}.js\`);`],
+  ]);
+  const errors = checkBoundaries(files);
+  assert.equal(errors.length, 2);
+  assert.ok(
+    errors.some((e) => e.startsWith("[boundary] src/core/pdf/a.ts:1 -> src/core/outline/b.tsx ")),
+  );
+  assert.ok(
+    errors.some(
+      (e) =>
+        e.startsWith("[cycle]") &&
+        e.includes("src/core/outline/b.tsx -> src/core/pdf/a.ts -> src/core/outline/b.tsx"),
+    ),
+  );
+  files.set("src/core/pdf/a.ts", `import(\`../outline/\${key}.js\`);`);
+  assert.deepEqual(checkBoundaries(files), []);
+});
+
+it("测试动态导入必须保留类型检查", () => {
+  assert.deepEqual(
+    checkTestImports("a.ts", `import(\`data:text/javascript;base64,\${code}\`);`),
+    [],
+  );
+  assert.deepEqual(checkTestImports("a.ts", 'import("./a.mjs");'), []);
+  const errors = checkTestImports("a.ts", 'import(path);\nimport("./"+name);');
+  assert.equal(errors.length, 2);
+  assert.match(errors[0] ?? "", /^\[test-import\] a\.ts:1 /);
+  assert.match(errors[1] ?? "", /^\[test-import\] a\.ts:2 /);
+});
+it("模板插值按字面量解析，数字加法不拼接", () => {
+  for (const [literal, suffix] of [
+    ["2", "2"],
+    ["true", "true"],
+    ["false", "false"],
+    ["null", "null"],
+    ["1+2", "3"],
+  ] as const) {
+    const target = `src/core/outline/b${suffix}.ts`;
+    const files = new Map([
+      ["src/core/pdf/a.ts", `import(\`../outline/b\${${literal}}.js\`);`],
+      [target, 'import "../pdf/a.js";'],
+    ]);
+    const errors = checkBoundaries(files);
+    assert.equal(errors.length, 2);
+    assert.ok(errors.some((e) => e.startsWith(`[boundary] src/core/pdf/a.ts:1 -> ${target} `)));
+    assert.ok(errors.some((e) => e.startsWith("[cycle]") && e.includes(target)));
+  }
+  assert.deepEqual(
+    checkBoundaries(
+      new Map([
+        ["src/core/pdf/a.ts", `import(\`../outline/b\${1+2}.js\`);`],
+        ["src/core/outline/b12.ts", 'import "../pdf/a.js";'],
+      ]),
+    ),
+    [],
+  );
+});
+it("单独绑定不写入，调用绑定函数才触发写口", () => {
+  const check = (code: string) => checkAnnotationMutations("src/a.ts", code);
+  assert.deepEqual(check("const fn=ann.saveTx.bind(ann);"), []);
+  assert.equal(check("ann.erase.bind(ann)();").length, 1);
+  assert.equal(check("ann.erase.bind(ann).call(null);").length, 1);
+  for (const [method, args] of [
+    ["call", "ann"],
+    ["apply", "[ann]"],
+  ] as const) {
+    const bound = `ann.erase.bind.${method}(ann.erase, ${args})`;
+    assert.deepEqual(check(bound), []);
+    assert.equal(check(`${bound}()`).length, 1);
+    assert.deepEqual(check(`ann.erase.bind.${method}(ann.read, ${args})()`), []);
+    assert.match(check(`ann.read.bind.${method}(ann.saveTx, ${args})()`)[0] ?? "", /saveTx/);
+  }
 });
