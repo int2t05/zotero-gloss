@@ -35,7 +35,7 @@ import {
   findQuote,
   getRangeRects,
   hasMultipleMatches,
-  normalizeForMatch,
+  normalizeQuoteQuery,
 } from "../pdf/text";
 
 export type OutlineState =
@@ -366,7 +366,7 @@ export async function resolveAnchor(
           };
         }
       } else if (anchor.quote) {
-        const query = normalizeForMatch(anchor.quote);
+        const query = normalizeQuoteQuery(anchor.quote);
         if (hasMultipleMatches(index.text, query)) {
           return { ...region, ambiguous: true };
         }

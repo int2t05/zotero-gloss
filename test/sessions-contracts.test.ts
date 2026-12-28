@@ -431,6 +431,67 @@ describe("SessionManager / SessionRuntime 外部契约", () => {
     }
   });
 
+  it("撤销进行中调用 sendNow 不得清错误或重复中止引擎", async () => {
+    const h = createSessionHarness();
+    try {
+      const { SessionManager } = await bundleAndImport("src/core/sessions/sessions.ts", h.stubs);
+      const mgr = new SessionManager(() => null);
+      const { id } = await mgr.create({ libraryID: 1, itemKey: "UNDO_SENDNOW" });
+      h.state.messagesBySession.set(id, makeTranscript());
+      const rt = await mgr.open(id);
+      const { version } = rt.snapshot();
+      let finishCurrent = () => {};
+      let releaseIdle = () => {};
+      let abortCalls = 0;
+      rt.agent.waitForIdle = () =>
+        new Promise<void>((resolve) => {
+          releaseIdle = resolve;
+        });
+      rt.agent.prompt = async (text: string) => {
+        if (text === "当前") {
+          rt.agent.state.isStreaming = true;
+          return new Promise<void>((resolve) => {
+            finishCurrent = () => {
+              rt.agent.state.isStreaming = false;
+              resolve();
+            };
+          });
+        }
+        rt.agent.state.isStreaming = true;
+        return new Promise<void>((_, reject) => {
+          rt.agent.abort = () => {
+            abortCalls++;
+            reject(new Error("已中断"));
+          };
+        });
+      };
+      await rt.send("当前");
+      await rt.send("甲");
+      finishCurrent();
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      assert.deepEqual(rt.snapshot().queued, []);
+
+      // 队列已空但“甲”仍在执行：undo 置位 undoing 并中止“甲”，track 将其带错误回填队列。
+      const undoPromise = rt.undo(0, version);
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      assert.equal(abortCalls, 1);
+      const requeued = rt.snapshot().queued;
+      assert.equal(requeued.length, 1);
+      assert.match(requeued[0]?.error ?? "", /已中断/);
+
+      rt.sendNow(requeued[0].id);
+      assert.equal(abortCalls, 1);
+      assert.match(rt.snapshot().queued[0]?.error ?? "", /已中断/);
+
+      rt.agent.state.isStreaming = false;
+      releaseIdle();
+      assert.equal(await undoPromise, makeTranscript()[0]?.content);
+      await mgr.dispose();
+    } finally {
+      h.cleanup();
+    }
+  });
+
   it("多会话切换保持活跃指针、列表与跨论文隔离一致", async () => {
     const h = createSessionHarness();
     try {

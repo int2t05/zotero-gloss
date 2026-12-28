@@ -377,7 +377,7 @@ export class NativeSidebarHost {
         doc.getElementById(SIDEBAR_PANEL_ID)?.remove();
         doc.getElementById(SIDEBAR_STYLE_ID)?.remove();
         doc.getElementById("gloss-outline-css")?.remove();
-        doc.getElementById("gloss-tokens-css")?.remove();
+        // gloss-tokens-css 由 outline/ui/index.ts、panel.ts、quickcard.ts 等共享，不在脉络销毁时移除。
       } catch {
         // document already unloaded
       }

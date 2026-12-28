@@ -188,8 +188,27 @@ function anchorRect(reader: ZoteroReader, el: Element): DOMRect | null {
   }
 }
 
+type ReaderEventListener = (event: ZoteroReaderEventParams) => void;
+const registeredListeners: Array<{ event: string; callback: ReaderEventListener }> = [];
+
+function registerListener(event: string, callback: ReaderEventListener, pluginID: string): void {
+  Zotero.Reader.registerEventListener(event, callback, pluginID);
+  registeredListeners.push({ event, callback });
+}
+
+function unregisterListeners(): void {
+  for (const { event, callback } of registeredListeners.splice(0)) {
+    try {
+      Zotero.Reader.unregisterEventListener?.(event, callback);
+    } catch (e) {
+      Zotero.logError(e);
+    }
+  }
+}
+
 export function registerReaderHooks(host: ReaderHookHost): void {
-  Zotero.Reader.registerEventListener(
+  unregisterListeners();
+  registerListener(
     "renderTextSelectionPopup",
     (event: ZoteroReaderEventParams) => {
       const { reader, doc, params, append } = event;
@@ -412,7 +431,7 @@ export function registerReaderHooks(host: ReaderHookHost): void {
     host.pluginID,
   );
 
-  Zotero.Reader.registerEventListener(
+  registerListener(
     "renderToolbar",
     (event: ZoteroReaderEventParams) => {
       if (host.panel)
@@ -422,7 +441,7 @@ export function registerReaderHooks(host: ReaderHookHost): void {
     host.pluginID,
   );
 
-  Zotero.Reader.registerEventListener(
+  registerListener(
     "createAnnotationContextMenu",
     (event: ZoteroReaderEventParams) => {
       const { reader, params, append } = event;
@@ -509,6 +528,7 @@ export function syncReaderToolbars(owner: Document, docked: boolean): void {
 
 /** Remove our buttons from open readers (on shutdown, so no dead buttons remain). */
 export function removeToolbarFromReaders(): void {
+  unregisterListeners();
   for (const { doc } of readerDocs()) {
     removeDockedToolbarStyle(doc);
     doc.getElementById(SEL_POPUP_STYLE_ID)?.remove();

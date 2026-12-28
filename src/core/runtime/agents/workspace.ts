@@ -178,11 +178,17 @@ export async function listWorkspaces(): Promise<WorkspaceInfo[]> {
   return out.sort((a, b) => b.modified - a.modified);
 }
 
+const WIN_DRIVE_PATH = /^[a-zA-Z]:[\\/]/;
+
 /** Workspaces are direct children of <root>/papers. */
 function insideRoot(dir: string): boolean {
   const norm = normalizeFsPath(dir);
   const name = PathUtils.filename(norm);
-  return /^\d+_[A-Za-z0-9]+$/.test(name) && PathUtils.join(papersDir(), name) === norm;
+  if (!/^\d+_[A-Za-z0-9]+$/.test(name)) return false;
+  const expected = PathUtils.join(papersDir(), name);
+  return WIN_DRIVE_PATH.test(expected) && WIN_DRIVE_PATH.test(norm)
+    ? expected.toLowerCase() === norm.toLowerCase()
+    : expected === norm;
 }
 
 export async function removeWorkspace(dir: string): Promise<void> {
