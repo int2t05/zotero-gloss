@@ -54,10 +54,6 @@ export class OutlineTreeView {
     return this._body;
   }
 
-  get hasTree(): boolean {
-    return this.tree !== null;
-  }
-
   getRow(id: string): HTMLElement | undefined {
     return this.rows.get(id);
   }

@@ -156,7 +156,6 @@ export class SessionRuntime {
           itemKey: meta.itemKey,
           ...ev,
         });
-        if (ev.type === "session-updated") void this.reloadMeta();
       },
     };
     this.engineSession = new EngineSession({
