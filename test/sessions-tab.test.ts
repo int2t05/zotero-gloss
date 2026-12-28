@@ -1,22 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { setTempGlobal } from "./helpers/globals.ts";
 import { bundleAndImport } from "./helpers/stub-bundle.ts";
-
-function setGlobal(key: string, value: unknown): () => void {
-  const existed = Object.hasOwn(globalThis, key);
-  const prev: unknown = Reflect.get(globalThis, key);
-  Reflect.set(globalThis, key, value);
-  return () => {
-    if (existed) Reflect.set(globalThis, key, prev);
-    else Reflect.deleteProperty(globalThis, key);
-  };
-}
 
 test("管理页挂载、复用、关闭重开与卸载", async () => {
   const { SESSIONS_TAB_TYPE, SessionsTab } = await bundleAndImport(
     "src/core/platform/ui/sessions-tab.ts",
   );
-  const restoreBuild = setGlobal("__BUILD_ID__", "build");
+  const restoreBuild = setTempGlobal("__BUILD_ID__", "build");
   const selected: string[] = [];
   const closed: string[] = [];
   let count = 0;
@@ -84,7 +75,7 @@ test("管理页只通过 last 获取最近文献，删除后失效", async () =>
   const { ContextTracker } = await bundleAndImport("src/core/platform/context.ts");
   const item = { libraryID: 1, key: "K", deleted: false };
   const tabs = { selectedType: "library" };
-  const restoreZotero = setGlobal("Zotero", {
+  const restoreZotero = setTempGlobal("Zotero", {
     getMainWindow: () => ({ Zotero_Tabs: tabs, ZoteroPane: { getSelectedItems: () => [item] } }),
     Items: { getByLibraryAndKey: () => item },
   });
@@ -114,7 +105,7 @@ test("打开会话先校验文献并激活，再定位文献并通知侧栏", as
   assert.equal(findLibraryTabId({ _tabs: [{ id: "lib-1", type: "library-unloaded" }] }), "lib-1");
   assert.equal(findLibraryTabId({ _tabs: [{ id: "s", type: "gloss-sessions" }] }), null);
   assert.equal(findLibraryTabId({ _tabs: [{ id: "u" }] }), null);
-  const restoreZotero = setGlobal("Zotero", { logError() {} });
+  const restoreZotero = setTempGlobal("Zotero", { logError() {} });
   const ref = { libraryID: 1, itemKey: "K" };
   const meta = { ...ref, id: "S" };
   const item = { id: 2 };
@@ -189,7 +180,7 @@ test("打开会话先校验文献并激活，再定位文献并通知侧栏", as
 test("回退选中目标文献失败时保留 PDF 打开失败语义且不误报已选中", async () => {
   const { openPaperSession } = await bundleAndImport("src/core/platform/ui/sessions-tab.ts");
   const logged: unknown[] = [];
-  const restoreZotero = setGlobal("Zotero", { logError: (err: unknown) => logged.push(err) });
+  const restoreZotero = setTempGlobal("Zotero", { logError: (err: unknown) => logged.push(err) });
   const pdfError = new Error("PDF 损坏");
   const fallbackError = new Error("无法选中目标文献");
   const ref = { libraryID: 1, itemKey: "K" };

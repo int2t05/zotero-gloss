@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
 import * as esbuild from "esbuild";
+import { setGlobalZotero } from "./helpers/globals.ts";
 import { bundleAndImport } from "./helpers/stub-bundle.ts";
 
 const root = path.resolve(import.meta.dirname, "..");
@@ -91,16 +92,6 @@ interface SessionManagerFixture {
 
 interface SessionManagerModule {
   SessionManager: new () => SessionManagerFixture;
-}
-
-function setGlobalZotero(value: unknown): () => void {
-  const existed = Object.hasOwn(globalThis, "Zotero");
-  const prev: unknown = Reflect.get(globalThis, "Zotero");
-  Reflect.set(globalThis, "Zotero", value);
-  return () => {
-    if (existed) Reflect.set(globalThis, "Zotero", prev);
-    else Reflect.deleteProperty(globalThis, "Zotero");
-  };
 }
 
 /** 通过 esbuild 内存打包真实模块，仅 stub 宿主/外部依赖以便在 Node 中验证核心生命周期。 */

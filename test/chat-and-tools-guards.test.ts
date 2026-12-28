@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { setTempGlobal } from "./helpers/globals.ts";
 import { bundleAndImport } from "./helpers/stub-bundle.ts";
 
 interface FakeVNode {
@@ -30,16 +31,6 @@ interface FakeTool {
   label?: string;
   description?: string;
   execute: (callId: string, args: Record<string, unknown>) => Promise<unknown>;
-}
-
-function setTempGlobal(key: string, value: unknown): () => void {
-  const hadOwn = Object.hasOwn(globalThis, key);
-  const prev: unknown = Reflect.get(globalThis, key);
-  Reflect.set(globalThis, key, value);
-  return () => {
-    if (hadOwn) Reflect.set(globalThis, key, prev);
-    else Reflect.deleteProperty(globalThis, key);
-  };
 }
 
 describe("Ticket #119 空保护与已删除批注过滤", () => {

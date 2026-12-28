@@ -1,5 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { setTempGlobal } from "./helpers/globals.ts";
 import { bundleAndImport } from "./helpers/stub-bundle.ts";
 
 interface ReaderUtilsModule {
@@ -14,16 +15,6 @@ interface PaperModule {
 
 interface RegionSelectModule {
   selectRegion: (reader: unknown, opts: unknown) => Promise<unknown>;
-}
-
-function setGlobal(key: string, value: unknown): () => void {
-  const existed = Object.hasOwn(globalThis, key);
-  const prev: unknown = Reflect.get(globalThis, key);
-  Reflect.set(globalThis, key, value);
-  return () => {
-    if (existed) Reflect.set(globalThis, key, prev);
-    else Reflect.deleteProperty(globalThis, key);
-  };
 }
 
 /** 通过 esbuild 内存打包真实模块，仅 stub 外部依赖以验证 Reader/SDT seam 契约。 */
@@ -54,7 +45,9 @@ describe("reader-utils seam", () => {
 
   it("deduplicates concurrent getPageData calls and clears inflight entry after failure", async () => {
     const mod = await loadBundledModule<ReaderUtilsModule>("src/core/platform/reader-utils.ts");
-    const restoreComponents = setGlobal("Components", { utils: { cloneInto: <T>(x: T) => x } });
+    const restoreComponents = setTempGlobal("Components", {
+      utils: { cloneInto: <T>(x: T) => x },
+    });
     try {
       let calls = 0;
       let rejectFirst!: (err: Error) => void;
@@ -102,7 +95,7 @@ describe("paper.getPaperText inflight deduplication", () => {
     const mod = await loadBundledModule<PaperModule>("src/core/pdf/paper.ts");
     let calls = 0;
     let rejectFirst!: (err: Error) => void;
-    const restoreZotero = setGlobal("Zotero", {
+    const restoreZotero = setTempGlobal("Zotero", {
       PDFWorker: {
         getFullText: () => {
           calls++;
