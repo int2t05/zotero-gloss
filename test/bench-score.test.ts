@@ -44,7 +44,36 @@ test("Agent 要同时具备工具证据、答案和正确引用", () => {
     20,
   );
   assert.equal(score(paper, "agent", [{ type: "response", answer: "bert 42.5" }]).score, 0);
+  assert.equal(score(paper, "agent", [{ type: "response", answer: "bert 42,000" }]).score, 0);
   assert.equal(score(paper, "agent", []).score, 0);
+});
+test("数字边界排除千分位逗号但保留逗号分隔列表与完整千分位词条", () => {
+  const numericPaper = { ...paper, answers: ["148"] };
+  const answerCheck = (answer: string) =>
+    score(numericPaper, "agent", [{ type: "response", answer }]).checks.answer;
+  assert.equal(answerCheck("1,148"), false);
+  assert.equal(answerCheck("12,148"), false);
+  assert.equal(answerCheck("148,000"), false);
+  assert.equal(answerCheck("148"), true);
+  assert.equal(answerCheck("1, 148"), true);
+  assert.equal(answerCheck("148, 200"), true);
+  assert.equal(answerCheck("结果148项"), true);
+
+  const groupedPaper = { ...paper, answers: ["1,148"] };
+  assert.equal(
+    score(groupedPaper, "agent", [{ type: "response", answer: "共 1,148 例" }]).checks.answer,
+    true,
+  );
+  assert.equal(
+    score(groupedPaper, "agent", [{ type: "response", answer: "共 12,148 例" }]).checks.answer,
+    false,
+  );
+
+  const leadingPaper = { ...paper, answers: ["1"] };
+  assert.equal(
+    score(leadingPaper, "agent", [{ type: "response", answer: "共 1,148 例" }]).checks.answer,
+    false,
+  );
 });
 test("脉络检查嵌套页码和主题同义词，忽略原文引用中的关键词", () => {
   const anchor = { page: 2, quote: "encoder" };
@@ -112,4 +141,32 @@ test("离线对比缺失阶段计零，拒绝换题", (t) => {
   assert.match(run().stdout, /总分 10.*\+10/);
   manifest(base, 1);
   assert.equal(run().status, 1);
+});
+test("manifest 校验拒绝空词条、空白词条与非法类型", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "gloss-score-manifest-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const badCases: Array<Record<string, unknown>> = [
+    { answers: [""] },
+    { answers: ["   "] },
+    { answers: ["42", 123] },
+    { answers: "42" },
+    { topics: [""] },
+    { topics: ["   "] },
+    { topics: ["attention| "] },
+    { topics: ["|attention"] },
+    { topics: "attention" },
+  ];
+  for (const overrides of badCases) {
+    writeFileSync(
+      join(dir, "manifest.json"),
+      JSON.stringify({
+        model: "m",
+        revision: "r",
+        papers: [{ ...paper, id: "pmed.1000316", question: "Q", title: "T", ...overrides }],
+      }),
+    );
+    const res = spawnSync(process.execPath, ["scripts/bench-score.mjs", dir], { encoding: "utf8" });
+    assert.equal(res.status, 1, `expected failure for ${JSON.stringify(overrides)}`);
+    assert.match(res.stderr, /无效的 manifest/);
+  }
 });

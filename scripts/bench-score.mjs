@@ -1,14 +1,17 @@
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import path, { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 
 function pattern(term) {
-  const literal = term.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const trimmed = term.trim();
+  const literal = trimmed.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   if (!literal) throw new Error("空评分词");
   return new RegExp(
-    (/^\d/.test(term) ? "(?<!\\w|\\d\\.)" : /^\w/.test(term) ? "(?<!\\w)" : "") +
+    // 数字两侧同时排除小数点与千分位逗号（如 1,148 / 42,000），保留带空格的逗号列表（如 1, 148）。
+    (/^\d/.test(trimmed) ? "(?<!\\w|\\d[.,])" : /^\w/.test(trimmed) ? "(?<!\\w)" : "") +
       literal +
-      (/\d$/.test(term) ? "(?!\\w|\\.\\d)" : /\w$/.test(term) ? "(?!\\w)" : ""),
+      (/\d$/.test(trimmed) ? "(?!\\w|[.,]\\d)" : /\w$/.test(trimmed) ? "(?!\\w)" : ""),
     "i",
   );
 }
@@ -94,6 +97,25 @@ function outlineChecks(paper, events, stats) {
   };
 }
 
+function isNonEmptyString(value) {
+  return typeof value === "string" && value.trim().length > 0;
+}
+
+function isValidAnswers(items) {
+  return Array.isArray(items) && items.length > 0 && items.every(isNonEmptyString);
+}
+
+function isValidTopics(items) {
+  return (
+    Array.isArray(items) &&
+    items.length > 0 &&
+    items.every(
+      (group) =>
+        isNonEmptyString(group) && group.split("|").every((term) => isNonEmptyString(term)),
+    )
+  );
+}
+
 function manifest(dir) {
   const { papers, model, revision } = JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8"));
   if (
@@ -103,7 +125,10 @@ function manifest(dir) {
     !papers.length ||
     new Set(papers.map((p) => p.id)).size !== papers.length ||
     papers.some(
-      (p) => !/^[\w-]+(?:\.[\w-]+)*$/.test(p.id) || !p.answers?.length || !p.topics?.length,
+      (p) =>
+        !/^[\w-]+(?:\.[\w-]+)*$/.test(p.id) ||
+        !isValidAnswers(p.answers) ||
+        !isValidTopics(p.topics),
     )
   )
     throw new Error("无效的 manifest");
@@ -184,7 +209,9 @@ function report(dir, baseDir) {
   );
 }
 
-if (import.meta.main) {
+const isMain =
+  Boolean(process.argv[1]) && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
+if (isMain) {
   try {
     report(...process.argv.slice(2));
   } catch (error) {

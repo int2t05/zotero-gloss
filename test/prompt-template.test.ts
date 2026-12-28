@@ -12,6 +12,8 @@ it("读取与回填所有模板保持输入不变，替换指令保留样例材�
     execFileSync(process.execPath, ["scripts/prompt.mjs", "get", "outline"], { encoding: "utf8" }),
     suite.taskPrompt("outline-survey"),
   );
+  const passage = "Adaptive scheduling reduced waiting time from 42 ms to 17 ms under fixed load.";
+  const chart = "（合成图的文字模拟，无图片）Waiting time (ms): Baseline 42, Adaptive 17.";
   for (const [id, material] of [
     ["outline-survey", "<<<PAGE 3>>>"],
     ["explain", "42 ms"],
@@ -24,6 +26,31 @@ it("读取与回填所有模板保持输入不变，替换指令保留样例材�
     const item = suite.cases.find((c) => c.id === id);
     assert.ok(item?.user.includes(material) && item.user.includes("替换"));
   }
+
+  suite.taskPrompt("outline-survey", "综述指令");
+  const outlineUser = suite.cases.find((c) => c.id === "outline-survey")?.user ?? "";
+  assert.ok(outlineUser.startsWith("综述指令\n<<<PAGE 1>>>"));
+  assert.ok(outlineUser.includes("\n<<<PAGE 2>>>") && outlineUser.includes("\n<<<PAGE 3>>>"));
+
+  suite.taskPrompt("explain", "解读指令");
+  assert.equal(
+    suite.cases.find((c) => c.id === "explain")?.user,
+    `解读指令\n\nPDF 第 2 页\n> ${passage}`,
+  );
+  suite.taskPrompt("summarize", "总结：{text}");
+  assert.equal(
+    suite.cases.find((c) => c.id === "summarize")?.user,
+    `总结：PDF 第 2 页\n> ${passage}`,
+  );
+
+  suite.taskPrompt("ask", "自定义提问");
+  assert.equal(
+    suite.cases.find((c) => c.id === "ask")?.user,
+    `> ${passage}\n\n（第 2 页）\n\n自定义提问`,
+  );
+
+  suite.taskPrompt("image-explain-text", "图页 {page}");
+  assert.equal(suite.cases.find((c) => c.id === "image-explain-text")?.user, `图页 2\n${chart}`);
 });
 
 it("工具正反例只替换同一描述，拒绝未知任务和空模板", async () => {

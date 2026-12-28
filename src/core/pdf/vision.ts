@@ -185,6 +185,10 @@ export function visionModelId(preferred?: string): string | null {
   return candidates.find((id) => id === "agy" || id.startsWith("agy:")) || null;
 }
 
+/** 视觉描述子任务的系统提示词（供生产调用与提示词评测夹具共享）。 */
+export const VISION_SYSTEM_PROMPT =
+  "You are a precise vision assistant for reading academic papers. Describe exactly what is visible (figures, axes, legends, trends, table cells, equations as LaTeX, text). Do not invent details that are not visible.";
+
 /** Ask a vision model about an image and return its text answer (for text-only sessions). */
 export async function describeImage(
   img: { data: string; mimeType: string },
@@ -198,8 +202,7 @@ export async function describeImage(
     );
   return completeText(
     {
-      systemPrompt:
-        "You are a precise vision assistant for reading academic papers. Describe exactly what is visible (figures, axes, legends, trends, table cells, equations as LaTeX, text). Do not invent details that are not visible.",
+      systemPrompt: VISION_SYSTEM_PROMPT,
       messages: [
         {
           role: "user",

@@ -13,6 +13,7 @@ export function fixtures(): Promise<{
     forbidden?: string[];
     image?: boolean;
     json?: boolean;
+    maxPages?: number;
     allowTools?: boolean;
     history?: unknown[];
   }[];
