@@ -4,6 +4,7 @@ import {
   checkAnnotationMutations,
   checkBoundaries,
   checkBundleExclusions,
+  checkExplicitAny,
   checkNoTestSkips,
   checkTestImports,
   checkUiPrimitives,
@@ -228,7 +229,29 @@ describe("checkBoundaries (AST)", () => {
   });
 });
 
+it("checks explicit any in script declarations", () => {
+  const file = "scripts/sample.d.mts";
+  assert.match(checkExplicitAny(file, "export type T = any;")[0] ?? "", /explicit-any/);
+  assert.deepEqual(checkExplicitAny(file, "export type T = unknown;"), []);
+});
+
 describe("checkNoTestSkips (AST)", () => {
+  it("rejects focused tests through static member access and call wrappers", () => {
+    for (const code of [
+      "test.only()",
+      "(it?.only)?.()",
+      'describe["only"].call(null)',
+      'suite["on" + "ly"].apply(null, [])',
+      `test[\`on\${"ly"}\`].bind(null)()`,
+    ]) {
+      const errors = checkNoTestSkips("test/sample.test.ts", code);
+      assert.equal(errors.length, 1, code);
+      assert.match(errors[0] ?? "", /聚焦测试.*\.only\(\)/);
+    }
+    const safe = 'obj.only(); "test.only()"; // it.only()';
+    assert.deepEqual(checkNoTestSkips("test/sample.test.ts", safe), []);
+  });
+
   it("allows normal tests, CLI flags, and non-test skip properties", () => {
     const code = [
       'it("runs", () => {',
@@ -239,6 +262,28 @@ describe("checkNoTestSkips (AST)", () => {
       'test("obj", { timeout: 1000 }, () => {});',
     ].join("\n");
     assert.deepEqual(checkNoTestSkips("test/sample.test.ts", code), []);
+  });
+
+  it("rejects only option properties including computed and shorthand keys while ignoring plain objects", () => {
+    const cases: Array<[string, number]> = [
+      ['it("a", { only: true }, () => {});', 1],
+      ['test("b", { ["only"]: true }, () => {});', 1],
+      ['const only = true;\ndescribe("a", { only }, fn);', 2],
+    ];
+    for (const [code, line] of cases) {
+      const errors = checkNoTestSkips("test/sample.test.ts", code);
+      assert.equal(errors.length, 1, code);
+      assert.match(
+        errors[0] ?? "",
+        new RegExp(
+          `^\\[no-test-only\\] test/sample\\.test\\.ts:${line} 禁止在测试选项中使用 only$`,
+        ),
+      );
+    }
+    assert.deepEqual(
+      checkNoTestSkips("test/sample.test.ts", "const cfg = { only: true };\nfoo({ only: true });"),
+      [],
+    );
   });
 
   it("rejects .skip/.todo calls, chain wrappers, and skip/todo options including computed keys", () => {
@@ -260,23 +305,29 @@ describe("checkNoTestSkips (AST)", () => {
       'test("n", ({ skip: true }), () => {});',
       'test("o", { skip: true } as const, () => {});',
     ].join("\n");
-    const errors = checkNoTestSkips("test/sample.test.ts", code);
-    assert.equal(errors.length, 15);
-    assert.match(errors[0] ?? "", /:1 /);
-    assert.match(errors[1] ?? "", /:2 /);
-    assert.match(errors[2] ?? "", /:3 /);
-    assert.match(errors[3] ?? "", /:4 /);
-    assert.match(errors[4] ?? "", /:5 /);
-    assert.match(errors[5] ?? "", /:6 /);
-    assert.match(errors[6] ?? "", /:8 /);
-    assert.match(errors[7] ?? "", /:9 /);
-    assert.match(errors[8] ?? "", /:10 /);
-    assert.match(errors[9] ?? "", /:11 /);
-    assert.match(errors[10] ?? "", /:12 /);
-    assert.match(errors[11] ?? "", /:13 /);
-    assert.match(errors[12] ?? "", /:14 /);
-    assert.match(errors[13] ?? "", /:15 /);
-    assert.match(errors[14] ?? "", /:16 /);
+    const allErrors = checkNoTestSkips("test/sample.test.ts", code);
+    const skipErrors = allErrors.filter((error) => error.startsWith("[no-test-skip]"));
+    const onlyErrors = allErrors.filter((error) => error.startsWith("[no-test-only]"));
+    assert.equal(allErrors.length, 17);
+    assert.equal(skipErrors.length, 15);
+    assert.equal(onlyErrors.length, 2);
+    assert.match(skipErrors[0] ?? "", /:1 /);
+    assert.match(skipErrors[1] ?? "", /:2 /);
+    assert.match(skipErrors[2] ?? "", /:3 /);
+    assert.match(skipErrors[3] ?? "", /:4 /);
+    assert.match(skipErrors[4] ?? "", /:5 /);
+    assert.match(skipErrors[5] ?? "", /:6 /);
+    assert.match(skipErrors[6] ?? "", /:8 /);
+    assert.match(skipErrors[7] ?? "", /:9 /);
+    assert.match(skipErrors[8] ?? "", /:10 /);
+    assert.match(skipErrors[9] ?? "", /:11 /);
+    assert.match(skipErrors[10] ?? "", /:12 /);
+    assert.match(skipErrors[11] ?? "", /:13 /);
+    assert.match(skipErrors[12] ?? "", /:14 /);
+    assert.match(skipErrors[13] ?? "", /:15 /);
+    assert.match(skipErrors[14] ?? "", /:16 /);
+    assert.match(onlyErrors[0] ?? "", /:6 .*test\.only\(\)/);
+    assert.match(onlyErrors[1] ?? "", /:9 .*it\.only\(\)/);
   });
 });
 it("静态表达式穿过断言和调用链，动态属性不猜测", () => {

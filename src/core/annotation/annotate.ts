@@ -266,7 +266,7 @@ export async function createHighlight(
   },
 ): Promise<CreatedAnnotation> {
   const attachment = await pdfAttachmentOf(item);
-  // 保留 typeof 判断以兼容未提供 isEditable 的宿主或测试替身。
+  // 保留 typeof 判断以兼容未提供 isEditable 的宿主。
   if (typeof attachment.isEditable === "function" && attachment.isEditable() === false) {
     throw new Error("当前附件只读或不可编辑，无法创建批注");
   }

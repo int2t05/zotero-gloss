@@ -18,6 +18,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { DOCKED_TOOLBAR_SELECTORS } from "../src/core/selection/docked-toolbar.ts";
+import { SETTINGS_GROUPS } from "../src/shared/settings-groups.ts";
 import { CAPTURE_PS1, captureWindow, startXvfb } from "./smoke-gui-capture.mjs";
 import {
   buildSampleOutline,
@@ -26,10 +27,10 @@ import {
   parseSmokeArgs,
   renderSmokeReportHtml,
 } from "./smoke-gui-helpers.mjs";
-
 import { archiveTrace, createLiveConfigResolver } from "./smoke-live.mjs";
 import { runLiveAgent, runLiveOutline } from "./smoke-live-scenarios.mjs";
 
+const groupLabels = Object.fromEntries(SETTINGS_GROUPS.map(({ id, label }) => [id, label]));
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PLUGIN_ID = "gloss@gloss.local";
 
@@ -1210,7 +1211,7 @@ async function main() {
               port,
               `
           const doc=Services.wm.getMostRecentWindow("gloss:settings")?.document;
-          const tab=Array.from(doc?.querySelectorAll("nav button")||[]).find(el=>el.textContent==="工具权限与工作区");
+          const tab=Array.from(doc?.querySelectorAll("nav button")||[]).find(el=>el.textContent===${JSON.stringify(groupLabels.local)});
           if (!tab) return false;
           if(tab.getAttribute("aria-pressed")!=="true"){tab.click();return false}
           const box=doc.querySelector("#local-tools");
@@ -1312,7 +1313,7 @@ async function main() {
             if (!w) return null;
             const app = w.document.getElementById("app");
             if (!app || app.children.length === 0) return null;
-            const tab = Array.from(app.querySelectorAll("nav button")).find(el => el.textContent === "划词与批注");
+            const tab = Array.from(app.querySelectorAll("nav button")).find(el => el.textContent === ${JSON.stringify(groupLabels.annotation)});
             if (!tab) return null;
             if (tab.getAttribute("aria-pressed") !== "true") {
               tab.click();
@@ -1347,14 +1348,7 @@ async function main() {
           titleContains: "Gloss 设置",
         });
 
-        const expectedGroups = [
-          "模型与引擎",
-          "对话与回答",
-          "文章脉络",
-          "划词与批注",
-          "外部增强",
-          "工具权限与工作区",
-        ];
+        const expectedGroups = SETTINGS_GROUPS.map(({ label }) => label);
         if (JSON.stringify(settingsInfo.navLabels) !== JSON.stringify(expectedGroups))
           throw new Error(`设置分组异常：${JSON.stringify(settingsInfo.navLabels)}`);
         if (settingsInfo.navOverflow) throw new Error("设置分组导航出现横向溢出");
@@ -1376,12 +1370,12 @@ async function main() {
           const app = w.document.getElementById("app");
           const tick = () => new Promise((r) => w.setTimeout(r, 40));
           const expected = {
-            "模型与引擎": ["模型来源", "模型分配"],
-            "对话与回答": ["对话与回答"],
-            "文章脉络": ["文章脉络"],
-            "划词与批注": ["批注与颜色", "划词操作"],
-            "外部增强": ["MinerU · PDF 解析增强", "联网增强 MCP", "网络搜索"],
-            "工具权限与工作区": ["工具写入权限", "内置 pi · 本机文件工具", "CLI 工作区"],
+            ${JSON.stringify(groupLabels.models)}: ["模型来源", "模型分配"],
+            ${JSON.stringify(groupLabels.chat)}: ["对话与回答"],
+            ${JSON.stringify(groupLabels.outline)}: ["文章脉络"],
+            ${JSON.stringify(groupLabels.annotation)}: ["批注与颜色", "划词操作"],
+            ${JSON.stringify(groupLabels.external)}: ["MinerU · PDF 解析增强", "联网增强 MCP", "网络搜索"],
+            ${JSON.stringify(groupLabels.local)}: ["工具写入权限", "内置 pi · 本机文件工具", "CLI 工作区"],
           };
           const buttons = Array.from(app.querySelectorAll("nav button"));
           const seen = {};
@@ -1475,7 +1469,7 @@ async function main() {
               const section = w?.document.querySelector("#web-mcp");
               if (!section) return false;
               if (section.hidden) {
-                Array.from(w.document.querySelectorAll("nav button")).find(el => el.textContent === "外部增强").click();
+                Array.from(w.document.querySelectorAll("nav button")).find(el => el.textContent === ${JSON.stringify(groupLabels.external)}).click();
                 return false;
               }
               return !!section.getBoundingClientRect().width;
@@ -1557,7 +1551,7 @@ async function main() {
             const section = w?.document.querySelector("[data-mineru]");
             if (!section) return false;
             if (!section.getBoundingClientRect().width) {
-              Array.from(w.document.querySelectorAll("nav button")).find(el => el.textContent === "外部增强")?.click();
+              Array.from(w.document.querySelectorAll("nav button")).find(el => el.textContent === ${JSON.stringify(groupLabels.external)})?.click();
               return false;
             }
             const checks = section.querySelectorAll('input[type="checkbox"]');

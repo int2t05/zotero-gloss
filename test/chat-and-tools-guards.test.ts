@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { describe, it } from "node:test";
 import { setTempGlobal } from "./helpers/globals.ts";
 import { bundleAndImport } from "./helpers/stub-bundle.ts";
@@ -104,16 +105,52 @@ describe("Ticket #119 空保护与已删除批注过滤", () => {
     }
   });
 
-  it("search_annotations SQL 排除 deletedItems 中的已删除批注、父附件及顶层父论文", async () => {
+  it("search_annotations SQL 转义查询词并排除 deletedItems 中的已删除批注、父附件及顶层父论文", async () => {
     const queries: Array<{ sql: string; params: unknown[] }> = [];
+    const matchedIds: number[] = [];
+    const db = new DatabaseSync(":memory:");
+    db.exec(`
+      CREATE TABLE items (itemID INTEGER PRIMARY KEY, libraryID INTEGER);
+      CREATE TABLE itemAttachments (itemID INTEGER PRIMARY KEY, parentItemID INTEGER);
+      CREATE TABLE itemAnnotations (itemID INTEGER PRIMARY KEY, parentItemID INTEGER, text TEXT, comment TEXT);
+      CREATE TABLE deletedItems (itemID INTEGER PRIMARY KEY);
+      INSERT INTO items (itemID, libraryID) VALUES (1, 7), (2, 7), (3, 7), (4, 7), (5, 7), (6, 7), (7, 8), (8, 7);
+      INSERT INTO itemAttachments (itemID, parentItemID) VALUES (100, 200), (101, 200), (102, 201);
+      INSERT INTO deletedItems (itemID) VALUES (6), (101), (201);
+      INSERT INTO itemAnnotations (itemID, parentItemID, text, comment) VALUES
+        (1, 100, 'hit a_b%c\\d end', ''),
+        (2, 100, 'miss aXbYYc\\d end', ''),
+        (3, 100, '', 'miss a_b%cd end'),
+        (4, 101, 'a_b%c\\d', ''),
+        (5, 102, 'a_b%c\\d', ''),
+        (6, 100, 'a_b%c\\d', ''),
+        (7, 100, 'a_b%c\\d', ''),
+        (8, 100, '', 'hit a_b%c\\d end');
+    `);
+    const toSqlParam = (value: unknown): SQLInputValue => {
+      if (typeof value === "string" || typeof value === "number" || value === null) return value;
+      throw new Error(`unexpected SQL param: ${String(value)}`);
+    };
     const restoreZotero = setTempGlobal("Zotero", {
       DB: {
         columnQueryAsync: async (sql: string, params: unknown[]) => {
           queries.push({ sql, params });
-          return [];
+          const rows = db.prepare(sql).all(...params.map(toSqlParam));
+          const ids = rows.map((row) => Number(row["itemID"]));
+          matchedIds.push(...ids);
+          return ids;
         },
       },
-      Items: { getAsync: async () => [] },
+      Items: {
+        getAsync: async (ids: number[]) =>
+          ids.map((id) => ({
+            key: `ANN${id}`,
+            annotationPageLabel: "1",
+            annotationType: "highlight",
+            annotationText: `text-${id}`,
+            annotationComment: "",
+          })),
+      },
     });
     const stubs = new Map<string, string>([
       [
@@ -139,11 +176,20 @@ describe("Ticket #119 空保护与已删除批注过滤", () => {
       assert.ok(searchAnn);
       assert.equal(searchAnn.label, "搜索当前文库批注");
       assert.match(searchAnn.description ?? "", /current library/);
-      await searchAnn.execute("tc1", { query: "attention", limit: 10 });
+      const result = (await searchAnn.execute("tc1", { query: "a_b%c\\d", limit: 10 })) as {
+        content: Array<{ text: string }>;
+        details: { count: number };
+      };
       assert.equal(queries.length, 1);
       const first = queries[0];
       assert.ok(first !== undefined);
-      assert.equal(first.params[0], 7);
+      const pattern = "%a\\_b\\%c\\\\d%";
+      assert.deepEqual(first.params, [7, pattern, pattern, 10]);
+      assert.deepEqual(matchedIds, [1, 8]);
+      assert.deepEqual(result.details, { count: 2 });
+      assert.match(result.content[0]?.text ?? "", /\[ANN1\]/);
+      assert.match(result.content[0]?.text ?? "", /\[ANN8\]/);
+      assert.ok(first.sql.includes("IA.text LIKE ? ESCAPE '\\' OR IA.comment LIKE ? ESCAPE '\\'"));
       assert.match(first.sql, /WHERE\s+I\.libraryID\s*=\s*\?/i);
       assert.match(
         first.sql,
@@ -163,6 +209,7 @@ describe("Ticket #119 空保护与已删除批注过滤", () => {
       );
     } finally {
       restoreZotero();
+      db.close();
     }
   });
 });

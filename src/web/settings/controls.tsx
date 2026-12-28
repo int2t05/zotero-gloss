@@ -4,9 +4,10 @@
 import type { ComponentChildren } from "preact";
 import type { Settings } from "../../core/platform/config";
 import type { ModelInfo } from "../../core/runtime/llm";
+import type { SETTINGS_GROUPS } from "../../shared/settings-groups";
 import type { DropdownOption } from "../ui";
 
-export type SettingsGroup = "models" | "chat" | "outline" | "annotation" | "external" | "local";
+export type SettingsGroup = (typeof SETTINGS_GROUPS)[number]["id"];
 export type SetSetting = <K extends keyof Settings>(key: K, value: Settings[K]) => void;
 export type Status = { ok: boolean; text: string } | null;
 

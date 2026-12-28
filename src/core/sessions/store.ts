@@ -4,7 +4,7 @@
  */
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import { paperKey, type PaperRef } from "../pdf/paper";
-import { closeDb, kvGet, kvSet, openDb, requireDb } from "../platform/db";
+import { closeDb, kvGet, kvSet, likeContainsPattern, openDb, requireDb } from "../platform/db";
 
 const activeSessionKey = (paperKey: string) => `active:${paperKey}`;
 const titleLockedKey = (sessionId: string) => `titleLocked:${sessionId}`;
@@ -125,10 +125,6 @@ export async function countSessionsForPapers(
     if (cnt > 0) map.set(String(r["itemKey"]), cnt);
   }
   return map;
-}
-
-function likeContainsPattern(term: string): string {
-  return `%${term.replace(/[\\%_]/g, "\\$&")}%`;
 }
 
 export async function searchSessions(opts: {

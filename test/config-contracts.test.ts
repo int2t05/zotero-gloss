@@ -5,8 +5,16 @@ import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { Emitter, type GlobalEvent } from "../src/core/platform/events.ts";
 import { AI_ASSIST_TAG } from "../src/shared/reading-colors.ts";
 import { selectionToolbar } from "../src/shared/selection-toolbar.ts";
+import { SETTINGS_GROUPS } from "../src/shared/settings-groups.ts";
 import { setTempGlobal } from "./helpers/globals.ts";
 import { bundleAndImport } from "./helpers/stub-bundle.ts";
+
+it("设置导航按固定顺序展示六个分组", () => {
+  assert.deepEqual(
+    SETTINGS_GROUPS.map(({ label }) => label),
+    ["模型与引擎", "对话与回答", "文章脉络", "划词与批注", "外部增强", "工具权限与工作区"],
+  );
+});
 
 const bundleConfigModule = (entry: string, stubs: Map<string, string>) =>
   bundleAndImport(entry, stubs, { jsx: true, fresh: true });
@@ -154,7 +162,7 @@ describe("config.ts 默认值与无效值回退契约", () => {
     assert.equal(match[1], AI_ASSIST_TAG);
   });
 
-  it("config.ts#DEFAULTS 的每个键都在 addon/prefs.js 中存在默认声明且默认值一致", async () => {
+  it("addon/prefs.js 的 quickActions 为空串，其余默认值与运行时一致", async () => {
     const fake = withFakePrefs();
     try {
       const cfg = await bundleConfigModule("src/core/platform/config.ts", new Map());
@@ -163,7 +171,8 @@ describe("config.ts 默认值与无效值回退契约", () => {
         const match = line.match(/^\s*pref\("extensions\.gloss\.([^"]+)",\s*(.+)\);$/);
         if (match?.[1] && match[2] !== undefined) declared.set(match[1], JSON.parse(match[2]));
       }
-      assert.ok(declared.has("quickActions"), "addon/prefs.js 缺失 quickActions 声明");
+      // addon/prefs.js 以空串占位，运行时回退到 DEFAULT_QUICK_ACTIONS。
+      assert.strictEqual(declared.get("quickActions"), "");
       const draft = cfg.getSettings("draft") as Record<string, unknown>;
       const defaultKeys = Object.keys(draft).filter((k) => k !== "quickActions");
       const missing = defaultKeys.filter((k) => !declared.has(k));

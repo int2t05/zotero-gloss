@@ -14,6 +14,7 @@ import {
   summarizeAnnotations,
 } from "./annotation-guard";
 import { paperTitle, topLevelItem } from "../pdf/paper";
+import { likeContainsPattern } from "../platform/db";
 import {
   COMMENT_FORMAT_TEMPLATE,
   COMMENT_LIMIT,
@@ -140,7 +141,7 @@ export function annotationTools(ctx: ToolContext): Tool[] {
       limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 100, description: "Default 30" })),
     }),
     async execute(_id, p) {
-      const like = `%${p.query.replace(/[%_]/g, "")}%`;
+      const like = likeContainsPattern(p.query);
       const ids: number[] = await Zotero.DB.columnQueryAsync(
         `SELECT IA.itemID FROM itemAnnotations IA
          JOIN items I USING (itemID)
@@ -149,7 +150,7 @@ export function annotationTools(ctx: ToolContext): Tool[] {
            AND I.itemID NOT IN (SELECT itemID FROM deletedItems)
            AND (IA.parentItemID IS NULL OR IA.parentItemID NOT IN (SELECT itemID FROM deletedItems))
            AND (ATT.parentItemID IS NULL OR ATT.parentItemID NOT IN (SELECT itemID FROM deletedItems))
-           AND (IA.text LIKE ? OR IA.comment LIKE ?)
+           AND (IA.text LIKE ? ESCAPE '\\' OR IA.comment LIKE ? ESCAPE '\\')
          LIMIT ?`,
         [ctx.paper.libraryID, like, like, Math.min(p.limit || 30, 100)],
       );

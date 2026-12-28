@@ -245,7 +245,7 @@ export interface AnnotationAuditSummary {
   duplicateQuotes: { quote: string; count: number }[];
 }
 
-/** 判断单个标签（规范化后）是否为禁用的「脉络」标签或颜色同义词。 */
+/** 判断单个原始标签（内部先规范化）是否为禁用的「脉络」标签或颜色同义词。 */
 export function isDisallowedTag(raw: string): boolean {
   const tag = normalizeTag(raw);
   if (!tag) return false;

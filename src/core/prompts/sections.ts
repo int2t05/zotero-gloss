@@ -71,7 +71,7 @@ function buildResearchPrinciples(shared: boolean): string {
 
 const SHARED_READ_ONLY_SCOPE = `# Shared attachment read-only mode
 - Access is restricted to the currently shared attachment.
-- Use only paper_overview, paper_search, paper_read, view_page_image, and get_annotations (plus go_to_page if available to jump to a page in the reader).
+- Use only paper_overview, paper_search, paper_read, view_page_image, get_annotations, and go_to_page.
 - This session is strictly read-only; do not attempt to alter anything in Zotero or look up other papers.`;
 
 const ANNOTATION_RULES = `# Annotation rules
@@ -162,7 +162,7 @@ function buildOutputAndToolsSection({
   const lang = replyLanguage?.trim() || "the user's language";
   const lines = [
     "# Output format and tool collaboration",
-    `- Reader navigation: use go_to_page (1-based page)${shared ? " when available" : ""} to scroll the PDF reader to the relevant page so the user can see it.`,
+    "- Reader navigation: use go_to_page (1-based page) to scroll the PDF reader to the relevant page so the user can see it.",
   ];
   if (!shared) {
     lines.push(

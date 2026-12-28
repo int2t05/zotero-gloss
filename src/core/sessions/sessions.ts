@@ -545,7 +545,7 @@ export class SessionRuntime {
   /** Retry after an error / abort: drop the failed assistant message and continue. */
   async retry(): Promise<void> {
     if (this.disposed || this.undoing || this.running || this.isStreaming) return;
-    if (this.promptChanged && !this.isStreaming) {
+    if (this.promptChanged) {
       this.refreshApiModel();
       this.engineSession.refreshPrompt();
       this.promptChanged = false;

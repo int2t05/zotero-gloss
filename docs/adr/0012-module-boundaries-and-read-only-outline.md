@@ -36,5 +36,5 @@ This ADR defines the module ownership boundaries, dependency rules, and type-saf
 
 - `src/core` business modules do not depend on UI modules, `outline` performs zero Zotero annotation writes, and tool descriptions stay co-located with their owning modules.
 - All annotation creation, comment edits, and soft-deletes pass through `annotation` guards without bypassing them with direct `saveTx()` or permanent `erase()` calls.
-- TypeScript strict mode, Biome (`noExplicitAny: "error"`), and `scripts/check-standards.mjs` keep `src/`, `test/`, and `typings/` at zero explicit `any`.
+- TypeScript strict mode, Biome (`noExplicitAny: "error"`), and `scripts/check-standards.mjs` keep `src/`, `test/`, `typings/`, and `scripts/*.d.mts` at zero explicit `any`.
 - `docs/architecture.md` and `GLOSSARY.md` document these boundaries as the current baseline.
