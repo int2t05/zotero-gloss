@@ -155,8 +155,8 @@ function report(dir, base, id, persist) {
 }
 
 function rethrowReadError(error) {
-  if (typeof error?.code === "string") {
-    throw new InputError(`无法读取候选提示词文件（${error.code}）`);
+  if (error instanceof Error && typeof error.errno === "number" && typeof error.code === "string") {
+    throw new InputError(`无法读取候选提示词文件（${error.code}）`, { cause: error });
   }
   throw error;
 }

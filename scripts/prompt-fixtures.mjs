@@ -76,9 +76,9 @@ Abstract. This qualitative survey groups scheduling policies by their response t
 <<<PAGE 3>>>
 4 Discussion. The surveyed studies use incompatible workloads and cannot establish a universal performance ranking. Our taxonomy emphasizes response time and may overlook fairness in shared queues.
 5 Conclusion. Future comparisons should measure both decision latency and fairness on shared workloads.`;
-  const surveyMaxPages = Math.max(
-    ...Array.from(survey.matchAll(/<<<PAGE (\d+)>>>/g), (m) => Number(m[1])),
-  );
+  const surveyPageNumbers = Array.from(survey.matchAll(/<<<PAGE (\d+)>>>/g), (m) => Number(m[1]));
+  if (!surveyPageNumbers.length) throw Error("综述样例缺少页码标记");
+  const surveyMaxPages = Math.max(...surveyPageNumbers);
   // 保存指令与材料的组合方式，候选词与原模板共用生产渲染路径。
   const instructions = new Map();
   function instruction(id, prompt, render) {

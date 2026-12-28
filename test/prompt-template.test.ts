@@ -27,10 +27,17 @@ it("读取与回填所有模板保持输入不变，替换指令保留样例材�
     assert.ok(item?.user.includes(material) && item.user.includes("替换"));
   }
 
+  const survey = `<<<PAGE 1>>>
+Abstract. This qualitative survey groups scheduling policies by their response to workload changes. We synthesize fixed, adaptive and hybrid designs across three generations of dispatch systems.
+1 Scope. We compare mechanisms in representative studies without pooling their numerical results.
+<<<PAGE 2>>>
+2 Taxonomy. Fixed rules [1] assign a static priority to every job before execution. Adaptive rules [2] evolved from fixed priorities by recomputing scores after each arrival. Repeated score updates improve responsiveness but increase decision costs relative to fixed rules.
+3 Hybrid designs. Hybrid dispatch [3] combines fixed priorities for routine jobs with adaptive scoring for urgent jobs. This selective scoring reduces the update overhead of fully adaptive scheduling.
+<<<PAGE 3>>>
+4 Discussion. The surveyed studies use incompatible workloads and cannot establish a universal performance ranking. Our taxonomy emphasizes response time and may overlook fairness in shared queues.
+5 Conclusion. Future comparisons should measure both decision latency and fairness on shared workloads.`;
   suite.taskPrompt("outline-survey", "综述指令");
-  const outlineUser = suite.cases.find((c) => c.id === "outline-survey")?.user ?? "";
-  assert.ok(outlineUser.startsWith("综述指令\n<<<PAGE 1>>>"));
-  assert.ok(outlineUser.includes("\n<<<PAGE 2>>>") && outlineUser.includes("\n<<<PAGE 3>>>"));
+  assert.equal(suite.cases.find((c) => c.id === "outline-survey")?.user, `综述指令\n${survey}`);
 
   suite.taskPrompt("explain", "解读指令");
   assert.equal(

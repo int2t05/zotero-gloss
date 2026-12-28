@@ -17,7 +17,7 @@ export const DEFAULT_TIMEOUT_MS = 120000;
 // 预留充足输出预算以防 reasoning 模型耗尽 max_tokens 导致正文截断；若模型/网关上限更低，需通过 LLM_REVIEW_MAX_TOKENS 显式下调。
 export const DEFAULT_MAX_TOKENS = 131072;
 
-// 排除规则单点定义，同时驱动 git :(exclude) pathspec 与 diff 文本过滤
+// 精确排除路径单点定义于 scripts/excluded-paths.mjs；此处补充目录前缀与扩展名规则以驱动 pathspec 与 diff 过滤
 const EXCLUDED_PREFIXES = ["addon/content/vendor/", "build/"];
 const EXCLUDED_EXTENSIONS = [".xpi", ".png", ".pdf", ".woff", ".woff2"];
 

@@ -185,7 +185,7 @@ export function visionModelId(preferred?: string): string | null {
   return candidates.find((id) => id === "agy" || id.startsWith("agy:")) || null;
 }
 
-/** 视觉描述子任务的系统提示词（供生产调用与提示词评测夹具共享）。 */
+/** System prompt for describing paper images (shared by production calls and prompt fixtures). */
 export const VISION_SYSTEM_PROMPT =
   "You are a precise vision assistant for reading academic papers. Describe exactly what is visible (figures, axes, legends, trends, table cells, equations as LaTeX, text). Do not invent details that are not visible.";
 

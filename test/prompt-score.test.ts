@@ -142,6 +142,7 @@ test("单题可对比整轮基线，缺失计零，不允许换题", (t) => {
   assert.equal(report.model, "m");
   assert.equal(report.score, 0);
   assert.equal(report.delta, -100);
+  assert.equal(report.results[0].delta, -100);
   assert.equal(report.results[0].trace, null);
   assert.equal(report.results[0].id, "translate");
   const replay = spawnSync(
@@ -154,6 +155,45 @@ test("单题可对比整轮基线，缺失计零，不允许换题", (t) => {
   assert.equal(result.score, 100);
   save(root, [{ ...task, expected: ["43"] }]);
   assert.equal(compare().status, 1);
+});
+test("多题小数均分 delta 与每题 delta 保持两位小数精度一致", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "prompt-delta-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const base = join(root, "base");
+  mkdirSync(base);
+  const tasks = [
+    { id: "t1", expected: ["ok"] },
+    { id: "t2", expected: ["ok"] },
+    { id: "t3", expected: ["ok"] },
+  ];
+  const writeRun = (dir: string, passed: string[]) => {
+    writeFileSync(join(dir, "manifest.json"), JSON.stringify({ tasks, model: "m", revision: "r" }));
+    for (const id of passed) {
+      mkdirSync(join(dir, id), { recursive: true });
+      writeFileSync(
+        join(dir, id, "trace.jsonl"),
+        JSON.stringify({ type: "response", answer: "ok", finish: "stop" }),
+      );
+    }
+  };
+  writeRun(root, ["t1"]);
+  writeRun(base, ["t1", "t2"]);
+  const json = spawnSync(process.execPath, ["scripts/smoke-prompts.mjs", root, base, "--json"], {
+    encoding: "utf8",
+  });
+  assert.equal(json.status, 0, json.stderr);
+  const report = JSON.parse(json.stdout);
+  assert.equal(report.score, 33.33);
+  assert.equal(report.baseScore, 66.67);
+  assert.equal(report.delta, -33.34);
+  assert.deepEqual(
+    report.results.map((r: { id: string; delta: number }) => [r.id, r.delta]),
+    [
+      ["t1", 0],
+      ["t2", -100],
+      ["t3", 0],
+    ],
+  );
 });
 test("覆盖候选必须显式指定真实任务，参数错误以 JSON 返回", () => {
   for (const args of [
@@ -178,8 +218,19 @@ test("候选文件读取保留文件系统错误码，内容校验错误不泄�
     () => candidate(missingPath, key),
     (err: unknown) => {
       const message = err instanceof Error ? err.message : String(err);
-      return message.includes("ENOENT") && !message.includes("非空 UTF-8");
+      const cause = err instanceof Error ? err.cause : undefined;
+      return (
+        message.includes("ENOENT") &&
+        !message.includes("非空 UTF-8") &&
+        cause instanceof Error &&
+        (cause as NodeJS.ErrnoException).code === "ENOENT"
+      );
     },
+  );
+
+  await assert.rejects(
+    () => candidate(123 as unknown as string, key),
+    (err: unknown) => err instanceof TypeError,
   );
 
   const goodPath = join(dir, "good.md");

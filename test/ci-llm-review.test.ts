@@ -11,6 +11,7 @@ import {
   parseReviewResponse,
   redactSecrets,
   REVIEW_COMMENT_MARKER,
+  EXCLUDED_EXACT_PATHS,
   runReview,
   toAnnotationLine,
   upsertPrComment,
@@ -110,6 +111,7 @@ describe("validateEnvConfig", () => {
 
 describe("filterDiffFiles", () => {
   it("excludes lockfiles, binaries, generated bundles, vendor, and build artifacts", () => {
+    assert.equal(Object.isFrozen(EXCLUDED_EXACT_PATHS), true);
     assert.ok(EXCLUDED_DIFF_PATHSPECS.includes(":(exclude)package-lock.json"));
     assert.ok(EXCLUDED_DIFF_PATHSPECS.includes(":(exclude)addon/content/sessions.js"));
     assert.ok(EXCLUDED_DIFF_PATHSPECS.includes(":(exclude)addon/content/vendor/**"));
