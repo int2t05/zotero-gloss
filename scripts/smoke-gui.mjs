@@ -3253,8 +3253,8 @@ async function main() {
               `
               const chatDoc = Zotero.getMainWindow().document.querySelector("#gloss-root iframe.gl-frame")?.contentDocument;
               const dd = chatDoc?.querySelector(".topbar .dd-value")?.textContent?.trim();
-              const hasNewBtn = !chatDoc?.querySelector('.topbar button[aria-label="新建会话"]')?.disabled || dd !== "跳转目标 PDF 会话 A";
-              return Boolean(dd && dd !== "跳转目标 PDF 会话 A" && hasNewBtn);`,
+              const pickerReady = Boolean(chatDoc?.querySelector(".picker"));
+              return Boolean(dd && dd !== "跳转目标 PDF 会话 A" && pickerReady);`,
             ),
           { timeoutMs: 8_000, intervalMs: 200, label: "chat sidebar synced after external delete" },
         );
