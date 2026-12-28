@@ -388,6 +388,8 @@ it("单独绑定不写入，调用绑定函数才触发写口", () => {
 
 describe("checkBundleExclusions (AST)", () => {
   const sampleBuild = [
+    'import { build } from "esbuild";',
+    'import * as esbuild from "esbuild";',
     "await build({",
     '  entryPoints: [path.join(root, "src/core/platform/index.ts")],',
     '  outfile: path.join(content, "core.js"),',
@@ -448,7 +450,8 @@ describe("checkBundleExclusions (AST)", () => {
   });
 
   it("preserves subdirectory paths in outfile relative to content", () => {
-    const nestedBuild = 'await build({ outfile: path.join(content, "sub/extra.js") });';
+    const nestedBuild =
+      'import { build } from "esbuild";\nawait build({ outfile: path.join(content, "sub/extra.js") });';
     const errors = checkBundleExclusions({
       buildCode: nestedBuild,
       gitignore: "",
@@ -457,6 +460,36 @@ describe("checkBundleExclusions (AST)", () => {
     });
     assert.equal(errors.length, 3);
     assert.ok(errors.every((e) => e.includes("addon/content/sub/extra.js")));
+  });
+
+  it("matches only imported esbuild build calls and ignores unrelated .build() methods", () => {
+    const aliasedAndNoise = [
+      'import { build as esbuildBuild } from "esbuild";',
+      "const builder = { build(v) { return v; } };",
+      "builder.build(unrelated);",
+      "await esbuildBuild({",
+      '  outfile: path.join(content, "core.js"),',
+      "});",
+    ].join("\n");
+    assert.deepEqual(
+      checkBundleExclusions({
+        buildCode: aliasedAndNoise,
+        gitignore: "addon/content/core.js",
+        skipRelPaths: new Set(["addon/content/core.js"]),
+        excludedExactPaths: ["addon/content/core.js"],
+      }),
+      [],
+    );
+
+    const unimportedBuild = 'await build({ outfile: path.join(content, "core.js") });';
+    const unimportedErrors = checkBundleExclusions({
+      buildCode: unimportedBuild,
+      gitignore: "addon/content/core.js",
+      skipRelPaths: new Set(["addon/content/core.js"]),
+      excludedExactPaths: ["addon/content/core.js"],
+    });
+    assert.equal(unimportedErrors.length, 1);
+    assert.match(unimportedErrors[0] ?? "", /未解析出任何 addon\/content\/ JS 构建产物/);
   });
 
   it("fails closed when no bundles are parsed or an unrecognized build() call is added", () => {
@@ -476,6 +509,6 @@ describe("checkBundleExclusions (AST)", () => {
       excludedExactPaths: allBundles,
     });
     assert.equal(unknownCallErrors.length, 1);
-    assert.match(unknownCallErrors[0] ?? "", /scripts\/build\.mjs:13/);
+    assert.match(unknownCallErrors[0] ?? "", /scripts\/build\.mjs:15/);
   });
 });

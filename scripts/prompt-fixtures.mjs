@@ -10,7 +10,7 @@ async function templates() {
       resolveDir: fileURLToPath(new URL("../src/core/", import.meta.url)),
       contents: `
  export {ONE_SHOT_GUARD,ONE_SHOT_IMAGE_GUARD} from "./runtime/agents/runner";
- export {visionPrompt} from "./pdf/vision";
+ export {VISION_SYSTEM_PROMPT as visionPrompt} from "./pdf/vision";
  export {buildTools,localTools} from "./integrations";
  export {assembleSystemPrompt,buildCliSystemPrompt} from "./prompts/sections";
  export {buildOutlinePrompt} from "./outline/outline-prompt";
@@ -31,32 +31,21 @@ async function templates() {
       {
         name: "fixture",
         setup(b) {
-          b.onLoad(
-            { filter: /(sessions|memory|local-tools|runner|vision)\.ts$/ },
-            async ({ path }) => {
-              const source = await readFile(path, "utf8");
-              if (path.endsWith("runner.ts"))
-                return {
-                  contents: source + "\nexport {ONE_SHOT_GUARD,ONE_SHOT_IMAGE_GUARD};",
-                  loader: "ts",
-                };
-              if (path.endsWith("vision.ts")) {
-                const literal = source.match(/systemPrompt:\s*("[^"]+")/)?.[1];
-                if (!literal) throw Error("未找到视觉提示词");
-                return {
-                  contents: source + "\nexport const visionPrompt=" + literal + ";",
-                  loader: "ts",
-                };
-              }
-              const contents = path.endsWith("sessions.ts")
-                ? source + "\nexport {buildTitleSystemPrompt};"
-                : path.endsWith("memory.ts")
-                  ? source + "\nexport {distillPrompt};"
-                  : source.replace("const allowed = roots();", 'const allowed = ["/fixture"];');
-              if (contents === source) throw Error("未能替换本机目录探测，停止评测");
-              return { contents, loader: "ts" };
-            },
-          );
+          b.onLoad({ filter: /(sessions|memory|local-tools|runner)\.ts$/ }, async ({ path }) => {
+            const source = await readFile(path, "utf8");
+            if (path.endsWith("runner.ts"))
+              return {
+                contents: source + "\nexport {ONE_SHOT_GUARD,ONE_SHOT_IMAGE_GUARD};",
+                loader: "ts",
+              };
+            const contents = path.endsWith("sessions.ts")
+              ? source + "\nexport {buildTitleSystemPrompt};"
+              : path.endsWith("memory.ts")
+                ? source + "\nexport {distillPrompt};"
+                : source.replace("const allowed = roots();", 'const allowed = ["/fixture"];');
+            if (contents === source) throw Error("未能替换本机目录探测，停止评测");
+            return { contents, loader: "ts" };
+          });
         },
       },
     ],
@@ -87,6 +76,9 @@ Abstract. This qualitative survey groups scheduling policies by their response t
 <<<PAGE 3>>>
 4 Discussion. The surveyed studies use incompatible workloads and cannot establish a universal performance ranking. Our taxonomy emphasizes response time and may overlook fairness in shared queues.
 5 Conclusion. Future comparisons should measure both decision latency and fairness on shared workloads.`;
+  const surveyPageNumbers = Array.from(survey.matchAll(/<<<PAGE (\d+)>>>/g), (m) => Number(m[1]));
+  if (!surveyPageNumbers.length) throw Error("综述样例缺少页码标记");
+  const surveyMaxPages = Math.max(...surveyPageNumbers);
   // 保存指令与材料的组合方式，候选词与原模板共用生产渲染路径。
   const instructions = new Map();
   function instruction(id, prompt, render) {
@@ -156,6 +148,7 @@ Abstract. This qualitative survey groups scheduling policies by their response t
       user: instruction("outline-survey", outline, (prompt) => prompt + "\n" + survey),
       expected: ["survey", "relations", "anchors"],
       json: true,
+      maxPages: surveyMaxPages,
     },
     {
       id: "cli",

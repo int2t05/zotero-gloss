@@ -8,20 +8,16 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { EXCLUDED_EXACT_PATHS } from "./excluded-paths.mjs";
 
+export { EXCLUDED_EXACT_PATHS };
 export const REVIEW_COMMENT_MARKER = "<!-- gloss-ci-llm-review -->";
 export const DEFAULT_MAX_DIFF_CHARS = 60000;
 export const DEFAULT_TIMEOUT_MS = 120000;
+// 预留充足输出预算以防 reasoning 模型耗尽 max_tokens 导致正文截断；若模型/网关上限更低，需通过 LLM_REVIEW_MAX_TOKENS 显式下调。
 export const DEFAULT_MAX_TOKENS = 131072;
 
-// 排除规则单点定义，同时驱动 git :(exclude) pathspec 与 diff 文本过滤
-export const EXCLUDED_EXACT_PATHS = [
-  "package-lock.json",
-  "addon/content/core.js",
-  "addon/content/chat.js",
-  "addon/content/sessions.js",
-  "addon/content/settings.js",
-];
+// 精确排除路径单点定义于 scripts/excluded-paths.mjs；此处补充目录前缀与扩展名规则以驱动 pathspec 与 diff 过滤
 const EXCLUDED_PREFIXES = ["addon/content/vendor/", "build/"];
 const EXCLUDED_EXTENSIONS = [".xpi", ".png", ".pdf", ".woff", ".woff2"];
 
@@ -538,9 +534,7 @@ export async function upsertPrComment({ repository, prNumber, token, body, fetch
   return "created";
 }
 
-/** 执行完整审查流程：校验配置、过滤 diff、超限拒审、空 diff 跳过并调用模型。 */
-export async function runReview({ env, standards, diff, headSha, fetchImpl = fetch }) {
-  const config = validateEnvConfig(env);
+async function runReviewWithConfig({ config, env, standards, diff, headSha, fetchImpl = fetch }) {
   const filteredDiff = filterDiffFiles(diff);
   if (filteredDiff.trim().length === 0) {
     return {
@@ -574,10 +568,16 @@ export async function runReview({ env, standards, diff, headSha, fetchImpl = fet
   });
 }
 
+/** 执行完整审查流程：校验配置、过滤 diff、超限拒审、空 diff 跳过并调用模型。 */
+export async function runReview({ env, standards, diff, headSha, fetchImpl = fetch }) {
+  const config = validateEnvConfig(env);
+  return runReviewWithConfig({ config, env, standards, diff, headSha, fetchImpl });
+}
+
 async function runCli() {
   const env = process.env;
   // 先校验必需 LLM 配置，避免配置缺失时误报通过
-  validateEnvConfig(env);
+  const config = validateEnvConfig(env);
 
   const baseSha = env.PR_BASE_SHA?.trim() ?? "";
   const headSha = env.PR_HEAD_SHA?.trim() ?? "";
@@ -588,7 +588,7 @@ async function runCli() {
   const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
   const standards = readFileSync(path.join(repoRoot, "CODING_STANDARDS.md"), "utf8");
   const diff = buildDiff(baseSha, headSha);
-  const result = await runReview({ env, standards, diff, headSha });
+  const result = await runReviewWithConfig({ config, env, standards, diff, headSha });
 
   const token = env.GITHUB_TOKEN?.trim() ?? "";
   const repository = env.GITHUB_REPOSITORY?.trim() ?? "";

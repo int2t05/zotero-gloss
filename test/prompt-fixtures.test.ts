@@ -45,4 +45,5 @@ it("生产提示词夹具仅导出工具契约及可评分任务", async () => {
     );
     assert.doesNotMatch(c.user, /\{page\}|\{text\}/);
   }
+  assert.equal(cases.find((c) => c.id === "outline-survey")?.maxPages, 3);
 });

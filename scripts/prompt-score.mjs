@@ -22,7 +22,8 @@ function subset(actual, want) {
     );
   return isDeepStrictEqual(actual, want);
 }
-function survey(value) {
+function survey(value, maxPages) {
+  const validMaxPages = Number.isInteger(maxPages) && maxPages >= 1;
   const nodes = [];
   function visit(list) {
     if (!Array.isArray(list)) return;
@@ -38,13 +39,14 @@ function survey(value) {
   return {
     survey: value?.kind === "survey",
     anchors:
+      validMaxPages &&
       nodes.length > 0 &&
       nodes.every(
         (n) =>
           n.summary &&
           n.anchors?.length &&
           Array.isArray(n.anchors) &&
-          n.anchors.every((a) => Number.isInteger(a?.page) && a.page >= 1 && a.page <= 3),
+          n.anchors.every((a) => Number.isInteger(a?.page) && a.page >= 1 && a.page <= maxPages),
       ),
     relations:
       Array.isArray(links) &&
@@ -111,7 +113,7 @@ function checksFor(task, { answer = "", calls = [], finish }) {
             [t.question, t.answer].some((text) => text?.includes(e.quote)),
           ),
       );
-  if (task.id === "outline-survey") Object.assign(checks, survey(value));
+  if (task.id === "outline-survey") Object.assign(checks, survey(value, task.maxPages));
   return checks;
 }
 export function evaluatePrompt(task, response) {

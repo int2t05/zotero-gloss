@@ -14,7 +14,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import ts from "typescript";
-import { EXCLUDED_EXACT_PATHS } from "./ci-llm-review.mjs";
+import { EXCLUDED_EXACT_PATHS } from "./excluded-paths.mjs";
 
 const ROOT = process.cwd();
 const SCAN_DIRS = ["src", "addon", "scripts", "test", "typings"];
@@ -381,6 +381,16 @@ export function checkAnnotationMutations(file, code) {
   return violations;
 }
 
+// 允许动态 import() 模板前缀清单：测试替身由 esbuild 在内存中生成，无对应磁盘文件声明。
+const ALLOWED_DYNAMIC_TEST_IMPORT_PREFIXES = ["data:text/javascript;base64,"];
+
+function isAllowedDynamicTestImport(arg) {
+  return (
+    ts.isTemplateExpression(arg) &&
+    ALLOWED_DYNAMIC_TEST_IMPORT_PREFIXES.some((prefix) => arg.head.text.startsWith(prefix))
+  );
+}
+
 export function checkTestImports(file, code) {
   const source = createTsSource(file, code);
   const violations = [];
@@ -390,11 +400,7 @@ export function checkTestImports(file, code) {
       node.expression.kind === ts.SyntaxKind.ImportKeyword &&
       node.arguments[0] &&
       !ts.isStringLiteralLike(node.arguments[0]) &&
-      // 测试替身由 esbuild 在内存中生成，没有对应的文件声明。
-      !(
-        ts.isTemplateExpression(node.arguments[0]) &&
-        node.arguments[0].head.text.startsWith("data:text/javascript;base64,")
-      )
+      !isAllowedDynamicTestImport(node.arguments[0])
     ) {
       violations.push(
         `[test-import] ${file}:${lineOfNode(source, node)} 测试动态导入须直接使用字符串字面量以保留类型检查`,
@@ -571,6 +577,40 @@ function contentJoinFileName(expr) {
   return null;
 }
 
+function collectEsbuildImports(source) {
+  const directBuildNames = new Set();
+  const esbuildNamespaces = new Set();
+  for (const stmt of source.statements) {
+    if (!ts.isImportDeclaration(stmt)) continue;
+    if (!ts.isStringLiteral(stmt.moduleSpecifier) || stmt.moduleSpecifier.text !== "esbuild") {
+      continue;
+    }
+    const clause = stmt.importClause;
+    if (!clause || clause.isTypeOnly) continue;
+    if (clause.name) esbuildNamespaces.add(clause.name.text);
+    const bindings = clause.namedBindings;
+    if (!bindings) continue;
+    if (ts.isNamespaceImport(bindings)) {
+      esbuildNamespaces.add(bindings.name.text);
+    } else if (ts.isNamedImports(bindings)) {
+      for (const el of bindings.elements) {
+        if (el.isTypeOnly) continue;
+        const imported = el.propertyName ? el.propertyName.text : el.name.text;
+        if (imported === "build") directBuildNames.add(el.name.text);
+      }
+    }
+  }
+  return { directBuildNames, esbuildNamespaces };
+}
+
+function isEsbuildBuildCall(callee, { directBuildNames, esbuildNamespaces }) {
+  if (ts.isIdentifier(callee)) return directBuildNames.has(callee.text);
+  const member = getMemberAccess(callee);
+  if (member?.name !== "build") return false;
+  const target = unwrapExpr(member.target);
+  return ts.isIdentifier(target) && esbuildNamespaces.has(target.text);
+}
+
 function extractContentBundlePaths(buildCode) {
   const source = ts.createSourceFile(
     "scripts/build.mjs",
@@ -579,16 +619,14 @@ function extractContentBundlePaths(buildCode) {
     true,
     ts.ScriptKind.JS,
   );
+  const esbuildImports = collectEsbuildImports(source);
   const bundles = new Set();
   const errors = [];
 
   function visit(node) {
     if (ts.isCallExpression(node)) {
       const callee = unwrapExpr(node.expression);
-      const isBuildCall =
-        (ts.isIdentifier(callee) && callee.text === "build") ||
-        getMemberAccess(callee)?.name === "build";
-      if (isBuildCall) {
+      if (isEsbuildBuildCall(callee, esbuildImports)) {
         const found = [];
         const opts = node.arguments.length === 1 ? unwrapExpr(node.arguments[0]) : null;
         if (opts !== null && ts.isObjectLiteralExpression(opts)) {
@@ -635,7 +673,7 @@ function extractContentBundlePaths(buildCode) {
 
 /**
  * 校验 scripts/build.mjs 产出的每个 addon/content/*.js 包同时出现在
- * .gitignore、SKIP_REL_PATHS 与 ci-llm-review.mjs 的 EXCLUDED_EXACT_PATHS 中。
+ * .gitignore、SKIP_REL_PATHS 与 scripts/excluded-paths.mjs 的 EXCLUDED_EXACT_PATHS 中。
  */
 export function checkBundleExclusions({ buildCode, gitignore, skipRelPaths, excludedExactPaths }) {
   const { bundles, errors } = extractContentBundlePaths(buildCode);
@@ -663,7 +701,7 @@ export function checkBundleExclusions({ buildCode, gitignore, skipRelPaths, excl
     }
     if (!excludedSet.has(bundle)) {
       violations.push(
-        `[bundle-exclude] ${bundle} 未出现在 scripts/ci-llm-review.mjs 的 EXCLUDED_EXACT_PATHS`,
+        `[bundle-exclude] ${bundle} 未出现在 scripts/excluded-paths.mjs 的 EXCLUDED_EXACT_PATHS`,
       );
     }
   }
