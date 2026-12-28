@@ -154,7 +154,10 @@ function createSessionHarness() {
     ],
     ["../prompts", `export const buildSystemPrompt = () => "";`],
     ["../integrations", `export const buildTools = () => []; export const localTools = () => [];`],
-    ["../pdf/vision", `export const visionModelId = () => "v";`],
+    [
+      "../pdf/vision",
+      `export const NO_VISION_MODEL_ERROR = "no vision"; export const visionModelId = () => "v";`,
+    ],
     ["../../pdf/vision", `export const modelSupportsImages = () => true;`],
     [
       "../platform/events",

@@ -25,7 +25,7 @@ const api = getApi();
 
 const SETTINGS_GROUPS: readonly { id: SettingsGroup; label: string }[] = [
   { id: "models", label: "模型与引擎" },
-  { id: "chat", label: "对话与记忆" },
+  { id: "chat", label: "对话与回答" },
   { id: "outline", label: "文章脉络" },
   { id: "annotation", label: "划词与批注" },
   { id: "external", label: "外部增强" },

@@ -64,6 +64,7 @@ export interface QuickApi {
   ): Promise<string | null>;
   runImage(prompt: string): Promise<void>;
   retranslate(jobId: number, language: string): void;
+  stopTranslation(): void;
   saveImage(jobId: number): Promise<void>;
   submitAsk(question: string): Promise<void>;
   cancel(): void;

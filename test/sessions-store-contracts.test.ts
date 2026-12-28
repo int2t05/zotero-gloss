@@ -268,7 +268,10 @@ test("SessionRuntime.send 使用注入的 getContext 而非直接依赖全局 Zo
     ],
     ["../prompts", `export const buildSystemPrompt = () => "";`],
     ["../integrations", `export const buildTools = () => []; export const localTools = () => [];`],
-    ["../pdf/vision", `export const visionModelId = () => "v";`],
+    [
+      "../pdf/vision",
+      `export const NO_VISION_MODEL_ERROR = "no vision"; export const visionModelId = () => "v";`,
+    ],
     ["../../pdf/vision", `export const modelSupportsImages = () => true;`],
     [
       "./store",

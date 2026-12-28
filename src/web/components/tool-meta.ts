@@ -56,12 +56,17 @@ export const TOOL_LABELS: Record<string, string> = {
   change_annotations: "安全变更批注",
   go_to_page: "跳转页面",
   library_search: "检索文献库",
+  memory_read: "读取论文记忆",
+  memory_write: "记下结论",
   search_annotations: "搜索批注",
   web_search: "网络搜索",
   web_fetch: "读取网页",
   arxiv_search: "arXiv 检索",
   arxiv_read: "阅读 arXiv",
   scholar_search: "Google Scholar",
+  read: "读取本机文本",
+  edit: "写入本机文本",
+  bash: "执行本机命令",
 };
 
 export const TOOL_ICONS: Record<string, string> = {
@@ -76,12 +81,17 @@ export const TOOL_ICONS: Record<string, string> = {
   change_annotations: "✏️",
   go_to_page: "↪",
   library_search: "📚",
+  memory_read: "🧠",
+  memory_write: "📝",
   search_annotations: "🖍",
   web_search: "🌐",
   web_fetch: "🌐",
   arxiv_search: "🧪",
   arxiv_read: "🧪",
   scholar_search: "🎓",
+  read: "📂",
+  edit: "✏️",
+  bash: "💻",
 };
 
 export function argSummary(name: string, args: unknown): string {

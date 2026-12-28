@@ -40,6 +40,9 @@ export function QuickApp() {
     setIncludeTranslation(true);
     notice.clear();
   }, [job?.id]);
+  useEffect(() => {
+    if (job?.kind === "translate" && job.status === "aborted") setFollowUp(false);
+  }, [job?.kind, job?.status]);
   useEffect(() => () => clearTimeout(copyTimer.current), []);
 
   const slice = useMemo(() => {
@@ -149,14 +152,18 @@ export function QuickApp() {
         {job.kind === "translate" ? (
           <div class="messages">
             <div class="msg assistant">
-              {job.output ? (
-                <Markdown text={job.output} />
-              ) : (
-                job.status === "running" && (
-                  <div class="thinking-live">
-                    <span class="spinner" /> 翻译中…
-                  </div>
-                )
+              {job.output && <Markdown text={job.output} />}
+              {job.status === "aborted" && (
+                <Notice tone="info">
+                  <span class="gl-notice-body">已停止翻译。</span>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => api.quick.retranslate(job.id, job.language || "")}
+                  >
+                    重试
+                  </Button>
+                </Notice>
               )}
               {job.status === "error" && (
                 <Notice tone="error">
@@ -211,7 +218,7 @@ export function QuickApp() {
           )}
         </div>
       )}
-      {resultText && !busy && job.status !== "error" && (
+      {resultText && !busy && job.status !== "error" && job.status !== "aborted" && (
         <div class="quick-actions">
           <Chip onClick={() => copy(resultText)}>
             {copied ? "已复制" : job.kind === "translate" ? "复制译文" : "复制"}
@@ -322,8 +329,18 @@ export function QuickApp() {
         </div>
       )}
       <Toast notice={notice.notice} onClose={notice.clear} />
+      {job.kind === "translate" && job.status === "running" && (
+        <div class="quick-actions">
+          <div class="thinking-live">
+            <span class="spinner" /> 翻译中…
+          </div>
+          <Button variant="ghost" size="sm" onClick={() => api.quick.stopTranslation()}>
+            停止
+          </Button>
+        </div>
+      )}
       {job.kind !== "translate" && <ActivityBar snap={snap} />}
-      {(job.kind !== "translate" || followUp) && (
+      {(job.kind !== "translate" || (followUp && job.status !== "aborted")) && (
         <Composer
           restoreRef={restoreRef}
           busy={busy}
@@ -331,7 +348,14 @@ export function QuickApp() {
             await api.quick.submitAsk(t);
             return api.quick.job?.status !== "error";
           }}
-          onStop={() => runtime?.abort()}
+          onStop={() => {
+            const current = jobRef.current ?? job;
+            if (current.kind === "translate" && current.status === "running") {
+              api.quick.stopTranslation();
+              return;
+            }
+            runtime?.abort();
+          }}
           autoFocus={followUp || job.kind === "ask" || job.kind === "image"}
           placeholder={
             (job.kind === "ask" || job.kind === "image") && !job.sessionId
