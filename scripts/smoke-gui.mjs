@@ -17,6 +17,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { DOCKED_TOOLBAR_SELECTORS } from "../src/core/selection/docked-toolbar.ts";
 import { CAPTURE_PS1, captureWindow, startXvfb } from "./smoke-gui-capture.mjs";
 import {
   buildSampleOutline,
@@ -26,7 +27,7 @@ import {
   renderSmokeReportHtml,
 } from "./smoke-gui-helpers.mjs";
 
-import { loadLiveConfig, archiveTrace } from "./smoke-live.mjs";
+import { archiveTrace, createLiveConfigResolver } from "./smoke-live.mjs";
 import { runLiveAgent, runLiveOutline } from "./smoke-live-scenarios.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -627,8 +628,8 @@ async function main() {
         `
         const win = Zotero.getMainWindow();
         const doc = Zotero.Reader.getByTabID(win.Zotero_Tabs.selectedID)._iframeWindow.document;
-        const pages = doc.querySelector("#numPages > div") || doc.getElementById("numPages");
-        const button = doc.querySelector(".toolbar .center.tools .toolbar-button");
+        const pages = doc.querySelector(${JSON.stringify(DOCKED_TOOLBAR_SELECTORS.pageCount)}) || doc.getElementById("numPages");
+        const button = doc.querySelector(${JSON.stringify(DOCKED_TOOLBAR_SELECTORS.toolButton)});
         const label = pages?.getBoundingClientRect();
         const tool = button?.getBoundingClientRect();
         if (!label?.width || !tool?.width) return null;
@@ -2003,7 +2004,7 @@ async function main() {
       const sendNow = async (text) => {
         await until(
           `
-          const row=rows.find(row=>row.querySelector("span").textContent.startsWith(${JSON.stringify(text)}));
+          const row=rows.find(row=>row.querySelector("span")?.textContent?.startsWith(${JSON.stringify(text)}));
           const action=[...row?.querySelectorAll("button")||[]].find(b=>b.textContent.trim()==="立即发送");
           if(!action)return false;
           action.click();
@@ -3311,12 +3312,11 @@ async function main() {
       }
     });
 
-    let live;
+    const resolveLive = createLiveConfigResolver(opts);
     let bench;
     if (opts.benchmark) {
-      live = loadLiveConfig(opts);
       const { prepareBenchmark } = await import("./smoke-bench.mjs");
-      bench = await prepareBenchmark(tmpRoot, (await live).config.model);
+      bench = await prepareBenchmark(tmpRoot, (await resolveLive()).config.model);
     }
     for (const [id, title, run, task] of [
       ["12-live-agent", "真实主 Agent 多轮读论文与工具调用", runLiveAgent],
@@ -3324,8 +3324,7 @@ async function main() {
       ...(bench?.tasks ?? []),
     ]) {
       await runScenario(id, title, async () => {
-        live ??= loadLiveConfig(opts);
-        const selection = await live;
+        const selection = await resolveLive();
         if (selection.skipped) return selection;
         if (!createdItem) throw new Error("缺少冒烟样例附件");
 

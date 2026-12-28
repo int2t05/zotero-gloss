@@ -389,10 +389,15 @@ export function renderSmokeReportHtml(report) {
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap: 18px; margin-top: 20px; }
     .card { border: 1px solid #8884; border-radius: 10px; padding: 14px; }
     .card.fail { border-color: #d93025; }
+    .card.skip { border-style: dashed; }
     .card header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
     .badge { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
     .badge.pass { background: #1e8e3e22; color: #188038; }
     .badge.fail { background: #d9302522; color: #c5221f; }
+    .badge.skip { background: #80868b22; color: #5f6368; }
+    @media (prefers-color-scheme: dark) {
+      .badge.skip { color: #bdc1c6; }
+    }
     .meta { margin: 6px 0; font-size: 12.5px; opacity: 0.8; }
     .err { white-space: pre-wrap; color: #c5221f; font-size: 12px; background: #d9302512; padding: 8px; border-radius: 6px; }
     img { width: 100%; height: auto; border: 1px solid #8883; border-radius: 6px; margin-top: 8px; display: block; }
