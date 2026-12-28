@@ -1,4 +1,3 @@
-import { likeContainsPattern } from "../platform/db";
 import { Type } from "@earendil-works/pi-ai";
 import {
   changeAnnotation,
@@ -15,6 +14,7 @@ import {
   summarizeAnnotations,
 } from "./annotation-guard";
 import { paperTitle, topLevelItem } from "../pdf/paper";
+import { likeContainsPattern } from "../platform/db";
 import {
   COMMENT_FORMAT_TEMPLATE,
   COMMENT_LIMIT,

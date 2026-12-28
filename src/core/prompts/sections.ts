@@ -162,7 +162,7 @@ function buildOutputAndToolsSection({
   const lang = replyLanguage?.trim() || "the user's language";
   const lines = [
     "# Output format and tool collaboration",
-    `- Reader navigation: use go_to_page (1-based page)${shared ? " when available" : ""} to scroll the PDF reader to the relevant page so the user can see it.`,
+    "- Reader navigation: use go_to_page (1-based page) to scroll the PDF reader to the relevant page so the user can see it.",
   ];
   if (!shared) {
     lines.push(

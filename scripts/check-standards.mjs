@@ -285,7 +285,7 @@ function findTestSkipAccess(callee) {
 
 /**
  * 基于 TypeScript AST 禁止测试代码出现 skip / todo / only：
- * - 拦截 test/it/describe/suite/t 的 .skip() / .todo()（含括号、可选链、静态下标及 .call/.apply/.bind/.only 链式调用）；
+ * - 拦截 test/it/describe/suite/t 的 .skip() / .todo() 及 test/it/describe/suite 的 .only()（含括号、可选链、静态下标及 .call/.apply/.bind/.only 链式调用）；
  * - 拦截 test/it/describe/suite 及其 .only 变体选项对象（含括号、as/satisfies 断言及计算属性键）中的 skip / todo / only 属性。
  */
 export function checkNoTestSkips(file, code) {
@@ -327,7 +327,11 @@ export function checkNoTestSkips(file, code) {
               continue;
             }
             const key = propNameText(prop.name);
-            if (key !== null && TEST_SKIP_KEYS.has(key)) {
+            if (key === "only") {
+              violations.push(
+                `[no-test-only] ${normFile}:${lineOfNode(source, prop)} 禁止在测试选项中使用 only`,
+              );
+            } else if (key !== null && TEST_SKIP_KEYS.has(key)) {
               violations.push(
                 `[no-test-skip] ${normFile}:${lineOfNode(source, prop)} 禁止在测试选项中使用 ${key}，${NO_TEST_SKIP_HINT}`,
               );
@@ -595,6 +599,7 @@ function collectEsbuildImports(source) {
     }
     const clause = stmt.importClause;
     if (!clause || clause.isTypeOnly) continue;
+    if (clause.name) esbuildNamespaces.add(clause.name.text);
     const bindings = clause.namedBindings;
     if (!bindings) continue;
     if (ts.isNamespaceImport(bindings)) {
@@ -732,14 +737,15 @@ function walk(relDir, out = []) {
 }
 
 export function checkExplicitAny(file, code) {
-  const source = createTsSource(file, code);
+  const normFile = toPosix(file);
+  const source = createTsSource(normFile, code);
   let count = 0;
   function visit(node) {
     if (node.kind === ts.SyntaxKind.AnyKeyword) count++;
     ts.forEachChild(node, visit);
   }
   visit(source);
-  return count ? [`[explicit-any] ${file} 存在 ${count} 处显式 any（上限为 0）`] : [];
+  return count ? [`[explicit-any] ${normFile} 存在 ${count} 处显式 any（上限为 0）`] : [];
 }
 
 function runCli() {
