@@ -1970,61 +1970,76 @@ async function main() {
         const rt=await addon.sessions.open(await addon.sessions.activeSessionId(ref,false));
         const doc=Zotero.getMainWindow().document.querySelector("#gloss-root iframe.gl-frame").contentDocument;
       `;
-      await zoteroEval(
-        port,
+      const chat =
         setup +
+        `
+        const field=doc.querySelector(".composer textarea");
+        const w=doc.defaultView;
+        const engine=rt.agent;
+        const rows=[...doc.querySelectorAll(".queued-message")];
+      `;
+      const run = (code) => zoteroEval(port, chat + code);
+      const until = (code, label) =>
+        waitFor(() => run(code), { timeoutMs: 5000, intervalMs: 150, label });
+      const submit = async (text, queued, enter = false) => {
+        await run(`
+          field.value=${JSON.stringify(text)};
+          field.dispatchEvent(new w.Event("input",{bubbles:true}));
+        `);
+        const button = `doc.querySelector('.composer [aria-label="${queued ? "排队发送" : "发送"}"]:enabled')`;
+        await until(`return !!${button};`, "发送按钮可用");
+        await run(
+          enter
+            ? 'field.dispatchEvent(new w.KeyboardEvent("keydown",{key:"Enter",bubbles:true,cancelable:true}));'
+            : `${button}.click();`,
+        );
+        await until(
+          queued
+            ? `return !field.value && rt.snapshot().queued.at(-1)?.text===${JSON.stringify(text)};`
+            : 'return !field.value && rt.isStreaming && !!doc.querySelector("[aria-label=停止]");',
+          text,
+        );
+      };
+      const sendNow = async (text) => {
+        await until(
           `
-        if(rt.isStreaming || rt.snapshot().queued.length)throw new Error("样例会话未空闲");
-        rt.agent.state.isStreaming=true;
-        rt.changes.emit(rt.snapshot());
-      `,
-      );
+          const row=rows.find(row=>row.querySelector("span").textContent.startsWith(${JSON.stringify(text)}));
+          const action=[...row?.querySelectorAll("button")||[]].find(b=>b.textContent.trim()==="立即发送");
+          if(!action)return false;
+          action.click();
+          return true;
+        `,
+          "立即发送" + text,
+        );
+      };
+      await run(`
+        if(rt.isStreaming || rt.snapshot().queued.length || Object.hasOwn(rt,"agent") || field.value)
+          throw new Error("样例会话未空闲");
+        // 仅遮蔽当前会话的引擎，发送、调度和 UI 更新都由真实会话驱动。
+        const fake={
+          state:{...engine.state}, attempts:[], interrupted:[],
+          prompt(text){
+            if(this.state.isStreaming)throw new Error("并发发送");
+            this.attempts.push(text);
+            this.state.isStreaming=true;
+            return new Promise((resolve,reject)=>{
+              this.finish=(abort=false)=>{
+                this.state.isStreaming=false;
+                if(abort){
+                  this.interrupted.push(text);
+                  reject(new Error("未接收即中断"));
+                }else resolve();
+              };
+            });
+          },
+          abort(){this.finish(true);}
+        };
+        Object.defineProperty(rt,"agent",{configurable:true,value:fake});
+      `);
       try {
-        const input =
-          setup +
-          `
-          const field=doc.querySelector(".composer textarea");
-          const w=doc.defaultView;
-        `;
-        for (const [index, text] of ["请比较两组实验的结果", "补充说明样本量"].entries()) {
-          await zoteroEval(
-            port,
-            input +
-              `
-            field.value=${JSON.stringify(text)};
-            field.dispatchEvent(new w.Event("input",{bubbles:true}));
-          `,
-          );
-          await waitFor(
-            () =>
-              zoteroEval(
-                port,
-                input +
-                  `
-            return !!doc.querySelector('[aria-label="排队发送"]');
-          `,
-              ),
-            { timeoutMs: 5000, intervalMs: 150, label: "排队按钮" },
-          );
-          await zoteroEval(
-            port,
-            input +
-              (index === 0
-                ? `field.dispatchEvent(new w.KeyboardEvent("keydown",{key:"Enter",bubbles:true,cancelable:true}));`
-                : `doc.querySelector('[aria-label="排队发送"]').click();`),
-          );
-          await waitFor(
-            () =>
-              zoteroEval(
-                port,
-                input +
-                  `
-            return !field.value && rt.snapshot().queued[${index}]?.text===${JSON.stringify(text)};
-          `,
-              ),
-            { timeoutMs: 5000, intervalMs: 150, label: "输入入队" },
-          );
-        }
+        await submit("概述研究方法", false);
+        await submit("请比较两组实验的结果", true, true);
+        await submit("补充说明样本量", true);
         await waitFor(
           () =>
             zoteroEval(
@@ -2058,15 +2073,64 @@ async function main() {
           if(pending.length!==1 || pending[0].text!=="补充说明样本量")throw new Error("删除待发消息失败");
         `,
         );
-        return { detail: "两条待发消息与停止按钮可见，删除首条后保留第二条", ...shot };
+        await submit("说明统计方法", true);
+        await submit("列举局限", true);
+        await submit("优先解释结论", true);
+        await run("engine.finish();");
+        await until(
+          'return rt.isStreaming && engine.attempts[1]==="补充说明样本量";',
+          "首条待发开始",
+        );
+        await sendNow("优先解释结论");
+        await until(
+          `
+          const pending=rt.snapshot().queued;
+          return rt.isStreaming && engine.attempts[2]==="优先解释结论"
+            && pending.map(m=>m.text).join("|")==="补充说明样本量|说明统计方法|列举局限"
+            && pending[0].error?.includes("未接收即中断")
+            && rows.length===3 && !!rows[0].querySelector("strong");
+        `,
+          "中断后恢复未接收项",
+        );
+        await run("engine.finish();");
+        await until(
+          'return !rt.isStreaming && !!doc.querySelector("[aria-label=发送]") && rows.length===3;',
+          "失败项等待重试",
+        );
+        await sendNow("补充说明样本量");
+        for (const text of ["补充说明样本量", "说明统计方法", "列举局限"]) {
+          await until(
+            `return rt.isStreaming && engine.attempts.at(-1)===${JSON.stringify(text)};`,
+            text,
+          );
+          await run("engine.finish();");
+        }
+        await until(
+          `
+          return !rt.isStreaming && !rt.snapshot().queued.length && !rows.length && !field.value
+            && !doc.querySelector('[aria-label="停止"]') && !!doc.querySelector('[aria-label="发送"]');
+        `,
+          "队列清空且输入栏空闲",
+        );
+        await run(`
+          if(engine.interrupted.join("|")!=="补充说明样本量" ||
+            engine.attempts.join("|")!=="概述研究方法|补充说明样本量|优先解释结论|补充说明样本量|说明统计方法|列举局限")
+            throw new Error("发送顺序异常："+engine.attempts.join("|"));
+        `);
+        return { detail: "排队、删除、中断优先、恢复重试和余项顺序通过，已空闲", ...shot };
       } finally {
         await zoteroEval(
           port,
           setup +
             `
-          for(const item of rt.snapshot().queued)rt.removeQueued(item.id);
-          rt.agent.state.isStreaming=false;
-          rt.changes.emit(rt.snapshot());
+          try {
+            for(const item of rt.snapshot().queued)rt.removeQueued(item.id);
+            if(rt.isStreaming)rt.agent.finish();
+            await Promise.resolve();
+          } finally {
+            delete rt.agent;
+            rt.changes.emit(rt.snapshot());
+          }
         `,
         );
       }
