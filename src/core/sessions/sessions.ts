@@ -16,6 +16,7 @@ import { clampThinking, completeText, getModel } from "../runtime/llm";
 import { predictionInput } from "./prediction";
 import { messageText } from "../../shared/message-text.ts";
 import { apiCatalog } from "../../shared/api-models";
+import { selectedWriteTools } from "../../shared/tool-access";
 import type { PredictionJob } from "./prediction";
 import { getItem, paperKey, paperTitle, type PaperRef } from "../pdf/paper";
 import { canDistillMemory, MemoryDistiller } from "../memory/memory";
@@ -162,7 +163,14 @@ export class SessionRuntime {
     this.engineSession = new EngineSession({
       sessionId: meta.id,
       paper: ref,
-      systemPrompt: () => buildSystemPrompt(ref),
+      systemPrompt: (cli) => {
+        const current = getSettings();
+        return buildSystemPrompt(ref, {
+          turbo: current.turbo,
+          writeTools: selectedWriteTools(current.writeTools),
+          localTools: !cli && localTools().length > 0,
+        });
+      },
       model,
       thinkingLevel: settings.thinkingLevel,
       tools: {
@@ -536,6 +544,11 @@ export class SessionRuntime {
   /** Retry after an error / abort: drop the failed assistant message and continue. */
   async retry(): Promise<void> {
     if (this.disposed || this.undoing || this.running || this.isStreaming) return;
+    if (this.promptChanged && !this.isStreaming) {
+      this.refreshApiModel();
+      this.engineSession.refreshPrompt();
+      this.promptChanged = false;
+    }
     clearTimeout(this.titleTimer);
     this.titleAbort?.abort();
     const msgs = this.agent.state.messages;

@@ -41,7 +41,14 @@ function createSessionHarness() {
   const agentListeners = new Set<(e: FakeAgentEvent) => void>();
   let seq = 0;
 
-  let settings = {
+  let settings: {
+    model: string;
+    quickModel: string;
+    thinkingLevel: string;
+    replyLanguage: string;
+    turbo?: boolean;
+    writeTools?: string;
+  } = {
     model: "m",
     quickModel: "m",
     thinkingLevel: "low",
@@ -56,6 +63,8 @@ function createSessionHarness() {
     events: [] as unknown[],
     files: [] as { name: string; extension: string; content: string }[],
     listAllCalls: [] as unknown[],
+    promptCalls: [] as Array<{ ref: unknown; caps: unknown }>,
+    localToolsEnabled: false,
     cancel: false,
     sessions,
     activeByPaper,
@@ -109,7 +118,7 @@ function createSessionHarness() {
     ],
     [
       "./engine",
-      `export class CliAgentEngine { constructor() { this.state = { model: { id: "m" }, thinkingLevel: "low", messages: [], isStreaming: false }; } subscribe() { return () => {}; } abort() {} async prompt() {} async continue() {} }`,
+      `export class CliAgentEngine { constructor(_id, _paper, opts) { this.state = { model: opts.model, thinkingLevel: opts.thinkingLevel, messages: opts.messages || [], isStreaming: false, pendingToolCalls: new Set() }; } subscribe() { return () => {}; } abort() {} async prompt() {} async continue() {} }`,
     ],
     [
       "../runtime/agents/engine-types",
@@ -140,7 +149,7 @@ function createSessionHarness() {
       "../llm",
       `
       export const clampThinking = (_, l) => l;
-      export const isCliModel = () => false;
+      export const isCliModel = (id) => String(id).includes(":");
       export const streamFn = async () => {};
       `,
     ],
@@ -152,8 +161,14 @@ function createSessionHarness() {
       export const paperTitle = (it) => "Paper " + it.key;
       `,
     ],
-    ["../prompts", `export const buildSystemPrompt = () => "";`],
-    ["../integrations", `export const buildTools = () => []; export const localTools = () => [];`],
+    [
+      "../prompts",
+      `export const buildSystemPrompt = (ref, caps) => { globalThis.__glossSessionHarness.promptCalls.push({ ref, caps }); return ""; };`,
+    ],
+    [
+      "../integrations",
+      `export const buildTools = () => []; export const localTools = () => globalThis.__glossSessionHarness.localToolsEnabled ? [{ name: "read" }] : [];`,
+    ],
     [
       "../pdf/vision",
       `export const NO_VISION_MODEL_ERROR = "no vision"; export const visionModelId = () => "v";`,
@@ -883,6 +898,54 @@ it("refreshApiModel 回退到有效模型后回写 meta.model，空目录不清�
     await reopened.dispose();
   } finally {
     Reflect.deleteProperty(globalThis, "__glossResolveModel");
+    h.cleanup();
+  }
+});
+
+it("SessionRuntime 向 buildSystemPrompt 传入真实写权限与按引擎区分的 localTools 状态", async () => {
+  const h = createSessionHarness();
+  try {
+    h.state.setSettings({
+      model: "deepseek-flash",
+      turbo: false,
+      writeTools: "create_highlight,unknown_tool",
+    });
+    h.state.localToolsEnabled = true;
+    const { SessionManager } = await bundleAndImport("src/core/sessions/sessions.ts", h.stubs);
+    const mgr = new SessionManager();
+    const meta = await mgr.create({ libraryID: 1, itemKey: "P1" });
+    const rt = await mgr.open(meta.id);
+
+    assert.deepEqual(h.state.promptCalls.at(-1)?.caps, {
+      turbo: false,
+      writeTools: ["create_highlight"],
+      localTools: true,
+    });
+
+    rt.setModel("codex:gpt-5");
+    assert.deepEqual(h.state.promptCalls.at(-1)?.caps, {
+      turbo: false,
+      writeTools: ["create_highlight"],
+      localTools: false,
+    });
+
+    h.state.setSettings({ turbo: true, writeTools: "" });
+    rt.setModel("deepseek-flash");
+    assert.deepEqual(h.state.promptCalls.at(-1)?.caps, {
+      turbo: true,
+      writeTools: [],
+      localTools: true,
+    });
+
+    h.state.setSettings({ turbo: false, writeTools: "update_annotation_comment" });
+    rt.settingsChanged();
+    await rt.retry();
+    assert.deepEqual(h.state.promptCalls.at(-1)?.caps, {
+      turbo: false,
+      writeTools: ["update_annotation_comment"],
+      localTools: true,
+    });
+  } finally {
     h.cleanup();
   }
 });
