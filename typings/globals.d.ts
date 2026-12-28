@@ -577,6 +577,21 @@ interface ZoteroTabInfo {
 }
 
 interface ZoteroTabsGlobal {
+  add?(options: {
+    id?: string;
+    type: string;
+    data?: Record<string, unknown>;
+    title?: string;
+    index?: number;
+    select?: boolean;
+    onClose?: () => void;
+    pinned?: boolean;
+  }): { id: string; container: HTMLElement };
+  close?(
+    ids?: string | string[],
+    options?: { skipHistory?: boolean; skipWindowClose?: boolean; skipFocus?: boolean },
+  ): void;
+  _tabs?: ZoteroTabInfo[];
   select(tabID: string): void;
   selectedID?: string;
   selectedType?: string;

@@ -102,16 +102,18 @@ export interface ConnectionTestResult extends ModelTestResult {
   remoteModels: string[];
 }
 
-/** `Zotero.Gloss` 对 Web UI（`chat.html`、`settings.html`、`quick`）暴露的稳定契约。 */
+/** `Zotero.Gloss` 对 Web UI（`chat.html`、`settings.html`、`sessions.html`、`quick`）暴露的稳定契约。 */
 export interface GlossApi {
   readonly pluginID: string;
   readonly version: string;
   readonly events: Subscribable<GlobalEvent>;
   readonly context: {
     readonly changes: Subscribable<PaperContext | null>;
+    last(): PaperContext | null;
     get(): PaperContext | null;
     suggestions(context: PaperContext): import("./chat-suggestions").Suggestions;
   };
+  openSessions(): void;
   readonly sessions: SessionsApi;
   readonly reading: ReadingApi;
   readonly quick: QuickApi;
