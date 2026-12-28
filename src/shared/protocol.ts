@@ -114,6 +114,7 @@ export interface GlossApi {
     suggestions(context: PaperContext): import("./chat-suggestions").Suggestions;
   };
   openSessions(): void;
+  openSession(id: string): Promise<boolean>;
   readonly sessions: SessionsApi;
   readonly reading: ReadingApi;
   readonly quick: QuickApi;

@@ -105,3 +105,90 @@ test("管理页只通过 last 获取最近文献，删除后失效", async () =>
     restoreZotero();
   }
 });
+
+test("打开会话先校验文献并激活，再定位文献并通知侧栏", async () => {
+  const { findLibraryTabId, openPaperSession } = await bundleAndImport(
+    "src/core/platform/ui/sessions-tab.ts",
+  );
+  assert.equal(findLibraryTabId({ _tabs: [{ id: "lib-1", type: "library-unloaded" }] }), "lib-1");
+  assert.equal(findLibraryTabId({ _tabs: [{ id: "s", type: "gloss-sessions" }] }), null);
+  const restoreZotero = setGlobal("Zotero", { logError() {} });
+  const ref = { libraryID: 1, itemKey: "K" };
+  const meta = { ...ref, id: "S" };
+  const item = { id: 2 };
+  const reader = { tabID: "R" };
+  try {
+    for (const mode of ["missing", "deleted", "gone", "reuse", "pdf", "library", "failure"]) {
+      const calls: string[] = [];
+      const run = () =>
+        openPaperSession("S", {
+          getSession: async (id: string) => (id === "S" && mode !== "missing" ? meta : null),
+          setActive: async (r: unknown, id: string) => {
+            assert.deepEqual(r, ref);
+            calls.push("active:" + id);
+          },
+          getItem: () => {
+            calls.push("item");
+            return mode === "gone" ? null : mode === "deleted" ? { deleted: true } : item;
+          },
+          findReaderForPaper: () => (mode === "reuse" ? reader : null),
+          getMainAttachment: async () => {
+            calls.push("attachment");
+            return { id: 3, isPDFAttachment: () => mode !== "library" };
+          },
+          ensureReader: async (id: number) => {
+            calls.push("open:" + id);
+            if (mode === "failure") throw Error("PDF");
+            return reader;
+          },
+          selectReaderTab: (r: unknown) => {
+            assert.equal(r, reader);
+            calls.push("reader");
+          },
+          selectLibraryItem: async (i: unknown) => {
+            assert.equal(i, item);
+            calls.push("library");
+          },
+          notifyFallback: () => calls.push("notice"),
+          refreshContext: () => calls.push("refresh"),
+          showPanel: () => calls.push("panel"),
+          emitOpenSession: (m: unknown) => {
+            assert.equal(m, meta);
+            calls.push("event");
+          },
+        });
+      if (mode === "missing") {
+        assert.equal(await run(), false);
+        assert.deepEqual(calls, []);
+        continue;
+      }
+      if (mode === "gone" || mode === "deleted") {
+        await assert.rejects(run, /目标文献不存在或已在回收站/);
+        assert.deepEqual(calls, ["item"]);
+        continue;
+      }
+      const start = ["item", "active:S"];
+      assert.equal(await run(), true);
+      const path =
+        mode === "reuse"
+          ? ["reader"]
+          : mode === "library"
+            ? ["attachment", "library"]
+            : mode === "pdf"
+              ? ["attachment", "open:3", "reader"]
+              : ["attachment", "open:3", "library", "notice"];
+      assert.deepEqual(calls, [...start, ...path, "refresh", "panel", "event"], mode);
+    }
+  } finally {
+    restoreZotero();
+  }
+});
+
+test("重命名保留会话，删除当前会话后回退或清空", async () => {
+  const { resolveNextActive } = await bundleAndImport("src/web/chat-sessions-sync.ts");
+  const list = [{ id: "B" }, { id: "A", title: "新名称" }];
+  assert.equal(await resolveNextActive(list, "A", false, async () => assert.fail()), "A");
+  assert.equal(await resolveNextActive(list, "C", false, async () => "B"), "B");
+  assert.equal(await resolveNextActive([], "C", false, async () => null), null);
+  assert.equal(await resolveNextActive(list, "A", true, async () => "B"), "B");
+});

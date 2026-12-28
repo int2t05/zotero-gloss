@@ -3041,7 +3041,7 @@ async function main() {
           const de = doc?.documentElement;
           return { scrollW: de?.scrollWidth ?? 0, clientW: de?.clientWidth ?? 0 };`,
         );
-        if (overflow.clientW >= 820 || overflow.scrollW > overflow.clientW + 2) {
+        if (overflow.clientW >= 880 || overflow.scrollW > overflow.clientW + 2) {
           throw new Error(`窄屏断点未命中或出现横向溢出：${JSON.stringify(overflow)}`);
         }
         captureWindow({
@@ -3106,6 +3106,207 @@ async function main() {
           if (item2ID) await Zotero.Items.trashTx([item2ID]);
           return true;
         `,
+        ).catch(() => {});
+      }
+    });
+
+    // 11c. 入口接入、跨页跳转（含无 PDF 回退选中主条目）与侧栏实时同步
+    await runScenario("11c-sessions-link", "会话管理入口、跨页跳转与侧栏同步", async () => {
+      if (!createdItem) throw new Error("前置样例 PDF 未创建");
+      const files = {
+        menu: "11c-chat-menu.png",
+        noPdf: "11c-open-no-pdf.png",
+      };
+      const seededIds = [];
+      let noPdfItemID = null;
+      let sessionsTabID = null;
+      try {
+        // 1. 校验顶部工具菜单包含「Gloss 会话管理」
+        const hasToolsMenu = await zoteroEval(
+          port,
+          `
+          const popup = Zotero.getMainWindow().document.getElementById("menu_ToolsPopup");
+          return [...(popup?.querySelectorAll("menuitem") || [])].some(
+            (el) => el.getAttribute("label") === "Gloss 会话管理",
+          );`,
+        );
+        if (!hasToolsMenu) throw new Error("工具菜单缺少「Gloss 会话管理」");
+
+        // 2. 切回样例 PDF 阅读器并展开聊天侧栏，准备两个同文献会话和一个无 PDF 文献会话
+        const seeded = await zoteroEval(
+          port,
+          `
+          const win = Zotero.getMainWindow();
+          if (${JSON.stringify(createdItem.tabID || "")}) win.Zotero_Tabs?.select(${JSON.stringify(createdItem.tabID || "")});
+          addon.context.refresh();
+          addon.panel?.show();
+          const ref1 = { libraryID: ${JSON.stringify(createdItem.libraryID)}, itemKey: ${JSON.stringify(createdItem.itemKey)} };
+          const sPdfA = await addon.sessions.create(ref1, { activate: false });
+          const sPdfB = await addon.sessions.create(ref1, { activate: false });
+          await addon.sessions.rename(sPdfA.id, "跳转目标 PDF 会话 A");
+          await addon.sessions.rename(sPdfB.id, "回退目标 PDF 会话 B");
+          const item2 = new Zotero.Item("journalArticle");
+          item2.libraryID = ${JSON.stringify(createdItem.libraryID)};
+          item2.setField("title", "Gloss Smoke No-PDF Item");
+          const item2ID = await item2.saveTx();
+          const ref2 = { libraryID: item2.libraryID, itemKey: item2.key };
+          const sNoPdf = await addon.sessions.create(ref2, { activate: false });
+          await addon.sessions.rename(sNoPdf.id, "无 PDF 回退会话");
+          return { item2ID, sPdfA: sPdfA.id, sPdfB: sPdfB.id, sNoPdf: sNoPdf.id };`,
+        );
+        noPdfItemID = seeded.item2ID;
+        seededIds.push(seeded.sPdfA, seeded.sPdfB, seeded.sNoPdf);
+
+        // 3. 打开侧栏 ... 菜单，验证同时保留「沉淀记忆」与新增「管理全部会话」，截图后点击进入管理页
+        const chatMenu = await waitFor(
+          () =>
+            zoteroEval(
+              port,
+              `
+              const doc = Zotero.getMainWindow().document.querySelector("#gloss-root iframe.gl-frame")?.contentDocument;
+              if (!doc) return null;
+              const trigger = doc.querySelector('.topbar .gl-menu button');
+              if (!doc.querySelector(".gl-menu-list")) trigger?.click();
+              const items = [...doc.querySelectorAll('.gl-menu-list [role="menuitem"]')].map((el) => el.textContent?.trim() || "");
+              return items.length ? items : null;`,
+            ),
+          { timeoutMs: 8_000, intervalMs: 200, label: "chat more menu opened" },
+        );
+        if (!chatMenu.includes("管理全部会话") || !chatMenu.some((t) => t.includes("记忆"))) {
+          throw new Error(`侧栏菜单项异常：${JSON.stringify(chatMenu)}`);
+        }
+        await sleep(300);
+        const menuStats = captureWindow({
+          captureScript,
+          display: xvfb?.display,
+          pid: child.pid,
+          outPath: path.join(outDir, files.menu),
+          titleContains: "Zotero",
+        });
+
+        await zoteroEval(
+          port,
+          `
+          const doc = Zotero.getMainWindow().document.querySelector("#gloss-root iframe.gl-frame")?.contentDocument;
+          const btn = [...(doc?.querySelectorAll('.gl-menu-list [role="menuitem"]') || [])].find((el) => el.textContent?.trim() === "管理全部会话");
+          btn?.click();
+          return true;`,
+        );
+        sessionsTabID = await waitFor(
+          () =>
+            zoteroEval(
+              port,
+              `
+              const win = Zotero.getMainWindow();
+              const tab = (win.Zotero_Tabs._tabs || []).find((t) => t.type === "gloss-sessions");
+              return tab && win.Zotero_Tabs.selectedID === tab.id ? tab.id : null;`,
+            ),
+          { timeoutMs: 8_000, intervalMs: 200, label: "sessions tab opened from chat menu" },
+        );
+
+        const tabFrameExpr = `
+          const win = Zotero.getMainWindow();
+          const tab = (win.Zotero_Tabs._tabs || []).find((t) => t.type === "gloss-sessions");
+          const doc = tab && win.document.getElementById(tab.id)?.querySelector("iframe")?.contentDocument;
+        `;
+        const clickOpen = async (title) => {
+          await waitFor(
+            () =>
+              zoteroEval(
+                port,
+                `${tabFrameExpr}
+                if (!doc) return false;
+                const row = [...doc.querySelectorAll(".line:not(.head)")].find((el) => el.textContent?.includes(${JSON.stringify(title)}));
+                const btn = [...(row?.querySelectorAll(".actions button") || [])].find((b) => b.textContent?.trim() === "打开");
+                if (!btn) return false;
+                btn.click();
+                return true;`,
+              ),
+            { timeoutMs: 8_000, intervalMs: 200, label: `open session ${title}` },
+          );
+        };
+
+        // 4. 点击「跳转目标 PDF 会话 A」打开 → 切回已打开阅读器并激活 A
+        await clickOpen("跳转目标 PDF 会话 A");
+        await waitFor(
+          () =>
+            zoteroEval(
+              port,
+              `
+              const win = Zotero.getMainWindow();
+              const chatDoc = win.document.querySelector("#gloss-root iframe.gl-frame")?.contentDocument;
+              const dd = chatDoc?.querySelector(".topbar .dd-value")?.textContent?.trim();
+              return win.Zotero_Tabs.selectedType === "reader" && dd === "跳转目标 PDF 会话 A";`,
+            ),
+          { timeoutMs: 8_000, intervalMs: 200, label: "jumped to reader with session A active" },
+        );
+
+        // 5. 外部删除当前活跃会话 A → 侧栏实时同步切换且不再停留在已删标题，且未卡 loading
+        await zoteroEval(
+          port,
+          `await addon.sessions.removeMany([${JSON.stringify(seeded.sPdfA)}]);`,
+        );
+        await waitFor(
+          () =>
+            zoteroEval(
+              port,
+              `
+              const chatDoc = Zotero.getMainWindow().document.querySelector("#gloss-root iframe.gl-frame")?.contentDocument;
+              const dd = chatDoc?.querySelector(".topbar .dd-value")?.textContent?.trim();
+              const hasNewBtn = !chatDoc?.querySelector('.topbar button[aria-label="新建会话"]')?.disabled || dd !== "跳转目标 PDF 会话 A";
+              return Boolean(dd && dd !== "跳转目标 PDF 会话 A" && hasNewBtn);`,
+            ),
+          { timeoutMs: 8_000, intervalMs: 200, label: "chat sidebar synced after external delete" },
+        );
+
+        // 6. 切回会话管理页，点击「无 PDF 回退会话」打开 → 选中主条目并切回对话侧栏
+        await zoteroEval(port, `addon.openSessions();`);
+        await clickOpen("无 PDF 回退会话");
+        await waitFor(
+          () =>
+            zoteroEval(
+              port,
+              `
+              const win = Zotero.getMainWindow();
+              const selected = win.ZoteroPane?.getSelectedItems?.() || [];
+              const chatDoc = win.document.querySelector("#gloss-root iframe.gl-frame")?.contentDocument;
+              const dd = chatDoc?.querySelector(".topbar .dd-value")?.textContent?.trim();
+              return (
+                win.Zotero_Tabs.selectedType === "library" &&
+                selected.some((i) => i.id === ${JSON.stringify(noPdfItemID)}) &&
+                dd === "无 PDF 回退会话"
+              );`,
+            ),
+          { timeoutMs: 8_000, intervalMs: 200, label: "no-PDF fallback selected library item" },
+        );
+        await sleep(400);
+        captureWindow({
+          captureScript,
+          display: xvfb?.display,
+          pid: child.pid,
+          outPath: path.join(outDir, files.noPdf),
+          titleContains: "Zotero",
+        });
+
+        return {
+          detail: `toolsMenu=ok · chatMenu=ok · openReader=ok · liveSync=ok · noPdfFallback=ok`,
+          screenshot: files.menu,
+          imageStats: menuStats,
+        };
+      } finally {
+        await zoteroEval(
+          port,
+          `
+          const win = Zotero.getMainWindow();
+          if (${JSON.stringify(sessionsTabID)} && win.Zotero_Tabs?.close) {
+            win.Zotero_Tabs.close(${JSON.stringify(sessionsTabID)}, { skipHistory: true, skipFocus: true });
+          }
+          const ids = ${JSON.stringify(seededIds)};
+          if (ids.length) await addon.sessions.removeMany(ids);
+          if (${JSON.stringify(noPdfItemID)}) await Zotero.Items.trashTx([${JSON.stringify(noPdfItemID)}]);
+          if (${JSON.stringify(createdItem.tabID || "")}) win.Zotero_Tabs?.select(${JSON.stringify(createdItem.tabID || "")});
+          addon.panel?.hide();
+          return true;`,
         ).catch(() => {});
       }
     });

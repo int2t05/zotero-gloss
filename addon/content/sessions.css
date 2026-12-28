@@ -89,7 +89,7 @@ body {
 
 .line {
   display: grid;
-  grid-template-columns: 16px minmax(140px, 1.3fr) minmax(110px, 1fr) 56px minmax(88px, 0.8fr) 118px 136px;
+  grid-template-columns: 16px minmax(140px, 1.3fr) minmax(110px, 1fr) 56px minmax(88px, 0.8fr) 118px 184px;
   align-items: center;
   gap: 10px;
   padding: 11px 12px;
@@ -147,7 +147,7 @@ body {
   color: var(--gl-muted);
 }
 
-@media (width < 820px) {
+@media (width < 880px) {
   .line {
     grid-template-columns: 16px minmax(0, 1fr);
     gap: 6px 10px;

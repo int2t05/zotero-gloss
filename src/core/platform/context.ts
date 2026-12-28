@@ -115,7 +115,7 @@ export class ContextTracker {
         if (!ref) return null;
         return { ref, title: paperTitle(getItem(ref)), attachmentID: itemID, source: "reader" };
       }
-      if (tabs.selectedType === "library") {
+      if (tabs.selectedType === "library" || tabs.selectedType?.startsWith("library-")) {
         const items = win.ZoteroPane?.getSelectedItems?.() || [];
         if (items.length !== 1) return null;
         const ref = refFromItem(items[0]);

@@ -1,5 +1,5 @@
 import { render } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import type { SessionMeta } from "../core/sessions/store";
 import { errorMessage } from "../shared/error-message";
 import { getApi, subscribe } from "./api";
@@ -33,7 +33,7 @@ function SessionsInner() {
   const [pending, setPending] = useState<Pending>(null);
   const [busy, setBusy] = useState(false);
   const search = useRef<HTMLInputElement>(null);
-  const { notice, clear, error, success } = useNotice();
+  const { notice, clear, show, error, success } = useNotice();
   const rows = filterRows(data ?? [], filter, query, paper);
   const { ids, row, all, partial, empty } = selectionState(
     rows,
@@ -47,22 +47,36 @@ function SessionsInner() {
     setSelected(next);
     setPending(null);
   }
-  useEffect(() => {
-    let seq = 0;
-    async function refresh() {
-      const request = ++seq;
-      try {
-        const list = await api.sessions.listAll();
-        if (request !== seq) return;
-        setData(list);
-        setFailed(false);
-      } catch (e) {
-        if (request === seq) {
-          setFailed(true);
-          error("加载失败：" + errorMessage(e));
-        }
+  const seq = useRef(0);
+  const refresh = useCallback(async () => {
+    const request = ++seq.current;
+    try {
+      const list = await api.sessions.listAll();
+      if (request !== seq.current) return;
+      setData(list);
+      setFailed(false);
+    } catch (e) {
+      if (request === seq.current) {
+        setFailed(true);
+        error("加载失败：" + errorMessage(e));
       }
     }
+  }, [error]);
+  async function openSession(id: string) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      if (!(await api.openSession(id))) {
+        error("会话不存在或已删除");
+        await refresh();
+      }
+    } catch (e) {
+      error("打开失败：" + errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  useEffect(() => {
     const syncPaper = () => setPaper(api.context.last()?.ref ?? null);
     const theme = window.matchMedia("(prefers-color-scheme: dark)");
     function sync() {
@@ -78,13 +92,13 @@ function SessionsInner() {
     const offContext = subscribe(api.context.changes, syncPaper);
     void refresh();
     return () => {
-      seq++;
+      seq.current++;
       off();
       offContext();
       window.removeEventListener("focus", sync);
       theme.removeEventListener("change", sync);
     };
-  }, [error]);
+  }, [refresh]);
 
   useEffect(() => {
     if (ids.size !== selected.size) setSelected(ids);
@@ -127,7 +141,8 @@ function SessionsInner() {
     try {
       if (action === "clean") {
         const count = await api.sessions.removeEmpty();
-        success(count ? `已清理 ${count} 条空会话` : "当前无可供清理的空闲空会话");
+        if (count) success(`已清理 ${count} 条空会话`);
+        else show("当前没有可清理的空会话");
       } else if (action === "delete") {
         const count = await api.sessions.removeMany(targets);
         success(`已删除 ${count} 条会话`);
@@ -150,7 +165,7 @@ function SessionsInner() {
       setBusy(false);
     }
   }
-  const cancel = <Button onClick={() => setPending(null)}>取消</Button>;
+  const renderCancel = () => <Button onClick={() => setPending(null)}>取消</Button>;
   const state = failed
     ? "加载失败"
     : !data
@@ -178,7 +193,7 @@ function SessionsInner() {
       {pending?.kind === "clean" && (
         <Notice tone="warn" class="sessions-confirm">
           <span class="gl-notice-body">清理全部 {pending.count} 条空会话？</span>
-          {cancel}
+          {renderCancel()}
           <Button variant="danger" onClick={() => void run("clean")}>
             确认清理
           </Button>
@@ -218,7 +233,7 @@ function SessionsInner() {
           {pending?.kind === "batch" ? (
             <>
               <span>确认删除 {ids.size} 条？</span>
-              {cancel}
+              {renderCancel()}
               <Button variant="danger" onClick={() => void run("delete", [...ids])}>
                 确认删除
               </Button>
@@ -314,10 +329,13 @@ function SessionsInner() {
                     <Button variant="danger" onClick={() => void run("delete", [s.id])}>
                       确认？
                     </Button>
-                    {cancel}
+                    {renderCancel()}
                   </>
                 ) : (
                   <>
+                    <Button disabled={busy} onClick={() => void openSession(s.id)}>
+                      打开
+                    </Button>
                     <Button disabled={busy} onClick={() => void run("export", [s.id])}>
                       导出
                     </Button>

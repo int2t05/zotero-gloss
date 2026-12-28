@@ -16,6 +16,20 @@ export function findReader(attachmentID: number): ZoteroReader | null {
   return Zotero.Reader._readers.find((r) => r.itemID === attachmentID) || null;
 }
 
+export function findReaderForPaper(ref: {
+  libraryID: number;
+  itemKey: string;
+}): ZoteroReader | null {
+  return (
+    Zotero.Reader._readers.find((reader) => {
+      const att = Zotero.Items.get(reader.itemID);
+      if (!att || att.deleted) return false;
+      const paper = att.parentItem || att;
+      return !paper.deleted && paper.libraryID === ref.libraryID && paper.key === ref.itemKey;
+    }) ?? null
+  );
+}
+
 /** Find or open (in background) a reader for the attachment. */
 export async function ensureReader(attachmentID: number): Promise<ZoteroReader> {
   let reader = findReader(attachmentID);
