@@ -385,3 +385,122 @@ test("设置预览与保存重开后的划词浮条一致，过滤为空时只�
     { primary: ["快译", "问 AI", "批注", "更多"], more: ["引用", "返回"] },
   );
 });
+
+test("registerReaderHooks 注册的阅读器监听在 removeToolbarFromReaders 中成对解绑", async () => {
+  const { registerReaderHooks, removeToolbarFromReaders } = await bundleAndImport(
+    "src/core/selection/reader-hooks.ts",
+    new Map(),
+    { fresh: true },
+  );
+  const registered: Array<{ event: string; cb: unknown; pluginID: string | undefined }> = [];
+  const unregistered: Array<{ event: string; cb: unknown }> = [];
+  Reflect.set(globalThis, "Zotero", {
+    Reader: {
+      _readers: [],
+      registerEventListener(event: string, cb: unknown, pluginID?: string) {
+        registered.push({ event, cb, pluginID });
+      },
+      unregisterEventListener(event: string, cb: unknown) {
+        unregistered.push({ event, cb });
+      },
+    },
+  });
+  registerReaderHooks({
+    panel: null,
+    pluginID: "gloss@test",
+    runQuickAction() {},
+    togglePanel() {},
+    toggleOutline() {},
+    startRegionAsk() {},
+    askImageAnnotation() {},
+  });
+  assert.deepEqual(
+    registered.map((r) => [r.event, r.pluginID]),
+    [
+      ["renderTextSelectionPopup", "gloss@test"],
+      ["renderToolbar", "gloss@test"],
+      ["createAnnotationContextMenu", "gloss@test"],
+    ],
+  );
+  removeToolbarFromReaders();
+  assert.equal(unregistered.length, 3);
+  for (let i = 0; i < 3; i++) {
+    assert.equal(unregistered[i]?.event, registered[i]?.event);
+    assert.equal(unregistered[i]?.cb, registered[i]?.cb);
+  }
+  removeToolbarFromReaders();
+  assert.equal(unregistered.length, 3);
+});
+
+test("registerReaderHooks 重复注册先解绑旧监听，单条解绑抛错不阻断其余监听与 DOM 清理", async () => {
+  const { registerReaderHooks, removeToolbarFromReaders } = await bundleAndImport(
+    "src/core/selection/reader-hooks.ts",
+    new Map(),
+    { fresh: true },
+  );
+  const registered: Array<{ event: string; cb: unknown }> = [];
+  const unregistered: Array<{ event: string; cb: unknown }> = [];
+  const logged: unknown[] = [];
+  const removedIds: string[] = [];
+  const removedNodes: string[] = [];
+  const styleNode = { remove: () => removedIds.push("gloss-selpopup-css") };
+  const popupNode = { remove: () => removedNodes.push("gl-sel-wrap") };
+  const sectionNode = {
+    classList: { contains: (cls: string) => cls === "section" },
+    childElementCount: 0,
+    remove: () => removedNodes.push("section"),
+  };
+  const toolbarNode = {
+    parentElement: sectionNode,
+    remove: () => removedNodes.push("gloss-toolbar"),
+  };
+  const doc = {
+    getElementById: (id: string) => (id === "gloss-selpopup-css" ? styleNode : null),
+    querySelectorAll: (sel: string) => {
+      if (sel === ".gl-sel-wrap") return [popupNode];
+      if (sel === ".gloss-toolbar") return [toolbarNode];
+      return [];
+    },
+  };
+  let failFirst = false;
+  Reflect.set(globalThis, "Zotero", {
+    logError(err: unknown) {
+      logged.push(err);
+    },
+    Reader: {
+      _readers: [{ _iframeWindow: { document: doc } }],
+      registerEventListener(event: string, cb: unknown) {
+        registered.push({ event, cb });
+      },
+      unregisterEventListener(event: string, cb: unknown) {
+        unregistered.push({ event, cb });
+        if (failFirst) {
+          failFirst = false;
+          throw new Error("unregister boom");
+        }
+      },
+    },
+  });
+  const host = {
+    panel: null,
+    pluginID: "gloss@test",
+    runQuickAction() {},
+    togglePanel() {},
+    toggleOutline() {},
+    startRegionAsk() {},
+    askImageAnnotation() {},
+  };
+  registerReaderHooks(host);
+  registerReaderHooks(host);
+  assert.equal(registered.length, 6);
+  assert.deepEqual(unregistered, registered.slice(0, 3));
+
+  unregistered.length = 0;
+  failFirst = true;
+  removeToolbarFromReaders();
+  assert.deepEqual(unregistered, registered.slice(3, 6));
+  assert.equal(logged.length, 1);
+  assert.match(String(logged[0]), /unregister boom/);
+  assert.deepEqual(removedIds, ["gloss-selpopup-css"]);
+  assert.deepEqual(removedNodes, ["gl-sel-wrap", "gloss-toolbar", "section"]);
+});

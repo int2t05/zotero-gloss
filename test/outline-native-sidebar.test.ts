@@ -367,6 +367,9 @@ describe("NativeSidebarHost", () => {
     assert.equal(initialA.start.listenerCount("click"), 0);
     assert.equal(initialB.start.listenerCount("click"), 1);
 
+    // ensureSidebarStyle 已注入共享样式 gloss-tokens-css。
+    assert.ok(b.doc.getElementById("gloss-tokens-css"));
+
     host.destroy();
     for (const [r, init] of [[b, initialB]] as const) {
       assert.equal(init.start.listenerCount("click"), 0);
@@ -374,7 +377,10 @@ describe("NativeSidebarHost", () => {
       assert.equal(r.doc.getElementById(SIDEBAR_PANEL_ID), null);
       assert.equal(r.doc.getElementById(SIDEBAR_STYLE_ID), null);
       assert.equal(r.doc.getElementById("gloss-outline-css"), null);
-      assert.equal(r.doc.getElementById("gloss-tokens-css"), null);
+      assert.ok(
+        r.doc.getElementById("gloss-tokens-css"),
+        "destroy 不应移除共享样式 gloss-tokens-css",
+      );
       assert.equal(init.container.getAttribute(SIDEBAR_ACTIVE_ATTR), null);
     }
   });

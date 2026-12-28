@@ -182,6 +182,89 @@ test("workspace.getCliState / setCliState 直接经 platform/db 读写并校验�
   }
 });
 
+test("workspace.removeWorkspace 在 Windows 盘符路径忽略大小写，在 POSIX 与越界路径严格拒绝", async () => {
+  const removed: string[] = [];
+  const hadPathUtils = Object.hasOwn(globalThis, "PathUtils");
+  const prevPathUtils: unknown = Reflect.get(globalThis, "PathUtils");
+  const hadIOUtils = Object.hasOwn(globalThis, "IOUtils");
+  const prevIOUtils: unknown = Reflect.get(globalThis, "IOUtils");
+  const stubMap = new Map([
+    ["../../platform/config", `export const getSettings = () => ({ cliWorkspaceRoot: "" });`],
+    ["../mcp/protocol", `export const MCP_SERVER_NAME = "gloss";`],
+    [
+      "../../pdf/paper",
+      `export const getItem = () => null; export const paperMetadata = () => ({}); export const paperTitle = () => "";`,
+    ],
+    [
+      "../../platform/db",
+      `export const kvGet = async () => null; export const kvSet = async () => {}; export const kvDelete = async () => {};`,
+    ],
+  ]);
+  const workspace = await bundleAndImport("src/core/runtime/agents/workspace.ts", stubMap, {
+    fresh: true,
+  });
+  let restoreZotero = () => {};
+  try {
+    Reflect.set(globalThis, "IOUtils", {
+      remove: async (dir: string) => {
+        removed.push(dir);
+      },
+    });
+    // Windows 盘符与大小写差异放行，越界与目录穿越仍拒绝
+    restoreZotero = setGlobalZotero({
+      isWin: true,
+      DataDirectory: { dir: "C:\\Users\\Alice\\Zotero" },
+    });
+    Reflect.set(globalThis, "PathUtils", {
+      join: (...parts: string[]) => parts.join("\\"),
+      filename: (p: string) => p.split(/[\\/]/).pop() ?? "",
+    });
+    await workspace.removeWorkspace("c:\\Users\\Alice\\Zotero\\gloss\\papers\\1_ABCD");
+    await workspace.removeWorkspace("C:\\USERS\\alice\\zotero\\gloss\\papers\\1_ABCD");
+    await workspace.removeWorkspace("c:/Users/Alice/Zotero/gloss/papers/1_ABCD");
+    assert.deepEqual(removed, [
+      "c:\\Users\\Alice\\Zotero\\gloss\\papers\\1_ABCD",
+      "C:\\USERS\\alice\\zotero\\gloss\\papers\\1_ABCD",
+      "c:/Users/Alice/Zotero/gloss/papers/1_ABCD",
+    ]);
+    for (const bad of [
+      "C:\\Users\\Alice\\Zotero\\gloss\\papers\\..\\1_ABCD",
+      "D:\\Users\\Alice\\Zotero\\gloss\\papers\\1_ABCD",
+      "C:\\Other\\Zotero\\gloss\\papers\\1_ABCD",
+      "C:\\Users\\Alice\\Zotero\\gloss\\papers\\1_ABCD\\sub",
+    ]) {
+      await assert.rejects(() => workspace.removeWorkspace(bad), /只能删除工作区目录内的文件夹/);
+    }
+    restoreZotero();
+
+    // POSIX 路径维持大小写敏感
+    removed.length = 0;
+    restoreZotero = setGlobalZotero({
+      isWin: false,
+      DataDirectory: { dir: "/home/alice/Zotero" },
+    });
+    Reflect.set(globalThis, "PathUtils", {
+      join: (...parts: string[]) => parts.join("/"),
+      filename: (p: string) => p.split("/").pop() ?? "",
+    });
+    await workspace.removeWorkspace("/home/alice/Zotero/gloss/papers/1_ABCD");
+    assert.deepEqual(removed, ["/home/alice/Zotero/gloss/papers/1_ABCD"]);
+    for (const bad of [
+      "/Home/alice/Zotero/gloss/papers/1_ABCD",
+      "/home/alice/Zotero/gloss/papers/../1_ABCD",
+      "/tmp/Zotero/gloss/papers/1_ABCD",
+    ]) {
+      await assert.rejects(() => workspace.removeWorkspace(bad), /只能删除工作区目录内的文件夹/);
+    }
+  } finally {
+    restoreZotero();
+    if (hadPathUtils) Reflect.set(globalThis, "PathUtils", prevPathUtils);
+    else Reflect.deleteProperty(globalThis, "PathUtils");
+    if (hadIOUtils) Reflect.set(globalThis, "IOUtils", prevIOUtils);
+    else Reflect.deleteProperty(globalThis, "IOUtils");
+  }
+});
+
 test("annotate.saveSelectionAsHighlight 与 saveImageAnnotation 内置 markdownToComment", async () => {
   const saved: SavedAnnotationFixture[] = [];
   const restoreZotero = setGlobalZotero({
@@ -399,6 +482,29 @@ test("跨文献筛选和批删在 SQLite 中隔离论文与活动指针", async 
     assert.deepEqual(await ids({ query: " %_\\ " }), ["a", "c"]);
     assert.deepEqual(await ids({ query: "%" }), ["a", "c"]);
     assert.deepEqual(await ids({ query: "_" }), ["a", "c"]);
+    assert.deepEqual(await ids({ query: "\\" }), ["b", "a", "c"]);
+
+    // searchSessions 与 listAllSessions 共用 LIKE 转义口径（覆盖 title / paperTitle / messages.data）
+    db.exec(
+      `INSERT INTO sessions(id,libraryID,itemKey,title,paperTitle,created,updated,messageCount) VALUES ('d',3,'R','普通','',1,0,1)`,
+    );
+    db.exec(
+      `INSERT INTO messages VALUES ('b',1,'user','{"role":"user","content":"含100%与a_b及x\\\\y"}',1)`,
+    );
+    const searchIds = async (query: string) =>
+      (await store.searchSessions({ query })).map((m: { id: string }) => m.id);
+    assert.deepEqual(await searchIds("%"), ["b", "c"]);
+    assert.deepEqual(await searchIds("_"), ["b", "c"]);
+    assert.deepEqual(await searchIds("\\"), ["b", "c"]);
+    assert.deepEqual(await searchIds("100%"), ["b"]);
+    assert.deepEqual(await searchIds("a_b"), ["b"]);
+    assert.deepEqual(await searchIds("XX\\"), ["b"]);
+    assert.deepEqual(await searchIds("x\\\\y"), ["b"]);
+    assert.deepEqual(await searchIds("100_"), []);
+    assert.deepEqual(await searchIds("a%b"), []);
+    db.exec(
+      `DELETE FROM messages WHERE sessionID = 'b' AND seq = 1; DELETE FROM sessions WHERE id = 'd'`,
+    );
     // 真实 paperKey(ref) 使用斜杠格式 libraryID/itemKey，严禁用冒号假绿。
     db.exec(`INSERT INTO kv VALUES ('titleLocked:a','1'),('cli:a','native'),('active:1/P','a'),('active:1/Q','b'),('cli:b','keep');
  INSERT INTO messages VALUES ('c',0,'user','{}',1),('b',0,'user','{}',1)`);

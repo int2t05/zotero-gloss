@@ -390,6 +390,7 @@ export class SessionRuntime {
   }
 
   sendNow(id: number): void {
+    if (this.undoing) return;
     const item = this.queue.find((m) => m.id === id);
     if (!item || this.disposed) return;
     delete item.error;

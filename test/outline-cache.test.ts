@@ -365,3 +365,79 @@ test("paper_overview 在多 PDF 场景下仅返回当前附件的纯原始 PDF �
   assert.deepEqual(fullTextCalls, [3]);
   assert.doesNotMatch(res.content[0]?.text ?? "", /Paper outline|annotations:|AI chat sessions/i);
 });
+
+function makePageChars(text: string) {
+  const chars: Array<{ c: string; u: string; rect: number[]; spaceAfter?: boolean }> = [];
+  let x = 72;
+  for (const c of text) {
+    if (c === " ") {
+      const prev = chars.at(-1);
+      if (prev) prev.spaceAfter = true;
+      x += 3;
+      continue;
+    }
+    chars.push({ c, u: c, rect: [x, 700, x + 5, 710] });
+    x += 5;
+  }
+  return chars;
+}
+
+test("resolveAnchor 与 findQuote 对齐省略号与行内连字符归一化以判定多命中歧义", async () => {
+  const store = new Map<string, string>();
+  const zotero: FakeZotero = {
+    Items: { get: () => [], getByLibraryAndKey: () => null },
+    Prefs: { get: () => undefined },
+  };
+  const { resolveAnchor } = await loadOutlineModule(zotero, store);
+  const hadComponents = Object.hasOwn(globalThis, "Components");
+  const origComponents: unknown = Reflect.get(globalThis, "Components");
+  Reflect.set(globalThis, "Components", { utils: { cloneInto: (v: unknown) => v } });
+  const makeReader = (text: string) => ({
+    _internalReader: {
+      _primaryView: {
+        _iframeWindow: {
+          PDFViewerApplication: {
+            pdfDocument: {
+              getPageData: async () => ({ chars: makePageChars(text), viewBox: [0, 0, 600, 800] }),
+            },
+          },
+        },
+      },
+    },
+  });
+  try {
+    // 省略号 + 行内连字符：双命中必须标 ambiguous。
+    const dupEllipsis = await resolveAnchor(
+      makeReader("We study self-attention models. Later self-attention models appear."),
+      { page: 1, quote: "self-attention…models" },
+    );
+    assert.equal(dupEllipsis?.ambiguous, true);
+    assert.equal(dupEllipsis?.box, null);
+
+    const dupAsciiEllipsis = await resolveAnchor(
+      makeReader("We study self-attention models. Later self-attention models appear."),
+      { page: 1, quote: "self-attention...models" },
+    );
+    assert.equal(dupAsciiEllipsis?.ambiguous, true);
+    assert.equal(dupAsciiEllipsis?.box, null);
+
+    // 行内连字符双命中：必须保持 stripHyphens=false 与 findQuote 一致，不得误剥连字符导致漏判。
+    const dupHyphen = await resolveAnchor(
+      makeReader("First self-attention block and second self-attention block."),
+      { page: 1, quote: "self-attention" },
+    );
+    assert.equal(dupHyphen?.ambiguous, true);
+    assert.equal(dupHyphen?.box, null);
+
+    // 单次命中（含省略号 + 行内连字符）仍可精确定位。
+    const single = await resolveAnchor(makeReader("Unique self-attention models appear once."), {
+      page: 1,
+      quote: "self-attention...models",
+    });
+    assert.equal(single?.ambiguous, undefined);
+    assert.ok(single?.box);
+  } finally {
+    if (hadComponents) Reflect.set(globalThis, "Components", origComponents);
+    else Reflect.deleteProperty(globalThis, "Components");
+  }
+});

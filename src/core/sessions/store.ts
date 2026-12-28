@@ -127,6 +127,10 @@ export async function countSessionsForPapers(
   return map;
 }
 
+function likeContainsPattern(term: string): string {
+  return `%${term.replace(/[\\%_]/g, "\\$&")}%`;
+}
+
 export async function searchSessions(opts: {
   query?: string;
   excludeItemKey?: string;
@@ -139,9 +143,9 @@ export async function searchSessions(opts: {
     params.push(opts.excludeItemKey);
   }
   if (opts.query) {
-    const like = `%${opts.query.replace(/[%_]/g, "")}%`;
+    const like = likeContainsPattern(opts.query);
     where.push(
-      `(title LIKE ? OR paperTitle LIKE ? OR id IN (SELECT sessionID FROM messages WHERE data LIKE ? AND role IN ('user','assistant')))`,
+      `(title LIKE ? ESCAPE '\\' OR paperTitle LIKE ? ESCAPE '\\' OR id IN (SELECT sessionID FROM messages WHERE data LIKE ? ESCAPE '\\' AND role IN ('user','assistant')))`,
     );
     params.push(like, like, like);
   }
@@ -301,7 +305,7 @@ export async function listAllSessions({
   } else if (filter === "empty") where.push("messageCount = 0");
   const term = query?.trim();
   if (term) {
-    const like = `%${term.replace(/[\\%_]/g, "\\$&")}%`;
+    const like = likeContainsPattern(term);
     where.push("(title LIKE ? ESCAPE '\\' OR paperTitle LIKE ? ESCAPE '\\')");
     params.push(like, like);
   }
