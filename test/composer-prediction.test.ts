@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import { describe, it } from "node:test";
 import * as esbuild from "esbuild";
+import { setTempGlobal } from "./helpers/globals.ts";
 
 const root = path.resolve(import.meta.dirname, "..");
 
@@ -64,16 +65,6 @@ function makeListenerTarget() {
     dispatch(type: string) {
       for (const fn of listeners.get(type) ?? []) fn();
     },
-  };
-}
-
-function setTempGlobal(key: string, value: unknown): () => void {
-  const hadOwn = Object.hasOwn(globalThis, key);
-  const prev: unknown = Reflect.get(globalThis, key);
-  Reflect.set(globalThis, key, value);
-  return () => {
-    if (hadOwn) Reflect.set(globalThis, key, prev);
-    else Reflect.deleteProperty(globalThis, key);
   };
 }
 

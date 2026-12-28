@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { Emitter, type GlobalEvent } from "../src/core/platform/events.ts";
 import { AI_ASSIST_TAG } from "../src/shared/reading-colors.ts";
 import { selectionToolbar } from "../src/shared/selection-toolbar.ts";
+import { setTempGlobal } from "./helpers/globals.ts";
 import { bundleAndImport } from "./helpers/stub-bundle.ts";
 
 const bundleConfigModule = (entry: string, stubs: Map<string, string>) =>
@@ -18,16 +19,6 @@ interface FakeVNode {
 interface ReadingProps {
   settings: Record<string, unknown>;
   set: (key: string, value: unknown) => void;
-}
-
-function setTempGlobal(key: string, value: unknown): () => void {
-  const hadOwn = Object.hasOwn(globalThis, key);
-  const prev: unknown = Reflect.get(globalThis, key);
-  Reflect.set(globalThis, key, value);
-  return () => {
-    if (hadOwn) Reflect.set(globalThis, key, prev);
-    else Reflect.deleteProperty(globalThis, key);
-  };
 }
 
 /** 构造最小内存 Zotero.Prefs 替身。 */

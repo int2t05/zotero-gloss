@@ -1,20 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { setGlobalZotero } from "./helpers/globals.ts";
 import { bundleAndImport } from "./helpers/stub-bundle.ts";
 
 interface SavedAnnotationFixture {
   type?: string;
   comment?: string;
-}
-
-function setGlobalZotero(value: unknown): () => void {
-  const existed = Object.hasOwn(globalThis, "Zotero");
-  const prev: unknown = Reflect.get(globalThis, "Zotero");
-  Reflect.set(globalThis, "Zotero", value);
-  return () => {
-    if (existed) Reflect.set(globalThis, "Zotero", prev);
-    else Reflect.deleteProperty(globalThis, "Zotero");
-  };
 }
 
 test("store 显式校验 db 已打开，且原子事务更新自动/手动标题并清理旧表引用", async () => {
