@@ -205,20 +205,24 @@ function MessageActions({ message, onUndo }: MessageProps) {
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setStatus("复制"), 2000);
   }
+  const hasText = Boolean(textOf(message));
+  const showActionsRow = hasText || (Boolean(onUndo) && !confirm);
   return (
     <div class="message-actions">
-      <div class="message-actions-row">
-        {textOf(message) && (
-          <Button variant="ghost" size="sm" onClick={copy}>
-            <span aria-live="polite">{status}</span>
-          </Button>
-        )}
-        {onUndo && !confirm && (
-          <Button variant="ghost" size="sm" onClick={() => setConfirm(true)}>
-            撤销
-          </Button>
-        )}
-      </div>
+      {showActionsRow && (
+        <div class="message-actions-row">
+          {hasText && (
+            <Button variant="ghost" size="sm" onClick={copy}>
+              <span aria-live="polite">{status}</span>
+            </Button>
+          )}
+          {onUndo && !confirm && (
+            <Button variant="ghost" size="sm" onClick={() => setConfirm(true)}>
+              撤销
+            </Button>
+          )}
+        </div>
+      )}
       {onUndo && confirm && (
         <Notice tone="warn" class="message-undo-confirm">
           <span class="message-undo-hint">

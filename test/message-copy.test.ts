@@ -42,10 +42,7 @@ it("剪贴板缺失或无 writeText 方法时抛出清晰的中文错误", async
     copyMessage({ content: "hello" }, {} as Pick<Clipboard, "writeText">),
     /剪贴板/,
   );
-  await assert.rejects(
-    copyMessage({ content: "hello" }, null as unknown as Pick<Clipboard, "writeText">),
-    /剪贴板/,
-  );
+  await assert.rejects(copyMessage({ content: "hello" }, null), /剪贴板/);
 });
 
 it("过程区混合工具调用与多段正文时按消息显示一次复制", async () => {
@@ -135,6 +132,8 @@ function textContent(node: unknown): string {
   return "";
 }
 
+let messageListHarnessSeq = 0;
+
 async function loadMessageListHarness() {
   const root = path.resolve(import.meta.dirname, "..");
   const stubs = new Map<string, string>([
@@ -200,9 +199,8 @@ async function loadMessageListHarness() {
   });
   const first = res.outputFiles[0];
   assert.ok(first !== undefined);
-  return import(
-    `data:text/javascript;base64,${Buffer.from(first.text).toString("base64")}`
-  ) as Promise<{
+  const code = `${first.text}\n// nonce:${++messageListHarnessSeq}`;
+  return import(`data:text/javascript;base64,${Buffer.from(code).toString("base64")}`) as Promise<{
     MessageList: (props: Record<string, unknown>) => unknown;
     __reset: () => void;
   }>;
@@ -279,4 +277,67 @@ it("撤销确认区位于 .message-actions 内独立提示容器中，与操作�
   assert.ok(confirmBtn && typeof confirmBtn.props["onClick"] === "function");
   await (confirmBtn.props["onClick"] as () => Promise<void>)();
   assert.deepEqual(undone, [message]);
+});
+
+it("纯图片用户消息进入撤销确认态且无文本无撤销回调时不渲染空操作行", async () => {
+  const imageMsg = {
+    role: "user",
+    content: [{ type: "image", data: "x", mimeType: "image/png" }],
+  };
+  const withUndo = await loadMessageListHarness();
+  const renderWithUndo = () => {
+    withUndo.__reset();
+    return expandVNode(
+      withUndo.MessageList({
+        messages: [imageMsg],
+        streaming: null,
+        pendingTools: [],
+        isStreaming: false,
+        onUndo: async () => {},
+      }),
+    );
+  };
+  const initialActions = findAll(renderWithUndo(), (v) => v.props["class"] === "message-actions");
+  assert.equal(
+    findAll(initialActions[0], (v) => v.props["class"] === "message-actions-row").length,
+    1,
+  );
+  const undoBtn = findAll(
+    initialActions[0],
+    (v) => v.type === "button" && textContent(v) === "撤销",
+  )[0];
+  assert.ok(undoBtn && typeof undoBtn.props["onClick"] === "function");
+  (undoBtn.props["onClick"] as () => void)();
+  const confirmingActions = findAll(
+    renderWithUndo(),
+    (v) => v.props["class"] === "message-actions",
+  );
+  assert.equal(
+    findAll(confirmingActions[0], (v) => v.props["class"] === "message-actions-row").length,
+    0,
+  );
+  assert.equal(
+    findAll(
+      confirmingActions[0],
+      (v) =>
+        typeof v.props["class"] === "string" && v.props["class"].includes("message-undo-confirm"),
+    ).length,
+    1,
+  );
+
+  const withoutUndo = await loadMessageListHarness();
+  withoutUndo.__reset();
+  const plain = expandVNode(
+    withoutUndo.MessageList({
+      messages: [imageMsg],
+      streaming: null,
+      pendingTools: [],
+      isStreaming: false,
+    }),
+  );
+  const plainActions = findAll(plain, (v) => v.props["class"] === "message-actions");
+  assert.equal(
+    findAll(plainActions[0], (v) => v.props["class"] === "message-actions-row").length,
+    0,
+  );
 });

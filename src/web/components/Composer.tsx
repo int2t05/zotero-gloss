@@ -1,7 +1,7 @@
 /**
  * 聊天输入栏组件（支持引用片、图片附件、框图截图入口与发送/排队/停止）。
  */
-import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { ComponentChildren } from "preact";
 import { schedulePrediction, type Predict } from "../prediction";
 import { Icon, IconButton } from "../ui";
@@ -59,13 +59,11 @@ export function Composer({
   const composing = useRef(false);
   const [suffix, setSuffix] = useState("");
   const cancel = useRef<(() => void) | null>(null);
-  const dismiss = () => {
+  const dismiss = useCallback(() => {
     cancel.current?.();
     cancel.current = null;
     setSuffix("");
-  };
-  const dismissRef = useRef(dismiss);
-  dismissRef.current = dismiss;
+  }, []);
   useLayoutEffect(() => {
     if (!restoreRef) return;
     restoreRef.current = (value) => {
@@ -91,24 +89,23 @@ export function Composer({
     // Gecko 未暴露 oncompositionstart 属性时，Preact 会保留 JSX 事件名的大小写。
     const start = () => {
       composing.current = true;
-      dismissRef.current();
+      dismiss();
     };
     const end = () => {
       composing.current = false;
       inputRef.current(el);
     };
-    const onUnload = () => dismissRef.current();
     el.addEventListener("compositionstart", start);
     el.addEventListener("compositionend", end);
-    window.addEventListener("unload", onUnload);
+    window.addEventListener("unload", dismiss);
     return () => {
       el.removeEventListener("compositionstart", start);
       el.removeEventListener("compositionend", end);
-      window.removeEventListener("unload", onUnload);
+      window.removeEventListener("unload", dismiss);
     };
-  }, []);
+  }, [dismiss]);
   // 预测参数、忙碌态或会话/配置重置键变化及卸载时取消挂起预测，避免重绑 IME 监听。
-  useLayoutEffect(() => () => dismissRef.current(), [predict, busy, predictResetKey]);
+  useLayoutEffect(() => dismiss, [predict, busy, predictResetKey, dismiss]);
   const send = async () => {
     if (sending.current || (!text.trim() && !quote && !hasAttach)) return;
     dismiss();

@@ -89,14 +89,17 @@ async function loadComposerHarness() {
       "preact/hooks",
       `const stateSlots = [];
        const refSlots = [];
+       const cbSlots = [];
        const effectSlots = [];
        let stateIdx = 0;
        let refIdx = 0;
+       let cbIdx = 0;
        let effectIdx = 0;
        let pendingEffects = [];
        export function __beginRender() {
          stateIdx = 0;
          refIdx = 0;
+         cbIdx = 0;
          effectIdx = 0;
          pendingEffects = [];
        }
@@ -112,6 +115,7 @@ async function loadComposerHarness() {
          effectSlots.length = 0;
          stateSlots.length = 0;
          refSlots.length = 0;
+         cbSlots.length = 0;
        }
        export function useState(init) {
          const i = stateIdx++;
@@ -122,6 +126,19 @@ async function loadComposerHarness() {
          const i = refIdx++;
          if (!(i in refSlots)) refSlots[i] = { current: init };
          return refSlots[i];
+       }
+       export function useCallback(fn, deps) {
+         const i = cbIdx++;
+         const prev = cbSlots[i];
+         const same =
+           prev &&
+           deps &&
+           prev.deps &&
+           deps.length === prev.deps.length &&
+           deps.every((d, k) => Object.is(d, prev.deps[k]));
+         if (same) return prev.fn;
+         cbSlots[i] = { fn, deps };
+         return fn;
        }
        function scheduleEffect(fn, deps) {
          const i = effectIdx++;
