@@ -8,6 +8,7 @@ import { Icon, IconButton } from "../ui";
 
 export function Composer({
   predict,
+  predictResetKey,
   restoreRef,
   onSend,
   onStop,
@@ -23,6 +24,7 @@ export function Composer({
   onCapture,
 }: {
   predict?: Predict | undefined;
+  predictResetKey?: unknown;
   restoreRef?: { current: ((value: string) => void) | null };
   onSend: (text: string) => Promise<boolean>;
   onStop?: () => void;
@@ -62,6 +64,8 @@ export function Composer({
     cancel.current = null;
     setSuffix("");
   };
+  const dismissRef = useRef(dismiss);
+  dismissRef.current = dismiss;
   useLayoutEffect(() => {
     if (!restoreRef) return;
     restoreRef.current = (value) => {
@@ -79,28 +83,32 @@ export function Composer({
     if (!predict || busy || composing.current || el.selectionStart !== el.value.length) return;
     cancel.current = schedulePrediction(el.value, predict, setSuffix);
   };
+  const inputRef = useRef(input);
+  inputRef.current = input;
   useLayoutEffect(() => {
     const el = ta.current;
     if (!el) return;
     // Gecko 未暴露 oncompositionstart 属性时，Preact 会保留 JSX 事件名的大小写。
     const start = () => {
       composing.current = true;
-      dismiss();
+      dismissRef.current();
     };
     const end = () => {
       composing.current = false;
-      input(el);
+      inputRef.current(el);
     };
+    const onUnload = () => dismissRef.current();
     el.addEventListener("compositionstart", start);
     el.addEventListener("compositionend", end);
-    window.addEventListener("unload", dismiss);
+    window.addEventListener("unload", onUnload);
     return () => {
       el.removeEventListener("compositionstart", start);
       el.removeEventListener("compositionend", end);
-      window.removeEventListener("unload", dismiss);
-      dismiss();
+      window.removeEventListener("unload", onUnload);
     };
-  }, [predict, busy]);
+  }, []);
+  // 预测参数、忙碌态或会话/配置重置键变化及卸载时取消挂起预测，避免重绑 IME 监听。
+  useLayoutEffect(() => () => dismissRef.current(), [predict, busy, predictResetKey]);
   const send = async () => {
     if (sending.current || (!text.trim() && !quote && !hasAttach)) return;
     dismiss();
