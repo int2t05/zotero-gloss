@@ -1,3 +1,5 @@
+import type { PaperRef } from "../../pdf/paper";
+import type { SessionMeta } from "../../sessions/store";
 import { h } from "./dom";
 
 export const SESSIONS_TAB_TYPE = "gloss-sessions";
@@ -8,6 +10,7 @@ export class SessionsTab {
   open(): string | null {
     const tabs = this.win.Zotero_Tabs;
     if (!tabs?.add) return null;
+    // Zotero 7+ 无公开标签页查询 API，通过内部列表复用已有页。
     const known = this.tabID && tabs._getTab?.(this.tabID)?.tab;
     const existing =
       known && known["type"] === SESSIONS_TAB_TYPE
@@ -53,4 +56,54 @@ export class SessionsTab {
         Zotero.logError(error);
       }
   }
+}
+
+interface OpenPaperSessionDeps {
+  getSession(id: string): Promise<SessionMeta | null>;
+  setActive(ref: PaperRef, id: string): Promise<void>;
+  getItem(ref: PaperRef): ZoteroItem | null;
+  findReaderForPaper(ref: PaperRef): ZoteroReader | null;
+  getMainAttachment(item: ZoteroItem): Promise<ZoteroItem | null>;
+  ensureReader(id: number): Promise<ZoteroReader>;
+  selectReaderTab(reader: ZoteroReader): void;
+  selectLibraryItem(item: ZoteroItem): Promise<void>;
+  notifyFallback(): void;
+  refreshContext(): void;
+  showPanel(): void;
+  emitOpenSession(meta: SessionMeta): void;
+}
+
+/** Zotero 7+ 无公开标签页查询 API，统一在此访问内部 `_tabs` 查找首个文库标签页。 */
+export function findLibraryTabId(tabs: ZoteroTabsGlobal | undefined): string | null {
+  return (
+    tabs?._tabs?.find((t) => t.type === "library" || t.type?.startsWith("library-"))?.id ?? null
+  );
+}
+
+export async function openPaperSession(id: string, deps: OpenPaperSessionDeps): Promise<boolean> {
+  const meta = await deps.getSession(id);
+  if (!meta) return false;
+  const ref = { libraryID: meta.libraryID, itemKey: meta.itemKey };
+  const item = deps.getItem(ref);
+  if (!item || item.deleted) throw new Error("目标文献不存在或已在回收站");
+  // 先校验目标文献有效，再在切换标签页前写入活跃会话以便侧栏直接读取。
+  await deps.setActive(ref, meta.id);
+  let reader = deps.findReaderForPaper(ref);
+  if (!reader) {
+    const att = await deps.getMainAttachment(item);
+    if (att?.isPDFAttachment?.()) {
+      try {
+        reader = await deps.ensureReader(att.id);
+      } catch (error) {
+        Zotero.logError(error);
+        await deps.selectLibraryItem(item);
+        deps.notifyFallback();
+      }
+    } else await deps.selectLibraryItem(item);
+  }
+  if (reader) deps.selectReaderTab(reader);
+  deps.refreshContext();
+  deps.showPanel();
+  deps.emitOpenSession(meta);
+  return true;
 }

@@ -282,6 +282,7 @@ interface ZoteroMainWindow extends Window {
   document: Document;
   DOMRect: typeof DOMRect;
   ZoteroPane?: {
+    selectItem?(itemID: number): Promise<boolean> | boolean;
     getSelectedItems?(): ZoteroItem[];
     itemsView?: unknown;
     [key: string]: unknown;

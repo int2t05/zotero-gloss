@@ -1,3 +1,4 @@
+import { resolveNextActive } from "./chat-sessions-sync";
 import { isCliId } from "../shared/api-models";
 import type { RenderedRegion } from "../core/pdf/vision";
 import type { PaperContext } from "../core/platform/context";
@@ -135,6 +136,10 @@ function PanelAppInner() {
   const toast = useNotice(5000);
   const { settings, models } = useSettings();
   const { snap, runtime, restoreRef, undo } = useSession(activeId);
+  const activeIdRef = useRef(activeId);
+  const loadingRef = useRef(loading);
+  activeIdRef.current = activeId;
+  loadingRef.current = loading;
   const ctxRef = useRef(ctx);
   ctxRef.current = ctx;
   useBindLinkHandler(appRef, () => ctxRef.current?.ref, ctx);
@@ -144,6 +149,7 @@ function PanelAppInner() {
   const loadSessions = useCallback(async (c: PaperContext | null, pickActive: boolean) => {
     const seq = ++request.current;
     if (!c) {
+      activeIdRef.current = null;
       setSessions([]);
       setActiveId(null);
       return;
@@ -151,16 +157,22 @@ function PanelAppInner() {
     const list = clone(await api.sessions.list(c.ref));
     if (ctxRef.current !== c || request.current !== seq) return;
     setSessions(list);
-    if (pickActive) {
-      const id = await api.sessions.activeSessionId(c.ref, false);
-      if (ctxRef.current === c && request.current === seq) {
-        setActiveId(id);
-        setLoading(false);
-      }
+    const current = activeIdRef.current;
+    const id = await resolveNextActive(list, current, pickActive, () =>
+      api.sessions.activeSessionId(c.ref, false),
+    );
+    if (ctxRef.current !== c || request.current !== seq) return;
+    if (activeIdRef.current === current) {
+      activeIdRef.current = id;
+      setActiveId(id);
     }
+    loadingRef.current = false;
+    setLoading(false);
   }, []);
 
   useEffect(() => {
+    activeIdRef.current = null;
+    loadingRef.current = !!ctx;
     setLoading(!!ctx);
     setSessions([]);
     setActiveId(null);
@@ -197,9 +209,12 @@ function PanelAppInner() {
         text: e["text"],
         pageLabel: typeof e["pageLabel"] === "string" ? e["pageLabel"] : "",
       });
-    if (e.type === "open-session" && typeof e["sessionId"] === "string")
+    if (e.type === "open-session" && typeof e["sessionId"] === "string") {
+      activeIdRef.current = e["sessionId"];
       setActiveId(e["sessionId"]);
-    if (e.type === "sessions-changed") void loadSessions(c, loading || !activeId);
+    }
+    if (e.type === "sessions-changed")
+      void loadSessions(c, loadingRef.current || !activeIdRef.current);
     const annFeedback = resolveAnnotationEvent(
       {
         type: e.type,
@@ -232,13 +247,17 @@ function PanelAppInner() {
   });
 
   const selectSession = async (id: string) => {
+    activeIdRef.current = id;
     setActiveId(id);
     if (ctx) await api.sessions.setActive(ctx.ref, id);
   };
   const newSession = async () => {
     if (!ctx || loading) return;
     const meta = await api.sessions.create(ctx.ref);
-    if (ctxRef.current === ctx) setActiveId(meta.id);
+    if (ctxRef.current === ctx) {
+      activeIdRef.current = meta.id;
+      setActiveId(meta.id);
+    }
   };
   const deleteSession = async () => {
     if (!activeId || !ctx) return;
@@ -399,6 +418,7 @@ function PanelAppInner() {
           <MenuItem onClick={() => setReadingOpen((v) => !v)}>
             {readingOpen ? "收起正文与批注" : "正文与批注"}
           </MenuItem>
+          <MenuItem onClick={() => api.openSessions()}>管理全部会话</MenuItem>
           <MenuItem onClick={() => api.openSettings()}>设置</MenuItem>
           {activeId && (
             <MenuItem danger onClick={() => setConfirmDelete(true)}>

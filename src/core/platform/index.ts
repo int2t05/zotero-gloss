@@ -37,12 +37,18 @@ import {
   type PaperRef,
 } from "../pdf/paper";
 import { IMAGE_ACTIONS, QuickService, type Selection } from "../selection/quick";
-import { ensureReader, findReader, navigateToPage, selectReaderTab } from "./reader-utils";
-import { SessionsTab } from "./ui/sessions-tab";
+import {
+  ensureReader,
+  findReader,
+  findReaderForPaper,
+  navigateToPage,
+  selectReaderTab,
+} from "./reader-utils";
+import { findLibraryTabId, openPaperSession, SessionsTab } from "./ui/sessions-tab";
 import { SessionManager } from "../sessions/sessions";
 import { cancelMiner, clearMinerCache, minerCacheBytes, parsePdf } from "../pdf/mineru";
 import { ParseError } from "../pdf/mineru-parser";
-import { closeStore, openStore } from "../sessions/store";
+import { closeStore, getSession, openStore } from "../sessions/store";
 import { ChatPanel } from "./ui/panel";
 import { OutlineService } from "../outline/outline";
 import { OutlineGutter } from "../outline/ui/index";
@@ -275,6 +281,9 @@ class GlossAddon implements GlossApi {
     const settings = doc.createXULElement("menuitem");
     settings.setAttribute("label", `${BRAND} 设置…`);
     settings.addEventListener("command", () => this.openSettings());
+    const sessions = doc.createXULElement("menuitem");
+    sessions.setAttribute("label", `${BRAND} 会话管理`);
+    sessions.addEventListener("command", () => this.openSessions());
     const parse = doc.createXULElement("menuitem");
     parse.setAttribute("label", BRAND + " · MinerU 上传并解析 / 重新解析当前 PDF");
     parse.addEventListener("command", () => {
@@ -284,7 +293,7 @@ class GlossAddon implements GlossApi {
     const cancel = doc.createXULElement("menuitem");
     cancel.setAttribute("label", BRAND + " · 取消全部 MinerU 解析");
     cancel.addEventListener("command", cancelMiner);
-    this.menuItems = [sep, toggle, outline, parse, cancel, settings];
+    this.menuItems = [sep, toggle, outline, sessions, parse, cancel, settings];
     popup.append(...this.menuItems);
   }
 
@@ -387,6 +396,30 @@ class GlossAddon implements GlossApi {
 
   openSessions(): void {
     this.sessionsTab?.open();
+  }
+
+  openSession(id: string): Promise<boolean> {
+    return openPaperSession(id, {
+      getSession,
+      setActive: (ref, sessionId) => this.sessions.setActive(ref, sessionId),
+      getItem,
+      findReaderForPaper,
+      getMainAttachment,
+      ensureReader,
+      selectReaderTab,
+      selectLibraryItem: async (item) => {
+        const win = Zotero.getMainWindow() ?? this.win;
+        const tabs = win?.Zotero_Tabs;
+        const libraryId = findLibraryTabId(tabs);
+        if (libraryId) tabs?.select(libraryId);
+        if (!(await win?.ZoteroPane?.selectItem?.(item.id))) throw new Error("无法选中目标文献");
+      },
+      notifyFallback: () => showNotice("会话管理", "无法打开 PDF，已在文库中选中目标文献"),
+      refreshContext: () => this.context.refresh(),
+      showPanel: () => this.panel?.show(),
+      emitOpenSession: ({ libraryID, itemKey, id: sessionId }) =>
+        globalEvents.emit({ type: "open-session", libraryID, itemKey, sessionId }),
+    });
   }
 
   openSettings(): void {
