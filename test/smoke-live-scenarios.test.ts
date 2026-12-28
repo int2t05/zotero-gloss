@@ -1,3 +1,4 @@
+import type { OutlineState } from "../src/core/outline/outline";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { runInZotero, hasPageTwo, type SmokeMessage } from "../scripts/smoke-live-scenarios.mjs";
@@ -89,7 +90,7 @@ it("预置脉络不能代替真实刷新和缓存回读", async () => {
   };
   let forced = false;
   const outline = {
-    states: new Map<string, import("../src/core/outline/outline").OutlineState>(),
+    states: new Map<string, OutlineState>(),
     changes: { emit() {} },
     cancel() {},
     state: () => stale,
@@ -195,18 +196,30 @@ it("真实脉络允许末页锚点，拒绝越界", async () => {
         ],
       },
     });
-    const ready = state();
+    const states = new Map<string, OutlineState>();
+    const key = `${item.libraryID}/${item.attachmentKey}`;
+    let cache: OutlineState = { status: "idle" };
+    let loaded = false;
     const outline = {
-      states: new Map<string, import("../src/core/outline/outline").OutlineState>(),
+      states,
       changes: { emit() {} },
       cancel() {},
-      generate: () => Object.assign(ready, state()),
-      state: () => ready,
-      load: () => ready,
-      clear: () => {},
+      generate: () => {
+        const ready = state();
+        states.set(key, ready);
+        cache = structuredClone(ready);
+      },
+      state: (): OutlineState => states.get(key) ?? { status: "idle" },
+      load: () => {
+        assert.equal(states.has(key), false);
+        loaded = true;
+        return cache;
+      },
+      clear: () => states.delete(key),
     };
     const addon = { outline, getSettings: () => ({}), saveSettings: () => {} };
     const result = await runInZotero(addon, host, "outline", { ...item, paper }, { model: "test" });
+    assert.equal(loaded, page === 5);
     assert.equal(result.code, page === 5 ? null : "LIVE_OUTLINE_CONTENT");
   }
 });

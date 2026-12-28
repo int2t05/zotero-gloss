@@ -15,9 +15,7 @@ type Settings = { getSettings(mode: "draft"): object; saveSettings(patch: object
 type Host = {
   Promise: { delay(ms: number): Promise<void> };
   Items: {
-    get(
-      id: number,
-    ):
+    get(id: number):
       | {
           key: string;
           libraryID: number;

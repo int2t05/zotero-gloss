@@ -132,8 +132,12 @@ function lineOfNode(source, node) {
   return source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
 }
 
-function staticString(expr) {
+function staticValue(expr) {
   const unwrapped = unwrapExpr(expr);
+  if (ts.isNumericLiteral(unwrapped)) return Number(unwrapped.text);
+  if (unwrapped.kind === ts.SyntaxKind.TrueKeyword) return true;
+  if (unwrapped.kind === ts.SyntaxKind.FalseKeyword) return false;
+  if (unwrapped.kind === ts.SyntaxKind.NullKeyword) return null;
   if (ts.isStringLiteral(unwrapped) || ts.isNoSubstitutionTemplateLiteral(unwrapped)) {
     return unwrapped.text;
   }
@@ -141,20 +145,25 @@ function staticString(expr) {
     ts.isBinaryExpression(unwrapped) &&
     unwrapped.operatorToken.kind === ts.SyntaxKind.PlusToken
   ) {
-    const left = staticString(unwrapped.left);
-    const right = staticString(unwrapped.right);
-    return left === null || right === null ? null : left + right;
+    const left = staticValue(unwrapped.left);
+    const right = staticValue(unwrapped.right);
+    return left === undefined || right === undefined ? undefined : left + right;
   }
   if (ts.isTemplateExpression(unwrapped)) {
     let text = unwrapped.head.text;
     for (const span of unwrapped.templateSpans) {
-      const value = staticString(span.expression);
-      if (value === null) return null;
+      const value = staticValue(span.expression);
+      if (value === undefined) return undefined;
       text += value + span.literal.text;
     }
     return text;
   }
-  return null;
+  return undefined;
+}
+
+function staticString(expr) {
+  const value = staticValue(expr);
+  return typeof value === "string" ? value : null;
 }
 
 /** 提取属性访问或静态字符串下标访问的成员名（如 a.saveTx、a?.["saveTx"]、a[`erase`]） */
@@ -223,8 +232,7 @@ export function checkUiPrimitives(file, code, checkNativeMenu = false) {
 const TEST_SKIP_RECEIVERS = new Set(["test", "it", "describe", "suite", "t"]);
 const TEST_OPTION_CALLEES = new Set(["test", "it", "describe", "suite"]);
 const TEST_SKIP_KEYS = new Set(["skip", "todo"]);
-const CALL_WRAPPERS = new Set(["call", "apply", "bind"]);
-const TEST_CHAIN_WRAPPERS = new Set([...CALL_WRAPPERS, "only"]);
+const TEST_CHAIN_WRAPPERS = new Set(["call", "apply", "bind", "only"]);
 const NO_TEST_SKIP_HINT = "平台专属测试请放到 test/linux/ 并由 npm run test:linux 执行";
 
 function unwrapExpr(expr) {
@@ -325,6 +333,18 @@ export function checkNoTestSkips(file, code) {
   return violations;
 }
 
+// bind 只返回函数。仅当其结果被调用时才继续追溯写口。
+function invokedMember(expr) {
+  const callee = unwrapExpr(expr);
+  if (ts.isCallExpression(callee)) {
+    const binding = getMemberAccess(callee.expression);
+    return binding?.name === "bind" ? invokedMember(binding.target) : null;
+  }
+  const member = getMemberAccess(callee);
+  if (member?.name === "call" || member?.name === "apply") return invokedMember(member.target);
+  return member;
+}
+
 /**
  * 基于 TypeScript AST 检查 ADR-0005 单点写口：
  * 禁止在 src/core/annotation/annotate.ts 之外调用 .saveTx() / .erase()（含括号、可选链与静态下标变体）。
@@ -337,8 +357,7 @@ export function checkAnnotationMutations(file, code) {
 
   function visit(node) {
     if (ts.isCallExpression(node)) {
-      let member = getMemberAccess(node.expression);
-      while (member && CALL_WRAPPERS.has(member.name)) member = getMemberAccess(member.target);
+      const member = invokedMember(node.expression);
       if (member !== null && ANNOTATION_MUTATION_METHODS.has(member.name)) {
         violations.push(
           `[adr-0005] ${normFile}:${lineOfNode(source, node)} 禁止在 ${ANNOTATION_MUTATION_OWNER} 之外调用 .${member.name}()`,

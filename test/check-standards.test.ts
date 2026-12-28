@@ -329,3 +329,31 @@ it("测试动态导入必须保留类型检查", () => {
   assert.match(errors[0] ?? "", /^\[test-import\] a\.ts:1 /);
   assert.match(errors[1] ?? "", /^\[test-import\] a\.ts:2 /);
 });
+it("模板插值按字面量解析，数字加法不拼接", () => {
+  for (const literal of ["2", "true", "false", "null"]) {
+    const target = `src/core/outline/b${literal}.ts`;
+    const files = new Map([
+      ["src/core/pdf/a.ts", `import(\`../outline/b\${${literal}}.js\`);`],
+      [target, 'import "../pdf/a.js";'],
+    ]);
+    const errors = checkBoundaries(files);
+    assert.equal(errors.length, 2);
+    assert.ok(errors.some((e) => e.startsWith(`[boundary] src/core/pdf/a.ts:1 -> ${target} `)));
+    assert.ok(errors.some((e) => e.startsWith("[cycle]") && e.includes(target)));
+  }
+  assert.deepEqual(
+    checkBoundaries(
+      new Map([
+        ["src/core/pdf/a.ts", `import(\`../outline/b\${1+2}.js\`);`],
+        ["src/core/outline/b12.ts", 'import "../pdf/a.js";'],
+      ]),
+    ),
+    [],
+  );
+});
+it("单独绑定不写入，调用绑定函数才触发写口", () => {
+  const check = (code: string) => checkAnnotationMutations("src/a.ts", code);
+  assert.deepEqual(check("const fn=ann.saveTx.bind(ann);"), []);
+  assert.equal(check("ann.erase.bind(ann)();").length, 1);
+  assert.equal(check("ann.erase.bind(ann).call(null);").length, 1);
+});
