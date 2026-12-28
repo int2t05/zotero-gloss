@@ -85,11 +85,33 @@ function setup() {
 }
 it("原位改色和替换标签保留 key", async () => {
   const { a, saves, run } = setup();
-  await run([{ action: "update", key: "A", color: "#123456", tags: ["术语"] }]);
+  await run([{ action: "update", key: "A", color: "#123456", tags: [" #术语 ", "方法"] }]);
   assert.deepEqual(saves, ["A"]);
   assert.equal(a.key, "A");
   assert.equal(a.annotationColor, "#123456");
-  assert.deepEqual(a.tags, [{ tag: "术语" }]);
+  assert.deepEqual(a.tags, [{ tag: "术语" }, { tag: "方法" }]);
+});
+it("更新批注标签拒绝 脉络 及颜色同义词且不写入", async () => {
+  for (const [tag, expected] of [
+    ["#脉络", "脉络"],
+    ["脉络", "脉络"],
+    ["yellow", "yellow"],
+    ["#YELLOW", "YELLOW"],
+    ["核心结论", "核心结论"],
+    ["# 核心结论 ", "核心结论"],
+  ] as const) {
+    const { a, saves, run } = setup();
+    const result = await run([
+      { action: "update", key: "A", color: "#123456", tags: ["术语", tag] },
+    ]);
+    assert.match(
+      JSON.stringify(result),
+      new RegExp(`failed.*禁用标签（脉络或颜色同义词）：${expected}`),
+    );
+    assert.deepEqual(saves, []);
+    assert.equal(a.annotationColor, "#111111");
+    assert.deepEqual(a.tags, [{ tag: "A" }]);
+  }
 });
 it("重建创建失败保留原批注，并区分已完成、失败与未执行", async () => {
   const { a, b, saves, run } = setup();
@@ -150,6 +172,22 @@ it("拒绝合并外部、跨附件及已删除目标", async () => {
     assert.deepEqual(saves, []);
     assert.equal(a.deleted, false);
   }
+});
+it("拒绝合并到非文字目标批注，允许合并到 highlight 或 underline", async () => {
+  for (const badType of ["image", "note", "ink", ""]) {
+    const { a, b, saves, run } = setup();
+    b.annotationType = badType;
+    const result = await run([{ action: "merge", key: "A", into: "B" }]);
+    assert.match(JSON.stringify(result), /failed.*仅支持合并到文字高亮或下划线批注/);
+    assert.deepEqual(saves, []);
+    assert.equal(a.deleted, false);
+  }
+  const { a, b, saves, run } = setup();
+  b.annotationType = "underline";
+  const okResult = await run([{ action: "merge", key: "A", into: "B" }]);
+  assert.match(JSON.stringify(okResult), /"status":"success"/);
+  assert.deepEqual(saves, ["B", "A"]);
+  assert.equal(a.deleted, true);
 });
 it("合并保存返回时目标内容已变化则保留来源", async () => {
   const { a, b, run } = setup();

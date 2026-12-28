@@ -27,6 +27,8 @@ function hasNoticeWithText(node: unknown, text: string): boolean {
 
 interface FakeTool {
   name: string;
+  label?: string;
+  description?: string;
   execute: (callId: string, args: Record<string, unknown>) => Promise<unknown>;
 }
 
@@ -138,16 +140,20 @@ describe("Ticket #119 空保护与已删除批注过滤", () => {
         fresh: true,
       });
       const tools: FakeTool[] = mod.annotationTools({
-        paper: { libraryID: 1, itemKey: "P1" },
+        paper: { libraryID: 7, itemKey: "P1" },
         sessionId: "s1",
         notify() {},
       });
       const searchAnn = tools.find((t) => t.name === "search_annotations");
       assert.ok(searchAnn);
+      assert.equal(searchAnn.label, "搜索当前文库批注");
+      assert.match(searchAnn.description ?? "", /current library/);
       await searchAnn.execute("tc1", { query: "attention", limit: 10 });
       assert.equal(queries.length, 1);
       const first = queries[0];
       assert.ok(first !== undefined);
+      assert.equal(first.params[0], 7);
+      assert.match(first.sql, /WHERE\s+I\.libraryID\s*=\s*\?/i);
       assert.match(
         first.sql,
         /LEFT\s+JOIN\s+itemAttachments\s+ATT\s+ON\s+ATT\.itemID\s*=\s*IA\.parentItemID/i,

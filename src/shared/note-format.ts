@@ -410,9 +410,16 @@ export const COMMENT_TARGET_LENGTH = 50;
 export const COMMENT_FORMAT_TEMPLATE = "[前缀] 一句话人话";
 export const COMMENT_MATH_ALLOWANCE = "inline $…$";
 export const COMMENT_MATH_RULE = `${COMMENT_MATH_ALLOWANCE} only`;
-export const COMMENT_PROCESS_LOG_WORDS = ["合并", "锚点", "重述"] as const;
+export const COMMENT_PROCESS_LOG_WORDS = [
+  "合并自",
+  "合并了",
+  "合并到",
+  "合并为",
+  "锚点",
+  "重述",
+] as const;
 
-const PROCESS_LOG_RE = /(?:合并(?:自|了|到|为)|锚点|重述)/;
+const PROCESS_LOG_RE = new RegExp(`(?:${COMMENT_PROCESS_LOG_WORDS.join("|")})`);
 
 /** Visible length: CJK characters count double-ish relative to Latin words, so measure raw characters. */
 export function visibleLength(s: string): number {

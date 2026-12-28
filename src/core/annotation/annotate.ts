@@ -15,6 +15,7 @@ import {
 import {
   assertEditablePaperAnnotation,
   findOverlappingAnnotations,
+  isDisallowedTag,
   parsePositionRects,
   summarizeText,
   type AnnotationLike,
@@ -167,8 +168,7 @@ interface Located {
   viewBox: number[];
 }
 
-async function locate(item: ZoteroItem, quote: string, page?: number): Promise<Located> {
-  const attachment = await pdfAttachmentOf(item);
+async function locate(attachment: ZoteroItem, quote: string, page?: number): Promise<Located> {
   const reader = await ensureReader(attachment.id);
   const count = await getPageCount(reader);
   if (typeof page === "number") {
@@ -265,7 +265,12 @@ export async function createHighlight(
     tags?: string[];
   },
 ): Promise<CreatedAnnotation> {
-  const loc = await locate(item, opts.quote, opts.page);
+  const attachment = await pdfAttachmentOf(item);
+  // 保留 typeof 判断以兼容未提供 isEditable 的宿主或测试替身。
+  if (typeof attachment.isEditable === "function" && attachment.isEditable() === false) {
+    throw new Error("当前附件只读或不可编辑，无法创建批注");
+  }
+  const loc = await locate(attachment, opts.quote, opts.page);
   const top = loc.rects.reduce((m, r) => Math.max(m, r[3] ?? -Infinity), -Infinity);
   const pageHeight = (loc.viewBox[3] ?? 0) - (loc.viewBox[1] ?? 0);
   const text = charsText(loc.chars, loc.start, loc.end);
@@ -612,6 +617,10 @@ async function saveChanges(
   }
 }
 
+function isTextMarkup(ann: ZoteroItem): boolean {
+  return ann.annotationType === "highlight" || ann.annotationType === "underline";
+}
+
 export async function changeAnnotation(
   target: ZoteroItem,
   change: AnnotationChange,
@@ -626,16 +635,20 @@ export async function changeAnnotation(
       !Object.hasOwn(readingColors(getSettings().readingColors), color)
     )
       throw Error("无效颜色");
+    const normalizedTags = tags ? [...new Set(tags.map(normalizeTag).filter(Boolean))] : undefined;
+    if (normalizedTags) {
+      const disallowed = normalizedTags.filter((tag) => isDisallowedTag(tag));
+      if (disallowed.length) {
+        throw Error(`不允许使用禁用标签（脉络或颜色同义词）：${disallowed.join("、")}`);
+      }
+    }
     await saveChanges(source, {
       ...(color ? { color: resolveColor(color) } : {}),
-      ...(tags
-        ? { tags: [...new Set(tags.map(normalizeTag).filter(Boolean))].map((tag) => ({ tag })) }
-        : {}),
+      ...(normalizedTags ? { tags: normalizedTags.map((tag) => ({ tag })) } : {}),
     });
     return source.key;
   }
-  if (source.annotationType !== "highlight" && source.annotationType !== "underline")
-    throw Error("仅支持合并或重建文字标记");
+  if (!isTextMarkup(source)) throw Error("仅支持合并或重建文字高亮或下划线批注");
   const parent = source.parentItem;
   if (!parent?.isPDFAttachment() || !source.annotationText) throw Error("缺少 PDF 原文");
   const before = snapshot(source);
@@ -648,6 +661,7 @@ export async function changeAnnotation(
     const into = editable(target, change.into);
     if (into.key === source.key || into.parentID !== source.parentID)
       throw Error("须选择同一附件内的另一条批注");
+    if (!isTextMarkup(into)) throw Error("仅支持合并到文字高亮或下划线批注");
     const targetText = into.annotationText;
     const existing = into.annotationComment || "";
     const parts = [attribution, source.annotationText, source.annotationComment].filter(
