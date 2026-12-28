@@ -15,10 +15,11 @@ export const DEFAULT_TIMEOUT_MS = 120000;
 export const DEFAULT_MAX_TOKENS = 131072;
 
 // 排除规则单点定义，同时驱动 git :(exclude) pathspec 与 diff 文本过滤
-const EXCLUDED_EXACT_PATHS = [
+export const EXCLUDED_EXACT_PATHS = [
   "package-lock.json",
   "addon/content/core.js",
   "addon/content/chat.js",
+  "addon/content/sessions.js",
   "addon/content/settings.js",
 ];
 const EXCLUDED_PREFIXES = ["addon/content/vendor/", "build/"];

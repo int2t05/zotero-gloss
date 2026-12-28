@@ -186,7 +186,7 @@ async function loadSessionManager(): Promise<SessionManagerModule> {
     ],
     [
       "../pdf/paper",
-      `export const getItem = () => ({ key: "P1" }); export const paperKey = (r) => r.libraryID + ":" + r.itemKey; export const paperTitle = () => "Paper 1";`,
+      `export const getItem = () => ({ key: "P1" }); export const paperKey = (r) => r.libraryID + "/" + r.itemKey; export const paperTitle = () => "Paper 1";`,
     ],
     ["../prompts", `export const buildSystemPrompt = () => "";`],
     ["../integrations", `export const buildTools = () => []; export const localTools = () => [];`],

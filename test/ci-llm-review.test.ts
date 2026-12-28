@@ -111,6 +111,7 @@ describe("validateEnvConfig", () => {
 describe("filterDiffFiles", () => {
   it("excludes lockfiles, binaries, generated bundles, vendor, and build artifacts", () => {
     assert.ok(EXCLUDED_DIFF_PATHSPECS.includes(":(exclude)package-lock.json"));
+    assert.ok(EXCLUDED_DIFF_PATHSPECS.includes(":(exclude)addon/content/sessions.js"));
     assert.ok(EXCLUDED_DIFF_PATHSPECS.includes(":(exclude)addon/content/vendor/**"));
     assert.ok(EXCLUDED_DIFF_PATHSPECS.includes(":(exclude)build/**"));
 
@@ -124,6 +125,7 @@ describe("filterDiffFiles", () => {
       makeDiffSection("addon/content/vendor/katex.min.js"),
       makeDiffSection("addon/content/core.js"),
       makeDiffSection("addon/content/chat.js"),
+      makeDiffSection("addon/content/sessions.js"),
       makeDiffSection("addon/content/settings.js"),
       makeDiffSection("build/output.js"),
       makeDiffSection("src/core/keep.ts"),
@@ -141,6 +143,7 @@ describe("filterDiffFiles", () => {
     assert.doesNotMatch(filtered, /addon\/content\/vendor/);
     assert.doesNotMatch(filtered, /addon\/content\/core\.js/);
     assert.doesNotMatch(filtered, /addon\/content\/chat\.js/);
+    assert.doesNotMatch(filtered, /addon\/content\/sessions\.js/);
     assert.doesNotMatch(filtered, /addon\/content\/settings\.js/);
     assert.doesNotMatch(filtered, /build\/output\.js/);
   });

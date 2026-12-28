@@ -3,9 +3,10 @@ import { describe, it } from "node:test";
 import {
   checkAnnotationMutations,
   checkBoundaries,
+  checkBundleExclusions,
   checkNoTestSkips,
-  checkUiPrimitives,
   checkTestImports,
+  checkUiPrimitives,
 } from "../scripts/check-standards.mjs";
 
 describe("checkUiPrimitives (AST)", () => {
@@ -56,6 +57,15 @@ describe("checkUiPrimitives (AST)", () => {
     const r3 = checkUiPrimitives("src/web/chat.tsx", detailsOpen, true);
     assert.equal(r3.length, 1);
     assert.match(r3[0] ?? "", /<details>/);
+
+    // 未显式传第三个参数时，src/web/ 下任意 .tsx 均默认拦截原生菜单标签
+    const r4 = checkUiPrimitives("src/web/settings.tsx", selectBlock);
+    assert.equal(r4.length, 1);
+    assert.match(r4[0] ?? "", /<select>/);
+
+    const r5 = checkUiPrimitives("src/web/settings/ModelsSection.tsx", detailsOpen);
+    assert.equal(r5.length, 1);
+    assert.match(r5[0] ?? "", /<details>/);
   });
 
   it("ignores native menu tags in strings, templates, comments, capitalized components, and unrestricted files", () => {
@@ -76,6 +86,8 @@ describe("checkUiPrimitives (AST)", () => {
 
     const unrestricted = "<select><option>a</option></select><details open></details>";
     assert.deepEqual(checkUiPrimitives("src/web/settings.tsx", unrestricted, false), []);
+    assert.deepEqual(checkUiPrimitives("src/core/outline/ui/panel.tsx", unrestricted), []);
+    assert.deepEqual(checkUiPrimitives("src/web2/legacy.tsx", unrestricted), []);
   });
 
   it("reports accurate 1-based line numbers for multi-line files", () => {
@@ -372,4 +384,98 @@ it("单独绑定不写入，调用绑定函数才触发写口", () => {
     assert.deepEqual(check(`ann.erase.bind.${method}(ann.read, ${args})()`), []);
     assert.match(check(`ann.read.bind.${method}(ann.saveTx, ${args})()`)[0] ?? "", /saveTx/);
   }
+});
+
+describe("checkBundleExclusions (AST)", () => {
+  const sampleBuild = [
+    "await build({",
+    '  entryPoints: [path.join(root, "src/core/platform/index.ts")],',
+    '  outfile: path.join(content, "core.js"),',
+    "});",
+    "await esbuild.build({",
+    "  entryPoints: {",
+    '    chat: path.join(root, "src/web/chat.tsx"),',
+    '    sessions: path.join(root, "src/web/sessions.tsx"),',
+    '    settings: path.join(root, "src/web/settings.tsx"),',
+    "  },",
+    "  outdir: content,",
+    "});",
+  ].join("\n");
+  const allBundles = [
+    "addon/content/core.js",
+    "addon/content/chat.js",
+    "addon/content/sessions.js",
+    "addon/content/settings.js",
+  ];
+
+  it("passes when every content JS bundle is listed in all three exclusion configs", () => {
+    const errors = checkBundleExclusions({
+      buildCode: sampleBuild,
+      gitignore: ["# comment", ...allBundles, ""].join("\n"),
+      skipRelPaths: new Set(allBundles),
+      excludedExactPaths: ["package-lock.json", ...allBundles],
+    });
+    assert.deepEqual(errors, []);
+  });
+
+  it("reports missing bundles in .gitignore, SKIP_REL_PATHS, and EXCLUDED_EXACT_PATHS", () => {
+    const errors = checkBundleExclusions({
+      buildCode: sampleBuild,
+      gitignore: "addon/content/core.js\naddon/content/chat.js\naddon/content/settings.js\n",
+      skipRelPaths: new Set([
+        "addon/content/core.js",
+        "addon/content/sessions.js",
+        "addon/content/settings.js",
+      ]),
+      excludedExactPaths: [
+        "addon/content/core.js",
+        "addon/content/chat.js",
+        "addon/content/sessions.js",
+      ],
+    });
+    assert.equal(errors.length, 3);
+    assert.ok(
+      errors.some((e) => e.includes("addon/content/sessions.js") && e.includes(".gitignore")),
+    );
+    assert.ok(
+      errors.some((e) => e.includes("addon/content/chat.js") && e.includes("SKIP_REL_PATHS")),
+    );
+    assert.ok(
+      errors.some(
+        (e) => e.includes("addon/content/settings.js") && e.includes("EXCLUDED_EXACT_PATHS"),
+      ),
+    );
+  });
+
+  it("preserves subdirectory paths in outfile relative to content", () => {
+    const nestedBuild = 'await build({ outfile: path.join(content, "sub/extra.js") });';
+    const errors = checkBundleExclusions({
+      buildCode: nestedBuild,
+      gitignore: "",
+      skipRelPaths: new Set(),
+      excludedExactPaths: [],
+    });
+    assert.equal(errors.length, 3);
+    assert.ok(errors.every((e) => e.includes("addon/content/sub/extra.js")));
+  });
+
+  it("fails closed when no bundles are parsed or an unrecognized build() call is added", () => {
+    const emptyErrors = checkBundleExclusions({
+      buildCode: "export const empty = true;",
+      gitignore: "",
+      skipRelPaths: new Set(),
+      excludedExactPaths: [],
+    });
+    assert.equal(emptyErrors.length, 1);
+    assert.match(emptyErrors[0] ?? "", /bundle-exclude/);
+
+    const unknownCallErrors = checkBundleExclusions({
+      buildCode: `${sampleBuild}\nawait esbuild.build(dynamicConfig);\n`,
+      gitignore: allBundles.join("\n"),
+      skipRelPaths: new Set(allBundles),
+      excludedExactPaths: allBundles,
+    });
+    assert.equal(unknownCallErrors.length, 1);
+    assert.match(unknownCallErrors[0] ?? "", /scripts\/build\.mjs:13/);
+  });
 });

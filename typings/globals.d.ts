@@ -504,6 +504,7 @@ interface GeckoFilePicker {
   returnCancel: number;
   defaultString: string;
   defaultExtension: string;
+  /** chrome://zotero/content/modules/filePicker.mjs 返回字符串路径，非 nsIFile。 */
   file: string | null;
   init(parent: Window | null, title: string, mode: number): void;
   appendFilter(title: string, filter: string): void;

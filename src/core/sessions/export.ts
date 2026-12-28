@@ -1,6 +1,6 @@
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
+import { messageText } from "../../shared/message-text";
 import type { SessionMeta } from "./store";
-import { userText } from "./prediction";
 
 export interface ExportableSession {
   meta: SessionMeta;
@@ -36,7 +36,7 @@ function render(
   for (const m of messages) {
     if (m.role === "user") {
       const count = imageCount(m.content);
-      const text = [userText(m), count ? `[图片 ×${count}]` : ""].filter(Boolean).join("\n\n");
+      const text = [messageText(m), count ? `[图片 ×${count}]` : ""].filter(Boolean).join("\n\n");
       if (text.trim()) body.push(`${heading}# 用户\n\n${text}`);
     } else if (m.role === "assistant") {
       const text = m.content
@@ -51,7 +51,7 @@ function render(
       if (text.trim()) body.push(`${heading}# 助手\n\n${text}`);
     } else if (m.role === "toolResult" && opts.includeTools === true) {
       const count = imageCount(m.content);
-      const text = [userText(m), count ? `[图片 ×${count}]` : ""].filter(Boolean).join("\n\n");
+      const text = [messageText(m), count ? `[图片 ×${count}]` : ""].filter(Boolean).join("\n\n");
       if (text.trim()) body.push(`${heading}# 工具结果 ${m.toolName}\n\n${text}`);
     }
   }

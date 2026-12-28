@@ -14,6 +14,11 @@ export interface PaperContext {
   source: "reader" | "library";
 }
 
+/** 判断 Zotero 标签页类型是否为文库页（含未加载态 `library-*`）。 */
+export function isLibraryTabType(type: string | undefined): boolean {
+  return type === "library" || Boolean(type?.startsWith("library-"));
+}
+
 function sameCtx(a: PaperContext | null, b: PaperContext | null): boolean {
   if (!a || !b) return a === b;
   return (
@@ -100,7 +105,7 @@ export class ContextTracker {
     const win = Zotero.getMainWindow();
     if (!win?.Zotero_Tabs) return null;
     try {
-      const tabs = win.Zotero_Tabs as ZoteroTabsGlobal & { selectedType?: string };
+      const tabs = win.Zotero_Tabs;
       const selectedID = tabs.selectedID;
       if (tabs.selectedType === "reader" || tabs.selectedType === "reader-unloaded") {
         if (!selectedID) return null;
@@ -115,7 +120,7 @@ export class ContextTracker {
         if (!ref) return null;
         return { ref, title: paperTitle(getItem(ref)), attachmentID: itemID, source: "reader" };
       }
-      if (tabs.selectedType === "library" || tabs.selectedType?.startsWith("library-")) {
+      if (isLibraryTabType(tabs.selectedType)) {
         const items = win.ZoteroPane?.getSelectedItems?.() || [];
         if (items.length !== 1) return null;
         const ref = refFromItem(items[0]);

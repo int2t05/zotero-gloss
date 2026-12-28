@@ -2,6 +2,7 @@ export const REVIEW_COMMENT_MARKER: string;
 export const DEFAULT_MAX_DIFF_CHARS: number;
 export const DEFAULT_TIMEOUT_MS: number;
 export const DEFAULT_MAX_TOKENS: number;
+export const EXCLUDED_EXACT_PATHS: readonly string[];
 export const EXCLUDED_DIFF_PATHSPECS: string[];
 
 export interface ReviewFinding {

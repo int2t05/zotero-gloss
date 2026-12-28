@@ -1,9 +1,10 @@
 import { render } from "preact";
-import { useCallback, useEffect, useRef, useState } from "preact/hooks";
+import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { SessionMeta } from "../core/sessions/store";
 import { errorMessage } from "../shared/error-message";
 import { getApi, subscribe } from "./api";
 import { display, type Filter, filterRows, filters, selectionState } from "./sessions-logic";
+import { useSystemTheme } from "./theme";
 import { Button, Chip, Icon, Notice, Toast, useNotice } from "./ui";
 
 const api = getApi();
@@ -34,11 +35,15 @@ function SessionsInner() {
   const [busy, setBusy] = useState(false);
   const search = useRef<HTMLInputElement>(null);
   const { notice, clear, show, error, success } = useNotice();
-  const rows = filterRows(data ?? [], filter, query, paper);
-  const { ids, row, all, partial, empty } = selectionState(
-    rows,
-    selected,
-    pending?.kind === "row" ? pending.id : null,
+  useSystemTheme();
+  const rows = useMemo(
+    () => filterRows(data ?? [], filter, query, paper),
+    [data, filter, query, paper],
+  );
+  const pendingRow = pending?.kind === "row" ? pending.id : null;
+  const { ids, row, all, partial, empty } = useMemo(
+    () => selectionState(rows, selected, pendingRow),
+    [rows, selected, pendingRow],
   );
   const totalEmpty =
     rows.length === data?.length ? empty : (data?.filter((s) => !s.messageCount).length ?? 0);
@@ -78,14 +83,8 @@ function SessionsInner() {
   }
   useEffect(() => {
     const syncPaper = () => setPaper(api.context.last()?.ref ?? null);
-    const theme = window.matchMedia("(prefers-color-scheme: dark)");
-    function sync() {
-      document.documentElement.toggleAttribute("data-dark", window.matchMedia(theme.media).matches);
-      syncPaper();
-    }
-    sync();
-    theme.addEventListener("change", sync);
-    window.addEventListener("focus", sync);
+    syncPaper();
+    window.addEventListener("focus", syncPaper);
     const off = subscribe(api.events, (e) => {
       if (e.type === "sessions-changed") void refresh();
     });
@@ -95,8 +94,7 @@ function SessionsInner() {
       seq.current++;
       off();
       offContext();
-      window.removeEventListener("focus", sync);
-      theme.removeEventListener("change", sync);
+      window.removeEventListener("focus", syncPaper);
     };
   }, [refresh]);
 

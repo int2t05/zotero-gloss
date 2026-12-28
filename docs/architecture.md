@@ -10,11 +10,11 @@ flowchart LR
     chat["chat.tsx / reading.tsx / quick.tsx"]
     components["components.tsx + components/* + ui/*"]
     manager["sessions.tsx (会话管理)"]
-    settings["settings.tsx + settings/* (6 组 10 Section)"]
+    settings["settings.tsx + settings/* (6 组 11 Section)"]
   end
   subgraph Shared["src/shared (纯函数 / 协议)"]
     protocol["protocol.ts (GlossApi)"]
-    sharedCore["reading-colors / note-format / question / markdown / selection-toolbar / local-commands / thinking-levels / error-message"]
+    sharedCore["api-models / chat-suggestions / reading-colors / note-format / question / markdown / selection-toolbar / local-commands / thinking-levels / tool-access / error-message / message-text"]
   end
   subgraph Core["src/core (Zotero 沙箱)"]
     platform["platform/* (index / config / context / events / db / json / reader-utils / navigation-tools / dev / polyfill* / ui/*)"]
@@ -52,7 +52,7 @@ flowchart LR
 - **构建入口**（`scripts/build.mjs`）：`src/core/platform/index.ts` → `addon/content/core.js`，`src/web/chat.tsx` → `addon/content/chat.js`，`src/web/settings.tsx` → `addon/content/settings.js`，`src/web/sessions.tsx` → `addon/content/sessions.js`。
 - **底座层**：
   - `src/core/platform/`：插件生命周期与组合根入口 `index.ts`（`GlossAddon` 实现 `GlossApi`）、平铺配置 `config.ts`（`extensions.gloss.*`）、论文上下文 `context.ts`、事件总线 `events.ts`、SQLite 连接与共享 `kv` 表 `db.ts`、JSON 提取 `json.ts`、阅读器查找/翻页 `reader-utils.ts` 与 `navigation-tools.ts`（`go_to_page`）、开发端点 `dev.ts`、运行时垫片 `polyfill.ts` / `polyfill-install.ts`，以及宿主 UI 壳 `ui/`（`dom.ts`（含 `showNotice`）、`icons.ts`、`mark.ts`、`panel.ts`、`pointer-drag.ts`、`save-file.ts`、`sessions-tab.ts`）。
-  - `src/shared/`：无 Zotero 运行时依赖的纯逻辑与共享契约（`protocol.ts`、`reading-colors.ts`、`note-format.ts`、`question.ts`、`markdown.ts`、`selection-toolbar.ts`、`local-commands.ts`、`thinking-levels.ts`、`error-message.ts`（统一 `errorMessage` 纯函数））。其中 `protocol.ts` 仅含类型定义（构建时完全擦除）。
+  - `src/shared/`：无 Zotero 运行时依赖的纯逻辑与共享契约（`protocol.ts`、`api-models.ts`、`chat-suggestions.ts`、`reading-colors.ts`、`note-format.ts`、`question.ts`、`markdown.ts`、`selection-toolbar.ts`、`local-commands.ts`、`thinking-levels.ts`、`tool-access.ts`、`error-message.ts`（统一 `errorMessage` 纯函数）、`message-text.ts`（统一 `messageText` 纯函数））。其中 `protocol.ts` 仅含类型定义（构建时完全擦除）。
   - `src/core/runtime/`：模型目录与调用 `llm.ts`、统一会话包装与本地 CLI 适配器 `agents/`（`engine-session.ts`、`engine-types.ts`、`engine.ts`、`event-translator.ts`、`parsers.ts`、`proc.ts`、`providers.ts`、`runner.ts`、`agy.ts`、`workspace.ts`），以及仅向外部 CLI 暴露的入站本地 MCP 桥 `mcp/`（`bridge.ts`、`protocol.ts`）。
 - **业务模块**：
   - `src/core/pdf/`：原始 PDF 正文与图像渲染唯一通道（`paper.ts`、`paper-tools.ts`、`text.ts`（含 `charsText`）、`mineru.ts`、`mineru-parser.ts`、`vision.ts`、`vision-tools.ts`），不包含批注、脉络与会话聚合。
@@ -64,11 +64,11 @@ flowchart LR
   - `src/core/integrations/`：薄工具注册表 `index.ts`（`buildTools()` 校验重名并在执行时检查[工具权限](./adr/0013-tool-access.md)）与共享类型 `common.ts`，下辖 `library/`（`library-tools.ts`）、`web/`（`web.ts`、`academic.ts`、出站 HTTP/SSE MCP 客户端 `web-client.ts`、`web-tools.ts`）与 `local/`（`local-tools.ts`、`local-process.ts`）。
   - `src/core/prompts/`：分层系统提示词装配（`index.ts`、`sections.ts`）。
 - **Web UI（`src/web/`）**：运行在独立 iframe/dialog 中的 Preact 界面，经强类型 `getApi(): GlossApi` 与核心通信。
-  - 主界面与共享逻辑：`api.ts`、`chat.tsx`、`chat-sessions-sync.ts`、`reading.tsx`（`正文` 只读 / `批注` 检索、编辑与软删除标签页）、`quick.tsx`、`markdown.tsx`、`mermaid.ts`、`session-hooks.ts`、`turn-groups.ts`。
+  - 主界面与共享逻辑：`api.ts`、`chat.tsx`、`chat-sessions-sync.ts`、`reading.tsx`（`正文` 只读 / `批注` 检索、编辑与软删除标签页）、`quick.tsx`、`markdown.tsx`、`mermaid.ts`、`session-hooks.ts`、`theme.ts`、`turn-groups.ts`。
   - 组件库：`ui/`（`Button`、`Chip`、`Collapsible`、`Dropdown`、`Icon`、`Menu`、`Notice`、`index.ts`）、`components/`（`Composer.tsx`、`tool-meta.ts`）与重导出入口 `components.tsx`。
   - 会话管理页：工具菜单「Gloss 会话管理」与侧栏更多菜单「管理全部会话」均可进入。`GlossAddon.openSessions()` 调用 `src/core/platform/ui/sessions-tab.ts`（`SessionsTab.open()`）创建或复用独立标签页，在 iframe 中加载 `sessions.html`。`sessions.tsx` 通过 `context.last()` 获取最近文献，`sessions-logic.ts` 处理筛选和选择状态。行内「打开」调用 `openSession(id)`，先校验文献并激活会话，再复用阅读器或打开主 PDF；无 PDF 或打开失败时定位文库条目。刷新上下文并显示侧栏后发送 `open-session`。侧栏收到 `sessions-changed` 后刷新列表，当前会话被删除时回退到其他会话或空态。
   - 设置页：`settings.tsx` 薄外壳将 `settings/` 下的 11 个独立 Section 组件组织为 6 个分组（模型与引擎：`ModelsSection`；对话与记忆：`ChatSection`；文章脉络：`OutlineSection`；划词与批注：`AnnotationSection`、`SelectionSection`；外部增强：`MinerSection`、`WebMcpSection`、`WebSearchSection`；工具权限与工作区：`ToolAccessSection`、`LocalToolsSection`、`WorkspaceSection`），共享辅助为 `controls.tsx` 与 `sources.ts`。
-- **单向依赖与工具集**：`src/core` 不依赖 `src/web`，`selection` 不依赖 `outline`，`pdf` 不依赖 `annotation`/`outline`/`sessions`/`memory`，`memory` 不依赖 `sessions`/`store`/`ui`，`outline` 零依赖 `annotation` 且零批注写入，全仓无文件级循环依赖；`src/core/platform/index.ts` 承担插件组合根角色，`.saveTx(` / `.erase(` 写口仅限 `src/core/annotation/annotate.ts`（硬禁边、零环与单点写口均由 `scripts/check-standards.mjs` AST 守卫校验；注：上方 Mermaid 图仅示主业务调用方向，`integrations/common.ts` 等共享契约存在目录级复用，`selection` → `sessions` 为纯类型依赖）。`buildTools()` 默认注册 19 个内置工具（`paper` 3、`vision` 1、`annotation` 6、`navigation` 1、`library` 1、`memory` 2、`web` 5），按需挂载 `local` 工具集 3 个工具（`read`、`edit`、`bash`），共 22 个。
+- **单向依赖与工具集**：`src/core` 不依赖 `src/web`，`selection` 不依赖 `outline`，`pdf` 不依赖 `annotation`/`outline`/`sessions`/`memory`，`memory` 不依赖 `sessions`/`store`/`ui`，`outline` 零依赖 `annotation` 且零批注写入，全仓无文件级循环依赖；`src/core/platform/index.ts` 承担插件组合根角色，`.saveTx(` / `.erase(` 写口仅限 `src/core/annotation/annotate.ts`（硬禁边、零环与单点写口均由 `scripts/check-standards.mjs` AST 守卫校验；注：上方 Mermaid 图仅示主业务调用方向，`integrations/common.ts` 等共享契约存在目录级复用，`selection` → `sessions` 为纯类型依赖，`sessions` → `platform/ui/save-file.ts` 为单向叶子 UI 复用）。`buildTools()` 默认注册 19 个内置工具（`paper` 3、`vision` 1、`annotation` 6、`navigation` 1、`library` 1、`memory` 2、`web` 5），按需挂载 `local` 工具集 3 个工具（`read`、`edit`、`bash`），共 22 个。
 - **类型与静态检查**：全仓启用 TypeScript 全量严格模式（含 `verbatimModuleSyntax` 与 `noUncheckedSideEffectImports`）与 Biome 严格规则集（含 `noExplicitAny: "error"`，纳入 `typings/`），配合 `scripts/check-standards.mjs`（`SCAN_DIRS` 含 `typings/`）对 `src/`、`test/` 与 `typings/` 执行 AST 显式 `any` 零上限校验，保持 0 处显式 `any`。
 
 ## 2. 双引擎会话模型

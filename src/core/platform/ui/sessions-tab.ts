@@ -1,5 +1,6 @@
 import type { PaperRef } from "../../pdf/paper";
 import type { SessionMeta } from "../../sessions/store";
+import { isLibraryTabType } from "../context";
 import { h } from "./dom";
 
 export const SESSIONS_TAB_TYPE = "gloss-sessions";
@@ -75,9 +76,7 @@ interface OpenPaperSessionDeps {
 
 /** Zotero 7+ 无公开标签页查询 API，统一在此访问内部 `_tabs` 查找首个文库标签页。 */
 export function findLibraryTabId(tabs: ZoteroTabsGlobal | undefined): string | null {
-  return (
-    tabs?._tabs?.find((t) => t.type === "library" || t.type?.startsWith("library-"))?.id ?? null
-  );
+  return tabs?._tabs?.find((t) => isLibraryTabType(t.type))?.id ?? null;
 }
 
 export async function openPaperSession(id: string, deps: OpenPaperSessionDeps): Promise<boolean> {
