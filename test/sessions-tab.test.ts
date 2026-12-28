@@ -186,6 +186,56 @@ test("打开会话先校验文献并激活，再定位文献并通知侧栏", as
   }
 });
 
+test("回退选中目标文献失败时保留 PDF 打开失败语义且不误报已选中", async () => {
+  const { openPaperSession } = await bundleAndImport("src/core/platform/ui/sessions-tab.ts");
+  const logged: unknown[] = [];
+  const restoreZotero = setGlobal("Zotero", { logError: (err: unknown) => logged.push(err) });
+  const pdfError = new Error("PDF 损坏");
+  const fallbackError = new Error("无法选中目标文献");
+  const ref = { libraryID: 1, itemKey: "K" };
+  const meta = { ...ref, id: "S" };
+  const calls: string[] = [];
+  try {
+    await assert.rejects(
+      () =>
+        openPaperSession("S", {
+          getSession: async () => meta,
+          setActive: async (_r: unknown, id: string) => calls.push("active:" + id),
+          getItem: () => {
+            calls.push("item");
+            return { id: 2 };
+          },
+          findReaderForPaper: () => null,
+          getMainAttachment: async () => {
+            calls.push("attachment");
+            return { id: 3, isPDFAttachment: () => true };
+          },
+          ensureReader: async (id: number) => {
+            calls.push("open:" + id);
+            throw pdfError;
+          },
+          selectReaderTab: () => calls.push("reader"),
+          selectLibraryItem: async () => {
+            calls.push("library");
+            throw fallbackError;
+          },
+          notifyFallback: () => calls.push("notice"),
+          refreshContext: () => calls.push("refresh"),
+          showPanel: () => calls.push("panel"),
+          emitOpenSession: () => calls.push("event"),
+        }),
+      (err: unknown) =>
+        err instanceof Error &&
+        err.message === "无法打开 PDF（PDF 损坏），回退文库失败：无法选中目标文献" &&
+        err.cause === fallbackError,
+    );
+    assert.deepEqual(logged, [pdfError]);
+    assert.deepEqual(calls, ["item", "active:S", "attachment", "open:3", "library"]);
+  } finally {
+    restoreZotero();
+  }
+});
+
 test("重命名保留会话，删除当前会话后回退或清空", async () => {
   const { resolveNextActive } = await bundleAndImport("src/web/chat-sessions-sync.ts");
   const list = [{ id: "B" }, { id: "A", title: "新名称" }];

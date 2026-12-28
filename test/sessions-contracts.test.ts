@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it, mock } from "node:test";
+import { resolveApiDefault } from "../src/shared/api-models.ts";
 import { bundleAndImport } from "./helpers/stub-bundle.ts";
 
 interface FakeSessionMeta {
@@ -114,7 +115,7 @@ function createSessionHarness() {
       "../runtime/agents/engine-types",
       `
       export const extractEngineSnapshot = (st) => ({
-        modelId: st.model?.id || "m",
+        modelId: String(st.model?.id ?? ""),
         thinkingLevel: st.thinkingLevel || "low",
         isStreaming: !!st.isStreaming,
         hasStreamingMessage: false,
@@ -770,6 +771,115 @@ it("管理跨文献会话时按论文通知，保护忙碌会话并导出快照"
     await assert.rejects(() => rt.send("关闭"));
     await assert.rejects(() => mgr.open(a));
   } finally {
+    h.cleanup();
+  }
+});
+
+it("refreshApiModel 回退到有效模型后回写 meta.model，空目录不清空原选择，旧 ID 回归不跳回", async () => {
+  const h = createSessionHarness();
+  let apiConfig = { baseUrl: "https://gateway.invalid", extraModels: "A, B" };
+  let preferred = "A";
+  const resolveModel = (id: string) => ({
+    id: resolveApiDefault(id, apiConfig, preferred),
+    baseUrl: apiConfig.baseUrl,
+  });
+  Reflect.set(globalThis, "__glossResolveModel", resolveModel);
+  const stubs = new Map(h.stubs);
+  stubs.set(
+    "../runtime/llm",
+    `
+    export const clampThinking = (_, l) => l;
+    export const completeText = (input, opts) => globalThis.__glossSessionHarness.runCompleteText(input, opts);
+    export const getModel = (id) => globalThis.__glossResolveModel(id);
+    `,
+  );
+  try {
+    h.state.setSettings({ model: "A" });
+    const { SessionManager } = await bundleAndImport("src/core/sessions/sessions.ts", stubs);
+    const mgr = new SessionManager(() => null);
+    const ref = { libraryID: 1, itemKey: "MODEL" };
+    const created = await mgr.create(ref);
+    const rt = await mgr.open(created.id);
+    assert.equal(rt.snapshot().modelId, "A");
+    assert.equal(rt.snapshot().meta.model, "A");
+
+    // 移除旧模型 A 后，引擎、内存 meta 与持久化记录应同步回退到 B。
+    apiConfig = { ...apiConfig, extraModels: "B" };
+    preferred = "B";
+    h.state.setSettings({ model: "B" });
+    rt.settingsChanged();
+    assert.equal(rt.snapshot().modelId, "B");
+    assert.equal(rt.snapshot().meta.model, "B");
+    assert.equal(h.state.sessions.get(created.id)?.model, "B");
+
+    // 网关重新加入旧模型 A 时，会话不应跳回 A（包括重开后）。
+    apiConfig = { ...apiConfig, extraModels: "B, A" };
+    rt.settingsChanged();
+    assert.equal(rt.snapshot().modelId, "B");
+    assert.equal(rt.snapshot().meta.model, "B");
+    await mgr.dispose();
+    const reopened = new SessionManager(() => null);
+    const reopenedRt = await reopened.open(created.id);
+    assert.equal(reopenedRt.snapshot().modelId, "B");
+    assert.equal(reopenedRt.snapshot().meta.model, "B");
+
+    // 仅变更网关地址时，应同步引擎 baseUrl 而不改写模型 ID。
+    apiConfig = { ...apiConfig, baseUrl: "https://gateway-2.invalid" };
+    reopenedRt.settingsChanged();
+    assert.equal(reopenedRt.agent.state.model.baseUrl, "https://gateway-2.invalid");
+    assert.equal(reopenedRt.snapshot().meta.model, "B");
+
+    // 目录临时为空时，运行时清空模型 ID 但保留 meta.model 不被抹掉。
+    apiConfig = { ...apiConfig, extraModels: "" };
+    reopenedRt.settingsChanged();
+    assert.equal(reopenedRt.snapshot().modelId, "");
+    assert.equal(reopenedRt.snapshot().meta.model, "B");
+    assert.equal(h.state.sessions.get(created.id)?.model, "B");
+
+    // 构造函数已提前回退（current.id === "B" 但 meta.model 仍为 "OLD"）时，settingsChanged 也应回写。
+    apiConfig = { baseUrl: "https://gateway.invalid", extraModels: "B" };
+    h.state.sessions.set("legacy", {
+      id: "legacy",
+      libraryID: 1,
+      itemKey: "MODEL",
+      paperTitle: "Paper MODEL",
+      title: "旧会话",
+      model: "OLD",
+      created: 1,
+      updated: 1,
+      messageCount: 0,
+    });
+    const legacyRt = await reopened.open("legacy");
+    assert.equal(legacyRt.snapshot().modelId, "B");
+    assert.equal(legacyRt.snapshot().meta.model, "OLD");
+    assert.equal(h.state.sessions.get("legacy")?.model, "OLD");
+    legacyRt.settingsChanged();
+    assert.equal(legacyRt.snapshot().meta.model, "B");
+    assert.equal(h.state.sessions.get("legacy")?.model, "B");
+    apiConfig = { ...apiConfig, extraModels: "B, OLD" };
+    legacyRt.settingsChanged();
+    assert.equal(legacyRt.snapshot().modelId, "B");
+    assert.equal(legacyRt.snapshot().meta.model, "B");
+
+    // 历史空字符串 meta.model 表示跟随全局默认，settingsChanged 不得将其固化为具体模型 ID。
+    h.state.sessions.set("unpinned", {
+      id: "unpinned",
+      libraryID: 1,
+      itemKey: "MODEL",
+      paperTitle: "Paper MODEL",
+      title: "未指定模型会话",
+      model: "",
+      created: 1,
+      updated: 1,
+      messageCount: 0,
+    });
+    const unpinnedRt = await reopened.open("unpinned");
+    unpinnedRt.settingsChanged();
+    assert.equal(unpinnedRt.snapshot().meta.model, "");
+    assert.equal(h.state.sessions.get("unpinned")?.model, "");
+    await reopened.dispose();
+  } finally {
+    Reflect.deleteProperty(globalThis, "__glossResolveModel");
     h.cleanup();
   }
 });

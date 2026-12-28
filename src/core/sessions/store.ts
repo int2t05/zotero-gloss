@@ -332,6 +332,7 @@ export async function deleteSessions(ids: readonly string[]): Promise<SessionMet
       );
       const metas = rows.map(rowToMeta);
       deleted.push(...metas);
+      // Zotero.DBConnection 无独立 executeAsync 接口，事务内 DELETE 与其余写路径一致统一用 queryAsync。
       await conn.queryAsync(`DELETE FROM messages WHERE sessionID IN (${slots})`, chunk);
       await conn.queryAsync(`DELETE FROM kv WHERE key IN (${slots},${slots})`, [
         ...chunk.map(titleLockedKey),

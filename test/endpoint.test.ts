@@ -41,3 +41,60 @@ test("Zotero can inspect and instantiate each registered endpoint until its path
     else Reflect.deleteProperty(globalThis, "Zotero");
   }
 });
+
+test("registerEndpoint overwrites duplicate path explicitly with debug notice, not after unregister", async () => {
+  const endpoints: ZoteroGlobal["Server"]["Endpoints"] = {};
+  const logs: string[] = [];
+  const original = Object.getOwnPropertyDescriptor(globalThis, "Zotero");
+  Object.defineProperty(globalThis, "Zotero", {
+    configurable: true,
+    value: {
+      Server: { Endpoints: endpoints },
+      debug: (msg: string) => logs.push(msg),
+    },
+  });
+  try {
+    registerEndpoint("/dup", {
+      supportedMethods: ["GET"],
+      supportedDataTypes: "*",
+      permitBookmarklet: false,
+      async init() {
+        return [200, "text/plain", "old"];
+      },
+    });
+    assert.deepEqual(logs, []);
+    registerEndpoint("/dup", {
+      supportedMethods: ["POST"],
+      supportedDataTypes: ["application/json"],
+      permitBookmarklet: false,
+      async init() {
+        return [200, "text/plain", "new"];
+      },
+    });
+    const current = endpoints["/dup"];
+    assert.ok(current);
+    assert.deepEqual(current.prototype.supportedMethods, ["POST"]);
+    assert.deepEqual(await new current().init?.({}), [200, "text/plain", "new"]);
+    assert.equal(logs.length, 1);
+    assert.match(logs[0] ?? "", /\/dup/);
+    unregisterEndpoint("/dup");
+    registerEndpoint("/dup", {
+      supportedMethods: ["GET"],
+      supportedDataTypes: "*",
+      permitBookmarklet: false,
+      async init() {
+        return [200, "text/plain", "re-registered"];
+      },
+    });
+    assert.equal(logs.length, 1);
+    assert.ok(endpoints["/dup"]);
+    assert.deepEqual(await new endpoints["/dup"]().init?.({}), [
+      200,
+      "text/plain",
+      "re-registered",
+    ]);
+  } finally {
+    if (original) Object.defineProperty(globalThis, "Zotero", original);
+    else Reflect.deleteProperty(globalThis, "Zotero");
+  }
+});

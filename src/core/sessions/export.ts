@@ -1,5 +1,5 @@
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
-import { messageText } from "../../shared/message-text";
+import { messageText } from "../../shared/message-text.ts";
 import type { SessionMeta } from "./store";
 
 export interface ExportableSession {
