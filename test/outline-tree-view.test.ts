@@ -446,6 +446,42 @@ function setupOverlay() {
   };
 }
 
+test("划词弹窗展开和关闭时，重点句遮罩随弹窗范围同步", async () => {
+  const { overlay, root, reader, quote, tick } = setupOverlay();
+  const outline = { sections: [{ id: "one", children: [], anchors: [{ page: 1, quote }] }] };
+  await overlay.buildMarks("key", reader, outline, () => {});
+  tick(0);
+  const mask = root.querySelector("mask");
+  assert.ok(mask);
+  const frame = { getBoundingClientRect: () => ({ left: 10, top: 5 }) };
+  const update = (height: number) => {
+    const popup = {
+      getBoundingClientRect: () => ({
+        left: 20,
+        top: 10,
+        right: 50,
+        bottom: 10 + height,
+        width: 30,
+        height,
+      }),
+    };
+    const doc = {
+      querySelectorAll: (selector: string) =>
+        height && selector.split(/,\s*/).includes(".view-popup") ? [popup] : [],
+    };
+    overlay.updatePopups({ ...reader, _iframe: frame }, doc, "sidebar", []);
+  };
+  update(10);
+  assert.equal(mask.children[0]?.getAttribute("fill"), "white");
+  assert.equal(mask.children[1]?.getAttribute("fill"), "black");
+  assert.equal(mask.children[1]?.getAttribute("x"), "26");
+  assert.equal(mask.children[1]?.getAttribute("y"), "11");
+  update(40);
+  assert.equal(mask.children[1]?.getAttribute("height"), "48");
+  update(0);
+  assert.equal(mask.children.length, 1);
+});
+
 test("常驻层只画重点句下划线，移除后不再绘制", async () => {
   const { overlay, root, reader, quote, tick } = setupOverlay();
   const outline = { sections: [{ id: "one", children: [], anchors: [{ page: 1, quote }] }] };

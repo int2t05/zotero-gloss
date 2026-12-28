@@ -2,6 +2,7 @@
  * Tracks which paper the main window is currently showing: the paper open in
  * the selected reader tab, or the single selected item in the library view.
  */
+import { suggestQuestions, type Suggestions } from "../../shared/chat-suggestions";
 import { Emitter } from "./events";
 import { paperTitle, refFromItem, getItem, type PaperRef } from "../pdf/paper";
 
@@ -60,6 +61,21 @@ export class ContextTracker {
 
   get(): PaperContext | null {
     return this.current;
+  }
+
+  suggestions({ ref, title }: PaperContext): Suggestions {
+    try {
+      const item = getItem(ref);
+      if (item)
+        return suggestQuestions({
+          title,
+          itemType: Zotero.ItemTypes.getName(item.itemTypeID),
+          abstract: item.getField("abstractNote") || "",
+        });
+    } catch (e) {
+      Zotero.debug("[Gloss] 读取推荐问题元数据失败: " + e);
+    }
+    return suggestQuestions({ title, itemType: "", abstract: "" });
   }
 
   refresh(): void {

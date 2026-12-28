@@ -105,6 +105,7 @@ export interface GlossApi {
   readonly context: {
     readonly changes: Subscribable<PaperContext | null>;
     get(): PaperContext | null;
+    suggestions(context: PaperContext): import("./chat-suggestions").Suggestions;
   };
   readonly sessions: SessionsApi;
   readonly reading: ReadingApi;
