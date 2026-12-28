@@ -226,7 +226,7 @@ test("回退选中目标文献失败时保留 PDF 打开失败语义且不误报
         }),
       (err: unknown) =>
         err instanceof Error &&
-        /无法打开 PDF.*无法选中目标文献/.test(err.message) &&
+        err.message === "无法打开 PDF（PDF 损坏），回退文库失败：无法选中目标文献" &&
         err.cause === fallbackError,
     );
     assert.deepEqual(logged, [pdfError]);

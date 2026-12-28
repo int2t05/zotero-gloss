@@ -323,8 +323,8 @@ export class SessionRuntime {
     if (current.api === "cli") return;
     const model = getModel(this.meta.model || current.id);
     const engineChanged = model.id !== current.id || model.baseUrl !== current.baseUrl;
-    // 回退到有效模型时同步回写会话模型（空目录返回 "" 时保留原值），避免旧 ID 恢复后跳回。
-    const metaChanged = Boolean(model.id && model.id !== this.meta.model);
+    // 回退到有效模型时同步回写已固定的会话模型（空值表示跟随全局默认，空目录返回 "" 时均保留原值），避免旧 ID 恢复后跳回。
+    const metaChanged = Boolean(this.meta.model && model.id && model.id !== this.meta.model);
     if (engineChanged) this.engineSession.setModel(model);
     if (metaChanged) {
       this.meta.model = model.id;

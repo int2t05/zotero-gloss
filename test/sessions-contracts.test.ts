@@ -860,6 +860,23 @@ it("refreshApiModel 回退到有效模型后回写 meta.model，空目录不清�
     legacyRt.settingsChanged();
     assert.equal(legacyRt.snapshot().modelId, "B");
     assert.equal(legacyRt.snapshot().meta.model, "B");
+
+    // 历史空字符串 meta.model 表示跟随全局默认，settingsChanged 不得将其固化为具体模型 ID。
+    h.state.sessions.set("unpinned", {
+      id: "unpinned",
+      libraryID: 1,
+      itemKey: "MODEL",
+      paperTitle: "Paper MODEL",
+      title: "未指定模型会话",
+      model: "",
+      created: 1,
+      updated: 1,
+      messageCount: 0,
+    });
+    const unpinnedRt = await reopened.open("unpinned");
+    unpinnedRt.settingsChanged();
+    assert.equal(unpinnedRt.snapshot().meta.model, "");
+    assert.equal(h.state.sessions.get("unpinned")?.model, "");
     await reopened.dispose();
   } finally {
     Reflect.deleteProperty(globalThis, "__glossResolveModel");

@@ -1,5 +1,5 @@
 export function registerEndpoint(path: string, definition: ZoteroServerEndpointInstance): void {
-  // 热重载或异常重启可能残留同名路径：显式覆盖以避免旧闭包继续响应，并记录调试日志。
+  // 热重载或异常重启可能残留同名路径，覆盖前记录调试日志。
   if (Object.hasOwn(Zotero.Server.Endpoints, path) && Zotero.Server.Endpoints[path]) {
     Zotero.debug(`[Gloss] 覆盖已注册的端点: ${path}`);
   }
