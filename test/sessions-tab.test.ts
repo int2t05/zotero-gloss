@@ -110,8 +110,10 @@ test("打开会话先校验文献并激活，再定位文献并通知侧栏", as
   const { findLibraryTabId, openPaperSession } = await bundleAndImport(
     "src/core/platform/ui/sessions-tab.ts",
   );
+  assert.equal(findLibraryTabId({ _tabs: [{ id: "lib-0", type: "library" }] }), "lib-0");
   assert.equal(findLibraryTabId({ _tabs: [{ id: "lib-1", type: "library-unloaded" }] }), "lib-1");
   assert.equal(findLibraryTabId({ _tabs: [{ id: "s", type: "gloss-sessions" }] }), null);
+  assert.equal(findLibraryTabId({ _tabs: [{ id: "u" }] }), null);
   const restoreZotero = setGlobal("Zotero", { logError() {} });
   const ref = { libraryID: 1, itemKey: "K" };
   const meta = { ...ref, id: "S" };

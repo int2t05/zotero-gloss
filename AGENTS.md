@@ -39,6 +39,7 @@ Spec 冻结后执行 `/compact`。每张 Ticket 使用全新 agent 上下文和�
 
 - **主 GUI 冒烟平台**：Linux `int2t@192.168.2.172`（`~/Projects/zotero-gloss`），拉取命令固定 `git fetch origin <branch> && git checkout -B <branch> FETCH_HEAD`，执行 `xvfb-run -a npm run smoke:gui`。完成后逐张用 `read_file` 查看全部 `*.png` 截图（视觉结论写入 PR）。
 - **Worktree 依赖**：改动 `package.json` 或锁文件时须独立安装，禁止共享 `node_modules` 联接。否则可在验证 / 推送前临时 `mklink /J node_modules <主仓>/node_modules`，结束立即 `rmdir node_modules`。
+- **Codex CLI 沙箱**：Windows 沙箱无法起 `esbuild`/`node --test` 子进程（`spawn EPERM`），改完即交主环境跑 `npm run verify`。
 - **自动合入门禁（全过即自动合入，否则贴 `needs-human` 并附 `.xpi` 与要点）**：
   1. `npm run verify`（含 Biome 零报警：`--error-on-warnings`）与 CI 全绿；
   2. UI/交互/阅读器改动通过 Linux `Xvfb` 冒烟并逐图验收无异常；

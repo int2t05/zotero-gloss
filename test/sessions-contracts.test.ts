@@ -147,7 +147,7 @@ function createSessionHarness() {
       "../pdf/paper",
       `
       export const getItem = (r) => ({ key: r.itemKey, libraryID: r.libraryID });
-      export const paperKey = (r) => r.libraryID + ":" + r.itemKey;
+      export const paperKey = (r) => r.libraryID + "/" + r.itemKey;
       export const paperTitle = (it) => "Paper " + it.key;
       `,
     ],

@@ -22,7 +22,7 @@ This ADR defines the module ownership boundaries, dependency rules, and type-saf
   - `memory` (`src/core/memory`): isolated per-paper Markdown memory (`gloss/memory/<itemKey>.md`; `gloss/memory/<libraryID>/<itemKey>.md` for group libraries), `memory_read` / `memory_write`, and background distillation (ADR-0011).
   - `integrations` (`src/core/integrations`): thin tool registry (`buildTools` with duplicate-name rejection) across `library` (`library_search`), `web` (web/academic search and outbound HTTP/SSE MCP client `web-client.ts` with built-in fallback), and `local` (default-off allowlisted file/command tools).
   - `chat` (`src/web/chat.tsx`, `src/web/reading.tsx`, `src/core/prompts`): chat sidebar UI, read-only `正文` tab, `批注` tab supporting inline comment editing and guarded soft-delete, and layered system-prompt assembly.
-  - `settings` (`src/web/settings.tsx`, `src/web/settings/`): thin settings shell grouping 10 independent per-module section components into 6 tabs over `extensions.gloss.*` preferences.
+  - `settings` (`src/web/settings.tsx`, `src/web/settings/`): thin settings shell grouping 11 independent per-module section components into 6 tabs over `extensions.gloss.*` preferences.
 
 ## Considered Options
 

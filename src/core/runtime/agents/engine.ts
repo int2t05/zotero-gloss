@@ -11,7 +11,7 @@
  * part of the transcript the CLI hasn't seen is passed along as context.
  */
 import type { AgentEvent, AgentMessage } from "@earendil-works/pi-agent-core";
-import type { ImageContent, TextContent } from "@earendil-works/pi-ai";
+import type { ImageContent } from "@earendil-works/pi-ai";
 import { getSettings } from "../../platform/config";
 import type { BridgeRun } from "../mcp/bridge";
 import { readPromptMemory } from "../../memory/memory";
@@ -29,17 +29,13 @@ import {
 import { runCliTurn } from "./runner";
 import { ensurePaperWorkspace, getCliState, saveAttachment, setCliState } from "./workspace";
 import { errorMessage } from "../../../shared/error-message.ts";
+import { messageText } from "../../../shared/message-text.ts";
 import type { AgentEngine, AgentEngineState } from "./engine-types";
 
 type Listener = (e: AgentEvent) => void;
 
 function userText(m: AgentMessage | undefined): string {
-  if (m?.role !== "user") return "";
-  if (typeof m.content === "string") return m.content;
-  return m.content
-    .filter((c): c is TextContent => c.type === "text")
-    .map((c) => c.text)
-    .join("\n");
+  return m?.role === "user" ? messageText(m) : "";
 }
 
 function userImages(m: AgentMessage | undefined): ImageContent[] {

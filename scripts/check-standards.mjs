@@ -4,15 +4,17 @@
  * 2. 禁止过程性文档进入 docs/，拦截已退役标识与 Markdown 相对死链；
  * 3. 对 src/、test/ 与 typings/ 下的 TypeScript 文件执行显式 any 零上限校验；
  * 4. 禁止 src/web/、src/core/outline/、src/core/selection/ 回流 alert() 系列调用，
- *    并禁止 chat.tsx / quick.tsx 回流原生 <select> / <details>；
+ *    并禁止 src/web/ 回流原生 <select> / <details>；
  * 5. 基于 AST 校验 src/ 文件级零循环依赖与模块硬禁边；
  * 6. 基于 AST 校验 ADR-0005 单点写口：禁止在 src/core/annotation/annotate.ts 之外调用 .saveTx() / .erase()；
- * 7. 基于 AST 禁止 test/（含 test/linux/）使用 skip / todo 测试标记。
+ * 7. 基于 AST 禁止 test/（含 test/linux/）使用 skip / todo 测试标记；
+ * 8. 基于 AST 校验 scripts/build.mjs 产出的 addon/content/*.js 同步写入 .gitignore、SKIP_REL_PATHS 与 EXCLUDED_EXACT_PATHS。
  */
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import ts from "typescript";
+import { EXCLUDED_EXACT_PATHS } from "./ci-llm-review.mjs";
 
 const ROOT = process.cwd();
 const SCAN_DIRS = ["src", "addon", "scripts", "test", "typings"];
@@ -46,11 +48,6 @@ const NO_ALERT_DIRS = [
   path.join("src", "core", "selection"),
 ];
 
-// 已收口到 <Dropdown> / <Menu> 原语的入口文件，禁止原生 <select> / <details> 回流
-const NO_NATIVE_MENU_FILES = new Set([
-  path.join("src", "web", "chat.tsx"),
-  path.join("src", "web", "quick.tsx"),
-]);
 const NATIVE_MENU_TAGS = new Set(["select", "details"]);
 const GLOBAL_ALERT_OBJECTS = new Set(["window", "globalThis", "win"]);
 const THIS_ALERT_OBJECTS = new Set(["win", "window"]);
@@ -194,9 +191,13 @@ function isAlertTarget(target) {
 /**
  * 基于 TypeScript AST 检查 UI 原语回流：
  * - 拦截裸 alert()、window.alert()、globalThis.alert()、win.alert()、this.win.alert() 及可选链/括号/静态下标变体；
- * - 当 checkNativeMenu 为 true 时，拦截 JSX 原生 <select> / <details> 元素。
+ * - 当 checkNativeMenu 为 true（默认覆盖 src/web/ 下所有文件）时，拦截 JSX 原生 <select> / <details> 元素。
  */
-export function checkUiPrimitives(file, code, checkNativeMenu = false) {
+export function checkUiPrimitives(
+  file,
+  code,
+  checkNativeMenu = toPosix(file).startsWith("src/web/"),
+) {
   const normFile = toPosix(file);
   const source = createTsSource(normFile, code);
   const violations = [];
@@ -542,6 +543,133 @@ export function checkBoundaries(files) {
   return violations;
 }
 
+function findObjectProperty(obj, key) {
+  for (const prop of obj.properties) {
+    if (ts.isPropertyAssignment(prop) && propNameText(prop.name) === key) {
+      return unwrapExpr(prop.initializer);
+    }
+  }
+  return null;
+}
+
+function isPathJoinCall(expr) {
+  const member = getMemberAccess(expr);
+  if (member === null || member.name !== "join") return false;
+  const target = unwrapExpr(member.target);
+  return ts.isIdentifier(target) && target.text === "path";
+}
+
+function contentJoinFileName(expr) {
+  const unwrapped = unwrapExpr(expr);
+  if (!ts.isCallExpression(unwrapped) || !isPathJoinCall(unwrapped.expression)) return null;
+  if (unwrapped.arguments.length !== 2) return null;
+  const first = unwrapExpr(unwrapped.arguments[0]);
+  const second = staticString(unwrapped.arguments[1]);
+  if (ts.isIdentifier(first) && first.text === "content" && second !== null) {
+    return path.posix.normalize(toPosix(second)).replace(/^\.\//, "");
+  }
+  return null;
+}
+
+function extractContentBundlePaths(buildCode) {
+  const source = ts.createSourceFile(
+    "scripts/build.mjs",
+    buildCode,
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.JS,
+  );
+  const bundles = new Set();
+  const errors = [];
+
+  function visit(node) {
+    if (ts.isCallExpression(node)) {
+      const callee = unwrapExpr(node.expression);
+      const isBuildCall =
+        (ts.isIdentifier(callee) && callee.text === "build") ||
+        getMemberAccess(callee)?.name === "build";
+      if (isBuildCall) {
+        const found = [];
+        const opts = node.arguments.length === 1 ? unwrapExpr(node.arguments[0]) : null;
+        if (opts !== null && ts.isObjectLiteralExpression(opts)) {
+          const outfile = findObjectProperty(opts, "outfile");
+          if (outfile !== null) {
+            const fileName = contentJoinFileName(outfile);
+            if (fileName?.endsWith(".js")) {
+              found.push(`addon/content/${fileName}`);
+            }
+          }
+          const outdir = findObjectProperty(opts, "outdir");
+          const entryPoints = findObjectProperty(opts, "entryPoints");
+          if (
+            outdir !== null &&
+            ts.isIdentifier(outdir) &&
+            outdir.text === "content" &&
+            entryPoints !== null &&
+            ts.isObjectLiteralExpression(entryPoints)
+          ) {
+            for (const prop of entryPoints.properties) {
+              if (!(ts.isPropertyAssignment(prop) || ts.isShorthandPropertyAssignment(prop))) {
+                continue;
+              }
+              const key = propNameText(prop.name);
+              if (key !== null) found.push(`addon/content/${key}.js`);
+            }
+          }
+        }
+        if (found.length === 0) {
+          errors.push(
+            `[bundle-exclude] scripts/build.mjs:${lineOfNode(source, node)} 未能解析出任何 addon/content/ JS 构建产物`,
+          );
+        } else {
+          for (const item of found) bundles.add(item);
+        }
+      }
+    }
+    ts.forEachChild(node, visit);
+  }
+
+  visit(source);
+  return { bundles: [...bundles].sort(), errors };
+}
+
+/**
+ * 校验 scripts/build.mjs 产出的每个 addon/content/*.js 包同时出现在
+ * .gitignore、SKIP_REL_PATHS 与 ci-llm-review.mjs 的 EXCLUDED_EXACT_PATHS 中。
+ */
+export function checkBundleExclusions({ buildCode, gitignore, skipRelPaths, excludedExactPaths }) {
+  const { bundles, errors } = extractContentBundlePaths(buildCode);
+  if (errors.length === 0 && bundles.length === 0) {
+    return ["[bundle-exclude] scripts/build.mjs 未解析出任何 addon/content/ JS 构建产物"];
+  }
+  const gitignoreSet = new Set(
+    gitignore
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0 && !line.startsWith("#"))
+      .map(toPosix),
+  );
+  const skipSet = new Set([...skipRelPaths].map(toPosix));
+  const excludedSet = new Set([...excludedExactPaths].map(toPosix));
+  const violations = [...errors];
+  for (const bundle of bundles) {
+    if (!gitignoreSet.has(bundle)) {
+      violations.push(`[bundle-exclude] ${bundle} 未出现在 .gitignore`);
+    }
+    if (!skipSet.has(bundle)) {
+      violations.push(
+        `[bundle-exclude] ${bundle} 未出现在 scripts/check-standards.mjs 的 SKIP_REL_PATHS`,
+      );
+    }
+    if (!excludedSet.has(bundle)) {
+      violations.push(
+        `[bundle-exclude] ${bundle} 未出现在 scripts/ci-llm-review.mjs 的 EXCLUDED_EXACT_PATHS`,
+      );
+    }
+  }
+  return violations;
+}
+
 /** 递归收集目录下所有文件（返回相对路径） */
 function walk(relDir, out = []) {
   const fullDir = path.join(ROOT, relDir);
@@ -654,11 +782,11 @@ function runCli() {
       if (ext !== ".ts" && ext !== ".tsx") continue;
       const file = toPosix(rel);
       const code = readFileSync(path.join(ROOT, rel), "utf8");
-      errors.push(...checkUiPrimitives(file, code, NO_NATIVE_MENU_FILES.has(rel)));
+      errors.push(...checkUiPrimitives(file, code));
     }
   }
 
-  // 5. 架构边界、循环依赖与 ADR-0005 单点写口拦截（TypeScript AST 检查）
+  // 5-6. 架构边界、循环依赖与 ADR-0005 单点写口拦截（TypeScript AST 检查）
   const srcFiles = new Map();
   for (const rel of walk("src")) {
     const ext = path.extname(rel);
@@ -670,13 +798,23 @@ function runCli() {
   }
   errors.push(...checkBoundaries(srcFiles));
 
-  // 6. 禁止测试代码使用 skip / todo（覆盖 test/ 及其子目录 test/linux/）
+  // 7. 禁止测试代码使用 skip / todo（覆盖 test/ 及其子目录 test/linux/）
   for (const rel of walk("test")) {
     if (!/\.tsx?$/.test(rel)) continue;
     const file = toPosix(rel);
     const code = readFileSync(path.join(ROOT, rel), "utf8");
     errors.push(...checkNoTestSkips(file, code), ...checkTestImports(file, code));
   }
+
+  // 8. 构建产物排除清单一致性校验（不 import build.mjs，仅做 AST 解析）
+  errors.push(
+    ...checkBundleExclusions({
+      buildCode: readFileSync(path.join(ROOT, "scripts", "build.mjs"), "utf8"),
+      gitignore: readFileSync(path.join(ROOT, ".gitignore"), "utf8"),
+      skipRelPaths: SKIP_REL_PATHS,
+      excludedExactPaths: EXCLUDED_EXACT_PATHS,
+    }),
+  );
 
   if (errors.length > 0) {
     console.error("Standards check failed:");

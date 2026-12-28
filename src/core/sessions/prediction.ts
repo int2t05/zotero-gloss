@@ -1,19 +1,16 @@
+import { messageText, type MessageWithContent } from "../../shared/message-text.ts";
+
 export interface PredictionJob {
   result: Promise<string>;
   abort(): void;
 }
 
-interface Message {
+interface Message extends MessageWithContent {
   role: string;
-  content?: string | readonly { type: string; text?: string }[];
 }
 
 export function userText(m: Message | undefined): string {
-  if (typeof m?.content === "string") return m.content;
-  return (m?.content ?? [])
-    .filter((c) => c.type === "text")
-    .map((c) => c.text)
-    .join("\n");
+  return messageText(m);
 }
 
 export function predictionInput(

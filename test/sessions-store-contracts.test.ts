@@ -20,7 +20,7 @@ function setGlobalZotero(value: unknown): () => void {
 test("store 显式校验 db 已打开，且原子事务更新自动/手动标题并清理旧表引用", async () => {
   const store = await bundleAndImport("src/core/sessions/store.ts", new Map());
   await assert.rejects(() => store.getSession("s1"), /not open/i);
-  await assert.rejects(() => store.getActiveSessionId("1:P1"), /not open/i);
+  await assert.rejects(() => store.getActiveSessionId("1/P1"), /not open/i);
   await assert.rejects(() => store.applyAutoTitle("s1", "标题"), /not open/i);
 
   const ops: string[] = [];
@@ -77,8 +77,8 @@ test("store 显式校验 db 已打开，且原子事务更新自动/手动标题
     assert.equal(kv.has("cli:s1"), false);
     assert.equal(kv.get("cli:s2"), "other");
     assert.ok(ops.includes("tx=1:DELETE FROM kv WHERE key = ?"));
-    await store.setActiveSessionId("1:P1", "s1");
-    assert.equal(await store.getActiveSessionId("1:P1"), "s1");
+    await store.setActiveSessionId("1/P1", "s1");
+    assert.equal(await store.getActiveSessionId("1/P1"), "s1");
 
     await store.createSession({
       id: "s2",
@@ -115,7 +115,7 @@ test("store 显式校验 db 已打开，且原子事务更新自动/手动标题
     assert.equal(store.getCliState, undefined);
     assert.equal(store.setCliState, undefined);
     kv.set("cli:s1", '{"provider":"codex","nativeId":"n1","synced":1}');
-    await store.deleteSession("s1", "1:P1");
+    await store.deleteSession("s1", "1/P1");
     assert.ok(
       ops.some((o) => o.startsWith("tx=1:DELETE FROM kv WHERE key IN (?, ?)")),
       "deleteSession 应在同一事务中清理 titleLocked 与 cli 键",
@@ -264,7 +264,7 @@ test("SessionRuntime.send 使用注入的 getContext 而非直接依赖全局 Zo
     ],
     [
       "../pdf/paper",
-      `export const getItem = () => ({ key: "P1" }); export const paperKey = (r) => r.libraryID + ":" + r.itemKey; export const paperTitle = () => "Paper 1";`,
+      `export const getItem = () => ({ key: "P1" }); export const paperKey = (r) => r.libraryID + "/" + r.itemKey; export const paperTitle = () => "Paper 1";`,
     ],
     ["../prompts", `export const buildSystemPrompt = () => "";`],
     ["../integrations", `export const buildTools = () => []; export const localTools = () => [];`],

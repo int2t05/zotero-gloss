@@ -7,6 +7,7 @@ import type { QuickAction, Settings, WebMcpConfig } from "../core/platform/confi
 import type { ModelInfo } from "../core/runtime/llm";
 import { readingColors } from "../shared/reading-colors";
 import { clone, getApi, subscribe } from "./api";
+import { useSystemTheme } from "./theme";
 import { AnnotationSection } from "./settings/AnnotationSection";
 import { ChatSection } from "./settings/ChatSection";
 import { errText, type SetSetting, type SettingsGroup, type Status } from "./settings/controls";
@@ -56,18 +57,7 @@ function App() {
   const query = search.trim().toLowerCase();
   const palette = readingColors(s.readingColors);
 
-  useEffect(() => {
-    const theme = window.matchMedia("(prefers-color-scheme: dark)");
-    const syncTheme = () =>
-      document.documentElement.toggleAttribute("data-dark", window.matchMedia(theme.media).matches);
-    syncTheme();
-    theme.addEventListener("change", syncTheme);
-    window.addEventListener("focus", syncTheme);
-    return () => {
-      window.removeEventListener("focus", syncTheme);
-      theme.removeEventListener("change", syncTheme);
-    };
-  }, []);
+  useSystemTheme();
 
   useEffect(() => {
     for (const section of Array.from(document.querySelectorAll(".page > section"))) {
