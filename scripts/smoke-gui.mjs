@@ -2901,13 +2901,16 @@ async function main() {
           await addon.sessions.rename(s1.id, "主论文核心方法讨论与实验复核");
           await addon.sessions.rename(s2.id, "待提问空会话");
           await addon.sessions.rename(s3.id, "Cross-paper long title for responsive layout verification");
+          const wasLocked = Boolean(Zotero.locked);
           const db = new Zotero.DBConnection("gloss");
           try {
             await db.queryAsync("UPDATE sessions SET messageCount = 6, model = ?, updated = ? WHERE id = ?", ["deepseek-chat", Date.now(), s1.id]);
             await db.queryAsync("UPDATE sessions SET messageCount = 0, model = ?, updated = ? WHERE id = ?", ["", Date.now() - 60000, s2.id]);
             await db.queryAsync("UPDATE sessions SET messageCount = 12, model = ?, updated = ? WHERE id = ?", ["claude-sonnet-4", Date.now() - 120000, s3.id]);
           } finally {
-            await db.closeDatabase();
+            await db.closeDatabase(true);
+            // 并发打开 gloss.sqlite 会弹出完整性检查遮罩且不自动消失。
+            if (!wasLocked) Zotero.hideZoteroPaneOverlays?.();
           }
           addon.openSessions();
           const tabsAfter1 = (mainWin.Zotero_Tabs._tabs || []).filter((t) => t.type === "gloss-sessions").map((t) => t.id);
@@ -2957,20 +2960,26 @@ async function main() {
         const filterCheck = await zoteroEval(
           port,
           `${frameExpr}
-          const chips = [...doc.querySelectorAll(".tools .gl-chip")];
-          const clickChip = (label) => chips.find((c) => c.textContent?.trim() === label)?.click();
+          const tick = () => new Promise((r) => setTimeout(r, 30));
+          const clickChip = (label) => [...doc.querySelectorAll(".tools .gl-chip")].find((c) => c.textContent?.trim() === label)?.click();
           clickChip("当前文献");
+          await tick();
           const currentCount = doc.querySelectorAll(".line:not(.head)").length;
           clickChip("空会话");
+          await tick();
           const emptyCount = doc.querySelectorAll(".line:not(.head)").length;
           clickChip("全部");
-          const allChecks = [...doc.querySelectorAll(".line:not(.head) input[type=checkbox]")];
-          allChecks[0]?.click();
+          await tick();
+          const allChecks = () => [...doc.querySelectorAll(".line:not(.head) input[type=checkbox]")];
+          allChecks()[0]?.click();
+          await tick();
           const singleBatchLabels = [...doc.querySelectorAll(".batch button")].map((b) => b.textContent?.trim());
-          allChecks[2]?.click();
+          allChecks()[2]?.click();
+          await tick();
           const multiBatchLabels = [...doc.querySelectorAll(".batch button")].map((b) => b.textContent?.trim());
           const deleteBtn = [...doc.querySelectorAll(".line:not(.head)")][1]?.querySelector(".actions button:last-child");
           deleteBtn?.click();
+          await tick();
           const armedText = [...doc.querySelectorAll(".line:not(.head)")][1]?.querySelector(".actions button")?.textContent?.trim();
           return { currentCount, emptyCount, singleBatchLabels, multiBatchLabels, armedText };`,
         );
@@ -3011,15 +3020,17 @@ async function main() {
           titleContains: "Zotero",
         });
 
-        // 窄屏响应式（< 820px）
+        // 窄屏响应式（强制 iframe 宽 640px，绕过 Zotero 主窗口最小宽度以真实触发 @media width < 820px）
         await zoteroEval(
           port,
           `
           Services.prefs.setIntPref("ui.systemUsesDarkTheme", 0);
-          const win = Zotero.getMainWindow();
+          ${frameExpr}
           win.document.documentElement.removeAttribute("data-dark");
-          win.resizeTo(680, 760);
-          ${frameExpr.replace("const win = Zotero.getMainWindow();", "")}
+          if (frame) {
+            frame.style.flex = "none";
+            frame.style.width = "640px";
+          }
           doc?.documentElement?.removeAttribute("data-dark");
           return true;`,
         );
@@ -3030,8 +3041,8 @@ async function main() {
           const de = doc?.documentElement;
           return { scrollW: de?.scrollWidth ?? 0, clientW: de?.clientWidth ?? 0 };`,
         );
-        if (overflow.scrollW > overflow.clientW + 2) {
-          throw new Error(`窄屏出现横向溢出：${JSON.stringify(overflow)}`);
+        if (overflow.clientW >= 820 || overflow.scrollW > overflow.clientW + 2) {
+          throw new Error(`窄屏断点未命中或出现横向溢出：${JSON.stringify(overflow)}`);
         }
         captureWindow({
           captureScript,
@@ -3040,6 +3051,15 @@ async function main() {
           outPath: path.join(outDir, files.narrow),
           titleContains: "Zotero",
         });
+        await zoteroEval(
+          port,
+          `${frameExpr}
+          if (frame) {
+            frame.style.flex = "1";
+            frame.style.width = "100%";
+          }
+          return true;`,
+        );
 
         // 确认行内删除确实删除空会话并刷新列表
         const delCheck = await zoteroEval(
