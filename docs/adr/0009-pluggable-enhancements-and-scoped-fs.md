@@ -1,6 +1,6 @@
 # Pluggable external enhancements with built-in fallbacks and scoped local FS
 
-External capabilities (such as enhanced web search MCP servers in `#66` and MinerU PDF layout parsing in `#69`) are integrated as optional, pluggable providers that enhance built-in local fallbacks rather than replacing them. Local filesystem access for the in-process `pi` agent (`#68`) is kept off by default, restricted to user-configured allowlist directories, and requires explicit confirmation for writes and deletes.
+External capabilities (such as enhanced web search MCP servers in `#66` and MinerU PDF layout parsing in `#69`) are integrated as optional, pluggable providers that enhance built-in local fallbacks rather than replacing them. Local filesystem access for the in-process `pi` agent (`#68`) is kept off by default and Linux-only (requiring an executable `/usr/bin/python3`) with `read`, `edit`, and read-only preset `bash` (no delete tool): it is restricted to user-configured allowlist directories, requires per-call explicit confirmation for `edit` and `bash`, and is additionally governed by tool execution authorization in [ADR-0013](./0013-tool-access.md).
 
 ## Considered Options
 
