@@ -133,8 +133,8 @@ export function annotationTools(ctx: ToolContext): Tool[] {
   if (ctx.sharedAttachmentID !== undefined) return [getAnns];
   const searchAnnotations = tool({
     name: "search_annotations",
-    label: "搜索全库批注",
-    description: "Search annotation text and comments across ALL papers in the library.",
+    label: "搜索当前文库批注",
+    description: "Search annotation text and comments across ALL papers in the current library.",
     parameters: Type.Object({
       query: Type.String(),
       limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 100, description: "Default 30" })),

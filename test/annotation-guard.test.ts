@@ -10,6 +10,7 @@ import {
   formatAnnotationSummaryHeader,
   formatOverlapWarning,
   formatSemanticWarning,
+  isDisallowedTag,
   parsePositionRects,
   rectsOverlap,
   summarizeAnnotations,
@@ -374,6 +375,33 @@ describe("annotate explicit page guard and overlap reporting", () => {
     assert.equal(saved.length, 0);
   });
 
+  it("rejects read-only attachment when isEditable returns false and allows when isEditable returns true", async () => {
+    const saved: Record<string, unknown>[] = [];
+    const mod = await loadAnnotateHarness(["hello world"], ["1"], [], saved);
+    const readonlyAtt = {
+      id: 10,
+      isPDFAttachment: () => true,
+      isEditable: () => false,
+      getAnnotations: () => [],
+    };
+
+    await assert.rejects(
+      () => mod.createHighlight(readonlyAtt, { quote: "hello world", page: 1 }),
+      /不可编辑/,
+    );
+    assert.equal(saved.length, 0);
+
+    const editableAtt = {
+      id: 10,
+      isPDFAttachment: () => true,
+      isEditable: () => true,
+      getAnnotations: () => [],
+    };
+    const created = await mod.createHighlight(editableAtt, { quote: "hello world", page: 1 });
+    assert.equal(created.key, "NEWKEY01");
+    assert.equal(saved.length, 1);
+  });
+
   it("returns overlapping annotation summaries when creating a highlight on an occupied region", async () => {
     const saved: Record<string, unknown>[] = [];
     const existing = [
@@ -682,6 +710,23 @@ describe("checkAnnotationSemantics and formatSemanticWarning", () => {
 });
 
 describe("summarizeAnnotations and formatAnnotationSummaryHeader", () => {
+  it("flags legacy 脉络 and colorRoles-derived color synonym tags after normalizeTag", () => {
+    for (const bad of [
+      "脉络",
+      "#脉络",
+      "  #脉络  ",
+      "yellow",
+      "#YELLOW",
+      "核心结论",
+      "# 核心结论 ",
+    ]) {
+      assert.equal(isDisallowedTag(bad), true, `expected disallowed: ${bad}`);
+    }
+    for (const okTag of ["", "  ", "#", "方法", "#实验事实", "术语", "AI辅助"]) {
+      assert.equal(isDisallowedTag(okTag), false, `expected allowed: ${okTag}`);
+    }
+  });
+
   it("computes deterministic counts, comment length, non-standard tags and duplicate quotes", () => {
     const longComment = "长".repeat(55);
     const summary = summarizeAnnotations([

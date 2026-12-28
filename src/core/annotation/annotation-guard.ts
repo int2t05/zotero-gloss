@@ -245,13 +245,20 @@ export interface AnnotationAuditSummary {
   duplicateQuotes: { quote: string; count: number }[];
 }
 
+/** 判断单个标签（规范化后）是否为禁用的「脉络」标签或颜色同义词。 */
+export function isDisallowedTag(raw: string): boolean {
+  const tag = normalizeTag(raw);
+  if (!tag) return false;
+  if (tag === "脉络") return true;
+  return COLOR_SYNONYM_TAGS.has(tag.toLowerCase());
+}
+
 /** 判断单个标签是否属于非标准标签（含 `#` 前缀、旧「脉络」标签或颜色同义词）。 */
 function isNonStandardTag(raw: string): boolean {
   const trimmed = raw.trim();
   if (!trimmed) return false;
   if (trimmed.startsWith("#")) return true;
-  if (trimmed === "脉络") return true;
-  return COLOR_SYNONYM_TAGS.has(trimmed.toLowerCase());
+  return isDisallowedTag(trimmed);
 }
 
 /** 基于完整未删除批注集合生成确定性审计汇总。 */

@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   COMMENT_LIMIT,
+  COMMENT_PROCESS_LOG_WORDS,
   commentProblems,
   latexToUnicode,
   markdownToComment,
@@ -52,10 +53,22 @@ test("commentProblems flags long, structured, or process-log comments", () => {
   assert.deepEqual(commentProblems("[结论] 简短解释，含 $x^2$。"), []);
   assert.deepEqual(commentProblems("[方法] 合并两阶段训练"), [], "allows legit academic 合并");
   assert.ok(commentProblems("长".repeat(81))[0]?.startsWith("too long"));
-  assert.ok(
-    commentProblems("[方法] 合并自第 3 页").some((x) => x.includes("process-log")),
-    "rejects 合并自",
-  );
+  assert.deepEqual(COMMENT_PROCESS_LOG_WORDS, [
+    "合并自",
+    "合并了",
+    "合并到",
+    "合并为",
+    "锚点",
+    "重述",
+  ]);
+  for (const word of COMMENT_PROCESS_LOG_WORDS) {
+    assert.ok(
+      commentProblems(`[笔记] ${word}测试`).some(
+        (x) => x.includes("process-log") && x.includes(`"${word}"`),
+      ),
+      `rejects ${word}`,
+    );
+  }
   assert.ok(
     commentProblems("[定位] 定位锚点").some((x) => x.includes("process-log")),
     "rejects 锚点",
