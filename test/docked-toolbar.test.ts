@@ -5,10 +5,18 @@ import { syncDockedToolbar } from "../src/core/selection/docked-toolbar.ts";
 it("停靠样式不重复注入，退出停靠时恢复原布局", () => {
   const styles = new Map<string, HTMLElement>();
   let ready = false;
+  let missingButton = false;
   const owner = {} as Document;
   const reader = { tabID: "pdf", _iframe: { ownerDocument: owner } } as ZoteroReader;
   const doc = {
-    querySelector: () => (ready ? {} : null),
+    querySelector: (selector: string) => {
+      if (!ready) return null;
+      if (selector === ".toolbar .start #numPages > div") return {};
+      if (selector === ".toolbar .center.tools .toolbar-button") {
+        return missingButton ? null : {};
+      }
+      return null;
+    },
     head: { append: (el: HTMLElement) => styles.set(el.id, el) },
     createElement: () => ({
       remove() {
@@ -20,6 +28,10 @@ it("停靠样式不重复注入，退出停靠时恢复原布局", () => {
   syncDockedToolbar(doc, reader, owner, true);
   assert.equal(styles.size, 0);
   ready = true;
+  missingButton = true;
+  syncDockedToolbar(doc, reader, owner, true);
+  assert.equal(styles.size, 0);
+  missingButton = false;
   syncDockedToolbar(doc, reader, {} as Document, true);
   assert.equal(styles.size, 0);
   syncDockedToolbar(doc, reader, owner, true);

@@ -53,7 +53,10 @@ type Runtime = {
 };
 type Agent = Settings & {
   sessions: {
-    create(ref: PaperRef, options: { activate: false }): { id: string } | Promise<{ id: string }>;
+    create(
+      ref: PaperRef,
+      options?: { activate?: boolean },
+    ): { id: string } | Promise<{ id: string }>;
     rename(id: string, name: string): unknown;
     open(id: string): Runtime | Promise<Runtime>;
     remove(id: string): unknown;

@@ -70,6 +70,25 @@ export async function loadLiveConfig(
   }
 }
 
+/**
+ * 缓存单次真实推理配置加载结果：
+ * 首次失败抛出原始错误以保持 fail-closed，后续调用返回 skipped 避免重复刷屏。
+ */
+export function createLiveConfigResolver(options, load = loadLiveConfig) {
+  let pending;
+  let failed = false;
+  return async () => {
+    if (failed) return { skipped: true, detail: "真实推理配置加载失败，详见首项" };
+    pending ??= Promise.resolve().then(() => load(options));
+    try {
+      return await pending;
+    } catch (error) {
+      failed = true;
+      throw error;
+    }
+  };
+}
+
 // 截图目录会被清理，另外保留最近一轮可读取的脱敏轨迹。
 export async function archiveTrace(
   outDir,

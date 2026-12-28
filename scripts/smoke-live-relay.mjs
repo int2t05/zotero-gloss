@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { once } from "node:events";
 
 export const readTools = ["paper_read", "paper_search", "paper_overview", "get_annotations"];
+const DRAIN_TIMEOUT_MS = 5000;
 function failure(code) {
   return Object.assign(new Error(code), { code });
 }
@@ -16,7 +17,7 @@ export function redact(value, secrets) {
       .replace(/Bearer\s+\S+/gi, "[redacted]");
   const json = JSON.stringify(value, (key, item) => {
     if (
-      /reasoning|thinking|thought|signature|headers?|authorization|api[_-]?key|password|secret|^token$|error/i.test(
+      /reasoning|thinking|thought|signature|headers?|authorization|api[_-]?key|password|secret|^token$|^error(?:s|[_-]?(?:message|body|details?))?$/i.test(
         key,
       )
     )
@@ -31,6 +32,15 @@ export function redact(value, secrets) {
 }
 
 export async function forward(upstream, res, record, secrets) {
+  // 显式 null 表示仅记录不转发；拒绝 undefined 或不完整对象，避免静默丢失 SSE。
+  if (
+    res !== null &&
+    (typeof res !== "object" ||
+      typeof res.writeHead !== "function" ||
+      typeof res.write !== "function" ||
+      typeof res.end !== "function")
+  )
+    throw failure("LIVE_RELAY");
   if (!upstream.ok)
     throw failure(
       upstream.status === 401 || upstream.status === 403
@@ -41,7 +51,7 @@ export async function forward(upstream, res, record, secrets) {
     );
   if (!upstream.headers.get("content-type")?.includes("text/event-stream"))
     throw failure("LIVE_UPSTREAM");
-  res?.writeHead(200, { "content-type": "text/event-stream" });
+  if (res) res.writeHead(200, { "content-type": "text/event-stream" });
   let pending = "",
     answer = "",
     usage,
@@ -60,7 +70,7 @@ export async function forward(upstream, res, record, secrets) {
       if (data === "[DONE]") {
         if (!finish) throw failure("LIVE_INCOMPLETE");
         record({ type: "response", answer, calls, usage, finish });
-        res?.end("data: [DONE]\n\n");
+        if (res) res.end("data: [DONE]\n\n");
         return;
       }
       const event = JSON.parse(data);
@@ -82,18 +92,24 @@ export async function forward(upstream, res, record, secrets) {
       }
       // 上游只允许返回正常的流事件，错误正文不进入宿主。
       if (secrets.some((key) => data.includes(key))) throw failure("LIVE_STREAM");
-      res?.write("data: " + data + "\n\n");
+      if (res) res.write("data: " + data + "\n\n");
     }
   }
   throw failure("LIVE_INCOMPLETE");
 }
 
-export async function withLiveRelay({ config, outDir }, stage, fn) {
+export async function withLiveRelay(
+  { config, outDir, drainTimeoutMs = DRAIN_TIMEOUT_MS },
+  stage,
+  fn,
+) {
   const url = new URL(config.baseUrl + "/chat/completions");
   const limit = stage === "agent" ? 8 : stage === "outline" ? 2 : 0;
   if (
     !limit ||
     !config.apiKey ||
+    !Number.isFinite(drainTimeoutMs) ||
+    drainTimeoutMs <= 0 ||
     url.protocol !== "https:" ||
     url.username ||
     url.password ||
@@ -196,6 +212,25 @@ export async function withLiveRelay({ config, outDir }, stage, fn) {
       .finally(() => active.delete(task));
     active.add(task);
   });
+  async function waitForActive() {
+    if (!active.size) return;
+    let timer;
+    try {
+      await Promise.race([
+        Promise.all(active),
+        new Promise((_, reject) => {
+          timer = setTimeout(() => {
+            // 先锁定超时错误码再 abort，避免 handle 捕获中止错误后覆盖根因。
+            failed ??= failure("LIVE_DRAIN_TIMEOUT");
+            controller.abort();
+            reject(failed);
+          }, drainTimeoutMs);
+        }),
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   let code = null;
@@ -205,7 +240,7 @@ export async function withLiveRelay({ config, outDir }, stage, fn) {
       apiKey,
       record,
     });
-    await Promise.all(active);
+    await waitForActive();
     if (failed) throw failed;
     if (!completed || completed !== count) throw failure("LIVE_INCOMPLETE");
 

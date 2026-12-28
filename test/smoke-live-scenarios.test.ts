@@ -61,7 +61,10 @@ it("真实推理仅开放样例只读工具，异常时恢复设置、移除会�
     getSettings: () => draft,
     saveSettings: (patch: object) => Object.assign(settings, patch),
     sessions: {
-      create: () => ({ id: "test" }),
+      create: (_ref: unknown, options?: { activate?: boolean }) => {
+        assert.equal(options?.activate, false);
+        return { id: "test" };
+      },
       rename: () => {},
       open: () => rt,
       remove: () => calls.push("removed"),

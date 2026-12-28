@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { loadLiveConfig } from "../scripts/smoke-live.mjs";
+import { createLiveConfigResolver, loadLiveConfig } from "../scripts/smoke-live.mjs";
 const config = "API_KEY=secret\nOPENAI_BASE_URL=https://example.invalid/v1/\nOPENAI_MODEL=model";
 test("offline never reads configuration and required mode fails closed", async () => {
   const options = { platform: "linux", ci: "", liveMode: "auto" } as const;
@@ -44,4 +44,42 @@ test("最近一次脱敏 trace 独立归档并替换，不累积历史", async (
     assert.equal(await readFile(join(dir, "trace.jsonl"), "utf8"), data);
   }
   assert.deepEqual(await readdir(dir), ["trace.jsonl"]);
+});
+
+test("配置加载失败仅在首次抛出，后续场景跳过而不重复刷屏", async () => {
+  const options = { platform: "linux", ci: "", liveMode: "required" } as const;
+  let calls = 0;
+  const failing = createLiveConfigResolver(options, async () => {
+    calls++;
+    throw new Error("缺少 smoke.env");
+  });
+  await assert.rejects(failing(), /缺少 smoke.env/);
+  const second = await failing();
+  const third = await failing();
+  assert.equal(calls, 1);
+  assert.equal(second.skipped, true);
+  assert.equal(third.skipped, true);
+  assert.doesNotMatch(second.skipped ? second.detail : "", /缺少 smoke.env/);
+
+  let syncCalls = 0;
+  const syncFail = createLiveConfigResolver(options, () => {
+    syncCalls++;
+    throw new Error("同步配置错误");
+  });
+  await assert.rejects(syncFail(), /同步配置错误/);
+  assert.equal((await syncFail()).skipped, true);
+  assert.equal(syncCalls, 1);
+
+  let okCalls = 0;
+  const cached = createLiveConfigResolver(options, async () => {
+    okCalls++;
+    return {
+      skipped: false,
+      config: { apiKey: "k", model: "m", baseUrl: "https://example.invalid/v1" },
+    };
+  });
+  const firstOk = await cached();
+  const secondOk = await cached();
+  assert.equal(okCalls, 1);
+  assert.deepEqual(secondOk, firstOk);
 });

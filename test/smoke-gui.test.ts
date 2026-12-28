@@ -137,6 +137,9 @@ describe("smoke-gui helpers", () => {
     assert.ok(html.includes("&lt;boom&gt;"));
     assert.ok(html.includes("FAILED"));
     assert.ok(html.includes(">SKIP<"));
+    assert.match(html, /\.badge\.skip\s*\{[^}]*background:/);
+    assert.match(html, /\.badge\.skip\s*\{[^}]*color:/);
+    assert.match(html, /\.card\.skip\s*\{[^}]*border-style:\s*dashed/);
   });
 
   it("picks free X11 display and selects matching Linux window", () => {
