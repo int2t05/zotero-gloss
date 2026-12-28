@@ -38,6 +38,7 @@ import {
 } from "../pdf/paper";
 import { IMAGE_ACTIONS, QuickService, type Selection } from "../selection/quick";
 import { ensureReader, findReader, navigateToPage, selectReaderTab } from "./reader-utils";
+import { SessionsTab } from "./ui/sessions-tab";
 import { SessionManager } from "../sessions/sessions";
 import { cancelMiner, clearMinerCache, minerCacheBytes, parsePdf } from "../pdf/mineru";
 import { ParseError } from "../pdf/mineru-parser";
@@ -123,6 +124,7 @@ class GlossAddon implements GlossApi {
   panel: ChatPanel | null = null;
   gutter: OutlineGutter | null = null;
   card: QuickCard | null = null;
+  private sessionsTab: SessionsTab | null = null;
   private win: ZoteroMainWindow | null = null;
   private menuItems: Element[] = [];
   private injectTimer: ReturnType<typeof setTimeout> | undefined;
@@ -196,6 +198,7 @@ class GlossAddon implements GlossApi {
     if (this.win) this.onMainWindowUnload(this.win);
     this.win = win;
     installPolyfills(win); // fills anything still missing if no other source window existed
+    this.sessionsTab = new SessionsTab(win);
     this.panel = new ChatPanel(win, (docked) => syncReaderToolbars(win.document, docked));
     this.panel.setTitle(this.context.get()?.title || BRAND);
     this.card = new QuickCard(
@@ -221,6 +224,8 @@ class GlossAddon implements GlossApi {
     win.removeEventListener("keydown", this.onKey, true);
     cancelRegionSelect();
     this.quick.cancel();
+    this.sessionsTab?.destroy();
+    this.sessionsTab = null;
     this.panel?.destroy();
     this.card?.destroy();
     this.gutter?.destroy();
@@ -378,6 +383,10 @@ class GlossAddon implements GlossApi {
 
   toggleOutline(): void {
     this.gutter?.toggle();
+  }
+
+  openSessions(): void {
+    this.sessionsTab?.open();
   }
 
   openSettings(): void {

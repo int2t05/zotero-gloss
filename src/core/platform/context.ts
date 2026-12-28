@@ -25,6 +25,7 @@ function sameCtx(a: PaperContext | null, b: PaperContext | null): boolean {
 
 export class ContextTracker {
   readonly changes = new Emitter<PaperContext | null>();
+  private lastPaper: PaperContext | null = null;
   private current: PaperContext | null = null;
   private timer: ReturnType<typeof setInterval> | undefined;
   private pending: ReturnType<typeof setTimeout> | undefined;
@@ -63,6 +64,14 @@ export class ContextTracker {
     return this.current;
   }
 
+  last(): PaperContext | null {
+    if (this.current) return this.current;
+    if (!this.lastPaper) return null;
+    const item = getItem(this.lastPaper.ref);
+    if (!item || item.deleted) this.lastPaper = null;
+    return this.lastPaper;
+  }
+
   suggestions({ ref, title }: PaperContext): Suggestions {
     try {
       const item = getItem(ref);
@@ -82,6 +91,7 @@ export class ContextTracker {
     const next = this.compute();
     if (!sameCtx(next, this.current)) {
       this.current = next;
+      if (next) this.lastPaper = next;
       this.changes.emit(next);
     }
   }

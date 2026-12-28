@@ -39,6 +39,7 @@ await build({
   ...common,
   entryPoints: {
     chat: path.join(root, "src/web/chat.tsx"),
+    sessions: path.join(root, "src/web/sessions.tsx"),
     settings: path.join(root, "src/web/settings.tsx"),
   },
   outdir: content,
@@ -100,7 +101,7 @@ const manifest = (await readFile(manifestPath, "utf8")).replace("__VERSION__", p
 await writeFile(manifestPath, manifest);
 
 // Bust chrome:// cache for HTML pages referencing local CSS/JS when updating XPI in place
-for (const page of ["chat.html", "settings.html", "diagram.html"]) {
+for (const page of ["chat.html", "settings.html", "sessions.html", "diagram.html"]) {
   const pagePath = path.join(stage, "content", page);
   if (!existsSync(pagePath)) continue;
   const html = await readFile(pagePath, "utf8");

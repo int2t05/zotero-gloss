@@ -24,6 +24,7 @@ const SKIP_REL_PATHS = new Set([
   path.join("addon", "content", "core.js"),
   path.join("addon", "content", "chat.js"),
   path.join("addon", "content", "settings.js"),
+  path.join("addon", "content", "sessions.js"),
 ]);
 
 // 旧命名空间与已清理的品牌紫蓝主题色

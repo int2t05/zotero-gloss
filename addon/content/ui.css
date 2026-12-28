@@ -1,5 +1,5 @@
 /* Gloss 共享界面原语样式（基于 tokens.css 的 --gl-* 变量）。
- * 仅在独立页面（chat.html / settings.html）中引入，不注入 Zotero 主窗口，
+ * 仅在独立页面（chat.html / settings.html / sessions.html）中引入，不注入 Zotero 主窗口，
  * 避免与 panel.css 中的 .gl-btn 产生命名冲突。
  */
 
